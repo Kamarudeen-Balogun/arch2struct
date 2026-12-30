@@ -36,11 +36,17 @@
   /**
    * Parse DXF ASCII text.
    * Returns { layers: [name], walls: [{x1,y1,x2,y2,layer}],
-   *           texts: [{text,x,y}], units: string, warnings: [] }.
+   *           texts: [{text,x,y}], units: string, warnings: [],
+   *           skipped: { TYPE: count } } — counts of entities the
+   * parser ignored, by entity type (INSERT blocks, DIMENSION,
+   * HATCH, ARC, CIRCLE, SPLINE, ATTRIB, …). The removal-first
+   * preview reports these as removed-by-category, so they are
+   * counted here instead of being silently lost.
    * All coordinates are returned in METRES.
    */
   function parseDXF(text) {
     var warnings = [];
+    var skipped = {};
     var layers = [];
     var layerSet = {};
     var walls = [];
@@ -49,7 +55,7 @@
 
     if (typeof text !== 'string' || text.length === 0) {
       warnings.push('Empty file: no DXF content found.');
-      return { layers: layers, walls: walls, texts: texts, units: 'mm', warnings: warnings };
+      return { layers: layers, walls: walls, texts: texts, units: 'mm', warnings: warnings, skipped: skipped };
     }
 
     // --- Tokenise into (code, value) pairs. DXF is line pairs: code, value. ---
@@ -236,12 +242,14 @@
           cur = { type: 'POLYLINE', layer: '', points: [], closed: false };
           curPolyline = cur;
         } else if (name === 'INSERT') {
+          skipped.INSERT = (skipped.INSERT || 0) + 1;
           if (!insertWarned) {
             warnings.push('INSERT (block reference) entities are ignored in v1; block contents are not imported.');
             insertWarned = true;
           }
           cur = null;
         } else {
+          skipped[name] = (skipped[name] || 0) + 1;
           if (!unknownWarned[name]) {
             warnings.push('Entity type "' + name + '" is not imported in v1; skipped.');
             unknownWarned[name] = true;
@@ -314,7 +322,7 @@
       warnings.push('No walls or room labels were found (file: line ' + lineNo + ' reached with 0 usable entities).');
     }
 
-    return { layers: layers, walls: walls, texts: texts, units: units, warnings: warnings };
+    return { layers: layers, walls: walls, texts: texts, units: units, warnings: warnings, skipped: skipped };
   }
 
   var dxf = { parseDXF: parseDXF, INSUNITS: INSUNITS };

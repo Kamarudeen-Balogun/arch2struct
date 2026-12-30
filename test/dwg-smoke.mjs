@@ -25,11 +25,11 @@
  *   - A-WALL's 285 LINEs and the `line` layer linework survive
  *   - views are detected (3 Y-bands) and a plan view is the default
  *   - trimming (retainLayers + purgeUnused) drops the converted DXF
- *     from ~19 MB to well under the 25 MB cap, and the G-IMPT junk
+ *     from ~19 MB to well under the 50 MB cap, and the G-IMPT junk
  *     is gone from the trimmed DXF
  *   - failure paths: corrupt (truncated), garbage and empty inputs
  *     produce typed errors with a friendly message naming the reason
- *     and the DXF fallback; the 25 MB limit is enforced
+ *     and the DXF fallback; the 50 MB limit is enforced
  *   - the engine runs end-to-end on the picked view (reported, not
  *     asserted sane — see below)
  *
@@ -97,7 +97,7 @@ console.log('  loader initialised from the CDN URL (the page’s exact call)');
 
 const bytes = readFileSync(DWG_PATH);
 console.log('== real file: ' + DWG_PATH + ' (' + bytes.length + ' bytes) ==');
-check(dwg.validateUploadSize(bytes.length, 'test.dwg') === null, '4.5 MB .dwg is under the 25 MB cap');
+check(dwg.validateUploadSize(bytes.length, 'test.dwg') === null, '4.5 MB .dwg is under the 50 MB cap');
 
 const t0 = Date.now();
 const session = dwg.convertWithCadkit(cadkit, bytes, (stage, detail) => console.log('  [' + stage + '] ' + detail));
@@ -108,7 +108,7 @@ eq(session.layerCount, 32, '32 layers');
 eq(session.entityCount, 6150, '6,150 model-space entities');
 eq(session.warnings.length, 0, '0 conversion warnings');
 console.log('  full converted DXF: ' + session.fullDxfBytes + ' bytes (' + dwg.fmtMB(session.fullDxfBytes) + ')');
-check(session.fullDxfBytes < dwg.MAX_UPLOAD_BYTES, 'full converted DXF is under the 25 MB cap (cadkit output; an ODA-style 33 MB re-upload would not be)');
+check(session.fullDxfBytes < dwg.MAX_UPLOAD_BYTES, 'full converted DXF is under the 50 MB cap (cadkit output; an ODA-style 33 MB re-upload now fits too)');
 
 // A-WALL's 285 LINEs survive: check the live document stats, not the
 // parsed DXF (the parser counts wall segments, the doc counts entities).
@@ -146,7 +146,7 @@ for (let i = 0; i < Math.min(2, planViews.length); i++) {
   const t1 = Date.now();
   const applied = dwg.applyDwgSelection(session, layers, view);
   console.log('    trim+apply ms: ' + (Date.now() - t1) + ' — trimmed DXF ' + applied.dxfBytes + ' bytes (' + dwg.fmtMB(applied.dxfBytes) + ')');
-  check(applied.dxfBytes < dwg.MAX_UPLOAD_BYTES, 'storey ' + (i + 1) + ': trimmed DXF well under the 25 MB cap');
+  check(applied.dxfBytes < dwg.MAX_UPLOAD_BYTES, 'storey ' + (i + 1) + ': trimmed DXF well under the 50 MB cap');
   check(applied.dxfBytes < session.fullDxfBytes / 5, 'storey ' + (i + 1) + ': trimmed DXF is under a fifth of the full conversion');
   check(!applied.dxfText.includes('G-IMPT'), 'storey ' + (i + 1) + ': trimmed DXF contains no G-IMPT references');
   check(applied.walls.length > 0, 'storey ' + (i + 1) + ': view yields walls (' + applied.walls.length + ')');
@@ -190,8 +190,10 @@ check(/internet/i.test(cdnMsg) && /DXF/i.test(cdnMsg),
 const garbage = Buffer.alloc(10000, 0x41);
 expectFriendly('garbage (10,000 × "A")', () => dwg.convertWithCadkit(cadkit, garbage), 'does not look like a DWG');
 expectFriendly('empty file', () => dwg.convertWithCadkit(cadkit, new Uint8Array(0)), 'does not look like a DWG');
-check(dwg.validateUploadSize(26 * 1024 * 1024, 'big.dwg') !== null, '26 MB file is refused by the 25 MB limit');
-check(dwg.validateUploadSize(25 * 1024 * 1024, 'edge.dwg') === null, 'exactly 25 MB is allowed');
+check(dwg.validateUploadSize(51 * 1024 * 1024, 'big.dwg') !== null, '51 MB file is refused by the 50 MB limit');
+check(dwg.validateUploadSize(50 * 1024 * 1024, 'edge.dwg') === null, 'exactly 50 MB is allowed');
+check(dwg.validateUploadSize(33 * 1024 * 1024, 'converted.dxf') === null, '33 MB converted DXF is admitted (the owner\u2019s file; the old 25 MB cap rejected it)');
+eq(dwg.MAX_UPLOAD_BYTES, 50 * 1024 * 1024, 'MAX_UPLOAD_BYTES is 50 MB');
 
 console.log('\n' + (failures.length === 0 ? 'ALL CHECKS PASSED' : failures.length + ' CHECK(S) FAILED:'));
 failures.forEach((f) => console.log('  - ' + f));

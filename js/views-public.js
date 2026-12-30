@@ -239,7 +239,7 @@
 
     rootEl.innerHTML =
       '<h1>Examples</h1>' +
-      '<p class="lead">Six sample projects. Every figure below is computed by the layout engine from the project’s walls and rooms — ' +
+      '<p class="lead">Seven sample projects, led by the owner’s own 3-storey apartment block with ground-floor parking — the cleaned output of a real drawing. Every figure below is computed by the layout engine from the project’s walls and rooms — ' +
       'columns and beams are never stored, only proposed. Open any example to edit it in the editor, view the 3D frame, or export it.</p>' +
       '<div class="grid grid-auto">' + cards + '</div>' +
       boundariesBlock();

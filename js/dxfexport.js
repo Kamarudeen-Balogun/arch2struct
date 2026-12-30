@@ -190,7 +190,7 @@
     prefs = prefs || (project && project.prefs) || {};
     var layouts = normLayouts(layoutsByFloor);
     var storeys = (project && project.storeys) || [];
-    var d = headerAndTables(['WALLS', 'COLUMNS', 'BEAMS', 'LABELS', 'ROOMS', 'GHOSTS']);
+    var d = headerAndTables(['WALLS', 'COLUMNS', 'BEAMS', 'LABELS', 'ROOMS', 'GHOSTS', 'STAIRS']);
     d.section('ENTITIES');
 
     storeys.forEach(function (floor, fi) {
@@ -199,6 +199,17 @@
       // Walls
       (floor.walls || []).forEach(function (w) {
         d.line('WALLS', w.x1, w.y1 + dy, w.x2, w.y2 + dy);
+      });
+      // Stair treads + UP label (stairs are kept in their own channel by
+      // cleanup — never walls, never dropped; see js/cleanup.js).
+      (floor.stairs || []).forEach(function (f) {
+        (f.lines || []).forEach(function (l) {
+          d.line('STAIRS', l.x1, l.y1 + dy, l.x2, l.y2 + dy);
+        });
+        var upX, upY;
+        if (f.orientation === 'h') { upX = (f.x0 + f.x1) / 2; upY = (f.direction === '+y' ? f.y1 : f.y0); }
+        else { upX = (f.direction === '+x' ? f.x1 : f.x0); upY = (f.y0 + f.y1) / 2; }
+        d.text('STAIRS', upX, upY + dy, 0.35, 'UP');
       });
       // Room names
       (floor.rooms || []).forEach(function (r) {

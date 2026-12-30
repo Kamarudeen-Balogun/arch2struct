@@ -47,6 +47,8 @@ js/store.js           state: session, projects, preferences; localStorage persis
 js/data.js            sample projects (WALLS + ROOMS ONLY — see below) + standards
 js/geometry.js        pure geometry utils (no DOM)
 js/dxf.js             DXF parser (LINE/LWPOLYLINE/POLYLINE/TEXT, layers, INSUNITS)
+js/cleanup.js         wall cleanup (pure, no DOM): double-face centreline merge,
+                      gap bridging ≤2.0 m, stair classification, removal report
 js/dwg.js             in-browser .dwg → DXF via cadkit-wasm 0.5.8 (loader vendored in js/vendor/cadkit/, wasm from the jsDelivr CDN at conversion time — see “DWG upload”)
 js/engine.js          placement engine + continuity + checks (pure, no DOM)
 js/planview.js        2D plan renderer (SVG) + column drag/delete/add, room labels
@@ -57,10 +59,11 @@ js/views-public.js    landing, how, examples, faq, signin, signup
 js/views-app.js       dashboard, new, editor, frame, report, export, settings
 js/app.js             hash router, shell wiring, toasts, modal, boot
 test/verify-figures.mjs  Node harness: engine on samples, assert target figures
+test/verify-cleanup.mjs  Node harness: cleanup rules on synthetic cases
 README.md             what it is, how to run locally, v1 boundaries
 ```
 
-Load order in index.html: geometry, dxf, dwg, engine, data, ifc, dxfexport,
+Load order in index.html: geometry, dxf, cleanup, dwg, engine, data, ifc, dxfexport,
 planview, frame3d, store, views-public, views-app, app. All scripts are plain
 `<script src="js/….js">` (no modules — must also work from `file://`), except
 that `js/dwg.js` dynamically imports the vendored cadkit ES module at
@@ -71,8 +74,9 @@ fails and the page says to upload a .dxf instead).
 ## Data model (exact shapes — every module uses these)
 
 ```js
-// A project: walls + rooms are the ONLY stored geometry. Columns/beams are
-// always computed by the engine, never stored as facts.
+// A project: walls + rooms are the stored plan geometry; stairs are stored
+// too when the floor came from a cleaned upload (or the flagship example).
+// Columns/beams are always computed by the engine, never stored as facts.
 Project = {
   id: string, name: string, createdAt: string (ISO), updatedAt: string,
   status: "Draft" | "Reviewed" | "Exported",
@@ -84,7 +88,11 @@ Project = {
 Floor = { name: "Ground floor" | "First floor" | ..., level: number (0,1,2…),
           height: number (m, default 3.0),
           walls: [ {x1,y1,x2,y2} ],           // metres, axis-aligned in v1
-          rooms: [ {name, type, polygon: [[x,y],…], labelAt: [x,y]} ] }
+          rooms: [ {name, type, polygon: [[x,y],…], labelAt: [x,y]} ],
+          stairs: [ {orientation, x0,x1,y0,y1, treads, lines, stairId,
+                     riseShare, direction} ],  // optional: cleaned uploads
+          cleanup: { inputWalls, outputWalls, mergedPairs, ... } }
+          // optional: the cleanup report for that floor, see js/cleanup.js
 Col = { id: "C1", x, y, floor: number, status: "continuing"|"new"|"discontinued",
         size: [w,h] (mm), onBeamBelow: bool }   // status computed by engine
 Beam = { id: "B1", x1,y1,x2,y2, floor, size: [w,h] (mm), span: number (m) }
@@ -198,6 +206,27 @@ point; unlabelled loops default to Medium weight and are editable in the
 editor. Parse errors are reported next to the upload (file name, line
 number where known), never as a silent empty plan.
 
+## Wall cleanup (js/cleanup.js — `cleanupWalls(walls, texts)`)
+
+Runs at upload time (after parse + wall-layer selection), never for the
+built-in examples. Pure, no DOM, no module-level mutable state: in,
+cleaned data out. Merges each wall's two parallel faces (0.20–0.25 m
+apart, centre 0.225 m, overlap ≥0.5 m) into one centreline; drops
+non-walls (diagonal, <0.5 m, no face partner, jamb closers, grid lines
+>20 m); bridges door/window gaps along a wall line up to 2.0 m, never
+across a corner or where a perpendicular wall crosses the gap; snaps/
+extends endpoints ~0.30 m and merges collinear overlaps so loops close.
+Every output is traceable: `{ walls, stairs, report }` with merged
+pairs, dropped lines + reasons, bridged gaps. Stairs are classified
+into a separate channel (tread-bundle pattern, ~0.30 m spacing; layer
+name preferred when present) — never walls, never dropped, never in
+the removal report. `removalReport(parsed, result)` names the
+parser-skipped categories (INSERT blocks, DIMENSION, HATCH, curves) so
+the preview's before/after counts them. The cleaned plan is previewed
+on the New Project page; Generate stays disabled until the user taps
+“go ahead” on every uploaded floor. Upload limit 50 MB (the owner's
+converted DXF is 33 MB). Test: `node test/verify-cleanup.mjs`.
+
 ## DWG upload (js/dwg.js — cadkit-wasm 0.5.8, MIT OR Apache-2.0)
 
 A .dwg uploads per storey alongside .dxf (25 MB limit on both). The file
@@ -245,11 +274,10 @@ headers, no COOP/COEP.
 Converter vs engine, kept separate: the converter's verdict is only that
 layers and wall entities survive (verified on the owner's real DWG:
 AC1018, 32 layers, 6,150 entities, A-WALL's 285 LINEs, `line` layer
-3,799 wall segments, 0 warnings). The v1 engine cannot take that drawing
-as-is — walls are double lines on a generic layer, so it proposes ~639
-columns per floor. That is a separate cleanup-step problem, never a
-converter failure, and this integration does not try to fix the engine's
-double-line handling. Test: `node test/dwg-smoke.mjs`.
+3,799 wall segments, 0 warnings). The raw double-line drawing on its own
+would propose ~639 columns per floor — that is what the cleanup step
+(`js/cleanup.js`, see “Wall cleanup”) exists for: after cleanup the same
+drawing gives 39/62/62 columns. Test: `node test/dwg-smoke.mjs`.
 
 ## Exports (the ProtaStructure contract — from the research report)
 
@@ -268,14 +296,19 @@ double-line handling. Test: `node test/dwg-smoke.mjs`.
   the column area (axes run through every column centre, so this holds by
   construction). Do NOT export beams as DXF members for Prota import.
 - Structural drawing DXF (`exportDrawingDXF(...)`): walls + columns + beams +
-  labels (column ids, sizes) + room names, for visual checking.
+  labels (column ids, sizes) + room names + stair treads with UP labels on a
+  `STAIRS` layer, for visual checking. (IFC export is columns/beams only —
+  no stair entities yet.)
 - Every export is a real file download (Blob + anchor download attribute).
   Export buttons show a loading state then a success toast with the file name.
 
 ## 3D frame view (js/frame3d.js)
 
 Isometric SVG projection of the whole frame (all storeys stacked, slabs as
-thin plates, columns/beams as 3D members). Drag to rotate (pointer events),
+thin plates, columns/beams as 3D members). Stair flights rise between
+floors from the stored stair geometry (`floor.stairs`, 3.0 m per floor):
+each tread is a thin box, lower flight first, top step landing at the
+next floor level. Drag to rotate (pointer events),
 presets Isometric / Front / Side, zoom +/− with % readout and Reset. Same
 colour code as the plans (navy continuing, blue new, grey dashed
 discontinued ghost) with a visible legend + words. Column click → inspector

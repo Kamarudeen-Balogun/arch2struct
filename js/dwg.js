@@ -58,7 +58,9 @@
     throw new Error('The DXF parser (js/dxf.js) is not loaded.');
   }
 
-  var MAX_UPLOAD_BYTES = 25 * 1024 * 1024; // 25 MB — same cap as .dxf
+  var MAX_UPLOAD_BYTES = 50 * 1024 * 1024; // 50 MB — same cap as .dxf
+  // (raised from 25 MB: the owner's converted DXF is 33 MB, so 25 MB
+  // rejected it; 50 MB admits it with headroom).
   var CADKIT_VERSION = '0.5.8';
   // The wasm binary, loaded from the jsDelivr npm CDN at conversion
   // time — see the header comment: the binary is not in the repo.
@@ -110,7 +112,7 @@
   function validateUploadSize(byteLength, fileName) {
     if (typeof byteLength === 'number' && byteLength > MAX_UPLOAD_BYTES) {
       return '“' + (fileName || 'This file') + '” is ' + fmtMB(byteLength) +
-        ' — over the 25 MB upload limit. Export a smaller DXF from AutoCAD and upload that instead.';
+        ' — over the 50 MB upload limit. Export a smaller DXF from AutoCAD and upload that instead.';
     }
     return null;
   }

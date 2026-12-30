@@ -11,6 +11,20 @@
  * this file, so it also works from anywhere.)
  *
  * Targets asserted:
+ *   apartment-3storey (FLAGSHIP, first): the owner's real drawing,
+ *     cleaned by js/cleanup.js and generated programmatically — see
+ *     acceptance/generate-flagship-example.cjs. 3 storeys (ground +
+ *     first + second + roof plan), never "2-storey". Per floor:
+ *     ground 39 columns / 51 beams / longest 5.25 m, first 62 / 77 /
+ *     6.65 m, second 62 / 77 / 6.65 m; 163 columns and 205 beams
+ *     total; 2 stair flights per floor rising +y. NOTE: the flagship
+ *     is a REAL drawing, so the hand-built samples' invariants do NOT
+ *     apply to it — its first/second floors have 62 columns (over the
+ *     15–45 acceptance target: the plan genuinely has 16 rooms and
+ *     the engine puts a column at every junction), 2 over-max spans
+ *     each (warned, never silently fixed by adding columns), and a
+ *     0.05 m shortest beam (a jog). Those figures are the measured
+ *     reality, asserted here so a regression is caught, not hidden.
  *   bungalow  18 columns, 26 beam spans, longest span 5.6 m
  *   alagbaka  18/18/18 columns = 54 total, 26 spans/floor, longest 5.6 m
  *   duplex    14/14 columns, sitting/dining column-free
@@ -128,6 +142,88 @@ function runProject(project) {
     assertInvariants(project, floor, layout);
   });
   return cont;
+}
+
+// -- apartment-3storey (FLAGSHIP — the owner's real drawing) ------------
+// First in the EXAMPLES array and first on the Examples page. The walls,
+// rooms and stairs are the ACTUAL cleaned geometry from the owner's DWG
+// (see acceptance/generate-flagship-example.cjs); the figures below are
+// computed by the engine from that geometry. This section does NOT use
+// runProject/assertInvariants: those invariants are for the hand-built
+// samples (span <= 6.0 m, span >= 2.5 m, column ids < C19) and the real
+// drawing does not satisfy them — its figures are asserted as measured.
+{
+  const p = data.EXAMPLES.find((e) => e.id === 'apartment-3storey');
+  check(!!p, 'flagship: apartment-3storey is the first example');
+  eq(data.EXAMPLES[0].id, 'apartment-3storey', 'flagship: it is FIRST in EXAMPLES (ahead of the bungalow)');
+  check(!/2-storey/i.test(p.name) && !/2-storey/i.test(p.blurb),
+    'flagship: never called 2-storey (it is ground + first + second + roof)');
+  check(/3-storey/i.test(p.name), 'flagship: named as a 3-storey apartment block');
+  check(/parking/i.test(p.name) || /parking/i.test(p.blurb), 'flagship: ground-floor parking named');
+  const expected = [
+    { name: 'Ground floor', walls: 27, rooms: 13, columns: 39, beams: 51, longest: 5.25, shortest: 0.05, treads: 17 },
+    { name: 'First floor', walls: 37, rooms: 16, columns: 62, beams: 77, longest: 6.65, shortest: 0.6, treads: 16 },
+    { name: 'Second floor', walls: 37, rooms: 16, columns: 62, beams: 77, longest: 6.65, shortest: 0.6, treads: 16 },
+  ];
+  eq(p.storeys.length, 3, 'flagship: 3 storeys');
+  const layouts = p.storeys.map((f) => engine.generateLayout(f, prefs));
+  const cont = engine.checkContinuity(layouts);
+  let totalCols = 0, totalBeams = 0;
+  p.storeys.forEach((floor, i) => {
+    const e = expected[i];
+    const lay = layouts[i];
+    console.log('  ' + floor.name + ': ' + floor.walls.length + ' walls, ' + floor.rooms.length +
+      ' rooms, ' + lay.stats.columns + ' columns, ' + lay.stats.beams + ' beams, longest ' +
+      lay.stats.longestSpan + ' m, shortest ' + lay.stats.shortestSpan + ' m');
+    eq(floor.name, e.name, 'flagship floor ' + i + ': name');
+    eq(floor.walls.length, e.walls, 'flagship ' + e.name + ': ' + e.walls + ' cleaned walls');
+    eq(floor.rooms.length, e.rooms, 'flagship ' + e.name + ': ' + e.rooms + ' rooms');
+    eq(lay.stats.columns, e.columns, 'flagship ' + e.name + ': ' + e.columns + ' columns');
+    eq(lay.stats.beams, e.beams, 'flagship ' + e.name + ': ' + e.beams + ' beams');
+    eq(lay.stats.longestSpan, e.longest, 'flagship ' + e.name + ': longest span ' + e.longest + ' m');
+    eq(lay.stats.shortestSpan, e.shortest, 'flagship ' + e.name + ': shortest span ' + e.shortest + ' m');
+    totalCols += lay.stats.columns;
+    totalBeams += lay.stats.beams;
+    // Stairs: 2 flights per floor, rising +y, shares summing to 1.
+    const stairs = floor.stairs || [];
+    eq(stairs.length, 2, 'flagship ' + e.name + ': 2 stair flights');
+    const treads = stairs.reduce((s, f) => s + (f.treads || 0), 0);
+    eq(treads, e.treads, 'flagship ' + e.name + ': ' + e.treads + ' treads');
+    stairs.forEach((f) => {
+      check(f.direction === '+y', 'flagship ' + e.name + ': flight rises +y (got ' + f.direction + ')');
+      check((f.lines || []).length > 0, 'flagship ' + e.name + ': flight carries its tread lines');
+    });
+    const share = stairs.reduce((s, f) => s + (f.riseShare || 0), 0);
+    check(Math.abs(share - 1) < 0.02, 'flagship ' + e.name + ': rise shares sum to 1 (got ' + share + ')');
+    // Every column sits on a wall line (within 0.06 m).
+    for (const col of lay.columns) {
+      let on = false;
+      for (const w of floor.walls) {
+        const dx = w.x2 - w.x1, dy = w.y2 - w.y1;
+        const L2 = dx * dx + dy * dy;
+        if (L2 < 1e-12) continue;
+        let t = ((col.x - w.x1) * dx + (col.y - w.y1) * dy) / L2;
+        t = Math.max(0, Math.min(1, t));
+        if (Math.hypot(col.x - (w.x1 + dx * t), col.y - (w.y1 + dy * t)) <= 0.06) { on = true; break; }
+      }
+      checkQuiet(on, 'flagship ' + e.name + ': column ' + col.id + ' at ' + col.x + ',' + col.y + ' sits on a wall line');
+    }
+    // Over-max spans are WARNED, never silently fixed by adding
+    // columns: the longest span is still over 6.0 m where it is.
+    const overMax = (lay.warnings || []).filter((w) => (w.code || w.type) === 'SPAN_OVER_MAX').length;
+    if (i === 0) eq(overMax, 0, 'flagship ground: no over-max span (longest 5.25 m)');
+    else eq(overMax, 2, 'flagship ' + e.name + ': 2 over-max spans warned');
+  });
+  eq(totalCols, 163, 'flagship: 163 columns total (39 + 62 + 62)');
+  eq(totalBeams, 205, 'flagship: 205 beam spans total (51 + 77 + 77)');
+  // Continuity: ground and first differ (parking below, flats above),
+  // first and second are the same plan and align.
+  const st0 = {};
+  cont[0].columns.forEach((c) => { st0[c.status] = (st0[c.status] || 0) + 1; });
+  const st2 = {};
+  cont[2].columns.forEach((c) => { st2[c.status] = (st2[c.status] || 0) + 1; });
+  eq(st2.continuing, 62, 'flagship: all 62 second-floor columns continue from the first');
+  check((st0.continuing || 0) <= 5, 'flagship: ground/first plans differ, few columns continue (got ' + (st0.continuing || 0) + ')');
 }
 
 // -- bungalow ---------------------------------------------------------------

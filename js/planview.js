@@ -268,6 +268,23 @@
       (state.floor.walls || []).forEach(function (w) {
         s += '<line x1="' + fmt(w.x1, 2) + '" y1="' + fmt(w.y1, 2) + '" x2="' + fmt(w.x2, 2) + '" y2="' + fmt(w.y2, 2) + '" stroke="' + NAVY + '" stroke-width="0.07" stroke-linecap="square"/>';
       });
+      // Stair flights (from the floor's stored `stairs` — the cleanup
+      // channel). Tread lines in blue with an UP label at the top end
+      // (the direction of rise), so the stair reads in the plan.
+      (state.floor.stairs || []).forEach(function (f) {
+        (f.lines || []).forEach(function (l) {
+          s += '<line x1="' + fmt(l.x1, 2) + '" y1="' + fmt(l.y1, 2) + '" x2="' + fmt(l.x2, 2) + '" y2="' + fmt(l.y2, 2) + '" stroke="' + BLUE + '" stroke-width="0.05" stroke-linecap="square"/>';
+        });
+        var lx, ly;
+        if (f.orientation === 'h') {
+          lx = (f.x0 + f.x1) / 2;
+          ly = f.direction === '-y' ? f.y0 : f.y1;
+        } else {
+          lx = f.direction === '-x' ? f.x0 : f.x1;
+          ly = (f.y0 + f.y1) / 2;
+        }
+        s += '<text x="' + fmt(lx, 2) + '" y="' + fmt(ly, 2) + '" font-size="0.34" font-weight="600" fill="' + BLUE + '" text-anchor="middle">UP</text>';
+      });
       (state.layout.beams || []).forEach(function (bm) {
         s += '<line x1="' + fmt(bm.x1, 2) + '" y1="' + fmt(bm.y1, 2) + '" x2="' + fmt(bm.x2, 2) + '" y2="' + fmt(bm.y2, 2) + '" stroke="' + BEAM + '" stroke-width="0.05"/>';
       });

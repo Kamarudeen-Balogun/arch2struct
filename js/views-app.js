@@ -719,6 +719,12 @@
     return best;
   }
 
+  // NOTE (removal-first flow): cleanup does NOT run here. It runs at
+  // upload time (runCleanupForFloor, in the New Project route) after
+  // parse + wall-layer selection, and buildProject uses the already-
+  // cleaned walls. This function is only the fallback when no cleanup
+  // result exists for the floor (e.g. the cleanup module did not
+  // load); the Generate gate normally blocks that path.
   function buildFloorFromParsed(parsed, layer, idx) {
     var walls = (parsed.walls || [])
       .filter(function (w) { return (w.layer || '') === layer; })
@@ -729,10 +735,64 @@
 
   // A floor from already-filtered, already-normalised walls (the DWG
   // path: layers picked, one view picked, origin at 0,0).
-  function buildFloorFromWalls(walls, texts, idx) {
+  // `extra` (optional) carries the upload-time cleanup result:
+  // { stairs, cleanup } — the floor keeps the cleaned walls, the
+  // stair flights and the cleanup report, so the editor, the 3D
+  // frame and the exports all see the same confirmed plan.
+  function buildFloorFromWalls(walls, texts, idx, extra) {
     if (!walls.length) throw new Error('No walls found for ' + floorName(idx) + '. Pick the layers that hold the wall lines.');
     var rooms = deriveRooms(walls, texts || []);
-    return { name: floorName(idx), level: idx, height: 3.0, walls: walls, rooms: rooms };
+    var floor = { name: floorName(idx), level: idx, height: 3.0, walls: walls, rooms: rooms };
+    if (extra) {
+      if (extra.stairs) floor.stairs = extra.stairs;
+      if (extra.cleanup) floor.cleanup = extra.cleanup;
+    }
+    return floor;
+  }
+
+  // Cleaned-plan preview SVG (pure helper — walls + stair flights in,
+  // an inline SVG string out). Walls are dark lines; stair treads are
+  // blue lines with an UP label. No columns or beams are ever drawn
+  // here: the preview shows the cleaned drawing, not a design.
+  function cleanedPreviewSVG(walls, stairs) {
+    var all = (walls || []).concat([]);
+    (stairs || []).forEach(function (f) { (f.lines || []).forEach(function (l) { all.push(l); }); });
+    if (!all.length) return '';
+    var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    all.forEach(function (w) {
+      minX = Math.min(minX, w.x1, w.x2); maxX = Math.max(maxX, w.x1, w.x2);
+      minY = Math.min(minY, w.y1, w.y2); maxY = Math.max(maxY, w.y1, w.y2);
+    });
+    var pad = Math.max(1, (maxX - minX) * 0.05, (maxY - minY) * 0.05);
+    var vbW = (maxX - minX) + pad * 2, vbH = (maxY - minY) + pad * 2;
+    var sw = Math.max(0.05, (maxX - minX) * 0.004);
+    var wallLines = (walls || []).map(function (w) {
+      return '<line x1="' + w.x1.toFixed(2) + '" y1="' + w.y1.toFixed(2) + '" x2="' + w.x2.toFixed(2) + '" y2="' + w.y2.toFixed(2) + '" stroke="#1a1a1a" stroke-width="' + sw.toFixed(3) + '" stroke-linecap="round"/>';
+    }).join('');
+    var stairLines = '';
+    (stairs || []).forEach(function (f) {
+      (f.lines || []).forEach(function (l) {
+        stairLines += '<line x1="' + l.x1.toFixed(2) + '" y1="' + l.y1.toFixed(2) + '" x2="' + l.x2.toFixed(2) + '" y2="' + l.y2.toFixed(2) + '" stroke="#2563eb" stroke-width="' + sw.toFixed(3) + '" stroke-linecap="round"/>';
+      });
+    });
+    var labels = '';
+    (stairs || []).forEach(function (f) {
+      // The UP label sits at the flight's top end (the direction of
+      // rise, from the drawing's UP labels). SVG y runs down and the
+      // group above is flipped, so the label is placed outside the
+      // group with its y mirrored: svgY = minY + maxY - drawY.
+      var lx, ly;
+      if (f.orientation === 'h') {
+        lx = (f.x0 + f.x1) / 2;
+        ly = f.direction === '-y' ? f.y0 : f.y1;
+      } else {
+        lx = f.direction === '-x' ? f.x0 : f.x1;
+        ly = (f.y0 + f.y1) / 2;
+      }
+      labels += '<text x="' + lx.toFixed(2) + '" y="' + (minY + maxY - ly).toFixed(2) + '" font-size="' + (sw * 4).toFixed(2) + '" fill="#2563eb" text-anchor="middle">UP</text>';
+    });
+    return '<svg viewBox="' + (minX - pad).toFixed(2) + ' ' + (minY - pad).toFixed(2) + ' ' + vbW.toFixed(2) + ' ' + vbH.toFixed(2) + '" style="width:100%;height:auto;display:block;background:#fff;border:1px solid #ddd;border-radius:6px" role="img" aria-label="Cleaned plan preview">' +
+      '<g transform="translate(0,' + (2 * (minY - pad) + vbH).toFixed(2) + ') scale(1,-1)">' + wallLines + stairLines + '</g>' + labels + '</svg>';
   }
 
   /* ---------- DWG picker (New Project) ---------- */
@@ -755,7 +815,7 @@
       '<p class="a2s-muted" style="font-size:13px;margin:0 0 8px">' +
       esc(session.format.toUpperCase()) + ' ' + esc(session.version) + ' · ' + esc(session.layerCount) + ' layers · ' +
       esc(session.entityCount) + ' entities · converted DXF ' + esc(A2S.dwg.fmtMB(session.fullDxfBytes)) +
-      ' (trimming below drops it well under the 25 MB limit).</p>' +
+      ' (trimming below drops it well under the 50 MB limit).</p>' +
       '<div class="a2s-field"><label for="np-view-' + i + '">Which drawing is this storey?</label>' +
       '<select id="np-view-' + i + '" data-dwg-view="' + i + '">' +
       session.views.map(function (v) {
@@ -811,6 +871,77 @@
     samples.forEach(function (s) { if (/bungalow/i.test(s.name || '')) bungalow = s; });
     if (!bungalow && samples.length) bungalow = samples[0];
 
+    // --- Removal-first cleanup (upload time) -------------------------
+    // Cleanup runs here, right after parse + wall-layer selection —
+    // never at Generate time and never twice. The cleaned walls, the
+    // stair flights and the removal report live on the floor entry
+    // (state.floors[idx].cleanup) until the user confirms the preview
+    // ("go ahead"); only then may Generate design on them. The same
+    // code path serves a .dxf upload and a DWG-converted DXF: the DWG
+    // path runs this after "Apply selection & trim", on the trimmed
+    // walls. Reuse floors and the sample path never get a cleanup
+    // entry, so they never block Generate.
+    function runCleanupForFloor(idx) {
+      var f = state.floors[idx];
+      if (!f) return;
+      if (!A2S.cleanup || !A2S.cleanup.cleanupWalls) { f.cleanup = null; return; }
+      try {
+        var walls, texts, parsedForReport;
+        if (f.kind === 'dwg') {
+          if (!f.applied) { f.cleanup = null; return; }
+          walls = f.applied.walls; texts = f.applied.texts || [];
+          // The parser's skipped counts are file-wide (the whole DWG);
+          // the trimmed walls/texts are this view's.
+          parsedForReport = {
+            walls: f.applied.walls, texts: f.applied.texts || [],
+            skipped: (f.parsed && f.parsed.skipped) || {}
+          };
+        } else {
+          if (!f.parsed || !f.layer) { f.cleanup = null; return; }
+          parsedForReport = f.parsed;
+          walls = f.parsed.walls.filter(function (w) { return (w.layer || '') === f.layer; })
+            .map(function (w) { return { x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2 }; });
+          texts = f.parsed.texts || [];
+        }
+        if (!walls.length) { f.cleanup = null; return; }
+        var result = A2S.cleanup.cleanupWalls(walls, texts);
+        var removal = A2S.cleanup.removalReport ? A2S.cleanup.removalReport(parsedForReport, result) : null;
+        f.cleanup = {
+          walls: result.walls, stairs: result.stairs, report: result.report,
+          removal: removal, confirmed: false, layer: f.layer || null
+        };
+      } catch (e) {
+        f.cleanup = null;
+        f.error = 'Cleanup failed for ' + floorName(idx) + ': ' + e.message;
+      }
+    }
+
+    // Cleaned-plan preview: the SVG of the cleaned walls + stairs,
+    // a short before/after, what was removed by category, and the
+    // per-floor "go ahead" button. No columns or beams are shown.
+    function cleanupPreviewHTML(i, f) {
+      var c = f.cleanup;
+      if (!c) return '';
+      var rep = c.report, rem = c.removal;
+      var cat = rem ? rem.categories : null;
+      var totalRemoved = cat ? (cat.blocks + cat.dimensions + cat.hatches + cat.curves + cat.otherEntities + cat.annotations + cat.nonWallLines) : 0;
+      var html = '<div class="a2s-card" style="margin-top:8px"><h2 style="margin-top:0;font-size:16px">Cleaned plan — ' + esc(floorName(i)) + '</h2>';
+      html += cleanedPreviewSVG(c.walls, c.stairs);
+      html += '<p class="a2s-std" style="margin:8px 0 4px"><strong>Before / after:</strong> ' + rep.inputWalls + ' wall segments in &rarr; ' + rep.outputWalls + ' walls out &middot; ' + rep.mergedPairs + ' face pairs merged &middot; ' + rep.bridgedGaps + ' gaps bridged &middot; ' + rep.stairsKept + ' stair flight' + (rep.stairsKept === 1 ? '' : 's') + ' kept (' + rep.stairTreads + ' treads).</p>';
+      if (cat) {
+        html += '<p class="a2s-std" style="margin:0 0 4px"><strong>Removed (' + totalRemoved + '):</strong> ' +
+          'blocks / furniture / sanitary ' + cat.blocks + ' &middot; dimensions ' + cat.dimensions + ' &middot; hatches ' + cat.hatches + ' &middot; curves ' + cat.curves + ' &middot; other entities ' + cat.otherEntities + ' &middot; annotations ' + cat.annotations + ' &middot; non-wall lines ' + cat.nonWallLines + '.</p>';
+      }
+      html += '<p class="a2s-std" style="margin:0 0 8px">Stairs are kept (blue) and never counted as removed. No columns or beams are shown yet — the design runs only after you confirm.</p>';
+      if (c.confirmed) {
+        html += '<div class="a2s-info"><strong>Confirmed.</strong> This cleaned plan is ready — Generate will design on it.</div>';
+      } else {
+        html += '<button type="button" class="a2s-btn a2s-btn-primary" data-act="cleanup-confirm" data-i="' + i + '">Go ahead — this cleaned plan is right</button>';
+      }
+      html += '</div>';
+      return html;
+    }
+
     function render() {
       var html = '<div class="a2s-wrap"><h1>New project</h1>' +
         '<div class="a2s-card">' +
@@ -835,7 +966,7 @@
             (f ? '<strong>' + esc(f.fileName) + '</strong><br><span class="a2s-muted">' + (f.kind === 'dwg' ? 'DWG — converted in your browser' : ((f.parsed && f.parsed.walls) ? f.parsed.walls.length : 0) + ' wall segments found') + '</span>'
               : 'Drop a .dxf or .dwg file here, or click to choose one') +
             '</div><input type="file" accept=".dxf,.dwg" data-file="' + i + '" hidden>' +
-            '<p class="a2s-std">Your file never leaves this device — .dwg files are converted in your browser, nothing is uploaded. 25 MB limit.</p>';
+            '<p class="a2s-std">Your file never leaves this device — .dwg files are converted in your browser, nothing is uploaded. 50 MB limit.</p>';
           if (f && f.converting) html += '<div class="a2s-info" data-dwg-progress="' + i + '" role="status">' + esc(f.progress || 'Converting…') + '</div>';
           if (f && f.error) html += '<div class="a2s-warn">' + esc(f.error) + '</div>';
           if (f && f.kind === 'dwg' && f.session && !f.applied) html += dwgPickerHTML(i, f);
@@ -848,14 +979,29 @@
               }).join('') + '</select>' +
               '<p class="a2s-std">Default: the layer with the most wall length. Pick the layer that holds the wall lines.</p></div>';
           }
+          if (f && f.cleanup) html += cleanupPreviewHTML(i, f);
         }
         html += '</div>';
       }
 
+      // Generate stays disabled until every uploaded floor's cleaned
+      // preview is confirmed ("go ahead"). Floors with no upload, the
+      // reuse path and the sample path do not block.
+      var unconfirmed = [];
+      if (!state.sampleId) {
+        for (var ui = 0; ui < state.storeys; ui++) {
+          if (ui > 0 && state.reuse[ui]) continue;
+          var uf = state.floors[ui];
+          if (!uf || (!uf.parsed && !uf.applied)) continue;
+          if (!uf.cleanup || !uf.cleanup.confirmed) unconfirmed.push(floorName(ui));
+        }
+      }
+
       html += '<div class="a2s-error" data-error hidden></div>' +
         '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">' +
-        '<button type="button" class="a2s-btn a2s-btn-primary" data-act="generate">Generate layout</button>' +
+        '<button type="button" class="a2s-btn a2s-btn-primary" data-act="generate"' + (unconfirmed.length ? ' disabled' : '') + '>Generate layout</button>' +
         '<a class="a2s-btn" href="#/app">Cancel</a></div>' +
+        (unconfirmed.length ? '<p class="a2s-std">Confirm the cleaned plan for ' + esc(unconfirmed.join(', ')) + ' before generating — press “Go ahead” under each preview.</p>' : '') +
         '</div></div>';
       rootEl.innerHTML = html;
 
@@ -876,7 +1022,25 @@
       rootEl.querySelectorAll('[data-layer]').forEach(function (sel) {
         sel.addEventListener('change', function () {
           var i = Number(sel.getAttribute('data-layer'));
-          if (state.floors[i]) state.floors[i].layer = sel.value;
+          if (state.floors[i]) {
+            state.floors[i].layer = sel.value;
+            // A different wall layer is a different drawing: re-clean
+            // and ask for confirmation again.
+            runCleanupForFloor(i);
+            render();
+          }
+        });
+      });
+      // Per-floor "go ahead" — confirms this floor's cleaned plan.
+      rootEl.querySelectorAll('[data-act="cleanup-confirm"]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var i = Number(btn.getAttribute('data-i'));
+          var f = state.floors[i];
+          if (f && f.cleanup) {
+            f.cleanup.confirmed = true;
+            render();
+            toast(ctx, floorName(i) + ' cleaned plan confirmed.');
+          }
         });
       });
       // DWG picker wiring (state updates live; Apply re-renders).
@@ -915,6 +1079,9 @@
               var view = dwgSelectedView(f);
               f.applied = A2S.dwg.applyDwgSelection(f.session, f.selectedLayers || [], view);
               f.error = (f.applied.warnings || []).join(' ');
+              // The trimmed DXF is this floor's drawing: clean it now
+              // (same path as a .dxf upload) and show the preview.
+              runCleanupForFloor(i);
               render();
               toast(ctx, 'DWG trimmed — ' + f.applied.walls.length + ' walls for ' + floorName(i) + '.');
             } catch (err) {
@@ -969,7 +1136,16 @@
 
     function handleFile(file, idx) {
       if (/\.dwg$/i.test(file.name || '')) { handleDwgFile(file, idx); return; }
-      // .dxf path — untouched behaviour, plus the 25 MB limit.
+      // .dxf path — untouched behaviour, plus the 50 MB limit, and
+      // upload-time cleanup: the cleaned plan + removal report are
+      // stored on the floor entry and previewed before Generate.
+      // A dependency-free size check also guards the case where
+      // js/dwg.js did not load (validateUploadSize is the same 50 MB).
+      if (file.size > 50 * 1024 * 1024) {
+        state.floors[idx] = { fileName: file.name, parsed: null, layer: '', error: '“' + file.name + '” is over the 50 MB upload limit. Export a smaller DXF from AutoCAD and upload that instead.' };
+        render();
+        return;
+      }
       if (A2S.dwg && A2S.dwg.validateUploadSize) {
         var tooBig = A2S.dwg.validateUploadSize(file.size, file.name);
         if (tooBig) {
@@ -990,6 +1166,7 @@
             error: warns
           };
           state.sampleId = null;
+          runCleanupForFloor(idx);
         } catch (e) {
           state.floors[idx] = { fileName: file.name, parsed: null, layer: '', error: 'Could not parse ' + file.name + ': ' + e.message };
         }
@@ -1073,10 +1250,22 @@
         if (!f || (!f.parsed && !f.applied)) throw new Error('Upload a DXF or DWG plan for ' + floorName(i) + ', or tick "Reuse the same plan for repeated floors".');
         if (f.kind === 'dwg') {
           if (!f.applied) throw new Error('Finish the DWG setup for ' + floorName(i) + ' — pick the wall layers and the view, then press "Apply selection & trim".');
-          floors.push(buildFloorFromWalls(f.applied.walls, f.applied.texts, i));
+          // Use the already-cleaned walls from upload time — never
+          // clean twice. (If cleanup never ran, fall back to the raw
+          // trimmed walls; the Generate gate normally blocks that.)
+          if (f.cleanup && f.cleanup.walls) {
+            floors.push(buildFloorFromWalls(f.cleanup.walls, f.applied.texts, i, { stairs: f.cleanup.stairs, cleanup: f.cleanup.report }));
+          } else {
+            floors.push(buildFloorFromWalls(f.applied.walls, f.applied.texts, i));
+          }
           continue;
         }
-        floors.push(buildFloorFromParsed(f.parsed, f.layer, i));
+        // DXF: prefer the already-cleaned walls for the current layer.
+        if (f.cleanup && f.cleanup.layer === f.layer && f.cleanup.walls) {
+          floors.push(buildFloorFromWalls(f.cleanup.walls, f.parsed.texts, i, { stairs: f.cleanup.stairs, cleanup: f.cleanup.report }));
+        } else {
+          floors.push(buildFloorFromParsed(f.parsed, f.layer, i));
+        }
       }
       return {
         id: uid(), name: name, createdAt: nowISO(), updatedAt: nowISO(), status: 'Draft',
@@ -1095,6 +1284,21 @@
           for (var i = 0; i < state.storeys; i++) {
             if (state.floors[i] && state.floors[i].converting) {
               throw new Error('Still converting ' + state.floors[i].fileName + ' — wait for the conversion to finish, then press Generate layout again.');
+            }
+          }
+          // Generate is gated on the per-floor "go ahead": nothing is
+          // designed until every uploaded floor's cleaned preview is
+          // confirmed. (The button is also disabled in render(); this
+          // is the defence in depth.) Reuse floors and the sample
+          // path do not block.
+          if (!state.sampleId) {
+            for (var gi = 0; gi < state.storeys; gi++) {
+              if (gi > 0 && state.reuse[gi]) continue;
+              var gf = state.floors[gi];
+              if (!gf || (!gf.parsed && !gf.applied)) continue;
+              if (!gf.cleanup || !gf.cleanup.confirmed) {
+                throw new Error('Confirm the cleaned plan for ' + floorName(gi) + ' first — press “Go ahead” under its preview.');
+              }
             }
           }
           var project = buildProject();
@@ -1490,12 +1694,16 @@
       (loadError ? '<div class="a2s-error">' + esc(loadError) + '</div>' : '') +
       '<div class="a2s-card"><p style="margin:0"><strong>Member sizes are PRELIMINARY — final design and analysis happen in ProtaStructure.</strong></p></div>' +
       '<div class="a2s-card"><h2 style="margin-top:0">Per-storey summary</h2>' +
-      '<table class="a2s-table"><thead><tr><th>Storey</th><th>Columns</th><th>Beams</th><th>Longest span</th><th>Shortest span</th><th>Warnings</th></tr></thead><tbody>';
+      '<table class="a2s-table"><thead><tr><th>Storey</th><th>Columns</th><th>Beams</th><th>Longest span</th><th>Shortest span</th><th>Stairs</th><th>Warnings</th></tr></thead><tbody>';
     layouts.forEach(function (lay, fi) {
       var st = lay.stats || computeStats(lay.columns, lay.beams);
+      var fl = (project.storeys[fi] || {}).stairs || [];
+      var treads = 0; fl.forEach(function (f) { treads += (f.treads || 0); });
+      var stairCell = fl.length ? (fl.length + ' flight' + (fl.length === 1 ? '' : 's') + ' · ' + treads + ' treads') : '—';
       html += '<tr><td>' + esc((project.storeys[fi] || {}).name || floorName(fi)) + '</td>' +
         '<td>' + st.columns + '</td><td>' + st.beams + '</td>' +
         '<td>' + fmtNum(st.longestSpan) + ' m</td><td>' + fmtNum(st.shortestSpan) + ' m</td>' +
+        '<td>' + stairCell + '</td>' +
         '<td>' + (lay.warnings || []).length + '</td></tr>';
     });
     html += '</tbody></table></div>';
@@ -1585,7 +1793,7 @@
       '<p class="a2s-muted">File: ' + esc(base) + '-prota.dxf</p>' +
       '<button type="button" class="a2s-btn a2s-btn-primary" data-export="prota">Download DXF</button></article>' +
       '<article class="a2s-card"><h2 style="margin-top:0">Structural drawing DXF</h2>' +
-      '<p>Walls, columns, beams and labels (column ids, sizes) plus room names, for visual checking. Discontinued columns appear only as labelled ghost annotations.</p>' +
+      '<p>Walls, columns, beams and labels (column ids, sizes) plus room names and stair treads with UP labels, for visual checking. Discontinued columns appear only as labelled ghost annotations.</p>' +
       '<p class="a2s-muted">File: ' + esc(base) + '-drawing.dxf</p>' +
       '<button type="button" class="a2s-btn a2s-btn-primary" data-export="drawing">Download DXF</button></article>' +
       '</div></div>';

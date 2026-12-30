@@ -85,6 +85,7 @@
       '<span><i style="background:' + BLUE + '"></i>New column — starts here</span>' +
       '<span><i style="background:#fff;border:2px dashed ' + GREY + '"></i>Discontinued — stops below (ghost)</span>' +
       '<span><i style="background:' + SLAB + ';border:1px solid ' + SLAB_EDGE + '"></i>Slab</span>' +
+      '<span><i style="background:' + BLUE + '"></i>Stair flight</span>' +
       '<span><i style="background:#475569;height:2px"></i>Beam</span>' +
       '</div>';
   }
@@ -259,6 +260,13 @@
           var z1 = elev + h, z0 = elev + h - d;
           faces = faces.concat(boxFaces(beamBoxCorners(bm, z0, z1), 'beam', { beam: bm, floorIdx: fi }, false));
         });
+        // Stair flights, from the floor's stored stair geometry (the
+        // cleanup's `stairs` channel — never wall lines). A flight
+        // rises riseShare of the storey height from its base; the
+        // flights of one stairwell stack in run order, so the lower
+        // flight starts at the floor and the upper flight starts at
+        // the landing, and the top flight lands on the floor above.
+        faces = faces.concat(stairFaces(floor, elev, h, fi));
         // Discontinued ghosts: columns on the floor below with no column above.
         if (fi > 0) {
           var below = state.layouts[fi - 1] || { columns: [] };
@@ -276,8 +284,66 @@
       return { faces: faces, hitLines: hitLines };
     }
 
+    // Stair flights as stacked tread boxes. `flight` is one entry of
+    // the floor's `stairs` array (cleanup output): orientation,
+    // bbox (x0,x1,y0,y1), treads, direction of rise ('+y' etc.),
+    // riseShare (fraction of the storey height this flight rises),
+    // stairId (flights of one stairwell share an id). The base of a
+    // flight is the floor level plus the rise of the flights before
+    // it in the same stairwell, in run order opposite to the rise
+    // (the flight the user steps onto first is at the start of the
+    // rise). Each tread is one thin box, riser high and tread deep.
+    function stairFaces(floor, elev, h, fi) {
+      var flights = (floor.stairs || []).slice();
+      if (!flights.length) return [];
+      var byId = {};
+      flights.forEach(function (f) { (byId[f.stairId || 0] = byId[f.stairId || 0] || []).push(f); });
+      var faces = [];
+      Object.keys(byId).forEach(function (id) {
+        var group = byId[id];
+        group.sort(function (a, b) {
+          var aRun = a.orientation === 'h' ? a.y0 : a.x0;
+          var bRun = b.orientation === 'h' ? b.y0 : b.x0;
+          var dir = (a.direction || '')[0] === '-' ? -1 : 1;
+          return (aRun - bRun) * dir;
+        });
+        var base = elev;
+        group.forEach(function (f) {
+          var rise = (f.riseShare || 0) * h;
+          var n = Math.max(1, f.treads || 1);
+          var riser = rise / n;
+          var runLen = f.orientation === 'h' ? (f.y1 - f.y0) : (f.x1 - f.x0);
+          var run0 = f.orientation === 'h' ? f.y0 : f.x0;
+          var tread = runLen / n;
+          var dirSign = (f.direction || '')[0] === '-' ? -1 : 1;
+          for (var i = 0; i < n; i++) {
+            var z0 = base + i * riser, z1 = base + (i + 1) * riser;
+            var a0, a1;
+            if (dirSign > 0) { a0 = run0 + i * tread; a1 = run0 + (i + 1) * tread; }
+            else { a1 = run0 + runLen - i * tread; a0 = run0 + runLen - (i + 1) * tread; }
+            var corners;
+            if (f.orientation === 'h') {
+              corners = [
+                [f.x0, a0, z0], [f.x1, a0, z0], [f.x1, a1, z0], [f.x0, a1, z0],
+                [f.x0, a0, z1], [f.x1, a0, z1], [f.x1, a1, z1], [f.x0, a1, z1]
+              ];
+            } else {
+              corners = [
+                [a0, f.y0, z0], [a1, f.y0, z0], [a1, f.y1, z0], [a0, f.y1, z0],
+                [a0, f.y0, z1], [a1, f.y0, z1], [a1, f.y1, z1], [a0, f.y1, z1]
+              ];
+            }
+            faces = faces.concat(boxFaces(corners, 'stair', { flight: f, floorIdx: fi }, false));
+          }
+          base += rise;
+        });
+      });
+      return faces;
+    }
+
     function faceFill(f) {
       if (f.kind === 'slab') return f.top ? SLAB : SLAB_EDGE;
+      if (f.kind === 'stair') return f.top ? '#93C5FD' : BLUE;
       if (f.ghost) return 'none';
       if (f.kind === 'beam') return f.top ? '#64748B' : '#475569';
       var st = f.meta.col && f.meta.col.status;
@@ -290,6 +356,7 @@
     function faceStroke(f) {
       if (f.ghost) return GREY;
       if (f.kind === 'slab') return SLAB_EDGE;
+      if (f.kind === 'stair') return '#1D4ED8';
       if (f.kind === 'beam') return '#334155';
       return f.meta.col && f.meta.col.status === 'new' ? BLUE : NAVY;
     }
