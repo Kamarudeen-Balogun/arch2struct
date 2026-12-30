@@ -1,0 +1,510 @@
+/* Arch2Struct MVP — isometric 3D frame renderer (SVG).
+ *
+ * renderFrame(el, project, layoutsByFloor, opts)
+ *   el             : container element (a div). Toolbar, SVG, legend and
+ *                    inspector are built inside it.
+ *   project        : Project (storeys give level + height)
+ *   layoutsByFloor : array (or map) of engine layouts, one per floor
+ *   opts           : {
+ *     height        (default 560)
+ *     verifiedIds   — column ids already verified by the engineer
+ *     onColumnClick(col, floorIdx)
+ *     onVerifyBeam(col, floorIdx)  — if omitted, the store is updated
+ *                                    directly (overrides.verifiedNewColumns)
+ *     onToast(msg)
+ *   }
+ * Returns a handle: { setLayouts, destroy }.
+ *
+ * Drag on the background rotates (azimuth / elevation). Presets:
+ * Isometric / Front / Side. Zoom +/− with % readout and Reset.
+ * Same colour code as the plan, with a legend + words, never colour alone.
+ * "Verify beam below" for new columns: marks the column verified and
+ * persists it via the store (or the opts callback) so the status updates
+ * everywhere (plan, report, export).
+ */
+(function () {
+  'use strict';
+
+  var root = typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : {});
+  root.A2S = root.A2S || {};
+  var A2S = root.A2S;
+
+  var NAVY = '#0F172A';
+  var BLUE = '#2563EB';
+  var GREY = '#9CA3AF';
+  var SLAB = '#E5E7EB';
+  var SLAB_EDGE = '#CBD5E1';
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function fmt(n, d) {
+    var v = Number(n);
+    if (!isFinite(v)) return '0';
+    var p = Math.pow(10, d == null ? 2 : d);
+    return String(Math.round(v * p) / p);
+  }
+
+  function normLayouts(layoutsByFloor) {
+    if (!layoutsByFloor) return [];
+    if (Array.isArray(layoutsByFloor)) return layoutsByFloor;
+    if (Array.isArray(layoutsByFloor.layouts)) return layoutsByFloor.layouts;
+    var out = [];
+    Object.keys(layoutsByFloor).sort(function (a, b) { return Number(a) - Number(b); })
+      .forEach(function (k) { out.push(layoutsByFloor[k]); });
+    return out;
+  }
+
+  function injectStyle() {
+    if (typeof document === 'undefined' || document.getElementById('a2s-frame3d-style')) return;
+    var s = document.createElement('style');
+    s.id = 'a2s-frame3d-style';
+    s.textContent =
+      '.a2s-frame-toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}' +
+      '.a2s-frame-toolbar button{min-width:44px;min-height:44px;padding:6px 12px;border:1px solid #D1D5DB;border-radius:8px;background:#fff;color:#0F172A;font:inherit;cursor:pointer}' +
+      '.a2s-frame-toolbar button[aria-pressed="true"]{background:#0F172A;color:#fff;border-color:#0F172A}' +
+      '.a2s-frame-toolbar .a2s-zoom-readout{min-width:52px;text-align:center;font-variant-numeric:tabular-nums}' +
+      '.a2s-frame-svg{display:block;width:100%;background:#F3F4F6;border:1px solid #E5E7EB;border-radius:12px;touch-action:none}' +
+      '.a2s-frame-svg .a2s-f3-col{cursor:pointer}' +
+      '.a2s-inspector{margin-top:12px;border:1px solid #E5E7EB;border-radius:12px;background:#fff;padding:12px 16px}' +
+      '.a2s-inspector h3{margin:0 0 8px;font-size:16px;color:#0F172A}' +
+      '.a2s-inspector dl{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:0 0 8px}' +
+      '.a2s-inspector dt{color:#6B7280}' +
+      '.a2s-inspector dd{margin:0;color:#0F172A}' +
+      '.a2s-inspector button{min-height:44px;padding:8px 16px;border-radius:8px;border:1px solid #2563EB;background:#2563EB;color:#fff;font:inherit;cursor:pointer}' +
+      '.a2s-inspector button:disabled{opacity:.55;cursor:default}';
+    document.head.appendChild(s);
+  }
+
+  function legendHTML() {
+    return '<div class="a2s-legend" role="note" aria-label="Frame legend">' +
+      '<span><i style="background:' + NAVY + '"></i>Continuing column</span>' +
+      '<span><i style="background:' + BLUE + '"></i>New column — starts here</span>' +
+      '<span><i style="background:#fff;border:2px dashed ' + GREY + '"></i>Discontinued — stops below (ghost)</span>' +
+      '<span><i style="background:' + SLAB + ';border:1px solid ' + SLAB_EDGE + '"></i>Slab</span>' +
+      '<span><i style="background:#475569;height:2px"></i>Beam</span>' +
+      '</div>';
+  }
+
+  function renderFrame(el, project, layoutsByFloor, opts) {
+    opts = opts || {};
+    var height = opts.height || 560;
+    injectStyle();
+
+    if (el._a2sFrame && el._a2sFrame.destroy) el._a2sFrame.destroy();
+
+    var state = {
+      project: project,
+      layouts: normLayouts(layoutsByFloor),
+      theta: 45, phi: 35, mode: 'iso',
+      zoom: 1, fitScale: 40, cx: 0, cy: 0,
+      selected: null, // {col, floorIdx}
+      verified: {},
+      drag: null,
+      listeners: []
+    };
+    (opts.verifiedIds || []).forEach(function (id) { state.verified[id] = true; });
+    if (project && project.overrides && Array.isArray(project.overrides.verifiedNewColumns)) {
+      project.overrides.verifiedNewColumns.forEach(function (id) { state.verified[id] = true; });
+    }
+    el._a2sFrame = state;
+
+    /* ----- DOM: toolbar, svg, legend, inspector ----- */
+    el.innerHTML = '';
+    var toolbar = document.createElement('div');
+    toolbar.className = 'a2s-frame-toolbar';
+    toolbar.setAttribute('role', 'toolbar');
+    toolbar.setAttribute('aria-label', 'Frame view controls');
+    toolbar.innerHTML =
+      '<button type="button" data-preset="iso" aria-pressed="true">Isometric</button>' +
+      '<button type="button" data-preset="front" aria-pressed="false">Front</button>' +
+      '<button type="button" data-preset="side" aria-pressed="false">Side</button>' +
+      '<button type="button" data-act="zoom-out" aria-label="Zoom out">&minus;</button>' +
+      '<span class="a2s-zoom-readout" aria-live="polite">100%</span>' +
+      '<button type="button" data-act="zoom-in" aria-label="Zoom in">+</button>' +
+      '<button type="button" data-act="reset">Reset</button>';
+    var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', 'a2s-frame-svg');
+    svg.setAttribute('height', String(height));
+    svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', 'Isometric 3D structural frame');
+    svg.style.height = height + 'px';
+    var legendWrap = document.createElement('div');
+    legendWrap.innerHTML = legendHTML();
+    var inspector = document.createElement('div');
+    inspector.className = 'a2s-inspector';
+    inspector.setAttribute('aria-live', 'polite');
+    el.appendChild(toolbar);
+    el.appendChild(svg);
+    el.appendChild(legendWrap.firstChild);
+    el.appendChild(inspector);
+
+    var readoutEl = toolbar.querySelector('.a2s-zoom-readout');
+    var presetBtns = {};
+    toolbar.querySelectorAll('[data-preset]').forEach(function (b) { presetBtns[b.getAttribute('data-preset')] = b; });
+
+    function on(target, type, fn, options) {
+      target.addEventListener(type, fn, options);
+      state.listeners.push([target, type, fn, options]);
+    }
+
+    /* ----- projection ----- */
+    function viewDir() {
+      if (state.mode === 'front') return [0, 1, 0];
+      if (state.mode === 'side') return [1, 0, 0];
+      var th = state.theta * Math.PI / 180;
+      return [Math.sin(th), Math.cos(th), 0];
+    }
+
+    function project3(x, y, z) {
+      if (state.mode === 'front') return [x, -z];
+      if (state.mode === 'side') return [y, -z];
+      var th = state.theta * Math.PI / 180;
+      var ph = state.phi * Math.PI / 180;
+      var xr = x * Math.cos(th) - y * Math.sin(th);
+      var yr = x * Math.sin(th) + y * Math.cos(th);
+      return [xr, yr * Math.sin(ph) - z * Math.cos(ph)];
+    }
+
+    /* ----- model: boxes -> faces ----- */
+    // A box is 8 corners; faces are quads with an outward normal.
+    function boxFaces(corners, kind, meta, ghost) {
+      // corners order: 0:(x0,y0,z0) 1:(x1,y0,z0) 2:(x1,y1,z0) 3:(x0,y1,z0)
+      //               4:(x0,y0,z1) 5:(x1,y0,z1) 6:(x1,y1,z1) 7:(x0,y1,z1)
+      var faces = [
+        { pts: [4, 5, 6, 7], n: [0, 0, 1] },   // top
+        { pts: [0, 1, 5, 4], n: [0, -1, 0] }, // y0 side
+        { pts: [2, 3, 7, 6], n: [0, 1, 0] },  // y1 side
+        { pts: [1, 2, 6, 5], n: [1, 0, 0] },  // x1 side
+        { pts: [3, 0, 4, 7], n: [-1, 0, 0] }  // x0 side
+      ];
+      var vd = viewDir();
+      var out = [];
+      faces.forEach(function (f) {
+        var dot = f.n[0] * vd[0] + f.n[1] * vd[1] + f.n[2] * vd[2];
+        var isTop = f.n[2] === 1;
+        var visible;
+        if (state.mode === 'iso') visible = isTop ? (state.phi > 2) : (dot > 0.001);
+        else visible = isTop ? false : (dot > 0.001);
+        if (!visible) return;
+        var pts3 = f.pts.map(function (i) { return corners[i]; });
+        var cen = [0, 0, 0];
+        pts3.forEach(function (p) { cen[0] += p[0] / 4; cen[1] += p[1] / 4; cen[2] += p[2] / 4; });
+        var depth = cen[0] * vd[0] + cen[1] * vd[1] + cen[2] * vd[2] * 0.001;
+        out.push({ pts3: pts3, depth: depth, top: isTop, kind: kind, meta: meta, ghost: !!ghost });
+      });
+      return out;
+    }
+
+    function colBoxCorners(col, z0, z1) {
+      var w = ((col.size && col.size[0]) || 225) / 1000;
+      var h = ((col.size && col.size[1]) || 225) / 1000;
+      var x0 = col.x - w / 2, x1 = col.x + w / 2, y0 = col.y - h / 2, y1 = col.y + h / 2;
+      return [
+        [x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0],
+        [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]
+      ];
+    }
+
+    function beamBoxCorners(bm, z0, z1) {
+      var w = ((bm.size && bm.size[0]) || 225) / 1000;
+      var dx = bm.x2 - bm.x1, dy = bm.y2 - bm.y1;
+      var len = Math.hypot(dx, dy) || 1;
+      var px = -dy / len * w / 2, py = dx / len * w / 2;
+      return [
+        [bm.x1 + px, bm.y1 + py, z0], [bm.x2 + px, bm.y2 + py, z0],
+        [bm.x2 - px, bm.y2 - py, z0], [bm.x1 - px, bm.y1 - py, z0],
+        [bm.x1 + px, bm.y1 + py, z1], [bm.x2 + px, bm.y2 + py, z1],
+        [bm.x2 - px, bm.y2 - py, z1], [bm.x1 - px, bm.y1 - py, z1]
+      ];
+    }
+
+    function floorBounds(floor) {
+      var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      (floor.walls || []).forEach(function (w) {
+        minX = Math.min(minX, w.x1, w.x2); maxX = Math.max(maxX, w.x1, w.x2);
+        minY = Math.min(minY, w.y1, w.y2); maxY = Math.max(maxY, w.y1, w.y2);
+      });
+      if (!isFinite(minX)) { minX = 0; minY = 0; maxX = 10; maxY = 8; }
+      return { minX: minX, minY: minY, maxX: maxX, maxY: maxY };
+    }
+
+    function collectFaces() {
+      var faces = [];
+      var hitLines = [];
+      var storeys = state.project.storeys || [];
+      state.layouts.forEach(function (lay, fi) {
+        var floor = storeys[fi] || { level: fi, height: 3.0, walls: [] };
+        var elev = (floor.level || fi) * (floor.height || 3.0);
+        var h = floor.height || 3.0;
+        var b = floorBounds(floor);
+        // Slab: thin plate at the top of the storey.
+        var slabZ1 = elev + h, slabZ0 = elev + h - 0.15;
+        faces = faces.concat(boxFaces([
+          [b.minX, b.minY, slabZ0], [b.maxX, b.minY, slabZ0], [b.maxX, b.maxY, slabZ0], [b.minX, b.maxY, slabZ0],
+          [b.minX, b.minY, slabZ1], [b.maxX, b.minY, slabZ1], [b.maxX, b.maxY, slabZ1], [b.minX, b.maxY, slabZ1]
+        ], 'slab', { floorIdx: fi }, false));
+        (lay.columns || []).forEach(function (col) {
+          // Every column in the layout is real on its storey, including
+          // "discontinued" ones (real here, no column above). Ghosts are
+          // derived below from columns with no column above.
+          faces = faces.concat(boxFaces(colBoxCorners(col, elev, elev + h), 'column', { col: col, floorIdx: fi }, false));
+          hitLines.push({ col: col, floorIdx: fi, x: col.x, y: col.y, z0: elev, z1: elev + h });
+        });
+        (lay.beams || []).forEach(function (bm) {
+          var d = ((bm.size && bm.size[1]) || 450) / 1000;
+          var z1 = elev + h, z0 = elev + h - d;
+          faces = faces.concat(boxFaces(beamBoxCorners(bm, z0, z1), 'beam', { beam: bm, floorIdx: fi }, false));
+        });
+        // Discontinued ghosts: columns on the floor below with no column above.
+        if (fi > 0) {
+          var below = state.layouts[fi - 1] || { columns: [] };
+          (below.columns || []).forEach(function (bc) {
+            var above = (lay.columns || []).some(function (c) {
+              return Math.hypot(c.x - bc.x, c.y - bc.y) <= 0.15;
+            });
+            if (!above) {
+              faces = faces.concat(boxFaces(colBoxCorners(bc, elev, elev + h), 'column', { col: bc, floorIdx: fi, ghost: true }, true));
+            }
+          });
+        }
+      });
+      faces.sort(function (a, b) { return a.depth - b.depth; }); // far first
+      return { faces: faces, hitLines: hitLines };
+    }
+
+    function faceFill(f) {
+      if (f.kind === 'slab') return f.top ? SLAB : SLAB_EDGE;
+      if (f.ghost) return 'none';
+      if (f.kind === 'beam') return f.top ? '#64748B' : '#475569';
+      var st = f.meta.col && f.meta.col.status;
+      var base = st === 'new' ? BLUE : NAVY;
+      return f.top ? base : shade(base, f.depth);
+    }
+
+    function shade(hex, depth) { return hex; } // flat faces; depth sort gives the 3D read
+
+    function faceStroke(f) {
+      if (f.ghost) return GREY;
+      if (f.kind === 'slab') return SLAB_EDGE;
+      if (f.kind === 'beam') return '#334155';
+      return f.meta.col && f.meta.col.status === 'new' ? BLUE : NAVY;
+    }
+
+    /* ----- render ----- */
+    function render() {
+      var W = svg.clientWidth || (el.clientWidth || 800);
+      var H = height;
+      var data = collectFaces();
+      // Fit: project every 3D point, find bounds.
+      var all = [];
+      state.layouts.forEach(function (lay, fi) {
+        var floor = (state.project.storeys || [])[fi] || { level: fi, height: 3.0, walls: [] };
+        var elev = (floor.level || fi) * (floor.height || 3.0);
+        var h = floor.height || 3.0;
+        var b = floorBounds(floor);
+        [[b.minX, b.minY], [b.maxX, b.minY], [b.maxX, b.maxY], [b.minX, b.maxY]].forEach(function (p) {
+          all.push(project3(p[0], p[1], elev));
+          all.push(project3(p[0], p[1], elev + h));
+        });
+      });
+      if (!all.length) all = [[0, 0], [10, -8]];
+      var minX = Math.min.apply(null, all.map(function (p) { return p[0]; }));
+      var maxX = Math.max.apply(null, all.map(function (p) { return p[0]; }));
+      var minY = Math.min.apply(null, all.map(function (p) { return p[1]; }));
+      var maxY = Math.max.apply(null, all.map(function (p) { return p[1]; }));
+      var bw = Math.max(maxX - minX, 0.5), bh = Math.max(maxY - minY, 0.5);
+      state.fitScale = Math.min((W - 48) / bw, (H - 48) / bh);
+      var S = state.fitScale * state.zoom;
+      var ox = (W - bw * S) / 2 - minX * S;
+      var oy = (H - bh * S) / 2 - minY * S;
+      function px(p) { return fmt(p[0] * S + ox, 1) + ',' + fmt(p[1] * S + oy, 1); }
+
+      var s = '';
+      data.faces.forEach(function (f) {
+        var pts = f.pts3.map(project3).map(px).join(' ');
+        var dash = f.ghost ? ' stroke-dasharray="5 4"' : '';
+        var attrs = '';
+        if (f.kind === 'column' && f.meta.col) {
+          attrs = ' class="a2s-f3-col" data-col-id="' + esc(f.meta.col.id) + '" data-floor="' + f.meta.floorIdx + '"';
+          if (f.meta.ghost) attrs += ' data-ghost="1"';
+        }
+        s += '<polygon points="' + pts + '" fill="' + faceFill(f) + '" stroke="' + faceStroke(f) + '" stroke-width="1"' + dash + attrs + '/>';
+      });
+      // Wide invisible hit lines along each column axis (easy tapping).
+      data.hitLines.forEach(function (hl) {
+        var a = project3(hl.x, hl.y, hl.z0), b2 = project3(hl.x, hl.y, hl.z1);
+        s += '<line class="a2s-f3-col" data-col-id="' + esc(hl.col.id) + '" data-floor="' + hl.floorIdx + '" x1="' + fmt(a[0] * S + ox, 1) + '" y1="' + fmt(a[1] * S + oy, 1) + '" x2="' + fmt(b2[0] * S + ox, 1) + '" y2="' + fmt(b2[1] * S + oy, 1) + '" stroke="transparent" stroke-width="28" pointer-events="stroke"/>';
+      });
+      svg.innerHTML = s;
+      if (readoutEl) readoutEl.textContent = Math.round(state.zoom * 100) + '%';
+      Object.keys(presetBtns).forEach(function (k) {
+        presetBtns[k].setAttribute('aria-pressed', state.mode === k ? 'true' : 'false');
+      });
+      renderInspector();
+    }
+
+    /* ----- inspector + verify ----- */
+    function floorsOf(col) {
+      var floors = [];
+      state.layouts.forEach(function (lay, fi) {
+        if ((lay.columns || []).some(function (c) { return c.id === col.id || Math.hypot(c.x - col.x, c.y - col.y) <= 0.15; })) floors.push(fi);
+      });
+      return floors;
+    }
+
+    function statusWords(col, floorIdx) {
+      if (col.status === 'new') return 'New — starts here';
+      if (col.status === 'discontinued') return 'Discontinued — stops at this floor (no column above)';
+      return 'Continuing';
+    }
+
+    function renderInspector() {
+      var sel = state.selected;
+      if (!sel) {
+        inspector.innerHTML = '<h3>Column inspector</h3><p style="margin:0;color:#6B7280">Select a column in the frame to see its details.</p>';
+        return;
+      }
+      var col = sel.col;
+      var size = col.size || ((state.project.prefs && state.project.prefs.colSize) || [225, 225]);
+      var floors = floorsOf(col).map(function (fi) {
+        var f = (state.project.storeys || [])[fi];
+        return f ? f.name : ('Floor ' + (fi + 1));
+      }).join(', ');
+      var verified = !!state.verified[col.id];
+      var isNew = col.status === 'new';
+      var s = '<h3>Column ' + esc(col.id) + '</h3><dl>' +
+        '<dt>Status</dt><dd>' + esc(statusWords(col, sel.floorIdx)) + (verified ? ' — verified by engineer' : '') + '</dd>' +
+        '<dt>Size</dt><dd>' + size[0] + ' &times; ' + size[1] + ' mm</dd>' +
+        '<dt>Floors</dt><dd>' + esc(floors || '—') + '</dd>' +
+        '<dt>Position</dt><dd>' + fmt(col.x, 2) + ' m, ' + fmt(col.y, 2) + ' m</dd>';
+      if (isNew) {
+        s += '<dt>Support below</dt><dd>' + (col.onBeamBelow ? 'Beam below — needs verification' : 'No beam below found') + '</dd>';
+      }
+      s += '</dl>';
+      if (isNew && !verified) {
+        s += '<button type="button" data-act="verify">Verify beam below</button>' +
+          '<p style="margin:8px 0 0;color:#6B7280;font-size:13px">Confirms a beam on the floor below carries this column. The verified state is saved and shown in the plan, report and export.</p>';
+      } else if (isNew && verified) {
+        s += '<p style="margin:0;color:#15803D">Verified — supported by the beam below.</p>';
+      }
+      inspector.innerHTML = s;
+      var vb = inspector.querySelector('[data-act="verify"]');
+      if (vb) on(vb, 'click', function () { verifyBeam(col, sel.floorIdx); });
+    }
+
+    function toast(msg) {
+      if (opts.onToast) return opts.onToast(msg);
+      if (A2S.toast) return A2S.toast(msg);
+    }
+
+    function verifyBeam(col, floorIdx) {
+      state.verified[col.id] = true;
+      if (opts.onVerifyBeam) {
+        opts.onVerifyBeam(col, floorIdx);
+      } else if (A2S.store && A2S.store.getProject && A2S.store.saveProject) {
+        try {
+          var p = A2S.store.getProject(state.project.id);
+          if (p) {
+            p.overrides = p.overrides || {};
+            p.overrides.verifiedNewColumns = p.overrides.verifiedNewColumns || [];
+            if (p.overrides.verifiedNewColumns.indexOf(col.id) === -1) p.overrides.verifiedNewColumns.push(col.id);
+            p.updatedAt = new Date().toISOString();
+            A2S.store.saveProject(p);
+          }
+        } catch (err) { /* store unavailable — local state still updates */ }
+      }
+      toast('Column ' + col.id + ' verified — supported by the beam below.');
+      render();
+    }
+
+    /* ----- controls ----- */
+    function setPreset(mode) {
+      state.mode = mode;
+      if (mode === 'iso') { state.theta = 45; state.phi = 35; }
+      if (mode === 'front') { state.theta = 0; state.phi = 0; }
+      if (mode === 'side') { state.theta = 90; state.phi = 0; }
+      render();
+    }
+
+    on(toolbar.querySelector('[data-act="zoom-in"]'), 'click', function () {
+      state.zoom = Math.min(4, state.zoom * 1.25); render();
+    });
+    on(toolbar.querySelector('[data-act="zoom-out"]'), 'click', function () {
+      state.zoom = Math.max(0.25, state.zoom / 1.25); render();
+    });
+    on(toolbar.querySelector('[data-act="reset"]'), 'click', function () {
+      state.zoom = 1; state.mode = 'iso'; state.theta = 45; state.phi = 35; render();
+    });
+    Object.keys(presetBtns).forEach(function (k) {
+      on(presetBtns[k], 'click', function () { setPreset(k); });
+    });
+
+    // Drag to rotate (background); click a column to inspect it.
+    on(svg, 'pointerdown', function (e) {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      state.drag = { x: e.clientX, y: e.clientY, theta: state.theta, phi: state.phi, moved: false };
+      try { svg.setPointerCapture(e.pointerId); } catch (err) { /* older browsers */ }
+    });
+    on(svg, 'pointermove', function (e) {
+      if (!state.drag) return;
+      var dx = e.clientX - state.drag.x, dy = e.clientY - state.drag.y;
+      if (Math.abs(dx) + Math.abs(dy) > 3) state.drag.moved = true;
+      if (!state.drag.moved) return;
+      state.mode = 'iso';
+      state.theta = state.drag.theta + dx * 0.4;
+      state.phi = Math.max(5, Math.min(80, state.drag.phi - dy * 0.3));
+      render();
+    });
+    on(svg, 'pointerup', function (e) {
+      var d = state.drag;
+      state.drag = null;
+      if (d && !d.moved) {
+        var t = e.target.closest ? e.target.closest('[data-col-id]') : null;
+        if (t && !t.getAttribute('data-ghost')) {
+          var id = t.getAttribute('data-col-id');
+          var fi = Number(t.getAttribute('data-floor'));
+          var col = null;
+          (state.layouts[fi] && state.layouts[fi].columns || []).forEach(function (c) { if (c.id === id) col = c; });
+          if (col) {
+            state.selected = { col: col, floorIdx: fi };
+            if (opts.onColumnClick) opts.onColumnClick(col, fi);
+            renderInspector();
+          }
+        }
+      }
+    });
+    on(svg, 'pointercancel', function () { state.drag = null; });
+
+    render();
+    if (typeof requestAnimationFrame !== 'undefined') {
+      requestAnimationFrame(function () { if (el._a2sFrame === state) render(); });
+    }
+
+    function destroy() {
+      state.listeners.forEach(function (l) {
+        try { l[0].removeEventListener(l[1], l[2], l[3]); } catch (err) { /* already gone */ }
+      });
+      state.listeners = [];
+      if (el._a2sFrame === state) delete el._a2sFrame;
+      el.innerHTML = '';
+    }
+
+    return {
+      setLayouts: function (layouts) { state.layouts = normLayouts(layouts); render(); },
+      select: function (colId, floorIdx) {
+        var lay = state.layouts[floorIdx || 0] || {};
+        var col = (lay.columns || []).find(function (c) { return c.id === colId; }) || null;
+        if (col) { state.selected = { col: col, floorIdx: floorIdx || 0 }; renderInspector(); }
+      },
+      destroy: destroy
+    };
+  }
+
+  A2S.frame3d = { renderFrame: renderFrame };
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = A2S.frame3d;
+})();

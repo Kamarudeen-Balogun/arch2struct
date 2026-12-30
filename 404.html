@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Redirecting… — Arch2Struct</title>
+<noscript><meta http-equiv="refresh" content="0; url=index.html"></noscript>
+<script>
+(function () {
+  var hash = location.hash || '';
+  var path = location.pathname || '';
+  var base = '/';
+  // GitHub Pages serves this file for unknown paths under /arch2struct/.
+  var m = path.match(/^(.*?\/arch2struct\/)/);
+  if (m) {
+    base = m[1];
+  } else {
+    // Fall back to the directory this file was served from.
+    base = path.replace(/[^\/]*$/, '');
+  }
+  location.replace(base + 'index.html' + hash);
+})();
+</script>
+</head>
+<body>
+<p>Redirecting to <a href="index.html">Arch2Struct</a>…</p>
+</body>
+</html>

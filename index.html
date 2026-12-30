@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arch2Struct — Turn an architectural plan into a structural layout</title>
+<meta name="description" content="Arch2Struct turns an architectural DXF plan into a structural layout proposal — columns, beams and a ProtaStructure-ready export. Proposal only: no analysis, design or detailing in v1.">
+<link rel="stylesheet" href="css/main.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="logo" href="#/" aria-label="Arch2Struct home">Arch2Struct</a>
+    <button id="nav-toggle" class="nav-toggle" type="button" aria-expanded="false" aria-controls="topnav" aria-label="Open menu">☰</button>
+    <nav class="topnav" id="topnav" aria-label="Main navigation">
+      <a href="#/" data-route="">Product</a>
+      <a href="#/how" data-route="how">How it works</a>
+      <a href="#/examples" data-route="examples">Examples</a>
+      <a href="#/faq" data-route="faq">FAQ</a>
+      <a href="#/signin" data-route="signin" id="signin-link">Sign in</a>
+    </nav>
+  </div>
+</header>
+
+<aside class="sidebar" id="sidebar" aria-label="App navigation">
+  <nav class="sidebar-nav">
+    <a href="#/app" data-route="app">Dashboard</a>
+    <a href="#/app/new" data-route="app/new">New project</a>
+    <a href="#/app/settings" data-route="app/settings">Settings</a>
+  </nav>
+  <div class="sidebar-footer">
+    <button id="signout-btn" class="btn btn-ghost btn-block" type="button">Sign out</button>
+  </div>
+</aside>
+
+<main id="view" tabindex="-1" aria-live="polite"></main>
+
+<footer class="site-footer">
+  <div class="footer-inner">
+    <nav aria-label="Footer">
+      <a href="#/">Product</a>
+      <a href="#/how">How it works</a>
+      <a href="#/examples">Examples</a>
+      <a href="#/faq">FAQ</a>
+    </nav>
+    <p>Arch2Struct v1 — a structural layout <strong>proposal</strong> tool. No analysis, no design, no detailing. An engineer must review every proposal before use.</p>
+  </div>
+</footer>
+
+<nav class="bottombar" id="bottombar" aria-label="App navigation">
+  <a href="#/app" data-route="app">Dashboard</a>
+  <a href="#/app/new" data-route="app/new">New project</a>
+  <a href="#/app/settings" data-route="app/settings">Settings</a>
+</nav>
+
+<div id="toasts" aria-live="polite" aria-label="Notifications"></div>
+<div id="modal-root"></div>
+
+<script src="js/geometry.js"></script>
+<script src="js/dxf.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/data.js"></script>
+<script src="js/ifc.js"></script>
+<script src="js/dxfexport.js"></script>
+<script src="js/planview.js"></script>
+<script src="js/frame3d.js"></script>
+<script src="js/store.js"></script>
+<script src="js/views-public.js"></script>
+<script src="js/views-app.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

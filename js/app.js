@@ -1,0 +1,317 @@
+/* Arch2Struct v1 — js/app.js
+   Hash router + shell wiring + boot. Owns: A2S.navigate, A2S.toast,
+   A2S.confirm (in-app modal, never window.confirm), nav active states,
+   sign-out, scroll-to-top on route change.
+   Guard: if a view module failed to load, the view shows a plain error
+   naming the missing module. */
+(function () {
+  'use strict';
+
+  var A2S = window.A2S = window.A2S || {};
+  if (!A2S.routes) A2S.routes = {};
+
+  var viewEl = null;
+  var toastsEl = null;
+  var modalRoot = null;
+  var navToggle = null;
+  var topnav = null;
+  var signinLink = null;
+  var signoutBtn = null;
+
+  /* ---------------- navigation ---------------- */
+  function navigate(hash) {
+    if (!hash) hash = '#/';
+    if (hash.charAt(0) !== '#') hash = '#' + hash;
+    if (window.location.hash === hash) {
+      route(); // same hash: re-render
+    } else {
+      window.location.hash = hash;
+    }
+  }
+
+  /* ---------------- toasts ---------------- */
+  var TOAST_ICONS = { success: '✓', error: '✕', warn: '⚠', info: 'ℹ' };
+
+  function toast(msg, type) {
+    type = type || 'info';
+    if (!toastsEl) return;
+    var el = document.createElement('div');
+    el.className = 'toast toast-' + type;
+    el.setAttribute('role', 'status');
+    var icon = document.createElement('span');
+    icon.className = 'toast-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.textContent = TOAST_ICONS[type] || TOAST_ICONS.info;
+    var text = document.createElement('span');
+    text.textContent = msg;
+    var close = document.createElement('button');
+    close.type = 'button';
+    close.setAttribute('aria-label', 'Dismiss notification');
+    close.textContent = '✕';
+    close.addEventListener('click', function () { removeToast(el); });
+    el.appendChild(icon);
+    el.appendChild(text);
+    el.appendChild(close);
+    toastsEl.appendChild(el);
+    var timer = setTimeout(function () { removeToast(el); }, 4500);
+    el._toastTimer = timer;
+  }
+
+  function removeToast(el) {
+    if (el._toastTimer) clearTimeout(el._toastTimer);
+    if (el.parentNode) el.parentNode.removeChild(el);
+  }
+
+  /* ---------------- confirm modal (never window.confirm) ---------------- */
+  function confirmDialog(title, message) {
+    return new Promise(function (resolve) {
+      if (!modalRoot) { resolve(false); return; }
+      var overlay = document.createElement('div');
+      overlay.className = 'modal-overlay';
+      var modal = document.createElement('div');
+      modal.className = 'modal';
+      modal.setAttribute('role', 'alertdialog');
+      modal.setAttribute('aria-modal', 'true');
+      var h = document.createElement('h2');
+      h.textContent = title;
+      var p = document.createElement('p');
+      p.textContent = message;
+      var actions = document.createElement('div');
+      actions.className = 'modal-actions';
+      var cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = 'btn btn-ghost';
+      cancelBtn.textContent = 'Cancel';
+      var okBtn = document.createElement('button');
+      okBtn.type = 'button';
+      okBtn.className = 'btn btn-danger';
+      okBtn.textContent = 'Confirm';
+      actions.appendChild(cancelBtn);
+      actions.appendChild(okBtn);
+      modal.appendChild(h);
+      modal.appendChild(p);
+      modal.appendChild(actions);
+      overlay.appendChild(modal);
+      modalRoot.appendChild(overlay);
+
+      var done = false;
+      function finish(value) {
+        if (done) return;
+        done = true;
+        if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+        document.removeEventListener('keydown', onKey, true);
+        resolve(value);
+      }
+      function onKey(ev) {
+        if (ev.key === 'Escape') { ev.stopPropagation(); finish(false); }
+      }
+      document.addEventListener('keydown', onKey, true);
+      cancelBtn.addEventListener('click', function () { finish(false); });
+      okBtn.addEventListener('click', function () { finish(true); });
+      okBtn.focus();
+    });
+  }
+
+  /* ---------------- routing ---------------- */
+  function parseHash() {
+    var raw = (window.location.hash || '').replace(/^#\/?/, '');
+    raw = raw.split('?')[0];
+    if (!raw) return { segments: [], path: '' };
+    return { segments: raw.split('/').filter(function (s) { return s !== ''; }), path: raw };
+  }
+
+  function matchRoute(segments) {
+    var best = null;
+    Object.keys(A2S.routes).forEach(function (pattern) {
+      var parts = pattern === '' ? [] : pattern.split('/');
+      if (parts.length !== segments.length) return;
+      var params = {};
+      for (var i = 0; i < parts.length; i++) {
+        if (parts[i].charAt(0) === ':') {
+          params[parts[i].slice(1)] = decodeURIComponent(segments[i]);
+        } else if (parts[i] !== segments[i]) {
+          return;
+        }
+      }
+      best = { pattern: pattern, handler: A2S.routes[pattern], params: params };
+    });
+    return best;
+  }
+
+  function missingModuleMessage(routePath) {
+    var isInternal = routePath === 'app' || routePath.indexOf('app/') === 0;
+    var moduleName, expected;
+    if (isInternal) {
+      moduleName = 'js/views-app.js';
+      expected = 'internal routes (#/app…)';
+    } else {
+      moduleName = 'js/views-public.js';
+      expected = 'public routes';
+    }
+    var loaded = isInternal
+      ? Object.keys(A2S.routes).some(function (k) { return k === 'app' || k.indexOf('app/') === 0; })
+      : !!A2S._publicLoaded;
+    if (loaded) return null;
+    return { module: moduleName, expected: expected };
+  }
+
+  function showError(title, message) {
+    if (!viewEl) return;
+    viewEl.innerHTML = '';
+    var box = document.createElement('div');
+    box.className = 'error-box';
+    var h = document.createElement('h2');
+    h.textContent = title;
+    var p = document.createElement('p');
+    p.textContent = message;
+    var link = document.createElement('a');
+    link.className = 'btn btn-secondary';
+    link.href = '#/';
+    link.textContent = 'Back to home';
+    box.appendChild(h);
+    box.appendChild(p);
+    box.appendChild(link);
+    viewEl.appendChild(box);
+  }
+
+  function makeCtx(params) {
+    return {
+      params: params || {},
+      store: A2S.store || null,
+      navigate: navigate,
+      toast: toast,
+      confirm: confirmDialog
+    };
+  }
+
+  function route() {
+    if (!viewEl) return;
+    closeMobileNav();
+    var parsed = parseHash();
+    var segments = parsed.segments;
+    var path = parsed.path;
+    var isInternal = segments[0] === 'app';
+
+    // Store must exist for any route that needs a session or projects.
+    if (!A2S.store) {
+      updateShell(path, false);
+      showError('Arch2Struct could not start',
+        'The store module (js/store.js) did not load. Check that the file exists and that no earlier script failed.');
+      window.scrollTo(0, 0);
+      return;
+    }
+
+    var session = A2S.store.getSession();
+    updateShell(path, !!session);
+
+    // Internal routes require a session.
+    if (isInternal && !session) {
+      navigate('#/signin');
+      return;
+    }
+
+    var match = matchRoute(segments);
+    if (!match) {
+      var missing = missingModuleMessage(path);
+      if (missing) {
+        showError('This page could not load',
+          'The ' + missing.expected + ' are provided by ' + missing.module + ', which did not load. ' +
+          'Check that the file exists and that no earlier script failed, then reload the page.');
+      } else {
+        showError('Page not found',
+          'There is no page at "#/' + path + '". Use the navigation above to find what you need.');
+      }
+      window.scrollTo(0, 0);
+      return;
+    }
+
+    try {
+      viewEl.innerHTML = '';
+      match.handler(viewEl, makeCtx(match.params));
+    } catch (err) {
+      showError('Something went wrong on this page',
+        'The view for "#/' + path + '" failed to render (' + (err && err.message ? err.message : err) + '). ' +
+        'Reload the page; if it keeps happening, the route’s module may have failed to load.');
+    }
+    window.scrollTo(0, 0);
+  }
+
+  /* ---------------- shell wiring ---------------- */
+  function setActiveLinks(container, path) {
+    if (!container) return;
+    var links = container.querySelectorAll('[data-route]');
+    links.forEach(function (a) {
+      var r = a.getAttribute('data-route');
+      var active = false;
+      if (r === '') active = (path === '');
+      else active = (path === r || path.indexOf(r + '/') === 0);
+      if (active) a.classList.add('active');
+      else a.classList.remove('active');
+    });
+  }
+
+  function updateShell(path, signedIn) {
+    var isInternal = path === 'app' || path.indexOf('app/') === 0;
+    document.body.classList.toggle('signed-in', !!signedIn);
+    document.body.classList.toggle('internal', isInternal);
+    if (signinLink) {
+      if (signedIn) {
+        signinLink.textContent = 'Dashboard';
+        signinLink.setAttribute('href', '#/app');
+        signinLink.setAttribute('data-route', 'app');
+      } else {
+        signinLink.textContent = 'Sign in';
+        signinLink.setAttribute('href', '#/signin');
+        signinLink.setAttribute('data-route', 'signin');
+      }
+    }
+    setActiveLinks(topnav, path);
+    setActiveLinks(document.getElementById('sidebar'), path);
+    setActiveLinks(document.getElementById('bottombar'), path);
+  }
+
+  function closeMobileNav() {
+    if (topnav) topnav.classList.remove('open');
+    if (navToggle) navToggle.setAttribute('aria-expanded', 'false');
+  }
+
+  function signOut() {
+    if (A2S.store) A2S.store.clearSession();
+    toast('Signed out.');
+    navigate('#/');
+  }
+
+  function boot() {
+    viewEl = document.getElementById('view');
+    toastsEl = document.getElementById('toasts');
+    modalRoot = document.getElementById('modal-root');
+    navToggle = document.getElementById('nav-toggle');
+    topnav = document.getElementById('topnav');
+    signinLink = document.getElementById('signin-link');
+    signoutBtn = document.getElementById('signout-btn');
+
+    if (navToggle && topnav) {
+      navToggle.addEventListener('click', function () {
+        var open = topnav.classList.toggle('open');
+        navToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+      });
+      topnav.addEventListener('click', function (ev) {
+        if (ev.target && ev.target.tagName === 'A') closeMobileNav();
+      });
+    }
+    if (signoutBtn) signoutBtn.addEventListener('click', signOut);
+
+    window.addEventListener('hashchange', route);
+    route();
+  }
+
+  A2S.navigate = navigate;
+  A2S.toast = toast;
+  A2S.confirm = confirmDialog;
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', boot);
+  } else {
+    boot();
+  }
+})();
