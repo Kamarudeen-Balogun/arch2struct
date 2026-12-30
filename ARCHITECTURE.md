@@ -122,27 +122,103 @@ Yours-vs-standard is stated in report/frame/export wherever they differ.
 ## Engine rules (js/engine.js — `generateLayout(project, prefs)`)
 
 Input: a Floor's walls + rooms + prefs. Output:
-`{ columns: [Col], beams: [Beam], warnings: [Warning], stats: {columns,
-beams, longestSpan, shortestSpan} }` where
-`Warning = { level: "warn"|"info", code, message }`.
+`{ columns: [Col], beams: [Beam], warnings: [Warning], rejected: [Rejected],
+stats: {columns, beams, longestSpan, shortestSpan} }` where
+`Warning = { level: "warn"|"info", code, message }` and
+`Rejected = { x, y, reason, reasonText }` (why a candidate was NOT a column).
+Every Col carries `reason` + `reasonText` (why it IS a column).
 
 1. Candidates = wall intersections + wall corners + wall endpoints, snapped
    to a 0.05 m grid, deduplicated. A candidate inside a High-weight room
    polygon (not on a wall line) is forbidden; inside Medium/Low, penalised
    by weight × distance into the room. Candidates on wall lines/corners are
    preferred (cost 0).
-2. Greedy cover, largest room first (Mondal/Eelish): walk rooms in descending
-   area; place columns at the room's corners/intersections so that every beam
-   span along a wall line is within [minSpan, maxSpan]; never place a column
-   whose only purpose is to split an already-compliant span. NEVER add a
-   column to fix a span without a real reason; NEVER place a column mid-room
-   in a High-weight room. Fewer columns is better, but never at the cost of
-   an over-long span.
+2. NECESSITY RULE (selectColumns) — a column exists only where it is
+   structurally needed to carry the spans and support the frame, never
+   because a wall happens to end there. The old rule ("a column at every
+   free wall endpoint, every corner/turn and every T/cross junction")
+   gave 39/62/62 columns on the owner's real drawing — 62 over the 15–45
+   target on the upper floors, with columns standing on partition stubs
+   and door lines that carry nothing. The necessity rule gives 22/26/26
+   on the same drawing (74 total), every kept column carrying a named
+   reason. Measured breaks that make the rule principled, not tuned:
+   structural wall runs are ≥ 6.0 m and the longest non-structural run
+   is 5.35 m on the upper floors (break 5.35 → 9.6 m), so maxSpan =
+   6.0 m (BS 8110) selects exactly the frame lines; secondary lines
+   sit exactly 0.60 m from their primary wall line (next independent
+   parallel is 1.45 m away), so a 0.60 m band with ≥ 1.0 m overlap
+   identifies them. Selection order:
+   a. Secondary-line candidates are REJECTED (moved onto the primary
+      wall line, never selected at their own position): a line 0.60 m
+      off a structural wall line, overlapping it ≥ 1.0 m, is a door/
+      window line — the tutor's door-clash case (Dubeke Consultz,
+      "Complete Building (Structural) Design On Prota Structure (Best
+      For Beginners)": the column on grid C is moved because it clashes
+      with a door on the first floor; a beam is cantilevered to the edge
+      to receive it at the first floor, the original marked
+      discontinued, the moved one new). The engine has no door geometry
+      (the parser skips door blocks), so this geometric form is the
+      implementable check; a true door-position check needs parser work
+      and is a follow-up, not something to pretend exists.
+   b. Frame nodes — a candidate where two structural runs cross — are
+      kept (frame-node): the frame's corners and intersections.
+   c. Structural-run ends (exact endpoint match) are kept
+      (beam-line-end): the end of a beam line.
+   d. Hull vertices that are turns or free ends are kept (frame-node):
+      the outer frame's corners.
+   e. Jog corners — a junction ON a structural run whose cross wall
+      runs to a hull vertex — are kept (jog-corner): the wall steps
+      (the real 0.60 m side-wall step and 0.45 m north-facade step on
+      the owner's drawing), and without them the outer wall segments
+      lose their edge beams.
+   f. Span supports — per structural run, worst gap first, junction-
+      first then nearest midpoint — are kept (span-support): each one
+      splits a named over-max gap (e.g. "splits 6.65 m gap on h:11.75
+      0.4-28.65 (28.25m) into 2.85 m + 3.8 m"). If no candidate exists
+      on a run, the over-max span stays and is WARNED — the engine
+      never invents a column to fix it.
+   Rejected candidates carry a reason: secondary-move, interior-free-
+   end, partition-corner, partition-junction, not-needed. Kept columns
+   carry reason + reasonText, and the layout returns a `rejected` array
+   so the report can say, per floor, why each kept column is needed
+   and which removed columns were redundant and why.
+   ALTERNATIVES CONSIDERED (measured on the real drawing, upper floors
+   — columns / beams / longest / over-max / under-min):
+   - A column-at-every-junction (old rule): 62/77/6.65/2/34 — over
+     target, columns on partition stubs and door lines.
+   - B tutor's redistribution: same columns as the necessity rule on
+     this drawing; differs in process (each move recorded
+     discontinued→new, engineer decides where no receiver exists).
+   - C minimum-spacing merge ≤ 0.60 m: 44/53/5.25/0/20 — in range but
+     a count cut: merging the jog pairs deletes the north-middle beams
+     (the span is "fixed" by deleting beams), keeps purposeless
+     partition-stub junctions, drops/keeps by distance lottery.
+   - D1 necessity strict (no jog corners): 24/28/6.65/2/0 — leaves the
+     outer wall segments beam-less (only one column each).
+   - D2 necessity + jog corners (THIS RULE): 26/32/6.65/2/2 — complete
+     frame, every outer wall segment has an edge beam; the two
+     under-min warnings are the 0.6 m spine segments across the side-
+     wall jogs (continuous-beam artifacts, explained in the warning).
+   - F D2 + 0.50 m jog-bridge: 28/34/5.85/0/2 — bridges the 0.45 m
+     gap to the north-middle wall, clearing the over-max spans, but
+     adds columns at positions the cleaned plan does not contain.
+     Strongest alternative; a judgement call for the owner.
+   The tutor's pattern is honoured, not deleted: a new column upstairs
+   is valid where a beam below is designed to receive it. On the
+   owner's drawing the first floor has 6 such justified beam-supported
+   new columns (all on the ground spine beams); the other 19 new
+   columns have no beam below and are WARNED, never deleted — the
+   ground floor is parking with a different grid, so those walls need
+   transfer/cantilever beams (analysis Phase B). No true cantilever
+   case exists on this drawing; the closest is (28.05, 11.75), 0.15 m
+   past the last ground beam end (tolerance boundary), warned NO-BEAM.
 3. Beams: connect adjacent columns along wall lines (same x or same y, no
    wall gap between them). Beam span = distance between the two columns.
    A beam segment longer than maxSpan is a warning ("over {maxSpan} m max —
    consider an intermediate column") — the engine does NOT silently add a
-   column; it warns and lets the engineer decide.
+   column; it warns and lets the engineer decide. A beam under minSpan
+   whose endpoint is a jog-corner carries the note "Short segment of a
+   continuous beam across a wall jog, not a standalone span."
 4. Multi-storey continuity (per column position, tolerance 0.15 m):
    - column on floor N with a column below on floor N−1 → "continuing".
    - column on floor N with NO column below → "new": valid ONLY if a beam
@@ -165,12 +241,12 @@ the WALLS, never the figures):
 
 | Project | Floors | Target figures (computed by engine) |
 |---|---|---|
-| 3-bedroom bungalow | 1 | 18 columns, 26 beam spans, longest span 5.6 m |
-| 3-storey block — Alagbaka | 3 | 18/18/18 columns = 54 total, 26 spans/floor, longest 5.6 m |
-| 2-storey duplex, open-plan ground floor | 2 | 14/14 columns, sitting/dining column-free |
+| 3-bedroom bungalow | 1 | 15 columns, 21 beam spans, longest span 5.6 m |
+| 3-storey block — Alagbaka | 3 | 15/15/15 columns = 45 total, 21 spans/floor, longest 5.6 m |
+| 2-storey duplex, open-plan ground floor | 2 | 12/12 columns, sitting/dining column-free |
 | Terrace house (party walls) | 2 | 11/11 columns |
-| L-shaped bungalow | 1 | 15 columns, longest span 5.6 m |
-| First-floor hall over open ground floor | 2 | 17/17 columns = 34 total, 22 beams ground / 24 first, longest 6.0 m, shortest 2.5 m; C18 starts at first floor over a corridor transfer beam because the hall beam would otherwise span 7.0 m (split 3.5 + 3.5 m); C2 stops where the hall opens above |
+| L-shaped bungalow | 1 | 13 columns, longest span 5.6 m |
+| First-floor hall over open ground floor | 2 | 9/12 columns = 21 total, 12 beams ground / 15 first, longest 6.0 m, shortest 3.0 m ground / 2.5 m first; three new columns on the hall beam line — the middle one (6, 3.5) over the ground-floor spine beam, splitting the 7.0 m hall beam 3.5 + 3.5 m, the two end ones warned (no beam below); none discontinued |
 
 Bungalow rooms (12 m × 9 m; reworked 30 Dec 2026 so no span is under the
 2.5 m min span — the brief's 5.0×4.5 sitting room did not fit that rule):
@@ -178,17 +254,19 @@ Sitting Room 4.0×5.9 High, Dining 2.5×3.4 High, Bedroom 1 4.0×3.1,
 Bedroom 2 2.5×3.1, Bedroom 3 5.5×2.5 Medium, Kitchen 2.5×3.4 Low,
 Toilet 3.0×3.4 Low, Corridor 8.0×2.5 Low. All room sizes are the honest
 wall loops, computed from the drawn geometry.
-The hall example: the new column MUST sit over a corridor beam (Low-weight
-room, never the sitting room) and the reason (7.0 m → 3.5 + 3.5 m) must be
-shown wherever the column is shown. The discontinued column is shown on the
-upper floor as a labelled ghost ("discontinued — stops below"), never as a
-real column. Reworked 30 Dec 2026: the old 8.0 m figures could not be clean
-(end stubs 2.0 m from the outer walls, corridor band 1.0 m deep — exhaustive
-search, 2,304 combos, 0 pass), so the figures changed to a 7.0 m beam 2.5 m
-from each outer wall with a 2.5 m corridor band; every span is now within
-2.5–6.0 m on both floors and the hall passes the min-span assertion like
-every other sample. Do not "fix" the hall by adding columns or moving the
-beam without re-checking every hall assertion.
+The hall example: the middle new column MUST sit over a corridor beam
+(Low-weight room, never the sitting room) and the reason (7.0 m → 3.5 +
+3.5 m) must be shown wherever the column is shown. The two end new
+columns have no beam below and are warned (they need transfer beams).
+No column is discontinued on the hall — the ground floor has no column
+at (2.5, 0), so there is no ghost upstairs. Reworked 30 Dec 2026: the
+old 8.0 m figures could not be clean (end stubs 2.0 m from the outer
+walls, corridor band 1.0 m deep — exhaustive search, 2,304 combos, 0
+pass), so the figures changed to a 7.0 m beam 2.5 m from each outer wall
+with a 2.5 m corridor band; every span is now within 2.5–6.0 m on both
+floors and the hall passes the min-span assertion like every other
+sample. Do not "fix" the hall by adding columns or moving the beam
+without re-checking every hall assertion.
 
 ## DXF parsing (js/dxf.js — `parseDXF(text)`)
 
@@ -277,7 +355,8 @@ AC1018, 32 layers, 6,150 entities, A-WALL's 285 LINEs, `line` layer
 3,799 wall segments, 0 warnings). The raw double-line drawing on its own
 would propose ~639 columns per floor — that is what the cleanup step
 (`js/cleanup.js`, see “Wall cleanup”) exists for: after cleanup the same
-drawing gives 39/62/62 columns. Test: `node test/dwg-smoke.mjs`.
+drawing gives 22/26/26 columns (74 total, 90 beam spans) under the
+necessity rule in js/engine.js. Test: `node test/dwg-smoke.mjs`.
 
 ## Exports (the ProtaStructure contract — from the research report)
 

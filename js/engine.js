@@ -1,7 +1,10 @@
 /* Arch2Struct MVP — js/engine.js
  * Placement engine. PURE and deterministic: same input -> same output.
  * No randomness, no Date, no DOM.
- *   generateLayout(floor, prefs) -> { columns, beams, warnings, stats }
+ *   generateLayout(floor, prefs) -> { columns, beams, warnings, rejected, stats }
+ *     Columns carry .reason / .reasonText (why each kept column is
+ *     needed); `rejected` lists every candidate NOT placed, with its
+ *     reason. See selectColumns() for the necessity rule.
  *   checkContinuity(layoutsByFloor) -> layouts with column status
  *     (continuing / new / discontinued) and per-floor ghosts.
  *   roomTypeFromLabel(text) -> room type string.
@@ -18,6 +21,9 @@
   var GRID = 0.05;          // candidate snap grid (m)
   var CONTINUITY_TOL = 0.15; // m: same-position tolerance across floors
   var BEAM_SUPPORT_TOL = 0.15; // m: beam passes under a new column
+  var SECONDARY_OFFSET = 0.60; // m: a door/window line sits this far off its wall
+  var SECONDARY_OVERLAP = 1.0; // m: min overlap of a secondary line with its wall line
+  var TOL = 0.011;           // m: exact-match tolerance on the 0.05 m grid
 
   // BS 8110 standards (never invented — see ARCHITECTURE.md).
   var STANDARDS = {
@@ -330,16 +336,395 @@
     return cands;
   }
 
-  function isCornerOrJunction(c) {
-    if (c.dirs.length === 1) return true; // free wall endpoint
-    if (c.dirs.length >= 3) return true;  // T / cross junction
-    if (c.dirs.length === 2) {
-      // Corner if the two directions are not collinear (a turn),
-      // or the two directions point the same way (dead-end overlap).
+  function candidateClass(c) {
+    if (c.dirs.length === 0) return 'none';
+    if (c.dirs.length === 1) return 'free-end';
+    if (c.dirs.length >= 3) return 'junction';
+    var d = geometry.dot(c.dirs[0], c.dirs[1]);
+    return Math.abs(d) < 1 - 1e-6 ? 'corner' : 'pass-through';
+  }
+
+  // ------------------------------------------------------- necessity rule
+  /**
+   * PLACEMENT RULE (necessity, not every-junction) — measured on the
+   * owner's real drawing (3-storey apartment block, ground-floor
+   * parking) and checked against Eelish/Mondal (columns at wall
+   * intersections/corners), BS 8110 span limits and the owner's
+   * aesthetics rule (columns in walls, corners and party walls, never
+   * mid-room; no beam in a High-weight room).
+   *
+   * A column is placed ONLY where it is needed to carry the spans and
+   * support the frame. Every kept column carries a reason
+   * (frame-node / beam-line-end / span-support / jog-corner); every
+   * rejected candidate carries a reason too (see `rejected`).
+   *
+   * 1. WALL RUNS. A wall run is a maximal collinear connected interval
+   *    on one axis line. A run is STRUCTURAL when its length is at
+   *    least maxSpan (6.0 m): it is at least one maximum beam span long
+   *    and must be treated as a frame/beam line needing support. On the
+   *    real drawing the measured break in run lengths is 5.35 m -> 9.6 m,
+   *    so the 6.0 m threshold is not knife-edge.
+   * 2. FRAME NODES. Intersections of two structural runs.
+   * 3. BEAM-LINE ENDS. Ends of structural runs (a beam line needs end
+   *    support) and outer-wall corners/ends on the building outline.
+   * 4. JOG CORNERS. A junction ON a structural run whose cross wall
+   *    runs to a building-outline vertex: the outer wall steps there,
+   *    the edge beam changes line and needs an end column.
+   * 5. SPAN SUPPORTS. Walk each structural run between selected
+   *    columns; a gap over maxSpan takes the best existing candidate
+   *    on that run (junction first, nearest the gap midpoint). If no
+   *    candidate exists the over-max span is WARNED, never fixed by
+   *    inventing a position. A support's reason states the FINAL spans
+   *    beside it: the greedy loop can split the same gap twice, so the
+   *    reason is rewritten after selection from the final neighbour
+   *    columns (e.g. ground (17.4, 7) first splits an 8.1 m gap into
+   *    1.45 m + 6.65 m, but (22.65, 7) then splits the 6.65 m side, so
+   *    the final reason reads 1.45 m + 5.25 m).
+   * 6. DOOR/OPENING CLASH (tutor's move). A short run parallel to a
+   *    structural wall LINE, within 0.60 m of it and overlapping it by
+   *    at least 1.0 m, is a secondary line — the door/window zone of
+   *    that wall, not an independent wall (the strip between the lines
+   *    is 0.60 m wide; it even cuts 0.87 m^2 slivers that are not
+   *    rooms). A column landing on it is MOVED onto the primary wall
+   *    line, exactly as Dubeke Consultz moves a column that clashes
+   *    with a door on the first floor: he cantilevers a beam to the
+   *    edge so it can receive the column at the first floor, marks the
+   *    original discontinuous (red) and the moved one new (blue).
+   *    The same move covers a new column upstairs: it is valid only
+   *    where a beam below is designed to receive it (see
+   *    checkContinuity — a new column with a beam below is an info
+   *    state, never an error to delete).
+   *    LIMIT, stated plainly: the engine sees door/window lines only
+   *    geometrically (as secondary lines in the cleaned walls). It has
+   *    no door-swing or block geometry — the parser skips door blocks.
+   *    A true door-clash check against actual door positions needs the
+   *    parser to expose them; that is a follow-up, not claimed here.
+   * 7. NOTHING ELSE creates a column. A junction between a structural
+   *    run and a short partition stub, an interior free end, or an
+   *    opening edge is not a column: it carries no beam and no span
+   *    needs it.
+   *
+   * Alternatives measured on the real drawing (see ARCHITECTURE.md for
+   * the full table; the owner picks): D1 (this rule without jog
+   * corners, 24/24 upper floors) leaves two outer wall segments with
+   * no edge beam; F (D2 + bridging the 0.45 m north-jog gap, 28/28)
+   * clears the over-max spans but adds columns at positions the
+   * cleaned plan does not contain; the tutor's redistribution approach
+   * gives the same columns as D2 on this drawing and differs only in
+   * process (each move recorded discontinued -> new, engineer decides
+   * where no receiver exists); column-at-every-junction (62/62) and
+   * the 0.60 m minimum-spacing merge (44/44) were measured and
+   * rejected — the first puts 38 redundant columns per upper floor,
+   * the second hides the 6.65 m spans by deleting their beams.
+   */
+  function r2(n) { return Math.round(n * 100) / 100; }
+  function keyOf(x, y) { return r2(x).toFixed(2) + ',' + r2(y).toFixed(2); }
+
+  function wallRuns(walls) {
+    var lines = {};
+    walls.forEach(function (w) {
+      var horiz = Math.abs(w.y1 - w.y2) < 1e-9;
+      var vert = Math.abs(w.x1 - w.x2) < 1e-9;
+      if (horiz && !vert) {
+        var y = r2(w.y1);
+        (lines['h:' + y] = lines['h:' + y] || []).push([Math.min(w.x1, w.x2), Math.max(w.x1, w.x2)]);
+      } else if (vert && !horiz) {
+        var x = r2(w.x1);
+        (lines['v:' + x] = lines['v:' + x] || []).push([Math.min(w.y1, w.y2), Math.max(w.y1, w.y2)]);
+      }
+    });
+    var runs = [];
+    Object.keys(lines).forEach(function (k) {
+      var parts = k.split(':');
+      var isH = parts[0] === 'h';
+      var at = parseFloat(parts[1]);
+      var ivs = lines[k].slice().sort(function (a, b) { return a[0] - b[0]; });
+      var cur = null;
+      ivs.forEach(function (iv) {
+        if (!cur) { cur = iv.slice(); return; }
+        if (iv[0] <= cur[1] + TOL) { cur[1] = Math.max(cur[1], iv[1]); }
+        else {
+          runs.push({ orient: isH ? 'h' : 'v', at: at, from: r2(cur[0]), to: r2(cur[1]), len: r2(cur[1] - cur[0]) });
+          cur = iv.slice();
+        }
+      });
+      if (cur) runs.push({ orient: isH ? 'h' : 'v', at: at, from: r2(cur[0]), to: r2(cur[1]), len: r2(cur[1] - cur[0]) });
+    });
+    return runs;
+  }
+
+  function runLabel(run) {
+    return (run.orient === 'h' ? 'h:' + run.at : 'v:' + run.at) + ' ' +
+      run.from + '-' + run.to + ' (' + run.len + 'm)';
+  }
+
+  function pointOnRun(c, run, tol) {
+    tol = (tol === undefined) ? TOL : tol;
+    if (run.orient === 'h') return Math.abs(c.y - run.at) <= tol && c.x >= run.from - tol && c.x <= run.to + tol;
+    return Math.abs(c.x - run.at) <= tol && c.y >= run.from - tol && c.y <= run.to + tol;
+  }
+
+  // Convex hull (monotone chain, collinear edge points dropped): the
+  // building outline's vertices. Concave step points (e.g. a side wall
+  // jog) are NOT hull vertices — see the jog-corner test below.
+  function convexHull(pts) {
+    var p = pts.slice().sort(function (a, b) { return (a.x - b.x) || (a.y - b.y); });
+    function cross(o, a, b) { return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x); }
+    var lower = [];
+    p.forEach(function (pt) {
+      while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], pt) <= 1e-9) lower.pop();
+      lower.push(pt);
+    });
+    var upper = [];
+    for (var i = p.length - 1; i >= 0; i--) {
+      var pt = p[i];
+      while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], pt) <= 1e-9) upper.pop();
+      upper.push(pt);
+    }
+    lower.pop(); upper.pop();
+    return lower.concat(upper);
+  }
+
+  /**
+   * selectColumns(walls, cands, prefs) — the necessity rule.
+   * walls are snapped (0.05 m grid); cands are non-forbidden candidates
+   * from findCandidates. Returns { selected, rejected } where each entry
+   * is { x, y, reason, reasonText }.
+   */
+  function selectColumns(walls, cands, prefs) {
+    var runs = wallRuns(walls);
+    var structRuns = runs.filter(function (r) { return r.len >= prefs.maxSpan; });
+    // Structural LINE spans: min(from)..max(to) across all structural
+    // runs on the same axis line (a wall split by an entrance gap is
+    // still one wall line).
+    var structLines = {};
+    structRuns.forEach(function (s) {
+      var k = s.orient + ':' + s.at;
+      if (!structLines[k]) structLines[k] = { orient: s.orient, at: s.at, from: s.from, to: s.to };
+      else {
+        structLines[k].from = Math.min(structLines[k].from, s.from);
+        structLines[k].to = Math.max(structLines[k].to, s.to);
+      }
+    });
+    // Secondary runs: short run parallel to a structural LINE, within
+    // 0.60 m, overlapping the line's span by at least 1.0 m.
+    var secondary = [];
+    runs.forEach(function (r) {
+      if (r.len >= prefs.maxSpan) return;
+      Object.keys(structLines).forEach(function (k) {
+        var s = structLines[k];
+        if (s.orient !== r.orient) return;
+        if (Math.abs(s.at - r.at) > SECONDARY_OFFSET + 1e-9) return;
+        var ov = Math.min(r.to, s.to) - Math.max(r.from, s.from);
+        if (ov >= SECONDARY_OVERLAP) secondary.push({ run: r, primary: s });
+      });
+    });
+    function secondaryInfo(c) {
+      for (var i = 0; i < secondary.length; i++) {
+        if (pointOnRun(c, secondary[i].run, TOL)) return secondary[i];
+      }
+      return null;
+    }
+    function moveTarget(c, sec) {
+      if (sec.primary.orient === 'h') return { x: r2(c.x), y: sec.primary.at };
+      return { x: sec.primary.at, y: r2(c.y) };
+    }
+    function lineLabel(s) {
+      return (s.orient === 'h' ? 'h:' + s.at : 'v:' + s.at) + ' ' + s.from + '-' + s.to + ' (wall line)';
+    }
+
+    var hull = convexHull(walls.reduce(function (acc, w) {
+      acc.push({ x: w.x1, y: w.y1 }, { x: w.x2, y: w.y2 });
+      return acc;
+    }, []));
+    var hullSet = {};
+    hull.forEach(function (pt) { hullSet[keyOf(pt.x, pt.y)] = true; });
+    function isHullVertex(c) { return !!hullSet[keyOf(c.x, c.y)]; }
+
+    function isStructuralEnd(c) {
+      // Exact endpoint match (TOL): a looser tolerance lets a 0.05 m jog
+      // twin of the true end count as an end too, creating a duplicate pair.
+      return structRuns.some(function (r) {
+        if (r.orient === 'h') return Math.abs(c.y - r.at) <= TOL && (Math.abs(c.x - r.from) <= TOL || Math.abs(c.x - r.to) <= TOL);
+        return Math.abs(c.x - r.at) <= TOL && (Math.abs(c.y - r.from) <= TOL || Math.abs(c.y - r.to) <= TOL);
+      });
+    }
+    function isFrameNode(c) {
+      var onH = structRuns.some(function (r) { return r.orient === 'h' && pointOnRun(c, r, TOL); });
+      var onV = structRuns.some(function (r) { return r.orient === 'v' && pointOnRun(c, r, TOL); });
+      return onH && onV;
+    }
+    function isTurn(c) {
+      if (c.dirs.length !== 2) return false;
       var d = geometry.dot(c.dirs[0], c.dirs[1]);
       return Math.abs(d) < 1 - 1e-6;
     }
-    return false;
+    // Step-corner test: a junction ON a structural run whose cross wall
+    // (a non-structural direction) runs to a building-outline vertex.
+    // A direction runs ALONG a structural run when orientations match
+    // (horizontal direction <-> horizontal run); those directions are
+    // skipped, or every spine junction would qualify. The on-a-structural-
+    // run requirement matters: without it a partition junction on the
+    // outer wall, e.g. (4.8,16) on the real drawing, would qualify and
+    // split the outer beam into a 1.45 m stub.
+    function reachesOutline(c) {
+      var onStruct = structRuns.some(function (r) { return pointOnRun(c, r, TOL); });
+      if (!onStruct) return false;
+      return c.dirs.some(function (d) {
+        var alongStruct = structRuns.some(function (r) {
+          return (r.orient === 'h' && Math.abs(d.x) > 0.9 && pointOnRun(c, r, TOL)) ||
+            (r.orient === 'v' && Math.abs(d.y) > 0.9 && pointOnRun(c, r, TOL));
+        });
+        if (alongStruct) return false;
+        var run = null;
+        for (var i = 0; i < runs.length; i++) {
+          var r = runs[i];
+          if ((r.orient === 'h' && Math.abs(d.x) > 0.9 && pointOnRun(c, r, TOL)) ||
+            (r.orient === 'v' && Math.abs(d.y) > 0.9 && pointOnRun(c, r, TOL))) { run = r; break; }
+        }
+        if (!run) return false;
+        var end;
+        if (run.orient === 'h') end = { x: d.x > 0 ? run.to : run.from, y: run.at };
+        else end = { x: run.at, y: d.y > 0 ? run.to : run.from };
+        return !!hullSet[keyOf(end.x, end.y)];
+      });
+    }
+
+    var selected = {};
+    var reasons = {};
+    var reasonTexts = {};
+    var supportRun = {}; // key -> { run, gap } for span supports (final-split pass)
+    var rejected = [];
+    function sel(c, reason, reasonText) {
+      var k = keyOf(c.x, c.y);
+      if (!selected[k]) { selected[k] = { x: c.x, y: c.y }; reasons[k] = reason; reasonTexts[k] = reasonText; }
+    }
+
+    cands.forEach(function (c) {
+      var sec = secondaryInfo(c);
+      if (sec) {
+        var m = moveTarget(c, sec);
+        rejected.push({ x: c.x, y: c.y, reason: 'secondary-move',
+          reasonText: 'Secondary-line column (door/window line ' + runLabel(sec.run) +
+            ') — moved onto primary wall ' + lineLabel(sec.primary) + ' at (' + m.x + ',' + m.y + ')' });
+        return; // never selected at its own position
+      }
+      if (isFrameNode(c)) {
+        sel(c, 'frame-node', 'Frame node: intersection of two structural runs (≥' + prefs.maxSpan + ' m)');
+        return;
+      }
+      if (isStructuralEnd(c)) {
+        sel(c, 'beam-line-end', 'Beam-line end: end of a structural run (≥' + prefs.maxSpan + ' m) — a beam line needs end support');
+        return;
+      }
+      if (isHullVertex(c) && (isTurn(c) || candidateClass(c) === 'free-end')) {
+        sel(c, 'beam-line-end', 'Beam-line end: outer-wall corner/end on the building outline');
+        return;
+      }
+      if (candidateClass(c) === 'junction' && reachesOutline(c)) {
+        sel(c, 'jog-corner', 'Jog corner: outer wall steps here — the edge beam changes line and needs an end column');
+        return;
+      }
+    });
+
+    // Span supports: walk each structural run; a gap over maxSpan takes
+    // the best unselected candidate on the run (junction first, nearest
+    // the gap midpoint). Never invents a position; a gap with no
+    // candidate stays warned (SPAN_OVER_MAX).
+    structRuns.forEach(function (run) {
+      var guard = 0;
+      while (guard++ < 20) {
+        var onRun = Object.keys(selected).map(function (k) { return selected[k]; })
+          .filter(function (c) { return pointOnRun(c, run, TOL); })
+          .sort(function (a, b) { return run.orient === 'h' ? (a.x - b.x) : (a.y - b.y); });
+        var worst = null;
+        for (var i = 0; i + 1 < onRun.length; i++) {
+          var a = onRun[i], b = onRun[i + 1];
+          var gap = run.orient === 'h' ? (b.x - a.x) : (b.y - a.y);
+          if (gap > prefs.maxSpan && (!worst || gap > worst.gap)) {
+            worst = { a: a, b: b, gap: gap, mid: run.orient === 'h' ? (a.x + b.x) / 2 : (a.y + b.y) / 2 };
+          }
+        }
+        if (!worst) break;
+        var lo = run.orient === 'h' ? worst.a.x : worst.a.y;
+        var hi = run.orient === 'h' ? worst.b.x : worst.b.y;
+        var pool = cands.filter(function (c) {
+          if (selected[keyOf(c.x, c.y)]) return false;
+          if (secondaryInfo(c)) return false; // door-line point: never a support
+          if (!pointOnRun(c, run, TOL)) return false;
+          var along = run.orient === 'h' ? c.x : c.y;
+          return along > lo + 0.06 && along < hi - 0.06;
+        });
+        if (!pool.length) break; // honest over-max remainder
+        pool.sort(function (x, y) {
+          var px = candidateClass(x) === 'junction' ? 0 : candidateClass(x) === 'corner' ? 1 : 2;
+          var py = candidateClass(y) === 'junction' ? 0 : candidateClass(y) === 'corner' ? 1 : 2;
+          var dx = Math.abs((run.orient === 'h' ? x.x : x.y) - worst.mid);
+          var dy = Math.abs((run.orient === 'h' ? y.x : y.y) - worst.mid);
+          return (px - py) || (dx - dy);
+        });
+        var pick = pool[0];
+        supportRun[keyOf(pick.x, pick.y)] = { run: run, gap: worst.gap };
+        var aSpan = r2(Math.abs((run.orient === 'h' ? pick.x : pick.y) - lo));
+        var bSpan = r2(Math.abs(hi - (run.orient === 'h' ? pick.x : pick.y)));
+        sel(pick, 'span-support', 'Span support: splits ' + r2(worst.gap) + ' m gap on ' +
+          runLabel(run) + ' into ' + aSpan + ' m + ' + bSpan + ' m');
+      }
+    });
+
+    // Final-split pass: a span support's reason must describe the FINAL
+    // spans beside it, not the greedy intermediate state — a later
+    // support can split the same gap again (ground (17.4, 7) was first
+    // written as "into 1.45 m + 6.65 m"; (22.65, 7) then splits the
+    // 6.65 m side, so the final spans are 1.45 m + 5.25 m). Recompute
+    // from the final neighbour columns on the support's own run.
+    Object.keys(supportRun).forEach(function (k) {
+      var info = supportRun[k];
+      var c = selected[k];
+      if (!c) return;
+      var onRun = Object.keys(selected).map(function (kk) { return selected[kk]; })
+        .filter(function (s) { return pointOnRun(s, info.run, TOL); })
+        .sort(function (a, b) { return info.run.orient === 'h' ? (a.x - b.x) : (a.y - b.y); });
+      var idx = -1;
+      for (var i = 0; i < onRun.length; i++) {
+        if (keyOf(onRun[i].x, onRun[i].y) === k) { idx = i; break; }
+      }
+      if (idx <= 0 || idx >= onRun.length - 1) return;
+      var along = function (s) { return info.run.orient === 'h' ? s.x : s.y; };
+      var left = r2(Math.abs(along(c) - along(onRun[idx - 1])));
+      var right = r2(Math.abs(along(onRun[idx + 1]) - along(c)));
+      reasonTexts[k] = 'Span support: splits ' + r2(info.gap) + ' m gap on ' +
+        runLabel(info.run) + ' into ' + left + ' m + ' + right + ' m';
+    });
+
+    // Rejected list: every non-selected, non-secondary candidate, with reason.
+    cands.forEach(function (c) {
+      if (selected[keyOf(c.x, c.y)]) return;
+      if (secondaryInfo(c)) return; // already recorded as a move
+      var cls = candidateClass(c);
+      var why, whyText;
+      if (cls === 'free-end') {
+        why = 'interior-free-end';
+        whyText = 'Interior free end of a short run — no beam line ends here';
+      } else if (cls === 'corner') {
+        why = 'partition-corner';
+        whyText = 'Partition corner — no structural run meets here, spans within limit without it';
+      } else if (cls === 'junction') {
+        why = 'partition-junction';
+        whyText = 'Partition-stub junction — joins a short run to a structural run but carries no beam and no span needs it';
+      } else {
+        why = 'not-needed';
+        whyText = 'Not a wall feature needing a column';
+      }
+      rejected.push({ x: c.x, y: c.y, reason: why, reasonText: whyText });
+    });
+
+    var selList = Object.keys(selected).map(function (k) {
+      return { x: selected[k].x, y: selected[k].y, reason: reasons[k], reasonText: reasonTexts[k] };
+    });
+    selList.sort(function (a, b) { return (a.y - b.y) || (a.x - b.x); });
+    rejected.sort(function (a, b) { return (a.y - b.y) || (a.x - b.x); });
+    return { selected: selList, rejected: rejected };
   }
 
   // ---------------------------------------------------------- generateLayout
@@ -389,38 +774,20 @@
     var cands = findCandidates(walls, rooms, prefs)
       .filter(function (c) { return !c.forbidden; });
 
-    // --- Greedy cover, largest room first (Mondal/Eelish) ----------------
-    // A candidate is selected when it is a real wall feature: a corner, a
-    // T/cross junction, or a free wall endpoint. Rooms are walked largest
-    // first so their corners are claimed before smaller rooms reuse them;
-    // a candidate is never placed mid-room, and never only to split an
-    // already-compliant span.
-    var orderedRooms = rooms.slice().sort(function (a, b) {
-      return geometry.polygonArea(b.polygon) - geometry.polygonArea(a.polygon);
-    });
-    var selected = {};
-    function select(c) {
-      selected[geometry.keyOf(c, GRID)] = c;
-    }
-    orderedRooms.forEach(function (room) {
-      room.polygon.forEach(function (v) {
-        var p = { x: v[0], y: v[1] };
-        cands.forEach(function (c) {
-          if (geometry.dist(c, p) <= 0.051 && isCornerOrJunction(c)) select(c);
-        });
-      });
-    });
-    // Junctions / endpoints that belong to no room polygon are still real
-    // wall features (e.g. a corridor wall meeting an outer wall).
-    cands.forEach(function (c) { if (isCornerOrJunction(c)) select(c); });
-
-    var columns = Object.keys(selected).map(function (k) { return selected[k]; });
-    columns.sort(function (a, b) { return (a.y - b.y) || (a.x - b.x); });
-    columns = columns.map(function (c, i) {
+    // --- Necessity selection (see selectColumns) ------------------------
+    // A column only where it is needed to carry the spans and support
+    // the frame: frame nodes, beam-line ends, jog corners, span
+    // supports. Partition-stub junctions, interior free ends and
+    // door/window-line columns are rejected (moved onto the primary
+    // wall where they clash) — each with its reason in `rejected`.
+    var picked = selectColumns(walls, cands, prefs);
+    var rejected = picked.rejected;
+    var columns = picked.selected.map(function (c, i) {
       return {
         id: 'C' + (i + 1), x: c.x, y: c.y,
         floor: (typeof floor.level === 'number' ? floor.level : 0),
-        status: 'continuing', size: prefs.colSize.slice(), onBeamBelow: false
+        status: 'continuing', size: prefs.colSize.slice(), onBeamBelow: false,
+        reason: c.reason, reasonText: c.reasonText
       };
     });
 
@@ -439,8 +806,17 @@
           message: 'Beam ' + b.id + ' spans ' + b.span + ' m, over the ' + prefs.maxSpan +
             ' m max (BS 8110) — consider an intermediate column.' });
       } else if (b.span < prefs.minSpan) {
+        // A short segment with a jog-corner endpoint is part of a
+        // continuous beam across a wall jog (e.g. the 0.6 m spine
+        // segment where the side wall steps), not a standalone span.
+        var jog = columns.some(function (c) {
+          return c.reason === 'jog-corner' &&
+            ((Math.abs(c.x - b.x1) < TOL && Math.abs(c.y - b.y1) < TOL) ||
+             (Math.abs(c.x - b.x2) < TOL && Math.abs(c.y - b.y2) < TOL));
+        });
         warnings.push({ level: 'warn', code: 'SPAN_UNDER_MIN',
-          message: 'Beam ' + b.id + ' spans ' + b.span + ' m, under the ' + prefs.minSpan + ' m min span.' });
+          message: 'Beam ' + b.id + ' spans ' + b.span + ' m, under the ' + prefs.minSpan + ' m min span.' +
+            (jog ? ' Short segment of a continuous beam across a wall jog, not a standalone span.' : '') });
       }
     });
 
@@ -450,6 +826,7 @@
       columns: columns,
       beams: beams,
       warnings: warnings,
+      rejected: rejected,
       stats: {
         columns: columns.length,
         beams: beams.length,
@@ -543,6 +920,7 @@
         columns: layout.columns.map(function (c) { return Object.assign({}, c); }),
         beams: layout.beams.map(function (b) { return Object.assign({}, b); }),
         warnings: (layout.warnings || []).slice(),
+        rejected: (layout.rejected || []).slice(),
         stats: Object.assign({}, layout.stats),
         ghosts: []
       };
@@ -668,6 +1046,7 @@
     buildRooms: buildRooms,
     findFaces: findFaces,
     findCandidates: findCandidates,
+    selectColumns: selectColumns,
     generateLayout: generateLayout,
     checkContinuity: checkContinuity
   };

@@ -50,7 +50,7 @@
   }
 
   // -- 3-bedroom bungalow (12 x 9 m) ---------------------------------------
-  // Engine reproduces: 18 columns, 26 beam spans, longest span 5.6 m.
+  // Engine reproduces: 15 columns, 21 beam spans, longest span 5.6 m.
   // The 5.6 m span is the right-hand wall, (12, 3.4) - (12, 9): no wall
   // meets the right edge between y = 3.4 and y = 9, so nothing splits it.
   // Wall positions reworked 30 Dec 2026 so no span is under the 2.5 m min
@@ -85,7 +85,7 @@
   // -- Duplex (12 x 9 m, 2 storeys) ----------------------------------------
   // Open-plan ground floor: sitting and dining flow together with no
   // column inside either room. Same structural walls both floors, so all
-  // 14 columns continue. Engine reproduces: 14/14 columns.
+  // 12 columns continue. Engine reproduces: 12/12 columns.
   // Walls reworked 30 Dec 2026 so no span is under the 2.5 m min
   // (shortest span 2.5 m; longest is now 5.5 m): the old stair divider
   // at x = 11 sat 1.0 m from the corner.
@@ -134,7 +134,7 @@
 
   // -- L-shaped bungalow ----------------------------------------------------
   // Footprint: 12 m x 5 m foot plus a 5.6 m wide tower to 9 m deep.
-  // Engine reproduces: 15 columns, longest span 5.6 m (bottom edge
+  // Engine reproduces: 13 columns, longest span 5.6 m (bottom edge
   // (0, 0) - (5.6, 0), left edge (0, 3.4) - (0, 9), and the tower
   // divider (3, 3.4) - (3, 9) are all 5.6 m).
   var LSHAPE_WALLS = [
@@ -157,24 +157,28 @@
 
   // -- First-floor hall over open ground floor (12 x 9 m, 2 storeys) -------
   // The first-floor hall (12 x 3.5 m) sits over the open ground floor. Its
-  // north beam runs (2.5, 3.5) - (9.5, 3.5): 7.0 m with no intermediate
-  // column on the ground floor, so a new column C18 starts at first floor
-  // at (6, 3.5), splitting it 3.5 + 3.5 m. C18 is valid only because the
-  // ground-floor spine beam on x = 6 passes directly under it (the beam
-  // (6, 0) - (6, 6) covers y = 3.5). C2 (2.5, 0) stops where the hall
-  // opens above: upstairs the hall runs clear across the front, so the
-  // ground-floor front column has no column above it — shown as a ghost.
+  // north beam runs (2.5, 3.5) - (9.5, 3.5): 7.0 m with no counterpart
+  // on the ground floor, so three new columns start at first floor on
+  // the hall beam line. The middle one at (6, 3.5) splits it 3.5 + 3.5 m
+  // and is valid only because the ground-floor spine beam on x = 6 passes
+  // directly under it (the beam (6, 0) - (6, 6) covers y = 3.5). The two
+  // end ones at (2.5, 3.5) and (9.5, 3.5) have no beam below and are
+  // warned (they need transfer beams). No column is discontinued: the
+  // ground floor has no column at (2.5, 0) — its south wall runs 0–6–12
+  // as two 6.0 m spans with no intermediate support.
   // Reworked 30 Dec 2026: the old 8.0 m figures could not be clean — the
   // end stubs sat 2.0 m from the outer walls and the corridor band was
   // 1.0 m deep, so spans under the 2.5 m min were forced (exhaustive
   // search, 2,304 combos, 0 pass). The new 7.0 m beam sits 2.5 m from
   // each outer wall and the corridor band is 2.5 m deep, so every span
-  // is within 2.5–6.0 m on both floors. Engine reproduces: 17/17
-  // columns, 22 beams ground / 24 first, longest 6.0 m, shortest 2.5 m,
-  // one new (C18), one discontinued (C2).
+  // is within 2.5–6.0 m on both floors. Engine reproduces: 9/12
+  // columns, 12 beams ground / 15 first, longest 6.0 m, shortest 3.0 m
+  // ground / 2.5 m first, three new on the hall beam line (middle one
+  // over the ground spine beam, end ones warned — no beam below), none
+  // discontinued.
   var HALL_GROUND_WALLS = [
     W(0, 0, 12, 0), W(12, 0, 12, 9), W(12, 9, 0, 9), W(0, 9, 0, 0),
-    W(6, 0, 6, 9),        // corridor spine — the transfer beam under C18
+    W(6, 0, 6, 9),        // corridor spine — the transfer beam under the new middle hall column
     W(2.5, 0, 2.5, 3.5), W(9.5, 0, 9.5, 3.5),  // hall-beam end stubs
     W(0, 6, 12, 6),      // upper band divider (corridor / bedrooms)
     W(2.5, 6, 2.5, 9), W(9.5, 6, 9.5, 9)       // bedroom dividers
@@ -183,10 +187,10 @@
     W(0, 0, 12, 0), W(12, 0, 12, 9), W(12, 9, 0, 9), W(0, 9, 0, 0),
     W(6, 0, 6, 9),
     W(9.5, 0, 9.5, 3.5),  // down-stub: hall-beam end (ground has the pair)
-    W(2.5, 3.5, 2.5, 6),  // up-stub: no column at (2.5, 0) up here, so C2 stops below
+    W(2.5, 3.5, 2.5, 6),  // up-stub: the hall-beam end column starts here (no beam below — warned)
     W(0, 6, 12, 6),
     W(2.5, 6, 2.5, 9), W(9.5, 6, 9.5, 9),
-    W(2.5, 3.5, 9.5, 3.5) // hall north beam: 7.0 m, split 3.5 + 3.5 by C18
+    W(2.5, 3.5, 9.5, 3.5) // hall north beam: 7.0 m, split 3.5 + 3.5 by the middle new column
   ];
   var HALL_GROUND_ROOMS = [
     R('Sitting Room', 'Sitting Room', rect(0, 0, 6, 3.5), [3, 1.75]),
@@ -221,7 +225,7 @@
   // {
   //   id: 'apartment-3storey',
   //   name: '3-Storey Apartment Block with Ground-Floor Parking',
-  //   blurb: "The owner’s own drawing, cleaned by Arch2Struct: a modern 3-storey apartment block with ground-floor parking. 163 columns and 205 beam spans across three floors, longest span 6.65 m. Stairs rise between every floor. Figures are computed by the engine from the cleaned walls.",
+  //   blurb: "The owner’s own drawing, cleaned by Arch2Struct: a modern 3-storey apartment block with ground-floor parking. 74 columns and 90 beam spans across three floors, longest span 6.65 m. Stairs rise between every floor. Figures are computed by the engine from the cleaned walls — see the cleanup report on each floor.",
   //   storeys: [
   //     { name: 'Ground floor', level: 0, height: 3.0, walls: APARTMENT_WALLS[0], rooms: APARTMENT_ROOMS[0], stairs: APARTMENT_STAIRS[0] },
   //     { name: 'First floor', level: 1, height: 3.0, walls: APARTMENT_WALLS[1], rooms: APARTMENT_ROOMS[1], stairs: APARTMENT_STAIRS[1] },
@@ -232,7 +236,7 @@
     {
       id: 'apartment-3storey',
       name: '3-Storey Apartment Block with Ground-Floor Parking',
-      blurb: "The owner’s own drawing, cleaned by Arch2Struct: a modern 3-storey apartment block with ground-floor parking. 163 columns and 205 beam spans across three floors, longest span 6.65 m. Stairs rise between every floor. Figures are computed by the engine from the cleaned walls.",
+      blurb: "The owner’s own drawing, cleaned by Arch2Struct: a modern 3-storey apartment block with ground-floor parking. 74 columns and 90 beam spans across three floors, longest span 6.65 m. Stairs rise between every floor. Figures are computed by the engine from the cleaned walls — see the cleanup report on each floor.",
       storeys: [
         { name: 'Ground floor', level: 0, height: 3.0, walls: APARTMENT_WALLS[0], rooms: APARTMENT_ROOMS[0], stairs: APARTMENT_STAIRS[0] },
         { name: 'First floor', level: 1, height: 3.0, walls: APARTMENT_WALLS[1], rooms: APARTMENT_ROOMS[1], stairs: APARTMENT_STAIRS[1] },
@@ -242,13 +246,13 @@
     {
       id: 'bungalow',
       name: '3-Bedroom Bungalow',
-      blurb: '12 x 9 m single-storey family house. 18 columns, 26 beam spans, longest span 5.6 m.',
+      blurb: '12 x 9 m single-storey family house. 15 columns, 21 beam spans, longest span 5.6 m.',
       storeys: [Object.assign({}, BUNGALOW_FLOOR)]
     },
     {
       id: 'alagbaka',
       name: '3-Storey Block — Alagbaka',
-      blurb: 'Same 12 x 9 m plan repeated over three floors. 18 columns per floor, 54 total.',
+      blurb: 'Same 12 x 9 m plan repeated over three floors. 15 columns per floor, 45 total.',
       storeys: [
         { name: 'Ground floor', level: 0, height: 3.0, walls: BUNGALOW_WALLS, rooms: BUNGALOW_ROOMS },
         { name: 'First floor', level: 1, height: 3.0, walls: BUNGALOW_WALLS, rooms: BUNGALOW_ROOMS },
@@ -258,7 +262,7 @@
     {
       id: 'duplex',
       name: '2-Storey Duplex — Open Plan',
-      blurb: 'Open-plan ground floor: sitting and dining flow together with no column inside either room. 14 columns per floor.',
+      blurb: 'Open-plan ground floor: sitting and dining flow together with no column inside either room. 12 columns per floor.',
       storeys: [
         { name: 'Ground floor', level: 0, height: 3.0, walls: DUPLEX_WALLS, rooms: DUPLEX_GROUND_ROOMS },
         { name: 'First floor', level: 1, height: 3.0, walls: DUPLEX_WALLS, rooms: DUPLEX_FIRST_ROOMS }
@@ -276,7 +280,7 @@
     {
       id: 'lshape',
       name: 'L-Shaped Bungalow',
-      blurb: 'L-shaped single-storey house: 12 m foot with a 5.6 m tower. 15 columns, longest span 5.6 m.',
+      blurb: 'L-shaped single-storey house: 12 m foot with a 5.6 m tower. 13 columns, longest span 5.6 m.',
       storeys: [
         { name: 'Ground floor', level: 0, height: 3.0, walls: LSHAPE_WALLS, rooms: LSHAPE_ROOMS }
       ]
@@ -284,7 +288,7 @@
     {
       id: 'hall',
       name: 'First-Floor Hall over Open Ground Floor',
-      blurb: 'The first-floor hall needs a 7.0 m beam, so a new column C18 starts at first floor over the ground-floor corridor beam, splitting it 3.5 + 3.5 m. C2 stops where the hall opens above. 17 columns per floor, 34 total.',
+      blurb: 'The first-floor hall needs a 7.0 m beam, so three new columns start at first floor on the hall beam line — the middle one over the ground-floor spine beam, splitting it 3.5 + 3.5 m. 9 columns ground, 12 first, 21 total.',
       storeys: [
         { name: 'Ground floor', level: 0, height: 3.0, walls: HALL_GROUND_WALLS, rooms: HALL_GROUND_ROOMS },
         { name: 'First floor', level: 1, height: 3.0, walls: HALL_FIRST_WALLS, rooms: HALL_FIRST_ROOMS }
