@@ -16,10 +16,11 @@
  *   duplex    14/14 columns, sitting/dining column-free
  *   terrace   11/11 columns
  *   lshape    15 columns, longest span 5.6 m
- *   hall      17/17 columns = 34 total; exactly one "new" column on the
- *             first floor (C18) over a corridor beam, splitting the
- *             8.0 m hall beam 4.0 + 4.0 m; exactly one "discontinued"
- *             column (C6).
+ *   hall      17/17 columns = 34 total, 22 beams ground / 24 first,
+ *             longest 6.0 m, shortest 2.5 m; exactly one "new" column
+ *             on the first floor (C18) over a corridor beam, splitting
+ *             the 7.0 m hall beam 3.5 + 3.5 m; exactly one
+ *             "discontinued" column (C2).
  * Invariants asserted on every floor:
  *   - no column strictly inside a High-weight room polygon
  *   - every beam span <= 6.0 m (the hall's 8.0 m case exists only as the
@@ -93,21 +94,14 @@ function assertInvariants(project, floor, layout) {
       project.id + ' / ' + floor.name + ': beam ' + beam.id + ' span ' +
       beam.span + ' m <= 6.0 m');
   }
-  // Every beam span at or above the 2.5 m min span — EXCEPT the hall,
-  // which is the documented exception (see below): its 8.0 m hall beam
-  // forces the end stubs to x = 2 and x = 10, 2.0 m from the outer walls,
-  // and the corridor band 1.0 m above the beam; no orthogonal 12 x 9 m
-  // layout keeps 17/17 columns with C18/C6 and clears 2.5 m everywhere
-  // (checked by exhaustive search over the wall family, 30 Dec 2026:
-  // 2,304 combos, 0 pass). The engine still warns (SPAN_UNDER_MIN) on
-  // the hall's short spans — ground shortest 2.0 m, first shortest 1.0 m —
-  // and the UI shows those warnings; they are honest, not hidden.
-  if (project.id !== 'hall') {
-    for (const beam of layout.beams) {
-      checkQuiet(beam.span >= 2.5,
-        project.id + ' / ' + floor.name + ': beam ' + beam.id + ' span ' +
-        beam.span + ' m >= 2.5 m min span');
-    }
+  // Every beam span at or above the 2.5 m min span — every sample
+  // including the hall (reworked 30 Dec 2026: the old 8.0 m hall beam
+  // could not be clean, so the figures changed to a 7.0 m beam 2.5 m
+  // from each outer wall with a 2.5 m corridor band).
+  for (const beam of layout.beams) {
+    checkQuiet(beam.span >= 2.5,
+      project.id + ' / ' + floor.name + ': beam ' + beam.id + ' span ' +
+      beam.span + ' m >= 2.5 m min span');
   }
   // No invented column ids: C1..Cn, no C19+, no duplicates, no gaps
   // other than the hall's discontinued C6 on the first floor.
@@ -203,6 +197,12 @@ function runProject(project) {
   eq(lays[0].stats.columns, 17, 'hall ground: 17 columns');
   eq(lays[1].stats.columns, 17, 'hall first: 17 columns');
   eq(total, 34, 'hall: 17/17 = 34 columns total');
+  eq(lays[0].stats.beams, 22, 'hall ground: 22 beam spans');
+  eq(lays[1].stats.beams, 24, 'hall first: 24 beam spans');
+  eq(lays[0].stats.longestSpan, 6, 'hall ground: longest span 6.0 m');
+  eq(lays[1].stats.longestSpan, 6, 'hall first: longest span 6.0 m');
+  eq(lays[0].stats.shortestSpan, 2.5, 'hall ground: shortest span 2.5 m');
+  eq(lays[1].stats.shortestSpan, 2.5, 'hall first: shortest span 2.5 m');
 
   // Exactly one new column on the first floor, and it is C18.
   const newCols = lays[1].columns.filter((c) => c.status === 'new');
@@ -219,26 +219,26 @@ function runProject(project) {
       return where === 'inside' || where === 'boundary';
     });
     check(overCorridor, 'hall first: C18 sits over a corridor beam (Low-weight room)');
-    // The hall beam it splits: 8.0 m total, 4.0 + 4.0 m.
+    // The hall beam it splits: 7.0 m total, 3.5 + 3.5 m.
     const hallBeams = lays[1].beams.filter((b) =>
-      Math.abs(b.y1 - 5) < 0.01 && Math.abs(b.y2 - 5) < 0.01 &&
-      b.x1 >= 2 && b.x2 <= 10);
+      Math.abs(b.y1 - 3.5) < 0.01 && Math.abs(b.y2 - 3.5) < 0.01 &&
+      b.x1 >= 2.5 && b.x2 <= 9.5);
     const hallSpans = hallBeams.map((b) => b.span).sort();
-    eq(hallSpans.join('+'), '4+4',
-      'hall first: 8.0 m hall beam split 4.0 + 4.0 m by C18');
+    eq(hallSpans.join('+'), '3.5+3.5',
+      'hall first: 7.0 m hall beam split 3.5 + 3.5 m by C18');
     const hallLen = hallBeams.reduce((s, b) => s + b.span, 0);
-    eq(hallLen, 8, 'hall first: hall beam total length 8.0 m (the pre-split span)');
+    eq(hallLen, 7, 'hall first: hall beam total length 7.0 m (the pre-split span)');
   }
 
-  // Exactly one discontinued column, and it is C6, shown as a ghost.
+  // Exactly one discontinued column, and it is C2, shown as a ghost.
   const disc = lays[0].columns.filter((c) => c.status === 'discontinued');
   eq(disc.length, 1, 'hall ground: exactly one discontinued column');
   if (disc.length === 1) {
-    eq(disc[0].id, 'C6', 'hall ground: discontinued column is C6');
+    eq(disc[0].id, 'C2', 'hall ground: discontinued column is C2');
   }
   eq(lays[1].ghosts.length, 1, 'hall first: exactly one discontinued ghost');
   if (lays[1].ghosts.length === 1) {
-    eq(lays[1].ghosts[0].id, 'C6', 'hall first: ghost is C6');
+    eq(lays[1].ghosts[0].id, 'C2', 'hall first: ghost is C2');
   }
   check(lays[0].columns.every((c) => c.status !== 'new'),
     'hall ground: no new columns on the ground floor');

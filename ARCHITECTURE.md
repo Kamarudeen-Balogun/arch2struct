@@ -157,7 +157,7 @@ the WALLS, never the figures):
 | 2-storey duplex, open-plan ground floor | 2 | 14/14 columns, sitting/dining column-free |
 | Terrace house (party walls) | 2 | 11/11 columns |
 | L-shaped bungalow | 1 | 15 columns, longest span 5.6 m |
-| First-floor hall over open ground floor | 2 | 17/17 columns = 34 total; C18 starts at first floor over a corridor transfer beam because the hall beam would otherwise span 8.0 m (split 4.0 + 4.0 m); C6 stops where the hall opens above |
+| First-floor hall over open ground floor | 2 | 17/17 columns = 34 total, 22 beams ground / 24 first, longest 6.0 m, shortest 2.5 m; C18 starts at first floor over a corridor transfer beam because the hall beam would otherwise span 7.0 m (split 3.5 + 3.5 m); C2 stops where the hall opens above |
 
 Bungalow rooms (12 m × 9 m; reworked 30 Dec 2026 so no span is under the
 2.5 m min span — the brief's 5.0×4.5 sitting room did not fit that rule):
@@ -166,15 +166,15 @@ Bedroom 2 2.5×3.1, Bedroom 3 5.5×2.5 Medium, Kitchen 2.5×3.4 Low,
 Toilet 3.0×3.4 Low, Corridor 8.0×2.5 Low. All room sizes are the honest
 wall loops, computed from the drawn geometry.
 The hall example: the new column MUST sit over a corridor beam (Low-weight
-room, never the sitting room) and the reason (8.0 m → 4.0 + 4.0 m) must be
+room, never the sitting room) and the reason (7.0 m → 3.5 + 3.5 m) must be
 shown wherever the column is shown. The discontinued column is shown on the
 upper floor as a labelled ghost ("discontinued — stops below"), never as a
-real column. Known exception, 30 Dec 2026: the hall is the only sample with
-spans under the 2.5 m min span (ground shortest 2.0 m, first shortest 1.0 m)
-— its 8.0 m hall beam forces the end stubs to x = 2 and x = 10, and no
-orthogonal 12 x 9 m layout keeps 17/17 columns with C18/C6 and clears
-2.5 m everywhere (exhaustive search, 2,304 combos, 0 pass). The engine
-warns on those spans; do not "fix" them by adding columns or moving the
+real column. Reworked 30 Dec 2026: the old 8.0 m figures could not be clean
+(end stubs 2.0 m from the outer walls, corridor band 1.0 m deep — exhaustive
+search, 2,304 combos, 0 pass), so the figures changed to a 7.0 m beam 2.5 m
+from each outer wall with a 2.5 m corridor band; every span is now within
+2.5–6.0 m on both floors and the hall passes the min-span assertion like
+every other sample. Do not "fix" the hall by adding columns or moving the
 beam without re-checking every hall assertion.
 
 ## DXF parsing (js/dxf.js — `parseDXF(text)`)

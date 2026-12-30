@@ -51,13 +51,7 @@ No analysis, sizing or detailing — that stays in ProtaStructure.
 | 2-storey duplex, open-plan | 14/14 columns |
 | Terrace house (party walls) | 11/11 columns |
 | L-shaped bungalow | 15 columns, longest 5.6 m |
-| First-floor hall over open ground floor | 17/17 = 34; new column C18 splits the 8.0 m hall beam 4.0 + 4.0 m; C6 discontinued |
-
-Known exception: the hall is the only sample with spans under the 2.5 m
-min span (ground shortest 2.0 m, first shortest 1.0 m) — its 8.0 m hall
-beam forces the end stubs to x = 2 and x = 10, and no orthogonal 12 x 9 m
-layout keeps 17/17 columns with C18/C6 and clears 2.5 m everywhere. The
-engine warns on those spans; see `ARCHITECTURE.md`.
+| First-floor hall over open ground floor | 17/17 = 34; new column C18 splits the 7.0 m hall beam 3.5 + 3.5 m; C2 discontinued; longest 6.0 m, shortest 2.5 m |
 
 ## Layout
 
