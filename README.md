@@ -26,7 +26,8 @@ node test/dwg-smoke.mjs         # DWG conversion on the owner's real file, must 
 ## What v1 does
 
 - Clean DXF parsing in-browser (walls on one layer — LINE/LWPOLYLINE/POLYLINE).
-- .dwg upload in-browser (cadkit-wasm, vendored) — converts to DXF on the
+- .dwg upload in-browser (cadkit-wasm: loader vendored, wasm from the
+  jsDelivr CDN) — converts to DXF on the
   device, then a layer picker + one-view picker, trimming, and a
   downloadable converted DXF. Nothing is uploaded.
 - Eelish-style placement: columns at wall intersections/corners, BS 8110
@@ -63,7 +64,8 @@ No analysis, sizing or detailing — that stays in ProtaStructure.
 - `css/main.css` — design system (navy `#0F172A` shell, blue `#2563EB` accent)
 - `js/` — `store.js` (state/localStorage), `data.js` (samples: walls+rooms
   only), `geometry.js`, `dxf.js` (parser), `dwg.js` (.dwg → DXF via
-  vendored cadkit-wasm in `js/vendor/cadkit/`), `engine.js` (placement),
+  cadkit-wasm: loader vendored in `js/vendor/cadkit/`, wasm from the
+  jsDelivr CDN at conversion time), `engine.js` (placement),
   `planview.js`, `frame3d.js`, `ifc.js`, `dxfexport.js`,
   `views-public.js`, `views-app.js`, `app.js` (router)
 - `test/` — `verify-figures.mjs` harness, `sample.dxf` fixture,

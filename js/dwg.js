@@ -1,6 +1,15 @@
 /* Arch2Struct MVP — js/dwg.js
- * In-browser .dwg upload via cadkit-wasm 0.5.8 (MIT OR Apache-2.0,
- * vendored in js/vendor/cadkit/ — see js/vendor/cadkit/README.md).
+ * In-browser .dwg upload via cadkit-wasm 0.5.8 (MIT OR Apache-2.0).
+ * The JS loader is vendored in js/vendor/cadkit/ (see
+ * js/vendor/cadkit/README.md), but the 2.7 MB wasm binary is NOT in
+ * the repo — the repo tooling cannot push non-UTF-8 files and there
+ * are no git credentials on the build VM — so at conversion time the
+ * loader is initialised with the wasm from the jsDelivr npm CDN
+ * (CDN_WASM_URL below, SHA-256 pinned in the smoke test). The drawing
+ * itself still never leaves the device: only the converter binary is
+ * downloaded, once, and the DWG is converted in the browser. If the
+ * CDN cannot be reached, the user gets a clear message (check the
+ * connection, or upload a DXF instead).
  * No server, no upload: the file never leaves the device. The wasm
  * module converts the DWG to DXF in the browser; the existing DXF
  * parser (js/dxf.js) and placement engine then run on the result
@@ -51,6 +60,14 @@
 
   var MAX_UPLOAD_BYTES = 25 * 1024 * 1024; // 25 MB — same cap as .dxf
   var CADKIT_VERSION = '0.5.8';
+  // The wasm binary, loaded from the jsDelivr npm CDN at conversion
+  // time — see the header comment: the binary is not in the repo.
+  // Exact path inside the published package: web/cadkit_wasm_bg.wasm
+  // (verified against the jsDelivr file listing for cadkit-wasm@0.5.8;
+  // 2,686,432 B, SHA-256 pinned in test/dwg-smoke.mjs).
+  var CDN_WASM_URL = 'https://cdn.jsdelivr.net/npm/cadkit-wasm@0.5.8/web/cadkit_wasm_bg.wasm';
+  var CDN_WASM_SHA256 = '719fcae194a8a738ef406d9dcce53e63987938a2577cc9ba4a39b741364b59e4';
+  var CDN_WASM_BYTES = 2686432;
 
   // Layers that are never wall layers: dimension lines, grid lines,
   // level markers, junk blocks. They are unticked by default (the user
@@ -68,6 +85,9 @@
   function friendlyDwgError(err) {
     var kind = (err && err.kind) || '';
     var fallback = ' Export a DXF from AutoCAD (or another CAD app) and upload the .dxf instead.';
+    if (kind === 'cdn_unavailable') {
+      return 'Could not load the DWG converter — check your internet connection and try again.' + fallback;
+    }
     if (kind === 'unknown_format') {
       return 'This file does not look like a DWG file (unrecognised format).' + fallback;
     }
@@ -319,8 +339,25 @@
   function loadCadkit() {
     if (cadkitPromise) return cadkitPromise;
     cadkitPromise = (async function () {
-      var mod = await import(vendorUrl());
-      await mod.default(); // init(): loads cadkit_wasm_bg.wasm beside it
+      var mod;
+      try {
+        mod = await import(vendorUrl());
+      } catch (e) {
+        var loadErr = new Error('Converter loader failed to load: ' + (e && e.message ? e.message : e));
+        loadErr.kind = 'cdn_unavailable';
+        throw loadErr;
+      }
+      try {
+        // Object form: the bare-string call logs a deprecation warning
+        // in the loader. The wasm comes from the jsDelivr CDN, not
+        // from beside the loader (it is not in the repo).
+        await mod.default({ module_or_path: CDN_WASM_URL });
+      } catch (e) {
+        if (e && e.kind) throw e;
+        var err = new Error('CDN wasm failed to load: ' + (e && e.message ? e.message : e));
+        err.kind = 'cdn_unavailable';
+        throw err;
+      }
       return mod;
     })();
     cadkitPromise.catch(function () { cadkitPromise = null; });
@@ -342,6 +379,9 @@
   var dwg = {
     MAX_UPLOAD_BYTES: MAX_UPLOAD_BYTES,
     CADKIT_VERSION: CADKIT_VERSION,
+    CDN_WASM_URL: CDN_WASM_URL,
+    CDN_WASM_SHA256: CDN_WASM_SHA256,
+    CDN_WASM_BYTES: CDN_WASM_BYTES,
     JUNK_LAYERS: Object.keys(JUNK_LAYERS),
     friendlyDwgError: friendlyDwgError,
     validateUploadSize: validateUploadSize,

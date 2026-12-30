@@ -1,18 +1,25 @@
 #!/usr/bin/env node
 /* Arch2Struct MVP — test/dwg-smoke.mjs
  *
- * DWG integration smoke test. Uses the SAME vendored files the page
- * uses (js/vendor/cadkit/cadkit_wasm.js + .wasm, loaded with initSync
- * because Node's fetch cannot load a file: URL — in the browser the
- * page calls the module's default init() over HTTP instead) and the
- * SAME code path (js/dwg.js convertWithCadkit / applyDwgSelection),
- * then the existing DXF parser + placement engine.
- *
+ * DWG integration smoke test. Uses the SAME vendored loader the page
+ * uses (js/vendor/cadkit/cadkit_wasm.js) initialised with the wasm
+ * from the jsDelivr CDN (js/dwg.js CDN_WASM_URL) — the exact call the
+ * page makes — and the SAME code path (js/dwg.js convertWithCadkit /
+ * applyDwgSelection), then the existing DXF parser + placement engine.
+ * The wasm binary is NOT in the repo (the repo tooling cannot push
+ * non-UTF-8 files), so the test fetches it from the CDN, pins it by
+ * size + SHA-256, and hash-checks the local vendored copy against it
+ * (the local copy is kept in the repo as the same binary, not loaded).
  * Run from ~/workspace/arch2struct/mvp:
  *   node test/dwg-smoke.mjs
+ * (Needs network access to cdn.jsdelivr.net — that is the point: the
+ * live site loads the wasm from there too.)
  *
  * What it checks on the owner's real file
  * (~/workspace/user/files/Complete_2_Storey_CAD_FILE_11_7gl2.dwg):
+ *   - CDN wasm fetch: HTTP 200, application/wasm, CORS *, size
+ *     2,686,432 B, SHA-256 matches the pinned hash; local vendored
+ *     copy is the same binary
  *   - conversion succeeds; format dwg, version AC1018, 32 layers,
  *     6,150 model-space entities, 0 warnings
  *   - A-WALL's 285 LINEs and the `line` layer linework survive
@@ -34,6 +41,7 @@
  * itself: layers and wall entities survive it.
  */
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -55,10 +63,37 @@ function eq(actual, expected, msg) {
   check(actual === expected, msg + ' (expected ' + expected + ', got ' + actual + ')');
 }
 
-// The vendored web build, as the page loads it (initSync with the wasm
-// bytes is the Node equivalent of the browser's default init()).
+// The page loads the wasm from the jsDelivr CDN (js/dwg.js passes the
+// CDN URL to the loader's default init). Test exactly that path: fetch
+// the wasm, pin it by size + SHA-256, and init the vendored loader with
+// the CDN URL — the same call the page makes. The local vendored .wasm
+// is NOT loaded here (it is not on remote); it is only hash-checked so
+// the copy kept in the repo stays the same binary.
+const sha256 = (buf) => createHash('sha256').update(buf).digest('hex');
+console.log('== CDN wasm: ' + dwg.CDN_WASM_URL + ' ==');
+let cdnBytes = null;
+try {
+  const res = await fetch(dwg.CDN_WASM_URL);
+  check(res.ok, 'CDN wasm fetch returns HTTP 200 (got ' + res.status + ')');
+  check(res.headers.get('content-type') === 'application/wasm', 'CDN serves the wasm as application/wasm');
+  check(res.headers.get('access-control-allow-origin') === '*', 'CDN allows cross-origin fetch (Access-Control-Allow-Origin: *)');
+  cdnBytes = Buffer.from(await res.arrayBuffer());
+} catch (e) {
+  check(false, 'CDN wasm fetch succeeds (' + (e && e.message ? e.message : e) + ')');
+}
+if (!cdnBytes) {
+  console.log('\n' + failures.length + ' CHECK(S) FAILED:');
+  failures.forEach((f) => console.log('  - ' + f));
+  process.exit(1);
+}
+eq(cdnBytes.length, dwg.CDN_WASM_BYTES, 'CDN wasm size is 2,686,432 bytes');
+eq(sha256(cdnBytes), dwg.CDN_WASM_SHA256, 'CDN wasm SHA-256 matches the pinned hash');
+const localWasm = readFileSync(join(ROOT, 'js', 'vendor', 'cadkit', 'cadkit_wasm_bg.wasm'));
+eq(sha256(localWasm), dwg.CDN_WASM_SHA256, 'local vendored wasm is the same binary as the CDN copy');
+
 const cadkit = await import(join(ROOT, 'js', 'vendor', 'cadkit', 'cadkit_wasm.js'));
-cadkit.initSync({ module: readFileSync(join(ROOT, 'js', 'vendor', 'cadkit', 'cadkit_wasm_bg.wasm')) });
+await cadkit.default({ module_or_path: dwg.CDN_WASM_URL });
+console.log('  loader initialised from the CDN URL (the page’s exact call)');
 
 const bytes = readFileSync(DWG_PATH);
 console.log('== real file: ' + DWG_PATH + ' (' + bytes.length + ' bytes) ==');
@@ -149,6 +184,9 @@ function expectFriendly(label, fn, needle) {
 }
 const half = bytes.subarray(0, Math.floor(bytes.length / 2));
 expectFriendly('corrupt (truncated to 50%)', () => dwg.convertWithCadkit(cadkit, half), 'corrupt');
+const cdnMsg = dwg.friendlyDwgError({ kind: 'cdn_unavailable' });
+check(/internet/i.test(cdnMsg) && /DXF/i.test(cdnMsg),
+  'CDN-unavailable error tells the user to check the connection + the DXF fallback ("' + cdnMsg.slice(0, 80) + '…")');
 const garbage = Buffer.alloc(10000, 0x41);
 expectFriendly('garbage (10,000 × "A")', () => dwg.convertWithCadkit(cadkit, garbage), 'does not look like a DWG');
 expectFriendly('empty file', () => dwg.convertWithCadkit(cadkit, new Uint8Array(0)), 'does not look like a DWG');

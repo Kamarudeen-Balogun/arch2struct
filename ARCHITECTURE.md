@@ -47,7 +47,7 @@ js/store.js           state: session, projects, preferences; localStorage persis
 js/data.js            sample projects (WALLS + ROOMS ONLY — see below) + standards
 js/geometry.js        pure geometry utils (no DOM)
 js/dxf.js             DXF parser (LINE/LWPOLYLINE/POLYLINE/TEXT, layers, INSUNITS)
-js/dwg.js             in-browser .dwg → DXF via vendored cadkit-wasm 0.5.8 (js/vendor/cadkit/)
+js/dwg.js             in-browser .dwg → DXF via cadkit-wasm 0.5.8 (loader vendored in js/vendor/cadkit/, wasm from the jsDelivr CDN at conversion time — see “DWG upload”)
 js/engine.js          placement engine + continuity + checks (pure, no DOM)
 js/planview.js        2D plan renderer (SVG) + column drag/delete/add, room labels
 js/frame3d.js         isometric 3D frame renderer (SVG, drag rotate, presets, zoom)
@@ -64,8 +64,9 @@ Load order in index.html: geometry, dxf, dwg, engine, data, ifc, dxfexport,
 planview, frame3d, store, views-public, views-app, app. All scripts are plain
 `<script src="js/….js">` (no modules — must also work from `file://`), except
 that `js/dwg.js` dynamically imports the vendored cadkit ES module at
-conversion time (needs http(s); from `file://` the DWG path fails and the
-page says to upload a .dxf instead).
+conversion time and initialises it with the wasm from the jsDelivr CDN
+(`js/dwg.js` CDN_WASM_URL; needs http(s) — from `file://` the DWG path
+fails and the page says to upload a .dxf instead).
 
 ## Data model (exact shapes — every module uses these)
 
@@ -200,11 +201,20 @@ number where known), never as a silent empty plan.
 ## DWG upload (js/dwg.js — cadkit-wasm 0.5.8, MIT OR Apache-2.0)
 
 A .dwg uploads per storey alongside .dxf (25 MB limit on both). The file
-never leaves the device: cadkit-wasm (vendored in `js/vendor/cadkit/` —
-`cadkit_wasm.js` + `cadkit_wasm_bg.wasm` must stay side by side, with
-`LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE`) converts it to DXF in the
-browser (a few seconds on a large file — the UI shows progress), then the
-existing DXF parser + engine run on the result exactly as for a .dxf.
+never leaves the device: only the converter binary is downloaded, once,
+from the jsDelivr npm CDN — cadkit-wasm's JS loader is vendored in
+`js/vendor/cadkit/` (`cadkit_wasm.js`, `LICENSE-MIT`, `LICENSE-APACHE`,
+`NOTICE`), but the 2.7 MB `cadkit_wasm_bg.wasm` is NOT in the repo (the
+repo tooling cannot push non-UTF-8 files and there are no git credentials
+on the build VM), so at conversion time `js/dwg.js` initialises the
+loader with `https://cdn.jsdelivr.net/npm/cadkit-wasm@0.5.8/web/cadkit_wasm_bg.wasm`
+(exact path inside the published package; 2,686,432 B, SHA-256 pinned in
+`test/dwg-smoke.mjs`, which also hash-checks the local vendored copy
+against it). The DWG is then converted to DXF in the browser (a few
+seconds on a large file — the UI shows progress), then the existing DXF
+parser + engine run on the result exactly as for a .dxf. If the CDN
+cannot be reached, the user gets a clear message (check the internet
+connection, or upload a DXF instead) — the page never fails silently.
 Do NOT use dwgdxf — its live conversion was blocked by an execution-risk
 check and remains unverified.
 
