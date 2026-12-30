@@ -1,0 +1,160 @@
+#!/usr/bin/env node
+/* Arch2Struct MVP — test/dwg-smoke.mjs
+ *
+ * DWG integration smoke test. Uses the SAME vendored files the page
+ * uses (js/vendor/cadkit/cadkit_wasm.js + .wasm, loaded with initSync
+ * because Node's fetch cannot load a file: URL — in the browser the
+ * page calls the module's default init() over HTTP instead) and the
+ * SAME code path (js/dwg.js convertWithCadkit / applyDwgSelection),
+ * then the existing DXF parser + placement engine.
+ *
+ * Run from ~/workspace/arch2struct/mvp:
+ *   node test/dwg-smoke.mjs
+ *
+ * What it checks on the owner's real file
+ * (~/workspace/user/files/Complete_2_Storey_CAD_FILE_11_7gl2.dwg):
+ *   - conversion succeeds; format dwg, version AC1018, 32 layers,
+ *     6,150 model-space entities, 0 warnings
+ *   - A-WALL's 285 LINEs and the `line` layer linework survive
+ *   - views are detected (3 Y-bands) and a plan view is the default
+ *   - trimming (retainLayers + purgeUnused) drops the converted DXF
+ *     from ~19 MB to well under the 25 MB cap, and the G-IMPT junk
+ *     is gone from the trimmed DXF
+ *   - failure paths: corrupt (truncated), garbage and empty inputs
+ *     produce typed errors with a friendly message naming the reason
+ *     and the DXF fallback; the 25 MB limit is enforced
+ *   - the engine runs end-to-end on the picked view (reported, not
+ *     asserted sane — see below)
+ *
+ * ENGINE NOTE (separate cleanup problem, NOT a converter verdict):
+ * this drawing draws walls as double lines on a generic layer, so the
+ * v1 engine proposes hundreds of columns per floor. That is expected
+ * here and is reported, never asserted as sane and never "fixed" in
+ * this integration. The converter's criterion is the conversion
+ * itself: layers and wall entities survive it.
+ */
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+
+const require = createRequire(import.meta.url);
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const dwg = require(join(ROOT, 'js', 'dwg.js'));
+const engine = require(join(ROOT, 'js', 'engine.js'));
+const data = require(join(ROOT, 'js', 'data.js'));
+
+const DWG_PATH = '/home/hatch/workspace/user/files/Complete_2_Storey_CAD_FILE_11_7gl2.dwg';
+
+const failures = [];
+function check(cond, msg) {
+  if (cond) console.log('  PASS  ' + msg);
+  else { console.log('  FAIL  ' + msg); failures.push(msg); }
+}
+function eq(actual, expected, msg) {
+  check(actual === expected, msg + ' (expected ' + expected + ', got ' + actual + ')');
+}
+
+// The vendored web build, as the page loads it (initSync with the wasm
+// bytes is the Node equivalent of the browser's default init()).
+const cadkit = await import(join(ROOT, 'js', 'vendor', 'cadkit', 'cadkit_wasm.js'));
+cadkit.initSync({ module: readFileSync(join(ROOT, 'js', 'vendor', 'cadkit', 'cadkit_wasm_bg.wasm')) });
+
+const bytes = readFileSync(DWG_PATH);
+console.log('== real file: ' + DWG_PATH + ' (' + bytes.length + ' bytes) ==');
+check(dwg.validateUploadSize(bytes.length, 'test.dwg') === null, '4.5 MB .dwg is under the 25 MB cap');
+
+const t0 = Date.now();
+const session = dwg.convertWithCadkit(cadkit, bytes, (stage, detail) => console.log('  [' + stage + '] ' + detail));
+console.log('  convert wall time: ' + (Date.now() - t0) + ' ms');
+eq(session.format, 'dwg', 'format is dwg');
+eq(session.version, 'AC1018', 'version AC1018 (AutoCAD 2004)');
+eq(session.layerCount, 32, '32 layers');
+eq(session.entityCount, 6150, '6,150 model-space entities');
+eq(session.warnings.length, 0, '0 conversion warnings');
+console.log('  full converted DXF: ' + session.fullDxfBytes + ' bytes (' + dwg.fmtMB(session.fullDxfBytes) + ')');
+check(session.fullDxfBytes < dwg.MAX_UPLOAD_BYTES, 'full converted DXF is under the 25 MB cap (cadkit output; an ODA-style 33 MB re-upload would not be)');
+
+// A-WALL's 285 LINEs survive: check the live document stats, not the
+// parsed DXF (the parser counts wall segments, the doc counts entities).
+const stats0 = session.doc.stats(0);
+eq(stats0.layers['A-WALL'], 285, 'A-WALL still holds 285 model-space entities');
+eq(stats0.kinds.line, 3949, 'model-space LINE count is 3,949');
+eq(stats0.kinds.polyline, 500, 'model-space LWPOLYLINE/POLYLINE count is 500');
+check((session.layers.find((l) => l.name === 'line') || {}).walls > 3000,
+  '`line` layer linework survives (' + (session.layers.find((l) => l.name === 'line') || {}).walls + ' wall segments parsed)');
+check(session.layers.find((l) => l.name === 'G-IMPT') === undefined,
+  'G-IMPT has no parsed wall segments (junk lives inside blocks only)');
+
+console.log('  views detected: ' + session.views.length);
+session.views.forEach((v) => console.log('    ' + v.label + '  x ' + v.x0 + '–' + v.x1 + '  y ' + v.y0 + '–' + v.y1));
+check(session.views.length >= 3, 'at least 3 stacked views detected (Y-bands)');
+check(!!session.defaultView, 'a default view is picked');
+check(session.defaultView.hasDoors === true, 'default view has door lines (a floor plan, not an elevation)');
+
+// Pick the first two plan views (leftmost in the plan band) as the two
+// storeys, the way the UI would: the user picks one view per storey.
+const planViews = session.views.filter((v) => v.hasDoors).sort((a, b) => (a.y0 - b.y0) || (a.x0 - b.x0));
+console.log('  plan views (door lines): ' + planViews.length);
+check(planViews.length >= 2, 'at least 2 plan views for a 2-storey project');
+
+const prefs = data.defaultPrefs();
+const layouts = [];
+for (let i = 0; i < Math.min(2, planViews.length); i++) {
+  const view = planViews[i];
+  const layers = dwg.defaultLayersForView(view);
+  console.log('  storey ' + (i + 1) + ': ' + view.label);
+  console.log('    default layers: ' + JSON.stringify(layers));
+  check(!layers.includes('G-IMPT'), 'storey ' + (i + 1) + ': G-IMPT excluded by default');
+  check(!layers.includes('Grids'), 'storey ' + (i + 1) + ': Grids excluded by default');
+  check(layers.includes('line'), 'storey ' + (i + 1) + ': `line` layer ticked by default');
+  const t1 = Date.now();
+  const applied = dwg.applyDwgSelection(session, layers, view);
+  console.log('    trim+apply ms: ' + (Date.now() - t1) + ' — trimmed DXF ' + applied.dxfBytes + ' bytes (' + dwg.fmtMB(applied.dxfBytes) + ')');
+  check(applied.dxfBytes < dwg.MAX_UPLOAD_BYTES, 'storey ' + (i + 1) + ': trimmed DXF well under the 25 MB cap');
+  check(applied.dxfBytes < session.fullDxfBytes / 5, 'storey ' + (i + 1) + ': trimmed DXF is under a fifth of the full conversion');
+  check(!applied.dxfText.includes('G-IMPT'), 'storey ' + (i + 1) + ': trimmed DXF contains no G-IMPT references');
+  check(applied.walls.length > 0, 'storey ' + (i + 1) + ': view yields walls (' + applied.walls.length + ')');
+  const xs = applied.walls.flatMap((w) => [w.x1, w.x2]);
+  const ys = applied.walls.flatMap((w) => [w.y1, w.y2]);
+  check(Math.min(...xs) >= 0 && Math.min(...ys) >= 0, 'storey ' + (i + 1) + ': origin normalised to 0,0 (min ' + Math.min(...xs) + ',' + Math.min(...ys) + ')');
+  console.log('    normalised extent: ' + Math.max(...xs).toFixed(1) + ' × ' + Math.max(...ys).toFixed(1) + ' m, ' + applied.walls.length + ' walls, ' + applied.texts.length + ' texts');
+  const rooms = engine.buildRooms(applied.walls, applied.texts);
+  console.log('    rooms found: ' + rooms.length);
+  const layout = engine.generateLayout({ walls: applied.walls, rooms, level: i }, prefs);
+  layouts.push(layout);
+  console.log('    ENGINE (raw, uncleaned drawing): ' + layout.stats.columns + ' columns, ' + layout.stats.beams + ' beams, longest span ' + layout.stats.longestSpan + ' m');
+}
+if (layouts.length === 2) {
+  console.log('\n  ENGINE RAW RESULT (honest report, NOT a sane layout):');
+  layouts.forEach((l, i) => console.log('    floor ' + (i + 1) + ': ' + l.stats.columns + ' columns, ' + l.stats.beams + ' beams, longest ' + l.stats.longestSpan + ' m'));
+  console.log('    The v1 engine cannot take this drawing as-is: walls are double lines on a generic');
+  console.log('    layer, so it proposes hundreds of columns per floor. That is a separate cleanup-step');
+  console.log('    problem, not a converter failure — the conversion above is what this test verifies.');
+}
+session.free();
+
+// -- failure paths ----------------------------------------------------------
+console.log('\n== failure paths ==');
+function expectFriendly(label, fn, needle) {
+  try {
+    fn();
+    console.log('  FAIL  ' + label + ': conversion succeeded unexpectedly');
+    failures.push(label + ': expected an error');
+  } catch (e) {
+    const msg = dwg.friendlyDwgError(e);
+    const ok = msg.includes(needle) && /DXF/i.test(msg);
+    check(ok, label + ': friendly error names the reason + DXF fallback (' + e.kind + ' — "' + msg.slice(0, 90) + '…")');
+  }
+}
+const half = bytes.subarray(0, Math.floor(bytes.length / 2));
+expectFriendly('corrupt (truncated to 50%)', () => dwg.convertWithCadkit(cadkit, half), 'corrupt');
+const garbage = Buffer.alloc(10000, 0x41);
+expectFriendly('garbage (10,000 × "A")', () => dwg.convertWithCadkit(cadkit, garbage), 'does not look like a DWG');
+expectFriendly('empty file', () => dwg.convertWithCadkit(cadkit, new Uint8Array(0)), 'does not look like a DWG');
+check(dwg.validateUploadSize(26 * 1024 * 1024, 'big.dwg') !== null, '26 MB file is refused by the 25 MB limit');
+check(dwg.validateUploadSize(25 * 1024 * 1024, 'edge.dwg') === null, 'exactly 25 MB is allowed');
+
+console.log('\n' + (failures.length === 0 ? 'ALL CHECKS PASSED' : failures.length + ' CHECK(S) FAILED:'));
+failures.forEach((f) => console.log('  - ' + f));
+process.exit(failures.length === 0 ? 0 : 1);

@@ -20,11 +20,15 @@ python3 -m http.server 8000
 
 ```sh
 node test/verify-figures.mjs   # sample figures + invariants, must exit 0
+node test/dwg-smoke.mjs         # DWG conversion on the owner's real file, must exit 0
 ```
 
 ## What v1 does
 
 - Clean DXF parsing in-browser (walls on one layer — LINE/LWPOLYLINE/POLYLINE).
+- .dwg upload in-browser (cadkit-wasm, vendored) — converts to DXF on the
+  device, then a layer picker + one-view picker, trimming, and a
+  downloadable converted DXF. Nothing is uploaded.
 - Eelish-style placement: columns at wall intersections/corners, BS 8110
   span limits (max 6.0 m, min 2.5 m), room-weight aesthetics
   (Sitting/Dining High, Bedrooms Medium, Kitchen/Toilet Low).
@@ -58,8 +62,10 @@ No analysis, sizing or detailing — that stays in ProtaStructure.
 - `index.html`, `404.html`, `.nojekyll` — entry points
 - `css/main.css` — design system (navy `#0F172A` shell, blue `#2563EB` accent)
 - `js/` — `store.js` (state/localStorage), `data.js` (samples: walls+rooms
-  only), `geometry.js`, `dxf.js` (parser), `engine.js` (placement),
+  only), `geometry.js`, `dxf.js` (parser), `dwg.js` (.dwg → DXF via
+  vendored cadkit-wasm in `js/vendor/cadkit/`), `engine.js` (placement),
   `planview.js`, `frame3d.js`, `ifc.js`, `dxfexport.js`,
   `views-public.js`, `views-app.js`, `app.js` (router)
-- `test/` — `verify-figures.mjs` harness, `sample.dxf` fixture
+- `test/` — `verify-figures.mjs` harness, `sample.dxf` fixture,
+  `dwg-smoke.mjs` (DWG end-to-end on the owner's real file)
 - `ARCHITECTURE.md` — build spec (file layout, data model, contracts)

@@ -2,7 +2,7 @@
  *
  * Registers routes on window.A2S.routes:
  *   app                        Dashboard / My projects
- *   app/new                    New project (DXF upload per storey)
+ *   app/new                    New project (DXF/DWG upload per storey)
  *   app/project/:id/editor     Editor (plan, settings, rooms, summary)
  *   app/project/:id/frame      Frame view (3D)
  *   app/project/:id/report     Review & report
@@ -170,6 +170,9 @@
       '.a2s-confirm{background:#fff;border-radius:12px;padding:20px;max-width:440px;width:100%}' +
       '.a2s-confirm-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}' +
       '.a2s-room-row{display:flex;gap:8px;align-items:center;margin-bottom:8px}' +
+      '.a2s-layer-list{display:flex;flex-direction:column;gap:4px}' +
+      '.a2s-layer-row{display:flex;gap:8px;align-items:flex-start;min-height:44px;padding:6px 0;cursor:pointer}' +
+      '.a2s-layer-row input{width:20px;height:20px;flex:none;margin-top:2px}';
       '.a2s-room-row .a2s-room-name{flex:1}' +
       '.a2s-room-row select{min-height:44px;border:1px solid #D1D5DB;border-radius:8px;padding:6px;font:inherit}';
     document.head.appendChild(s);
@@ -721,8 +724,77 @@
       .filter(function (w) { return (w.layer || '') === layer; })
       .map(function (w) { return { x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2 }; });
     if (!walls.length) throw new Error('No walls found on layer "' + layer + '" for ' + floorName(idx) + '. Pick the layer with the wall lines.');
-    var rooms = deriveRooms(walls, parsed.texts || []);
+    return buildFloorFromWalls(walls, parsed.texts || [], idx);
+  }
+
+  // A floor from already-filtered, already-normalised walls (the DWG
+  // path: layers picked, one view picked, origin at 0,0).
+  function buildFloorFromWalls(walls, texts, idx) {
+    if (!walls.length) throw new Error('No walls found for ' + floorName(idx) + '. Pick the layers that hold the wall lines.');
+    var rooms = deriveRooms(walls, texts || []);
     return { name: floorName(idx), level: idx, height: 3.0, walls: walls, rooms: rooms };
+  }
+
+  /* ---------- DWG picker (New Project) ---------- */
+  // A converted DWG usually stacks several drawings in one model space
+  // (floor plans, elevations, sections) and spreads linework across
+  // layers — so after conversion the user picks ONE view (this storey's
+  // plan) and ticks the wall layers. Defaults: the biggest view with
+  // door lines (a plan, not an elevation) and its non-junk layers.
+  function dwgSelectedView(f) {
+    var views = (f.session && f.session.views) || [];
+    var found = null;
+    views.forEach(function (v) { if (v.id === f.selectedViewId) found = v; });
+    return found || (views.length ? views[0] : null);
+  }
+
+  function dwgPickerHTML(i, f) {
+    var session = f.session;
+    var view = dwgSelectedView(f);
+    var html = '<div class="a2s-card" style="margin-top:8px"><h2 style="margin-top:0;font-size:16px">DWG converted — pick this storey’s plan</h2>' +
+      '<p class="a2s-muted" style="font-size:13px;margin:0 0 8px">' +
+      esc(session.format.toUpperCase()) + ' ' + esc(session.version) + ' · ' + esc(session.layerCount) + ' layers · ' +
+      esc(session.entityCount) + ' entities · converted DXF ' + esc(A2S.dwg.fmtMB(session.fullDxfBytes)) +
+      ' (trimming below drops it well under the 25 MB limit).</p>' +
+      '<div class="a2s-field"><label for="np-view-' + i + '">Which drawing is this storey?</label>' +
+      '<select id="np-view-' + i + '" data-dwg-view="' + i + '">' +
+      session.views.map(function (v) {
+        return '<option value="' + esc(v.id) + '"' + (view && v.id === view.id ? ' selected' : '') + '>' + esc(v.label) + '</option>';
+      }).join('') + '</select>' +
+      '<p class="a2s-std">One DWG often holds several plans, elevations and sections stacked together. Only the picked view is used — the rest is ignored, never fed to the engine as one plan.</p></div>';
+    if (view) {
+      var layers = session.layers || [];
+      html += '<div class="a2s-field"><label>Wall layers in this view</label><div class="a2s-layer-list">' +
+        layers.map(function (l) {
+          var inView = (view.layers && view.layers[l.name]) || 0;
+          var checked = (f.selectedLayers || []).indexOf(l.name) !== -1;
+          return '<label class="a2s-layer-row"><input type="checkbox" data-dwg-layer="' + i + '" value="' + esc(l.name) + '"' + (checked ? ' checked' : '') + '> ' +
+            '<span>' + esc(l.name || '(no layer)') + ' <span class="a2s-muted">— ' + inView + ' wall segment' + (inView === 1 ? '' : 's') + ' in this view, ' + l.walls + ' in the file</span></span></label>';
+        }).join('') + '</div>' +
+        '<p class="a2s-std">Tick the layers that hold the wall lines. Dimension, grid and level-marker layers are unticked by default; junk blocks (e.g. G-IMPT) are dropped by the trim.</p></div>';
+    }
+    html += '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+      '<button type="button" class="a2s-btn a2s-btn-primary" data-act="dwg-apply" data-i="' + i + '">Apply selection &amp; trim</button></div>' +
+      '<p class="a2s-std">Trimming keeps only the ticked layers and purges the unused blocks, then the trimmed DXF is parsed — that is what the engine sees.</p></div>';
+    return html;
+  }
+
+  function dwgAppliedHTML(i, f) {
+    var a = f.applied;
+    var xs = a.walls.map(function (w) { return Math.max(w.x1, w.x2); });
+    var ys = a.walls.map(function (w) { return Math.max(w.y1, w.y2); });
+    var w = xs.length ? Math.max.apply(null, xs) : 0;
+    var h = ys.length ? Math.max.apply(null, ys) : 0;
+    return '<div class="a2s-info" style="margin-top:8px"><strong>Ready:</strong> ' + esc(a.view.label.split(' — ')[0]) +
+      ' · layers ' + esc(a.layers.join(', ')) + ' · ' + a.walls.length + ' walls · ' +
+      fmtNum(w, 1) + ' × ' + fmtNum(h, 1) + ' m (origin at 0,0) · trimmed DXF ' + esc(A2S.dwg.fmtMB(a.dxfBytes)) + '.' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">' +
+      '<button type="button" class="a2s-btn" data-act="dwg-download" data-i="' + i + '">Download converted DXF</button>' +
+      '<button type="button" class="a2s-btn" data-act="dwg-change" data-i="' + i + '">Change selection</button></div></div>';
+  }
+
+  function freeDwgSession(f) {
+    if (f && f.session && f.session.free) { try { f.session.free(); } catch (e) { /* ignore */ } }
   }
 
   /* ---------- New project ---------- */
@@ -754,17 +826,21 @@
 
       for (var i = 0; i < state.storeys; i++) {
         var f = state.floors[i];
-        html += '<div class="a2s-field"><label>' + esc(floorName(i)) + ' plan (DXF)</label>';
+        html += '<div class="a2s-field"><label>' + esc(floorName(i)) + ' plan (DXF or DWG)</label>';
         if (i > 0) {
           html += '<p><label style="font-weight:400"><input type="checkbox" data-act="reuse" data-i="' + i + '"' + (state.reuse[i] ? ' checked' : '') + '> Reuse the same plan for repeated floors</label></p>';
         }
         if (!(i > 0 && state.reuse[i])) {
-          html += '<div class="a2s-dropzone" data-drop="' + i + '" tabindex="0" role="button" aria-label="Upload DXF for ' + esc(floorName(i)) + '">' +
-            (f ? '<strong>' + esc(f.fileName) + '</strong><br><span class="a2s-muted">' + ((f.parsed && f.parsed.walls) ? f.parsed.walls.length : 0) + ' wall segments found</span>'
-              : 'Drop a .dxf file here, or click to choose one') +
-            '</div><input type="file" accept=".dxf" data-file="' + i + '" hidden>';
+          html += '<div class="a2s-dropzone" data-drop="' + i + '" tabindex="0" role="button" aria-label="Upload DXF or DWG for ' + esc(floorName(i)) + '">' +
+            (f ? '<strong>' + esc(f.fileName) + '</strong><br><span class="a2s-muted">' + (f.kind === 'dwg' ? 'DWG — converted in your browser' : ((f.parsed && f.parsed.walls) ? f.parsed.walls.length : 0) + ' wall segments found') + '</span>'
+              : 'Drop a .dxf or .dwg file here, or click to choose one') +
+            '</div><input type="file" accept=".dxf,.dwg" data-file="' + i + '" hidden>' +
+            '<p class="a2s-std">Your file never leaves this device — .dwg files are converted in your browser, nothing is uploaded. 25 MB limit.</p>';
+          if (f && f.converting) html += '<div class="a2s-info" data-dwg-progress="' + i + '" role="status">' + esc(f.progress || 'Converting…') + '</div>';
           if (f && f.error) html += '<div class="a2s-warn">' + esc(f.error) + '</div>';
-          if (f && f.parsed && (f.parsed.layers || []).length) {
+          if (f && f.kind === 'dwg' && f.session && !f.applied) html += dwgPickerHTML(i, f);
+          if (f && f.kind === 'dwg' && f.applied) html += dwgAppliedHTML(i, f);
+          if (f && f.kind !== 'dwg' && f.parsed && (f.parsed.layers || []).length) {
             html += '<div class="a2s-field"><label for="np-layer-' + i + '">Wall layer</label>' +
               '<select id="np-layer-' + i + '" data-layer="' + i + '">' +
               f.parsed.layers.map(function (l) {
@@ -803,6 +879,72 @@
           if (state.floors[i]) state.floors[i].layer = sel.value;
         });
       });
+      // DWG picker wiring (state updates live; Apply re-renders).
+      rootEl.querySelectorAll('[data-dwg-view]').forEach(function (sel) {
+        sel.addEventListener('change', function () {
+          var i = Number(sel.getAttribute('data-dwg-view'));
+          var f = state.floors[i];
+          if (!f || !f.session) return;
+          f.selectedViewId = sel.value;
+          var view = dwgSelectedView(f);
+          f.selectedLayers = view ? A2S.dwg.defaultLayersForView(view) : [];
+          f.applied = null;
+          render();
+        });
+      });
+      rootEl.querySelectorAll('[data-dwg-layer]').forEach(function (cb) {
+        cb.addEventListener('change', function () {
+          var i = Number(cb.getAttribute('data-dwg-layer'));
+          var f = state.floors[i];
+          if (!f) return;
+          f.selectedLayers = f.selectedLayers || [];
+          var at = f.selectedLayers.indexOf(cb.value);
+          if (cb.checked && at === -1) f.selectedLayers.push(cb.value);
+          if (!cb.checked && at !== -1) f.selectedLayers.splice(at, 1);
+        });
+      });
+      rootEl.querySelectorAll('[data-act="dwg-apply"]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var i = Number(btn.getAttribute('data-i'));
+          var f = state.floors[i];
+          if (!f || !f.session) return;
+          btn.disabled = true;
+          btn.textContent = 'Trimming…';
+          setTimeout(function () {
+            try {
+              var view = dwgSelectedView(f);
+              f.applied = A2S.dwg.applyDwgSelection(f.session, f.selectedLayers || [], view);
+              f.error = (f.applied.warnings || []).join(' ');
+              render();
+              toast(ctx, 'DWG trimmed — ' + f.applied.walls.length + ' walls for ' + floorName(i) + '.');
+            } catch (err) {
+              btn.disabled = false;
+              btn.textContent = 'Apply selection & trim';
+              f.error = err.message;
+              render();
+            }
+          }, 30);
+        });
+      });
+      rootEl.querySelectorAll('[data-act="dwg-download"]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var i = Number(btn.getAttribute('data-i'));
+          var f = state.floors[i];
+          if (!f || !f.applied) return;
+          var base = String(f.fileName || 'plan.dwg').replace(/\.dwg$/i, '');
+          downloadFile(base + '-converted.dxf', f.applied.dxfText, 'application/dxf');
+          toast(ctx, 'Converted DXF downloaded (' + A2S.dwg.fmtMB(f.applied.dxfBytes) + ').');
+        });
+      });
+      rootEl.querySelectorAll('[data-act="dwg-change"]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var i = Number(btn.getAttribute('data-i'));
+          var f = state.floors[i];
+          if (!f) return;
+          f.applied = null;
+          render();
+        });
+      });
       for (var k = 0; k < state.storeys; k++) {
         (function (idx) {
           var dz = rootEl.querySelector('[data-drop="' + idx + '"]');
@@ -826,6 +968,16 @@
     }
 
     function handleFile(file, idx) {
+      if (/\.dwg$/i.test(file.name || '')) { handleDwgFile(file, idx); return; }
+      // .dxf path — untouched behaviour, plus the 25 MB limit.
+      if (A2S.dwg && A2S.dwg.validateUploadSize) {
+        var tooBig = A2S.dwg.validateUploadSize(file.size, file.name);
+        if (tooBig) {
+          state.floors[idx] = { fileName: file.name, parsed: null, layer: '', error: tooBig };
+          render();
+          return;
+        }
+      }
       var reader = new FileReader();
       reader.onload = function () {
         try {
@@ -850,6 +1002,57 @@
       reader.readAsText(file);
     }
 
+    // .dwg path: convert in the browser with cadkit-wasm, then the user
+    // picks layers + one view before anything reaches the engine.
+    function handleDwgFile(file, idx) {
+      if (!A2S.dwg || !A2S.dwg.convertDwgBytes) {
+        state.floors[idx] = { fileName: file.name, kind: 'dwg', error: 'DWG support did not load (js/dwg.js). Upload a .dxf instead — export one from AutoCAD.' };
+        render();
+        return;
+      }
+      var tooBig = A2S.dwg.validateUploadSize(file.size, file.name);
+      if (tooBig) {
+        state.floors[idx] = { fileName: file.name, kind: 'dwg', error: tooBig };
+        render();
+        return;
+      }
+      freeDwgSession(state.floors[idx]);
+      state.floors[idx] = { fileName: file.name, kind: 'dwg', converting: true, progress: 'Loading the converter…' };
+      state.sampleId = null;
+      render();
+      var reader = new FileReader();
+      reader.onload = function () {
+        var bytes = new Uint8Array(reader.result);
+        A2S.dwg.convertDwgBytes(bytes, function (stage, detail) {
+          var f = state.floors[idx];
+          if (f) {
+            f.progress = detail;
+            var el = rootEl.querySelector('[data-dwg-progress="' + idx + '"]');
+            if (el) el.textContent = detail;
+          }
+        }).then(function (session) {
+          var defView = session.defaultView;
+          state.floors[idx] = {
+            fileName: file.name, kind: 'dwg', session: session,
+            selectedViewId: defView ? defView.id : null,
+            selectedLayers: defView ? A2S.dwg.defaultLayersForView(defView) : [],
+            parsed: session.parsed,
+            error: (session.warnings || []).join(' ')
+          };
+          render();
+          toast(ctx, 'DWG converted — pick the wall layers and the view for ' + floorName(idx) + '.');
+        }).catch(function (err) {
+          state.floors[idx] = { fileName: file.name, kind: 'dwg', error: A2S.dwg.friendlyDwgError(err) };
+          render();
+        });
+      };
+      reader.onerror = function () {
+        state.floors[idx] = { fileName: file.name, kind: 'dwg', error: 'Could not read ' + file.name + '.' };
+        render();
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
     function buildProject() {
       var name = state.name.trim() || 'Untitled project';
       if (state.sampleId) {
@@ -867,7 +1070,12 @@
           continue;
         }
         var f = state.floors[i];
-        if (!f || !f.parsed) throw new Error('Upload a DXF plan for ' + floorName(i) + ', or tick "Reuse the same plan for repeated floors".');
+        if (!f || (!f.parsed && !f.applied)) throw new Error('Upload a DXF or DWG plan for ' + floorName(i) + ', or tick "Reuse the same plan for repeated floors".');
+        if (f.kind === 'dwg') {
+          if (!f.applied) throw new Error('Finish the DWG setup for ' + floorName(i) + ' — pick the wall layers and the view, then press "Apply selection & trim".');
+          floors.push(buildFloorFromWalls(f.applied.walls, f.applied.texts, i));
+          continue;
+        }
         floors.push(buildFloorFromParsed(f.parsed, f.layer, i));
       }
       return {
@@ -884,10 +1092,16 @@
       btn.textContent = 'Generating…';
       setTimeout(function () {
         try {
+          for (var i = 0; i < state.storeys; i++) {
+            if (state.floors[i] && state.floors[i].converting) {
+              throw new Error('Still converting ' + state.floors[i].fileName + ' — wait for the conversion to finish, then press Generate layout again.');
+            }
+          }
           var project = buildProject();
           // Run the engine once now so a broken plan fails here, next to the problem.
           computeLayouts(project);
           storeAPI().saveProject(project);
+          for (var j = 0; j < state.floors.length; j++) freeDwgSession(state.floors[j]);
           toast(ctx, 'Project created — layout generated.');
           go(ctx, '#/app/project/' + project.id + '/editor');
         } catch (err) {

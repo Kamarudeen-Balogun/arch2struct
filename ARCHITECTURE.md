@@ -47,6 +47,7 @@ js/store.js           state: session, projects, preferences; localStorage persis
 js/data.js            sample projects (WALLS + ROOMS ONLY — see below) + standards
 js/geometry.js        pure geometry utils (no DOM)
 js/dxf.js             DXF parser (LINE/LWPOLYLINE/POLYLINE/TEXT, layers, INSUNITS)
+js/dwg.js             in-browser .dwg → DXF via vendored cadkit-wasm 0.5.8 (js/vendor/cadkit/)
 js/engine.js          placement engine + continuity + checks (pure, no DOM)
 js/planview.js        2D plan renderer (SVG) + column drag/delete/add, room labels
 js/frame3d.js         isometric 3D frame renderer (SVG, drag rotate, presets, zoom)
@@ -59,9 +60,12 @@ test/verify-figures.mjs  Node harness: engine on samples, assert target figures
 README.md             what it is, how to run locally, v1 boundaries
 ```
 
-Load order in index.html: geometry, dxf, engine, data, ifc, dxfexport,
+Load order in index.html: geometry, dxf, dwg, engine, data, ifc, dxfexport,
 planview, frame3d, store, views-public, views-app, app. All scripts are plain
-`<script src="js/….js">` (no modules — must also work from `file://`).
+`<script src="js/….js">` (no modules — must also work from `file://`), except
+that `js/dwg.js` dynamically imports the vendored cadkit ES module at
+conversion time (needs http(s); from `file://` the DWG path fails and the
+page says to upload a .dxf instead).
 
 ## Data model (exact shapes — every module uses these)
 
@@ -192,6 +196,50 @@ hall → Hall; else Unlabelled. Rooms are closed wall loops containing a label
 point; unlabelled loops default to Medium weight and are editable in the
 editor. Parse errors are reported next to the upload (file name, line
 number where known), never as a silent empty plan.
+
+## DWG upload (js/dwg.js — cadkit-wasm 0.5.8, MIT OR Apache-2.0)
+
+A .dwg uploads per storey alongside .dxf (25 MB limit on both). The file
+never leaves the device: cadkit-wasm (vendored in `js/vendor/cadkit/` —
+`cadkit_wasm.js` + `cadkit_wasm_bg.wasm` must stay side by side, with
+`LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE`) converts it to DXF in the
+browser (a few seconds on a large file — the UI shows progress), then the
+existing DXF parser + engine run on the result exactly as for a .dxf.
+Do NOT use dwgdxf — its live conversion was blocked by an execution-risk
+check and remains unverified.
+
+After conversion the user picks, per storey: (1) the wall layers, with
+LINE/LWPOLYLINE counts per layer (junk layers — G-IMPT, dimension, DIM,
+Grids, level markers — unticked by default); (2) ONE view — a real DWG
+stacks several drawings in one model space (plans, elevations, sections),
+so `detectViews()` finds them by coordinate gaps (Y-bands, then X-clusters)
+and the user picks which is this storey; the rest is never fed to the
+engine as one plan. "Apply selection & trim" clones the document,
+`retainLayers()` the picked layers, `purgeUnused()` (this is what actually
+shrinks the file — block definitions such as the G-IMPT 3D-plant junk are
+dropped with it), exports the trimmed DXF, parses it, keeps only the
+picked view's walls and normalises the origin to 0,0. The trimmed DXF is
+downloadable from the page, with its size shown. Trimming matters: the
+owner's 4.5 MB DWG converts to an 18.3 MB DXF (the ODA reference converter
+writes 33 MB — over the cap), and trimming takes it to ~1.3 MB, so the
+25 MB cap does NOT need raising for the in-browser flow. A user
+re-uploading an externally converted 33 MB DXF would still be refused —
+that is a decision for later, not a silent cap change.
+
+Conversion failures name the reason (corrupt/truncated, not a DWG file,
+unsupported version, too large/complex) and point to the DXF fallback
+(export a DXF from AutoCAD). INSERTs are NOT exploded: exploding the
+owner's file balloons it to 87k entities / 35 MB. No bundler, no special
+headers, no COOP/COEP.
+
+Converter vs engine, kept separate: the converter's verdict is only that
+layers and wall entities survive (verified on the owner's real DWG:
+AC1018, 32 layers, 6,150 entities, A-WALL's 285 LINEs, `line` layer
+3,799 wall segments, 0 warnings). The v1 engine cannot take that drawing
+as-is — walls are double lines on a generic layer, so it proposes ~639
+columns per floor. That is a separate cleanup-step problem, never a
+converter failure, and this integration does not try to fix the engine's
+double-line handling. Test: `node test/dwg-smoke.mjs`.
 
 ## Exports (the ProtaStructure contract — from the research report)
 
