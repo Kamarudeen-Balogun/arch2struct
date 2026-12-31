@@ -91,6 +91,11 @@
  *     highlightBeamIds — beam ids in the current filter/selection
  *       set: drawn amber (#D97706), distinct from both normal grey
  *       and failing red. A selected beam stays blue (#2563EB).
+ *     highlightColIds — column ids in the same set: an amber ring.
+ *     highlightWalls / highlightStairs — the whole walls / stairs
+ *       sets draw amber. highlightRoomIdxs — room indexes (slabs)
+ *       draw amber. All four are the structure tree's doing: the
+ *       legend names the highlight in words, never colour alone.
  *     failColumnIds — column ids that FAIL the design: drawn red.
  *   }
  * Returns a handle: { setLayout, setSelected, setSelectedBeam,
@@ -198,7 +203,12 @@
 
   // Snap a point to the nearest wall intersection / endpoint (0.3 m),
   // else to the nearest wall line (0.3 m), else leave it free.
+  // Stage 2 — the snap toggle: when the editor passes snap:false,
+  // no candidate snapping happens at all — the point only rounds to
+  // the 0.05 m grid, so the engineer can place exactly where tapped.
+  var snapEnabled = true;
   function snapPoint(floor, x, y) {
+    if (!snapEnabled) return { x: Math.round(x * 20) / 20, y: Math.round(y * 20) / 20, onWall: false, offWall: false, snapped: false };
     var cands = snapCandidates(floor);
     var best = null, bestD = 0.3;
     cands.forEach(function (c) {
@@ -222,6 +232,7 @@
   // an intersection or to the grid, never onto a wall line it
   // merely passes near.)
   function snapDrawPoint(floor, x, y) {
+    if (!snapEnabled) return { x: Math.round(x * 20) / 20, y: Math.round(y * 20) / 20, snapped: false };
     var cands = snapCandidates(floor);
     var best = null, bestD = 0.28;
     cands.forEach(function (c) {
@@ -264,11 +275,6 @@
     var s = document.createElement('style');
     s.id = 'a2s-planview-style';
     s.textContent =
-      '.a2s-plan-toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}' +
-      '.a2s-plan-toolbar button{min-width:44px;min-height:44px;padding:6px 12px;border:1px solid #E4BEB9;border-radius:4px;background:#fff;color:#1E1B19;font:inherit;cursor:pointer}' +
-      '.a2s-plan-toolbar button[aria-pressed="true"]{background:#93000B;color:#fff;border-color:#93000B}' +
-      '.a2s-plan-toolbar button:disabled{opacity:.5;cursor:default}' +
-      '.a2s-zoom-readout{min-width:52px;text-align:center;font-variant-numeric:tabular-nums}' +
       '.a2s-legend{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;margin-top:8px;font-size:13px;color:#5B403D}' +
       '.a2s-legend span{display:inline-flex;align-items:center;gap:6px}' +
       '.a2s-legend i{display:inline-block;width:14px;height:14px;border-radius:3px;flex:none}' +
@@ -311,6 +317,8 @@
 
   function renderPlan(svgEl, floor, layout, opts) {
     opts = opts || {};
+    // Stage 2 — snap toggle, from the editor (wbState.snapOn).
+    snapEnabled = opts.snap !== false;
     var interactive = opts.interactive !== false;
     var showControls = opts.controls !== false;
     var height = opts.height || 520;
@@ -349,61 +357,30 @@
       state.listeners.push([el, type, fn, options]);
     }
 
-    /* ----- toolbar + legend ----- */
-    var readoutEl = null, gridBtn = null;
+    /* ----- legend ----- */
+    // Stitch (31 Dec): NO zoom controls on the CAD Editor at all
+    // — zoom stays via keyboard (+/−), wheel and pinch only, with
+    // the zoom % as text in the status bar. The old toolbar row
+    // (zoom + Grid + one button per layer, stacked across the top
+    // of the plan) is gone, and the floating zoom cluster is gone
+    // too. Grid + the layer toggles live in the properties panel's
+    // LAYER VISIBILITY section (the app drives them through
+    // setLayers / setGrid). The legend stays — it is the drawing's
+    // own key, not a control — and sits BELOW the plan.
     if (showControls) {
       var host = opts.controlsEl || null;
-      var toolbar = document.createElement('div');
-      toolbar.className = 'a2s-plan-toolbar';
-      toolbar.setAttribute('role', 'toolbar');
-      toolbar.setAttribute('aria-label', 'Plan controls');
-      toolbar.innerHTML =
-        '<button type="button" data-act="zoom-out" aria-label="Zoom out">&minus;</button>' +
-        '<span class="a2s-zoom-readout" aria-live="polite">100%</span>' +
-        '<button type="button" data-act="zoom-in" aria-label="Zoom in">+</button>' +
-        '<button type="button" data-act="reset">Reset</button>' +
-        '<button type="button" data-act="fit">Fit to width</button>' +
-        '<button type="button" data-act="grid" aria-pressed="' + (state.showGrid ? 'true' : 'false') + '">Grid</button>' +
-        LAYER_KEYS.map(function (k) {
-          return '<button type="button" data-layer="' + k + '" aria-pressed="' + (state.layers[k] ? 'true' : 'false') + '" aria-label="Show or hide ' + LAYER_LABELS[k].toLowerCase() + '">' + LAYER_LABELS[k] + '</button>';
-        }).join('');
-      readoutEl = toolbar.querySelector('.a2s-zoom-readout');
-      gridBtn = toolbar.querySelector('[data-act="grid"]');
       var legend = document.createElement('div');
       legend.innerHTML = legendHTML();
-      if (host) {
-        host.appendChild(toolbar);
-        host.appendChild(legend.firstChild);
-      } else {
-        svgEl.parentNode.insertBefore(toolbar, svgEl);
-        svgEl.parentNode.insertBefore(legend.firstChild, svgEl.nextSibling);
-      }
-      state.toolbarEl = toolbar;
+      // The legend is the drawing's key: below the plan, never a
+      // row of controls above it. (A standalone svg with no parent
+      // — a thumbnail render — takes the legend in the host instead.
+      // appendChild is the fallback when insertBefore is missing:
+      // the svg is the last child, so appending lands the legend
+      // right below the plan.)
+      if (svgEl.parentNode && typeof svgEl.parentNode.insertBefore === 'function') svgEl.parentNode.insertBefore(legend.firstChild, svgEl.nextSibling);
+      else if (svgEl.parentNode && typeof svgEl.parentNode.appendChild === 'function') svgEl.parentNode.appendChild(legend.firstChild);
+      else if (host) host.appendChild(legend.firstChild);
       state.legendEl = legend.firstChild;
-      on(toolbar.querySelector('[data-act="zoom-out"]'), 'click', function () { zoomBy(1 / 1.25); });
-      on(toolbar.querySelector('[data-act="zoom-in"]'), 'click', function () { zoomBy(1.25); });
-      on(toolbar.querySelector('[data-act="reset"]'), 'click', function () { resetView(); });
-      on(toolbar.querySelector('[data-act="fit"]'), 'click', function () { clearRestore(); fit(); });
-      on(gridBtn, 'click', function () {
-        state.showGrid = !state.showGrid;
-        gridBtn.setAttribute('aria-pressed', state.showGrid ? 'true' : 'false');
-        if (opts.onGridChange) opts.onGridChange(state.showGrid);
-        render();
-      });
-      toolbar.querySelectorAll('[data-layer]').forEach(function (b) {
-        on(b, 'click', function () {
-          var key = b.getAttribute('data-layer');
-          state.layers[key] = !state.layers[key];
-          b.setAttribute('aria-pressed', state.layers[key] ? 'true' : 'false');
-          if (opts.onLayerChange) opts.onLayerChange(layerState(state.layers));
-          // Dimensions and grid labels live OUTSIDE the fitted
-          // extents, so turning either on re-fits the view — the
-          // new lines are visible at once, never clipped below
-          // the fold. Other layers just re-render in place.
-          if (key === 'dimensions' || key === 'gridlabels') fit();
-          else render();
-        });
-      });
     }
 
     /* ----- drawing ----- */
@@ -464,7 +441,12 @@
         // (pointer-events none), so tapping the name taps the room.
         var roomAttrs = opts.onRoomClick ? ' data-room-idx="' + ri + '" class="pv-room"' : '';
         var roomDash = (opts.labelMode && (!r.type || r.type === 'Unlabelled')) ? ' stroke-dasharray="0.18 0.12"' : '';
-        if (poly) s += '<polygon points="' + poly + '" fill="#EEF2FF" stroke="#C7D2FE" stroke-width="0.02"' + roomDash + roomAttrs + '/>';
+        // Structure-tree highlight: the highlighted rooms/slabs draw
+        // amber (never colour alone — the tree names the group).
+        var roomHi = (opts.highlightRoomIdxs || []).indexOf(ri) !== -1;
+        var roomStroke = roomHi ? '#D97706' : '#C7D2FE';
+        var roomWidth = roomHi ? '0.06' : '0.02';
+        if (poly) s += '<polygon points="' + poly + '" fill="#EEF2FF" stroke="' + roomStroke + '" stroke-width="' + roomWidth + '"' + roomDash + roomAttrs + '/>';
         if (r.labelAt) {
           s += '<text x="' + fmt(r.labelAt[0], 2) + '" y="' + fmt(r.labelAt[1], 2) + '" font-size="0.34" font-weight="600" fill="#334155" text-anchor="middle" pointer-events="none">' + esc(r.name || r.type || '') + '</text>';
         }
@@ -473,7 +455,8 @@
         // A hand-placed wall (Stage F draw tool) draws blue, so the
         // engineer can tell it from a drawing wall at a glance —
         // the legend says so in words, never colour alone.
-        var wStroke = w.handPlaced ? BLUE : NAVY;
+        // Structure-tree highlight: highlighted walls draw amber.
+        var wStroke = w.handPlaced ? BLUE : (opts.highlightWalls ? '#D97706' : NAVY);
         s += '<line x1="' + fmt(w.x1, 2) + '" y1="' + fmt(w.y1, 2) + '" x2="' + fmt(w.x2, 2) + '" y2="' + fmt(w.y2, 2) + '" stroke="' + wStroke + '" stroke-width="0.07" stroke-linecap="square"/>';
       });
       // Stage F — Room Loads layer: the imposed load per room, as
@@ -495,6 +478,8 @@
       // landing depth design.js uses: the neighbouring flight's
       // width).
       if (state.layers.stairs) {
+        // Structure-tree highlight: highlighted flights draw amber.
+        var stCol = opts.highlightStairs ? '#D97706' : BLUE;
         var flights = state.floor.stairs || [];
         var byStair = {};
         flights.forEach(function (f) {
@@ -516,12 +501,12 @@
           else if (f0.orientation === 'v' && f0.direction === '+x') { lx0 = maxX1; ly0 = minY0; lw = maxW; lh = maxY1 - minY0; }
           else if (f0.orientation === 'v' && f0.direction === '-x') { lx0 = minX0 - maxW; ly0 = minY0; lw = maxW; lh = maxY1 - minY0; }
           else return;
-          s += '<rect x="' + fmt(lx0, 2) + '" y="' + fmt(ly0, 2) + '" width="' + fmt(lw, 2) + '" height="' + fmt(lh, 2) + '" fill="#DBEAFE" stroke="' + BLUE + '" stroke-width="0.04"/>';
+          s += '<rect x="' + fmt(lx0, 2) + '" y="' + fmt(ly0, 2) + '" width="' + fmt(lw, 2) + '" height="' + fmt(lh, 2) + '" fill="#DBEAFE" stroke="' + stCol + '" stroke-width="0.04"/>';
         });
         flights.forEach(function (f) {
-          s += '<rect x="' + fmt(f.x0, 2) + '" y="' + fmt(f.y0, 2) + '" width="' + fmt(f.x1 - f.x0, 2) + '" height="' + fmt(f.y1 - f.y0, 2) + '" fill="none" stroke="' + BLUE + '" stroke-width="0.05"/>';
+          s += '<rect x="' + fmt(f.x0, 2) + '" y="' + fmt(f.y0, 2) + '" width="' + fmt(f.x1 - f.x0, 2) + '" height="' + fmt(f.y1 - f.y0, 2) + '" fill="none" stroke="' + stCol + '" stroke-width="0.05"/>';
           (f.lines || []).forEach(function (l) {
-            s += '<line x1="' + fmt(l.x1, 2) + '" y1="' + fmt(l.y1, 2) + '" x2="' + fmt(l.x2, 2) + '" y2="' + fmt(l.y2, 2) + '" stroke="' + BLUE + '" stroke-width="0.05" stroke-linecap="square"/>';
+            s += '<line x1="' + fmt(l.x1, 2) + '" y1="' + fmt(l.y1, 2) + '" x2="' + fmt(l.x2, 2) + '" y2="' + fmt(l.y2, 2) + '" stroke="' + stCol + '" stroke-width="0.05" stroke-linecap="square"/>';
           });
           // UP arrow along the direction of rise, centred on the flight.
           // (bx1,by1)/(bx2,by2) are the arrowhead's base corners —
@@ -532,8 +517,8 @@
           else if (f.orientation === 'h' && f.direction === '-y') { ax1 = cx; ay1 = f.y1 - 0.25; ax2 = cx; ay2 = f.y0 + 0.25; hx = cx; hy = f.y0 + 0.25; bx1 = cx - 0.12; by1 = hy + 0.2; bx2 = cx + 0.12; by2 = hy + 0.2; }
           else if (f.orientation === 'v' && f.direction === '+x') { ax1 = f.x0 + 0.25; ay1 = cy; ax2 = f.x1 - 0.25; ay2 = cy; hx = f.x1 - 0.25; hy = cy; bx1 = hx - 0.2; by1 = cy - 0.12; bx2 = hx - 0.2; by2 = cy + 0.12; }
           else { ax1 = f.x1 - 0.25; ay1 = cy; ax2 = f.x0 + 0.25; ay2 = cy; hx = f.x0 + 0.25; hy = cy; bx1 = hx + 0.2; by1 = cy - 0.12; bx2 = hx + 0.2; by2 = cy + 0.12; }
-          s += '<line x1="' + fmt(ax1, 2) + '" y1="' + fmt(ay1, 2) + '" x2="' + fmt(ax2, 2) + '" y2="' + fmt(ay2, 2) + '" stroke="' + BLUE + '" stroke-width="0.05"/>';
-          s += '<polygon points="' + fmt(bx1, 2) + ',' + fmt(by1, 2) + ' ' + fmt(bx2, 2) + ',' + fmt(by2, 2) + ' ' + fmt(hx, 2) + ',' + fmt(hy, 2) + '" fill="' + BLUE + '"/>';
+          s += '<line x1="' + fmt(ax1, 2) + '" y1="' + fmt(ay1, 2) + '" x2="' + fmt(ax2, 2) + '" y2="' + fmt(ay2, 2) + '" stroke="' + stCol + '" stroke-width="0.05"/>';
+          s += '<polygon points="' + fmt(bx1, 2) + ',' + fmt(by1, 2) + ' ' + fmt(bx2, 2) + ',' + fmt(by2, 2) + ' ' + fmt(hx, 2) + ',' + fmt(hy, 2) + '" fill="' + stCol + '"/>';
           var lx, ly;
           if (f.orientation === 'h') {
             lx = (f.x0 + f.x1) / 2;
@@ -542,7 +527,7 @@
             lx = f.direction === '-x' ? f.x0 : f.x1;
             ly = (f.y0 + f.y1) / 2;
           }
-          s += '<text x="' + fmt(lx, 2) + '" y="' + fmt(ly, 2) + '" font-size="0.34" font-weight="600" fill="' + BLUE + '" text-anchor="middle">UP</text>';
+          s += '<text x="' + fmt(lx, 2) + '" y="' + fmt(ly, 2) + '" font-size="0.34" font-weight="600" fill="' + stCol + '" text-anchor="middle">UP</text>';
         });
       }
       if (state.layers.beams) (state.layout.beams || []).forEach(function (bm) {
@@ -608,10 +593,14 @@
         var stroke = failCol ? '#6E0008' : fill;
         var dash = '';
         var sel = state.selectedId === col.id;
+        // Structure-tree highlight: the highlighted columns get an
+        // amber ring, the same amber the highlighted beams draw.
+        var hiCol = (opts.highlightColIds || []).indexOf(col.id) !== -1;
         var labelFill = NAVY;
         s += '<g class="pv-col" data-col-id="' + esc(col.id) + '" transform="translate(' + fmt(col.x, 2) + ',' + fmt(col.y, 2) + ')">';
         s += '<rect class="pv-col-hit" x="' + fmt(-hit / 2, 3) + '" y="' + fmt(-hit / 2, 3) + '" width="' + fmt(hit, 3) + '" height="' + fmt(hit, 3) + '" fill="transparent"/>';
         if (sel) s += '<rect x="' + fmt(-box.w / 2 - 0.09, 3) + '" y="' + fmt(-box.h / 2 - 0.09, 3) + '" width="' + fmt(box.w + 0.18, 3) + '" height="' + fmt(box.h + 0.18, 3) + '" fill="none" stroke="' + BLUE + '" stroke-width="0.05"/>';
+        if (hiCol) s += '<rect x="' + fmt(-box.w / 2 - 0.16, 3) + '" y="' + fmt(-box.h / 2 - 0.16, 3) + '" width="' + fmt(box.w + 0.32, 3) + '" height="' + fmt(box.h + 0.32, 3) + '" fill="none" stroke="#D97706" stroke-width="0.07"/>';
         // Continuity highlight (editor chip): new columns get an
         // amber ring so they can be pointed at on the plan.
         if (state.highlightNew && col.status === 'new') s += '<rect x="' + fmt(-box.w / 2 - 0.16, 3) + '" y="' + fmt(-box.h / 2 - 0.16, 3) + '" width="' + fmt(box.w + 0.32, 3) + '" height="' + fmt(box.h + 0.32, 3) + '" fill="none" stroke="#F59E0B" stroke-width="0.07"/>';
@@ -654,7 +643,6 @@
       svgEl.innerHTML = s;
       updateRulers();
       updateLegend();
-      updateReadout();
       // Stage H — report the live view so the host can keep it
       // across a tab switch / re-render (see reportView below).
       reportView();
@@ -708,18 +696,16 @@
       var notes = '';
       var handWalls = (state.floor.walls || []).some(function (w) { return w.handPlaced; });
       if (handWalls) notes += '<span><i style="background:' + BLUE + ';height:3px"></i>Blue wall — placed by the engineer</span>';
+      // Structure-tree highlight, in words (never colour alone).
+      var hiAny = (opts.highlightColIds && opts.highlightColIds.length) || (opts.highlightBeamIds && opts.highlightBeamIds.length) || opts.highlightWalls || (opts.highlightRoomIdxs && opts.highlightRoomIdxs.length) || opts.highlightStairs;
+      if (hiAny) notes += '<span><i style="background:#D97706;height:3px"></i>Amber — highlighted from the structure tree</span>';
       if (opts.momentCurve) notes += '<span>Moment curve: support + midspan moments from the design run (kNm); the curve between them is the parabolic shape for a uniformly loaded span.</span>';
       state.legendEl.innerHTML = legendHTML() + notes;
-    }
-
-    function updateReadout() {
-      if (readoutEl) readoutEl.textContent = Math.round((state.k / state.fitK) * 100) + '%';
     }
 
     function applyTransform() {
       var vp = svgEl.querySelector('.pv-viewport');
       if (vp) vp.setAttribute('transform', 'translate(' + fmt(state.tx, 1) + ',' + fmt(state.ty, 1) + ') scale(' + fmt(state.k, 3) + ')');
-      updateReadout();
       updateRulers();
     }
 

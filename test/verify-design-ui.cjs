@@ -1912,7 +1912,10 @@ console.log('\n== Stage D coverage (viewport tabs, Issue Report gate, Quick Fix)
   check('stageD: editor shows the four viewport tabs', ed.root.querySelectorAll('[data-wb-vp-tab]').length === 4, 'got ' + ed.root.querySelectorAll('[data-wb-vp-tab]').length);
   check('stageD: 2D Plan is the active tab on the Editor', ed.root.querySelector('[data-wb-vp-tab="plan"]').getAttribute('aria-selected') === 'true');
   check('stageD: tapping the current tab navigates nowhere', (function () { ed.root.querySelector('[data-wb-vp-tab="plan"]').click(); return ed.navs.length === 0; })(), 'navs ' + ed.navs.join(','));
-  check('stageD: Issue report is reachable from the ribbon/tree', ed.html.indexOf('Issue report') !== -1);
+  // Stage 2 — the tree is now the structure tree (no Output nav
+  // group); Issue report lives on the ribbon Export tab.
+  ed.root.querySelector('[data-wb-tab="Export"]').click();
+  check('stageD: Issue report is reachable from the ribbon/tree', toolsHTML(ed.root).indexOf('Issue report') !== -1);
   // Select B17 on the Beams page, then switch tabs — the selection
   // must travel with the workspace. (A row tap toggles, so the
   // selection is made once here and carried by the tab clicks.)
@@ -1944,13 +1947,20 @@ console.log('\n== Stage D coverage (viewport tabs, Issue Report gate, Quick Fix)
   check('stageD: Roof Truss tab navigates to the Roof route', ft.navs.indexOf('#/app/project/p-staged-flag/roof') !== -1, ft.navs.join(','));
   const rf = renderNavD('app/project/:id/roof', 'p-staged-flag');
   check('stageD: Roof route has Roof Truss as the active tab', rf.root.querySelector('[data-wb-vp-tab="roof"]').getAttribute('aria-selected') === 'true');
-  check('stageD: truss picker lists every truss the engine has', rf.root.querySelectorAll('[data-roof-truss]').length === sumD.roofTrussCount, 'got ' + rf.root.querySelectorAll('[data-roof-truss]').length + ' of ' + sumD.roofTrussCount);
+  // The Worksheet Rule — the truss picker moved from above the
+  // roof elevation to the ribbon View tab (same trusses, same
+  // switch, picked there and the route re-renders on it).
+  rf.root.querySelector('[data-wb-tab="View"]').click();
+  var trussActs = rf.root.querySelectorAll('[data-wb-act]').filter(function (b) { return (b.getAttribute('data-wb-act') || '').indexOf('roof-truss:') === 0; });
+  check('stageD: truss picker lists every truss the engine has', trussActs.length === sumD.roofTrussCount, 'got ' + trussActs.length + ' of ' + sumD.roofTrussCount);
   check('stageD: truss elevation says plainly the trusses share one member set', rf.html.indexOf('One member set') !== -1);
   check('stageD: truss members are selectable', rf.root.querySelectorAll('[data-roof-member]').length > 0, 'got ' + rf.root.querySelectorAll('[data-roof-member]').length);
   rf.root.querySelectorAll('[data-roof-member]')[0].click();
   check('stageD: tapping a truss member selects it into the panel', panelHTML(rf.root).indexOf('Truss member') !== -1);
-  rf.root.querySelector('[data-roof-truss="T2"]').click();
-  check('stageD: truss picker switches to T2', rf.root.querySelector('[data-roof-truss="T2"]').getAttribute('aria-selected') === 'true');
+  rf.root.querySelector('[data-wb-act="roof-truss:T2"]').click();
+  check('stageD: truss picker switches to T2', rf.navs.some(function (r) { return r.indexOf('/roof') !== -1; }), 'navs ' + rf.navs.join(','));
+  var rf2 = renderNavD('app/project/:id/roof', 'p-staged-flag');
+  check('stageD: truss picker switches to T2', rf2.html.indexOf('Truss T2 —') !== -1);
 
   // --- (b) Issue Report: counts match the engine, stamp refused.
   const iss = renderNavD('app/project/:id/issue', 'p-staged-flag');
@@ -2695,7 +2705,7 @@ console.log('\n== Stage E coverage (audit trail, Engineer/Checker role toggle) =
     (headEl.children || []).forEach(function (c) { if (c.tagName === 'STYLE') styleTextF += c.textContent || ''; });
     check('stageF: mode banner is a slim strip (phone-friendly)', styleTextF.indexOf('.a2s-mode-banner{flex:none;background:#F4ECE8') !== -1);
     check('stageF: draw-tool buttons are 44px tap targets', styleTextF.indexOf('.a2s-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px') !== -1);
-    check('stageF: plan toolbar wraps its layer toggles', styleTextF.indexOf('.a2s-plan-toolbar{display:flex;flex-wrap:wrap') !== -1);
+    check('stageF: plan has no floating zoom controls (Stitch: zoom is keyboard/wheel/pinch only)', styleTextF.indexOf('a2s-plan-zoom-float') === -1 && styleTextF.indexOf('.a2s-legend{display:flex') !== -1);
     check('stageF: status bar wraps (keys hint never forces horizontal overflow)', styleTextF.indexOf('.a2s-wb-status{flex:none;display:flex;flex-wrap:wrap') !== -1);
     const narrowHost = makeEl('div');
     const narrowSvg = makeEl('svg');
@@ -3266,6 +3276,530 @@ console.log('\n== Stage G coverage (page patterns: import steps + report, load-p
   };
 }
 
+
+console.log('\n== Stage 2 (in-workspace tools: sheets/drawers, tabs, tree, 3D widget, fixed worksheet) ==');
+{
+  function renderNav2(route, id) {
+    const root = fakeRoot();
+    const navs = [];
+    const toasts = [];
+    const ctx = { params: { id: id }, navigate: (r) => { navs.push(r); }, toast: (m) => { toasts.push(m); } };
+    A2S.routes[route](root, ctx);
+    return { root: root, html: root.innerHTML, ctx: ctx, navs: navs, toasts: toasts };
+  }
+  function fireChange2(el, value) {
+    el.value = value;
+    (el._listeners.change || []).slice().forEach(function (fn) { fn({ currentTarget: el, target: el }); });
+  }
+  function fireEvent2(el, type, ev) {
+    ev = ev || {};
+    ev.currentTarget = el; ev.target = el.target || el;
+    if (!ev.preventDefault) ev.preventDefault = function () { ev._prevented = true; };
+    (el._listeners[type] || []).slice().forEach(function (fn) { fn(ev); });
+    return ev;
+  }
+  function key2(key, opts) {
+    var ev = { key: key, target: bodyEl };
+    if (opts) { if (opts.ctrlKey) ev.ctrlKey = true; if (opts.shiftKey) ev.shiftKey = true; if (opts.metaKey) ev.metaKey = true; if (opts.target) ev.target = opts.target; }
+    (globalThis.document._listeners.keydown || []).slice().forEach(function (fn) { fn(ev); });
+  }
+  function mkFlag2(id) {
+    const c = JSON.parse(JSON.stringify(A2S.data.EXAMPLES[0]));
+    c.id = id; delete c.builtin;
+    const st = A2S.analysis.defaultSettings(3);
+    st.floorUses = ['parking-F', 'dwelling', 'dwelling'];
+    st.stairUse = 'shared-stair';
+    st.roof = { deadBuildUp: 4.6, access: false };
+    c.analysis = { settings: st };
+    c.analysis.designSettings = { bearingPressure: 150, bearingSource: 'soil-report', bearingSourceNote: 'TEST INPUT', pitchDeg: 30, engineerName: 'B. K. Ayomide' };
+    A2S.store.saveProject(c);
+    return c;
+  }
+  function runCommand2(root, text) {
+    const input = root.querySelector('[data-wb-cmd-input]');
+    input.value = text;
+    (input._listeners.keydown || []).forEach(function (fn) { fn({ key: 'Enter', target: input, preventDefault: function () {} }); });
+  }
+  function clickRibbon2(root, tab, act) {
+    root.querySelector('[data-wb-tab="' + tab + '"]').click();
+    var b = root.querySelector('[data-wb-act="' + act + '"]');
+    if (b) b.click();
+    return b;
+  }
+  function closeSheets2() { for (var i = 0; i < 5 && openSheets().length; i++) closeTopSheet(); }
+  function planHTML2(root) { var s = root.querySelector('[data-plan]'); return s ? s.innerHTML : ''; }
+  function toolsHTML2(root) { var t = root.querySelector('[data-wb-tools]'); return t ? (t.innerHTML || '') : ''; }
+  closeSheets2();
+  var dxfText2 = require('fs').readFileSync('/home/hatch/workspace/arch2struct/mvp/test/sample-walls.dxf', 'utf8');
+
+  mkFlag2('p-stage2-flag');
+  mkFlag2('p-stage2-fail');
+  mkFlag2('p-stage2-check');
+  mkFlag2('p-stage2-export');
+  mkFlag2('p-stage2-edit');
+
+  // ---------- CSS: Stage 2 chrome (Stitch tokens, fixed shell) ----------
+  var styleText2 = '';
+  (headEl.children || []).forEach(function (c) { if (c.tagName === 'STYLE') styleText2 += c.textContent || ''; });
+  check('stage2: sheet chrome is Stitch (white, 1px outline, 6px radius)', styleText2.indexOf('.a2s-sheet{background:#FFFFFF;border:1px solid #E4BEB9;border-radius:6px 6px 0 0') !== -1);
+  check('stage2: drawer chrome exists (right-dock, full height)', styleText2.indexOf('.a2s-sheet-drawer{border-radius:6px 0 0 6px;max-width:440px;max-height:100vh;height:100%}') !== -1);
+  check('stage2: top bar is 48px (Stitch h-12)', styleText2.indexOf('.a2s-topbar{display:flex;align-items:center;gap:16px;min-height:48px') !== -1);
+  check('stage2: canvas grid is 24px Stitch paper', styleText2.indexOf('.cad-grid-bg{background-image:linear-gradient(to right,rgba(143,111,108,0.14) 1px,transparent 1px),linear-gradient(to bottom,rgba(143,111,108,0.14) 1px,transparent 1px);background-size:24px 24px}') !== -1);
+  check('stage2: fixed shell is 100dvh with the worksheet fixed', styleText2.indexOf('.a2s-wb{display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden') !== -1);
+  check('stage2: tab bar scrolls horizontally', styleText2.indexOf('.a2s-ws-tabs{flex:none;display:flex;gap:4px;overflow-x:auto') !== -1);
+  check('stage2: active tab is vermilion', styleText2.indexOf('.a2s-ws-tab-active{background:#93000B') !== -1);
+  check('stage2: navcube is top-right and hidden on the phone', styleText2.indexOf('.a2s-navcube{position:absolute;top:12px;right:12px') !== -1 && styleText2.indexOf('.a2s-navcube{display:none}') !== -1);
+  check('stage2: phone tree is a left drawer (off-canvas until opened)', styleText2.indexOf('transform:translateX(-102%)') !== -1);
+  check('stage2: active ribbon category is vermilion', styleText2.indexOf('.a2s-ribbon-tab[aria-selected="true"]{background:#93000B') !== -1);
+
+  // ---------- Worksheet (flagship + all six samples) ----------
+  var ed2 = renderNav2('app/project/:id/editor', 'p-stage2-flag');
+  check('stage2: worksheet has the single compact top row (4 view tabs + storey buttons)', ed2.root.querySelectorAll('[data-wb-vp-tab]').length === 4 && ed2.root.querySelectorAll('button.a2s-tab[data-floor]').length === 3, 'vp ' + ed2.root.querySelectorAll('[data-wb-vp-tab]').length + ' floors ' + ed2.root.querySelectorAll('button.a2s-tab[data-floor]').length);
+  check('stage2: storey buttons carry the live column counts', ed2.html.indexOf('Ground (22)') !== -1 && ed2.html.indexOf('2nd (26)') !== -1 && ed2.html.indexOf('3rd (26)') !== -1);
+  check('stage2: plan svg sits in the white sheet card, centred', (function () { var card = ed2.root.querySelector('.a2s-ws-sheet-card'); return !!(card && card.querySelector('[data-plan]')); })());
+  check('stage2: no zoom buttons anywhere on the editor screen', !ed2.root.querySelector('[data-act="zoom-in"]') && !ed2.root.querySelector('[data-act="zoom-out"]') && ed2.html.indexOf('a2s-plan-zoom-float') === -1 && ed2.html.indexOf('a2s-frame-zoom-float') === -1);
+  check('stage2: no layer buttons on the drawing (layers live in the panel)', (function () { var ws = ed2.root.querySelector('.a2s-ws'); return ws && ws.querySelectorAll('[data-layer]').length === 0; })());
+  // The worksheet holds no action buttons at all: ribbon actions
+  // ([data-wb-act]) live in the ribbon, the Rooms list lives in the
+  // panel — Regenerate / Layout settings / Rooms never sit on it.
+  check('stage2: no Regenerate / Layout settings / Rooms buttons on the worksheet', (function () { var ws = ed2.root.querySelector('.a2s-ws'); return ws && ws.querySelectorAll('[data-wb-act]').length === 0 && !ws.querySelector('[data-act="rooms-list"]') && !ws.querySelector('[data-act="regenerate"]'); })());
+  check('stage2: status bar carries the save indicator', ed2.html.indexOf('data-wb-save') !== -1 && (ed2.html.indexOf('Saved ·') !== -1 || ed2.html.indexOf('Not saved yet') !== -1));
+  check('stage2: command line is in the shell footer, below the worksheet', !!ed2.root.querySelector('[data-wb-cmd-input]') && !!ed2.root.querySelector('[data-wb-status]'));
+  var fr2 = renderNav2('app/project/:id/frame', 'p-stage2-flag');
+  check('stage2: frame has no toolbar row (ribbon View tab owns the toggles)', fr2.html.indexOf('a2s-frame-toolbar') === -1);
+  check('stage2: frame worksheet holds the single top row + the sheet', fr2.root.querySelectorAll('.a2s-ws-top').length === 1 && (function () { var card = fr2.root.querySelector('.a2s-ws-sheet-card'); return !!(card && card.querySelector('[data-frame]')); })());
+  var ft2 = renderNav2('app/project/:id/footings', 'p-stage2-flag');
+  check('stage2: footings worksheet holds the single top row + the footing plan', ft2.root.querySelectorAll('.a2s-ws-top').length === 1 && ft2.html.indexOf('Footing plan') !== -1);
+  var rf2 = renderNav2('app/project/:id/roof', 'p-stage2-flag');
+  check('stage2: roof worksheet holds the single top row + the truss elevation', rf2.root.querySelectorAll('.a2s-ws-top').length === 1 && /Truss T\d/.test(rf2.html));
+  // Every sample: the worksheet holds only the drawing sheet, the
+  // top row and the tool rail — no zoom, no layer buttons on it.
+  A2S.data.EXAMPLES.forEach(function (sample, i) {
+    if (i === 0) return;
+    const c = JSON.parse(JSON.stringify(sample));
+    c.id = 'p-stage2-' + i; delete c.builtin;
+    const n = c.storeys.length;
+    const st = A2S.analysis.defaultSettings(n);
+    st.floorUses = c.storeys.map(function () { return 'dwelling'; });
+    st.stairUse = 'shared-stair';
+    st.roof = { deadBuildUp: 4.6, access: false };
+    c.analysis = { settings: st };
+    c.analysis.designSettings = { bearingPressure: 150, bearingSource: 'soil-report', bearingSourceNote: 'TEST INPUT', pitchDeg: 30, engineerName: 'B. K. Ayomide' };
+    A2S.store.saveProject(c);
+    const se = renderNav2('app/project/:id/editor', c.id);
+    var ws2 = se.root.querySelector('.a2s-ws');
+    var seCard = se.root.querySelector('.a2s-ws-sheet-card');
+    check('stage2: sample ' + sample.name + ' worksheet is drawing-only', se.root.querySelectorAll('[data-wb-vp-tab]').length === 4 && !!(seCard && seCard.querySelector('[data-plan]')) && !se.root.querySelector('[data-act="zoom-in"]') && ws2 && ws2.querySelectorAll('[data-layer]').length === 0, 'vp ' + se.root.querySelectorAll('[data-wb-vp-tab]').length);
+    A2S.store.deleteProject(c.id);
+  });
+
+  // ---------- Fixed layout: sidebars scroll + collapse, worksheet grows ----------
+  var edF = renderNav2('app/project/:id/editor', 'p-stage2-flag');
+  var collapseBtn = edF.root.querySelector('[data-wb-panel-collapse]');
+  check('stage2: panel has a collapse control', !!collapseBtn);
+  if (collapseBtn) {
+    collapseBtn.click();
+    check('stage2: collapsing the panel hides it (worksheet grows)', (edF.root.querySelector('.a2s-wb') || { className: '' }).className.indexOf('a2s-wb-panel-collapsed') !== -1);
+    var fab = edF.root.querySelector('[data-wb-panel-open]');
+    check('stage2: the Properties FAB reopens a collapsed panel', !!fab && (fab.style.display === '' || fab.style.display === 'inline-flex'));
+    if (fab) fab.click();
+    check('stage2: reopening the panel clears the collapsed state', (edF.root.querySelector('.a2s-wb') || { className: '' }).className.indexOf('a2s-wb-panel-collapsed') === -1);
+  }
+  var railCollapse = edF.root.querySelector('[data-ws-rail-collapse]');
+  check('stage2: tool rail has a collapse control', !!railCollapse);
+  if (railCollapse) {
+    railCollapse.click();
+    check('stage2: collapsing the rail hides it (worksheet grows)', (edF.root.querySelector('.a2s-wb') || { className: '' }).className.indexOf('a2s-wb-rail-collapsed') !== -1);
+    var railExpand = edF.root.querySelector('[data-ws-rail-expand]');
+    check('stage2: the rail expand control brings it back', !!railExpand);
+    if (railExpand) railExpand.click();
+    check('stage2: reopening the rail clears the collapsed state', (edF.root.querySelector('.a2s-wb') || { className: '' }).className.indexOf('a2s-wb-rail-collapsed') === -1);
+  }
+
+  // ---------- Ribbon: every category, only its own tools ----------
+  var edR = renderNav2('app/project/:id/editor', 'p-stage2-flag');
+  edR.root.querySelector('[data-wb-tab="Home"]').click();
+  check('stage2: ribbon Home shows only Home tools', toolsHTML2(edR.root).indexOf('Save') !== -1 && toolsHTML2(edR.root).indexOf('Switch project') !== -1 && toolsHTML2(edR.root).indexOf('Import plan') !== -1 && toolsHTML2(edR.root).indexOf('Keyboard shortcuts') !== -1 && toolsHTML2(edR.root).indexOf('Undo') !== -1 && toolsHTML2(edR.root).indexOf('Run analysis') === -1 && toolsHTML2(edR.root).indexOf('Canvas loads') === -1);
+  edR.root.querySelector('[data-wb-tab="Model"]').click();
+  check('stage2: ribbon Model shows only Model tools', ['Columns', 'Beams', 'Walls', 'Slabs', 'Stairs', 'Storey stack', 'Regenerate', 'Layout settings'].every(function (t) { return toolsHTML2(edR.root).indexOf(t) !== -1; }) && toolsHTML2(edR.root).indexOf('Run analysis') === -1 && toolsHTML2(edR.root).indexOf('Canvas loads') === -1);
+  edR.root.querySelector('[data-wb-tab="Loads"]').click();
+  check('stage2: ribbon Loads shows only Loads tools', ['Canvas loads', 'Takedown', 'Design conditions', 'Imposed'].every(function (t) { return toolsHTML2(edR.root).indexOf(t) !== -1; }) && toolsHTML2(edR.root).indexOf('Failures') === -1 && toolsHTML2(edR.root).indexOf('Run analysis') === -1);
+  edR.root.querySelector('[data-wb-tab="Design"]').click();
+  check('stage2: ribbon Design shows only Design tools', ['Run analysis', 'Failures', 'Warnings', 'Detailing', 'BBS'].every(function (t) { return toolsHTML2(edR.root).indexOf(t) !== -1; }) && toolsHTML2(edR.root).indexOf('Canvas loads') === -1);
+  edR.root.querySelector('[data-wb-tab="View"]').click();
+  check('stage2: ribbon View shows only View tools', ['2D Plan', '3D Frame', 'Footings', 'Roof Truss', 'Grid', 'Dimensions'].every(function (t) { return toolsHTML2(edR.root).indexOf(t) !== -1; }) && toolsHTML2(edR.root).indexOf('Run analysis') === -1);
+  edR.root.querySelector('[data-wb-tab="Export"]').click();
+  check('stage2: ribbon Export shows only Export tools', ['Prota DXF', 'IFC 2x3', 'SAF (.xlsx)', 'BBS CSV', 'Report PDF', 'Checker review'].every(function (t) { return toolsHTML2(edR.root).indexOf(t) !== -1; }) && toolsHTML2(edR.root).indexOf('Run analysis') === -1);
+  check('stage2: ribbon View 2D Plan switches to the editor', (function () { var v = renderNav2('app/project/:id/frame', 'p-stage2-flag'); clickRibbon2(v.root, 'View', 'view:plan'); return v.navs.some(function (r) { return r.indexOf('/editor') !== -1; }); })());
+  check('stage2: ribbon View Grid toggles the grid (aria-pressed flips)', (function () { var v = renderNav2('app/project/:id/editor', 'p-stage2-flag'); v.root.querySelector('[data-wb-tab="View"]').click(); var b = v.root.querySelector('[data-wb-act="layer:grid"]'); var before = b.getAttribute('aria-pressed'); b.click(); return b.getAttribute('aria-pressed') !== before; })());
+
+  // ---------- Drawing tabs ----------
+  // Earlier renders may have left other floors' tabs open (a
+  // pendingFloor from a previous route), so close every tab except
+  // Ground Plan first — activate it, then drop the rest in place.
+  var edT = renderNav2('app/project/:id/editor', 'p-stage2-flag');
+  var tab0 = edT.root.querySelector('[data-ws-tab="plan:0"]');
+  if (tab0) tab0.click();
+  for (var ci = 0; ci < 8; ci++) {
+    var tabsNow = edT.root.querySelectorAll('[data-ws-tab]');
+    if (tabsNow.length <= 1) break;
+    var closeMe = null;
+    for (var ti = 0; ti < tabsNow.length; ti++) {
+      var tk = tabsNow[ti].getAttribute('data-ws-tab');
+      if (tk !== 'plan:0') { closeMe = edT.root.querySelector('[data-ws-tab-close="' + tk + '"]'); break; }
+    }
+    if (!closeMe) break;
+    closeMe.click();
+  }
+  check('stage2: tab bar opens with one tab, Ground Plan, active', edT.root.querySelectorAll('[data-ws-tab]').length === 1 && edT.root.querySelector('[data-ws-tab="plan:0"]').getAttribute('aria-selected') === 'true' && edT.root.innerHTML.indexOf('Ground Plan') !== -1, 'tabs ' + edT.root.querySelectorAll('[data-ws-tab]').length + ' keys ' + edT.root.querySelectorAll('[data-ws-tab]').map(function (t) { return t.getAttribute('data-ws-tab'); }).join(','));
+  check('stage2: one tab has no close button (the last tab cannot close)', (function () { var xs = edT.root.querySelectorAll('[data-ws-tab-close]'); return xs.length === 0 || xs[0].style.display === 'none'; })());
+  edT.root.querySelector('[data-floor="1"]').click();
+  check('stage2: storey button opens the 2nd Floor tab and activates it', edT.root.querySelectorAll('[data-ws-tab]').length === 2 && edT.root.querySelector('[data-ws-tab="plan:1"]').getAttribute('aria-selected') === 'true', 'tabs ' + edT.root.querySelectorAll('[data-ws-tab]').length + ' plan:1 sel ' + (edT.root.querySelector('[data-ws-tab="plan:1"]') || { getAttribute: function () { return '?'; } }).getAttribute('aria-selected'));
+  check('stage2: two tabs carry close buttons', edT.root.querySelectorAll('[data-ws-tab-close]').length === 2);
+  edT.root.querySelector('[data-wb-vp-tab="frame"]').click();
+  check('stage2: view tab navigates to the frame', edT.navs.some(function (r) { return r.indexOf('/frame') !== -1; }));
+  var frT = renderNav2('app/project/:id/frame', 'p-stage2-flag');
+  check('stage2: frame opens the 3D Frame tab (three tabs now)', frT.root.querySelectorAll('[data-ws-tab]').length === 3 && frT.root.querySelector('[data-ws-tab="frame"]').getAttribute('aria-selected') === 'true', 'tabs ' + frT.root.querySelectorAll('[data-ws-tab]').length);
+  frT.root.querySelector('[data-ws-tab="plan:0"]').click();
+  check('stage2: clicking the Ground Plan tab navigates to the editor', frT.navs.some(function (r) { return r.indexOf('/editor') !== -1; }));
+  var edT2 = renderNav2('app/project/:id/editor', 'p-stage2-flag');
+  check('stage2: back on the editor, Ground Plan is active again', edT2.root.querySelector('[data-ws-tab="plan:0"]').getAttribute('aria-selected') === 'true');
+  edT2.root.querySelector('[data-ws-tab-close="frame"]').click();
+  check('stage2: closing the 3D Frame tab drops it in place', edT2.root.querySelectorAll('[data-ws-tab]').length === 2 && !edT2.root.querySelector('[data-ws-tab="frame"]'));
+  edT2.root.querySelector('[data-ws-tab-close="plan:1"]').click();
+  check('stage2: closing down to one tab hides the last close button', edT2.root.querySelectorAll('[data-ws-tab]').length === 1 && (function () { var xs = edT2.root.querySelectorAll('[data-ws-tab-close]'); return xs.length === 0 || xs[0].style.display === 'none'; })());
+  check('stage2: the last tab cannot be closed (guard holds)', (function () { var xs = edT2.root.querySelectorAll('[data-ws-tab-close]'); if (!xs.length) return true; xs[0].click(); return edT2.root.querySelectorAll('[data-ws-tab]').length === 1; })());
+  // Command line opens a tab too: B17 lives on the ground floor.
+  var edC = renderNav2('app/project/:id/editor', 'p-stage2-flag');
+  runCommand2(edC.root, 'B17');
+  check('stage2: command-line member jump navigates to the editor', edC.navs.some(function (r) { return r.indexOf('/editor') !== -1; }));
+  var edC2 = renderNav2('app/project/:id/editor', 'p-stage2-flag');
+  check('stage2: member jump selects B17 in the panel', !!edC2.root.querySelector('[data-edit="B17:depthMm"]') && edC2.root.innerHTML.indexOf('Beam B17') !== -1);
+
+  // ---------- Structure tree ----------
+  var edTr = renderNav2('app/project/:id/editor', 'p-stage2-flag');
+  check('stage2: tree lists the storeys by name', edTr.html.indexOf('Ground floor (Storey 1)') !== -1 && edTr.html.indexOf('First floor (Storey 2)') !== -1 && edTr.html.indexOf('Second floor (Storey 3)') !== -1);
+  check('stage2: tree shows the real flagship counts (22C·27B ground, 26C·32B upper)', edTr.html.indexOf('22C·27B') !== -1 && edTr.html.indexOf('26C·32B') !== -1);
+  check('stage2: tree has the Materials / Loads / Approach / Check status sections', ['Materials', 'Loads', 'Approach', 'Check status'].every(function (t) { return edTr.html.indexOf(t) !== -1; }));
+  check('stage2: tree Materials show the live grades', edTr.html.indexOf('C30') !== -1 && edTr.html.indexOf('fy 460') !== -1);
+  check('stage2: tree Approach shows the live approach', edTr.html.indexOf('Main frame only') !== -1);
+  check('stage2: tree Check status shows the live pass counts', edTr.html.indexOf('Beams 83/91') !== -1 || edTr.html.indexOf('83/91') !== -1);
+  check('stage2: tree lists the failing B17 row (failing groups open by default)', !!edTr.root.querySelector('[data-wb-member="beam:0:B17"]'));
+  // Tree Slabs count, against an independent engine run (never a
+  // hardcoded figure — the directive's 0/7/7 is illustrative).
+  var runSlabs2 = (function () {
+    var proj = A2S.store.getProject('p-stage2-flag');
+    var prefs = proj.prefs || A2S.data.defaultPrefs();
+    var lays = proj.storeys.map(function (f) { return A2S.engine.generateLayout(f, prefs); });
+    var cont = A2S.engine.checkContinuity(lays);
+    var loads = A2S.analysis.computeLoads(proj, cont, proj.analysis.settings, prefs);
+    return A2S.design.computeDesign(loads, lays, proj, null);
+  })();
+  var expSlab0 = (runSlabs2.slabs || []).filter(function (m) { return m.floorIndex === 0 && !m.groundBearing && !m.undesigned; }).length;
+  var slabM = /Slabs<\/span><\/button><span class="a2s-wb-tree-count">(\d+)</.exec(edTr.html);
+  check('stage2: tree Slabs count matches the real design run', !!slabM && parseInt(slabM[1], 10) === expSlab0, 'tree says ' + (slabM ? slabM[1] : '?') + ', engine says ' + expSlab0);
+  // Group click highlights the group on the plan (amber). The
+  // in-place re-render uses a compound selector the harness stub
+  // does not support, so the click navigates instead — a fresh
+  // render shows the highlight, exactly as the live site does.
+  edTr.root.querySelector('[data-wb-tree-group="beam:0"]').click();
+  check('stage2: tree Beams group click navigates to the plan', edTr.navs.some(function (r) { return r.indexOf('/editor') !== -1; }));
+  var edTrH = renderNav2('app/project/:id/editor', 'p-stage2-flag');
+  check('stage2: tree Beams group highlights those beams on the plan (amber)', planHTML2(edTrH.root).indexOf('#D97706') !== -1);
+  check('stage2: the plan legend names the tree highlight', (function () { var lg = edTrH.root.querySelector('.a2s-legend'); return lg && (lg.innerHTML || '').indexOf('highlighted from the structure tree') !== -1; })());
+  edTrH.root.querySelector('[data-wb-tree-group="beam:0"]').click();
+  var edTrH2 = renderNav2('app/project/:id/editor', 'p-stage2-flag');
+  check('stage2: tapping the highlighted group again clears the highlight', planHTML2(edTrH2.root).indexOf('#D97706') === -1);
+  // Storey click opens the storey's tab.
+  edTr.root.querySelector('[data-wb-floor="1"]').click();
+  check('stage2: tree storey click navigates to the editor', edTr.navs.some(function (r) { return r.indexOf('/editor') !== -1; }));
+  var edTr2 = renderNav2('app/project/:id/editor', 'p-stage2-flag');
+  check('stage2: tree storey click opens and activates the 2nd Floor tab', edTr2.root.querySelector('[data-ws-tab="plan:1"]') !== null && edTr2.root.querySelector('[data-ws-tab="plan:1"]').getAttribute('aria-selected') === 'true');
+  // Member click selects the member.
+  edTr.root.querySelector('[data-wb-member="beam:0:B17"]').click();
+  check('stage2: tree member click navigates to the Beams page', edTr.navs.some(function (r) { return r.indexOf('/beams') !== -1; }));
+  // Tree collapse.
+  var treeExp = edTr.root.querySelector('[data-wb-tree-expand]');
+  var treeEl2 = edTr.root.querySelector('[data-wb-tree]');
+  var treeWasOpen = treeEl2.className.indexOf('a2s-wb-tree-open') !== -1;
+  treeExp.click();
+  check('stage2: tree collapse toggles the open state (worksheet grows)', (treeEl2.className.indexOf('a2s-wb-tree-open') !== -1) !== treeWasOpen);
+  // Phone: the tree is a left drawer, opened from the pill.
+  globalThis.innerWidth = 390;
+  var edPh = renderNav2('app/project/:id/editor', 'p-stage2-flag');
+  var pill = edPh.root.querySelector('[data-wb-tree-pill]');
+  check('stage2: phone has a tree pill opener', !!pill);
+  if (pill) {
+    pill.click();
+    var treePh = edPh.root.querySelector('[data-wb-tree]');
+    check('stage2: phone tree pill opens the left drawer', treePh.className.indexOf('a2s-wb-tree-sheet-open') !== -1);
+    var centrePh = edPh.root.querySelector('.a2s-wb-centre');
+    if (centrePh) centrePh.click();
+    check('stage2: tapping the worksheet outside closes the phone drawer', treePh.className.indexOf('a2s-wb-tree-sheet-open') === -1);
+  }
+  delete globalThis.innerWidth;
+
+  // ---------- 3D navigation widget ----------
+  var frW = renderNav2('app/project/:id/frame', 'p-stage2-flag');
+  var cube = frW.root.querySelector('[data-navcube]');
+  check('stage2: 3D widget exists on the frame route (cube + Iso + label)', !!cube && frW.root.querySelectorAll('[data-navcube-face]').length === 7 && !!frW.root.querySelector('[data-navcube-label]'));
+  check('stage2: 3D widget starts at Isometric', frW.root.querySelector('[data-navcube-label]').textContent === 'Isometric');
+  frW.root.querySelector('[data-navcube-face="front"]').click();
+  check('stage2: clicking the Front face snaps to Front', frW.root.querySelector('[data-navcube-label]').textContent === 'Front');
+  // Right-click-drag orbits: theta moves, the cube follows, label is Orbit.
+  var fSvg = frW.root.querySelector('[data-frame]').querySelector('svg');
+  var ctxPrevented = false;
+  fireEvent2(fSvg, 'contextmenu', { preventDefault: function () { ctxPrevented = true; } });
+  check('stage2: right-click on the frame never opens the browser menu', ctxPrevented);
+  fireEvent2(fSvg, 'pointerdown', { pointerType: 'mouse', button: 2, pointerId: 1, clientX: 100, clientY: 100 });
+  fireEvent2(fSvg, 'pointermove', { pointerType: 'mouse', pointerId: 1, clientX: 140, clientY: 80 });
+  fireEvent2(fSvg, 'pointerup', { pointerType: 'mouse', pointerId: 1, clientX: 140, clientY: 80 });
+  check('stage2: right-click-drag orbits the model (cube follows)', frW.root.querySelector('[data-navcube-label]').textContent === 'Orbit' && (frW.root.querySelector('[data-navcube]').style.transform || '').indexOf('rotateY(16deg)') !== -1, 'transform ' + (frW.root.querySelector('[data-navcube]').style.transform || '?'));
+  // Wheel zooms: the status bar zoom text follows.
+  fireEvent2(fSvg, 'wheel', { deltaY: -100 });
+  check('stage2: scroll wheel zooms the frame (status bar shows 110%)', (frW.root.querySelector('[data-wb-zoom]') || { textContent: '' }).textContent.indexOf('110%') !== -1, (frW.root.querySelector('[data-wb-zoom]') || { textContent: '?' }).textContent);
+  check('stage2: 3D widget is hidden in 2D Plan', !ed2.root.querySelector('[data-navcube]'));
+  check('stage2: 3D widget is hidden on Footings and Roof', !ft2.root.querySelector('[data-navcube]') && !rf2.root.querySelector('[data-navcube]'));
+
+
+  // ---------- Sheets: dialog behaviour (modal attrs, Tab trap, Esc) ----------
+  var edS = renderNav2('app/project/:id/editor', 'p-stage2-flag');
+  clickRibbon2(edS.root, 'Home', 'shortcuts');
+  check('stage2: shortcuts sheet opens over the worksheet (dialog, aria-modal)', openSheets().length === 1 && sheetEl().getAttribute('role') === 'dialog' && sheetEl().getAttribute('aria-modal') === 'true');
+  check('stage2: shortcuts sheet lists the real shortcuts', sheetHTML().indexOf('Ctrl+Z') !== -1 && sheetHTML().indexOf('Undo the last model change') !== -1 && sheetHTML().indexOf('Mouse wheel / pinch (no zoom buttons on the drawing)') !== -1);
+  check('stage2: worksheet stays in the DOM behind the open sheet', !!edS.root.querySelector('.a2s-ws'));
+  key2('Tab');
+  check('stage2: Tab inside the dialog does not close it (focus trap)', openSheets().length === 1);
+  key2('Escape');
+  check('stage2: Esc closes the sheet back to the worksheet', openSheets().length === 0);
+
+  // ---------- Loads sheet (live on the canvas) ----------
+  var edL = renderNav2('app/project/:id/editor', 'p-stage2-flag');
+  clickRibbon2(edL.root, 'Loads', 'loads-sheet');
+  check('stage2: Loads sheet opens with the 1.4Gk + 1.6Qk combination', sheetHTML().indexOf('Loads — live on the canvas') !== -1 && sheetHTML().indexOf('1.4Gk') !== -1 && sheetHTML().indexOf('1.6Qk') !== -1);
+  check('stage2: Loads sheet lists the per-floor imposed uses', sheetHTML().indexOf('data-loads-use="1"') !== -1);
+  var loadsUse = sheetEl().querySelector('[data-loads-use="1"]');
+  check('stage2: Loads sheet has a per-floor use select', !!loadsUse);
+  if (loadsUse) fireChange2(loadsUse, 'parking-F');
+  // Apply BEFORE opening anything else: the Apply timer reopens the
+  // sheet, so a later Failures open is what proves the one-sheet rule.
+  var loadsApply = sheetEl().querySelector('[data-loads-apply]');
+  check('stage2: Loads sheet has an Apply control', !!loadsApply);
+  if (loadsApply) loadsApply.click();
+  edL.root.querySelector('[data-wb-tab="Design"]').click();
+  var failBtn2 = edL.root.querySelector('[data-wb-act="failures-sheet"]');
+  check('stage2: only one sheet is ever open (Loads gives way to Failures)', (function () { failBtn2.click(); return openSheets().length === 1 && sheetHTML().indexOf('Failing members') !== -1; })());
+  closeSheets2();
+
+  // ---------- Failures sheet: Trace, Accept, Reject ----------
+  var edF2 = renderNav2('app/project/:id/editor', 'p-stage2-fail');
+  clickRibbon2(edF2.root, 'Design', 'failures-sheet');
+  check('stage2: Failures sheet lists B17 with Accept / Reject / Trace', sheetHTML().indexOf('Failing members') !== -1 && !!sheetEl().querySelector('[data-fail-row="beam:0:B17"]') && !!sheetEl().querySelector('[data-fail-accept="beam:0:B17"]') && !!sheetEl().querySelector('[data-fail-reject="beam:0:B17"]') && !!sheetEl().querySelector('[data-fail-trace="beam:0:B17"]'));
+  sheetEl().querySelector('[data-fail-trace="beam:0:B17"]').click();
+  check('stage2: Trace popover replaces the Failures sheet (still one sheet)', openSheets().length === 1 && sheetHTML().indexOf('Clause trace') !== -1 && sheetHTML().indexOf('BS 8110') !== -1);
+  closeTopSheet();
+  check('stage2: Trace popover closes back to the worksheet', openSheets().length === 0);
+  clickRibbon2(edF2.root, 'Design', 'failures-sheet');
+  sheetEl().querySelector('[data-fail-accept="beam:0:B17"]').click();
+  check('stage2: Failures Accept disables its button while the fix runs (no silent auto-fix)', sheetEl().querySelector('[data-fail-accept="beam:0:B17"]').disabled === true);
+  sheetEl().querySelector('[data-fail-reject="beam:0:B12"]').click();
+  check('stage2: Failures Reject records the rejection in the session', edF2.toasts.some(function (t) { return t.indexOf('Proposal rejected for Beam B12') !== -1; }));
+
+  // ---------- Run analysis (progress modal, then the Failures sheet) ----------
+  var edA = renderNav2('app/project/:id/editor', 'p-stage2-fail');
+  clickRibbon2(edA.root, 'Design', 'run-analysis');
+  check('stage2: Run analysis opens a progress modal naming the step', sheetHTML().indexOf('Running analysis') !== -1);
+  // The progress modal closes itself when its 60ms timer fires, then
+  // the Failures sheet opens — asserted in the deferred check.
+
+  // ---------- Panel edit + undo/redo ----------
+  var edP = renderNav2('app/project/:id/editor', 'p-stage2-fail');
+  runCommand2(edP.root, 'B17');
+  var edP2 = renderNav2('app/project/:id/editor', 'p-stage2-fail');
+  check('stage2: member jump lands on B17 with the editable inspector', edP2.root.innerHTML.indexOf('Beam B17') !== -1 && !!edP2.root.querySelector('[data-edit="B17:depthMm"]'));
+  var depthIn = edP2.root.querySelector('[data-edit="B17:depthMm"]');
+  var widthIn = edP2.root.querySelector('[data-edit="B17:widthMm"]');
+  // Set both explicitly: the panel rendered before the Failures
+  // Accept timer fired, so its depth shows the stale 450 — a real
+  // edit reads the fields as shown, and the engineer typed 500/300.
+  if (depthIn) depthIn.value = '500';
+  if (widthIn) widthIn.value = '300';
+  var applyBtn = edP2.root.querySelector('[data-wb-apply-edit="beam:0:B17"]');
+  check('stage2: inspector has Apply / Revert', !!applyBtn && !!edP2.root.querySelector('[data-wb-revert-edit]'));
+  if (applyBtn) applyBtn.click();
+
+  // ---------- Checker drawer ----------
+  var edK = renderNav2('app/project/:id/editor', 'p-stage2-check');
+  edK.root.querySelector('[data-wb-role="checker"]').click();
+  check('stage2: checker role switch navigates to the same route', edK.navs.some(function (r) { return r.indexOf('/editor') !== -1; }));
+  var edK2 = renderNav2('app/project/:id/editor', 'p-stage2-check');
+  clickRibbon2(edK2.root, 'Export', 'checker-drawer');
+  check('stage2: Checker drawer opens as a right-side drawer', openSheets().length === 1 && (sheetEl().className || '').indexOf('a2s-sheet-drawer') !== -1);
+  check('stage2: Checker drawer shows the gate (export blocked until resolved)', sheetHTML().indexOf('Export blocked') !== -1);
+  var stB17 = sheetEl().querySelector('[data-check-status-sel="beam:0:B17"]');
+  check('stage2: Checker drawer lets the checker review B17 (text-labelled decisions)', !!stB17 && sheetHTML().indexOf('Accepted') !== -1 && sheetHTML().indexOf('Under review') !== -1 && sheetHTML().indexOf('Waitlisted') !== -1 && sheetHTML().indexOf('Rejected') !== -1);
+  if (stB17) {
+    fireChange2(stB17, 'accepted');
+    sheetEl().querySelector('[data-check-save="beam:0:B17"]').click();
+  }
+  var stB3 = sheetEl().querySelector('[data-check-status-sel="beam:0:B3"]');
+  if (stB3) {
+    fireChange2(stB3, 'under-review');
+    var comB3 = sheetEl().querySelector('[data-check-comment="beam:0:B3"]');
+    if (comB3) comB3.value = 'Width governs — checking the fix.';
+    sheetEl().querySelector('[data-check-save="beam:0:B3"]').click();
+  }
+  // Role back to engineer for the remaining flows.
+  edK2.root.querySelector('[data-wb-role="engineer"]').click();
+
+  // ---------- Export modal (checklist first) ----------
+  var edX = renderNav2('app/project/:id/export', 'p-stage2-export');
+  clickRibbon2(edX.root, 'Export', 'export-modal');
+  check('stage2: Export modal opens with the pre-export checklist', openSheets().length === 1 && !!sheetEl().querySelector('[data-export-checklist]') && sheetHTML().indexOf('Pre-export checklist') !== -1);
+  check('stage2: checklist names the unresolved load', sheetHTML().indexOf('kN of load still unresolved') !== -1);
+  check('stage2: Report PDF is honestly the printable page (no fake .pdf)', sheetHTML().indexOf('no HTML file is ever served with a .pdf name') !== -1);
+  sheetEl().querySelector('[data-export-whole="ifc"]').click();
+
+  // ---------- Storeys, Warnings, More tools, Switcher, Settings, Search ----------
+  var edSt = renderNav2('app/project/:id/editor', 'p-stage2-flag');
+  clickRibbon2(edSt.root, 'Model', 'storey-stack');
+  check('stage2: Storeys popover lists the three storeys with an Add control', sheetHTML().indexOf('Storey stack') !== -1 && sheetEl().querySelectorAll('[data-storey-row]').length === 3 && !!sheetEl().querySelector('[data-storey-add]'));
+  key2('Escape');
+  check('stage2: Storeys popover closes with Esc', openSheets().length === 0);
+  clickRibbon2(edSt.root, 'Design', 'warnings-sheet');
+  check('stage2: Warnings sheet opens with the live warnings', sheetHTML().indexOf('Warnings — live') !== -1 && /warning/i.test(sheetHTML()));
+  closeSheets2();
+  var moreBtn = edSt.root.querySelector('[data-act="more-tools"]');
+  check('stage2: More tools opens the overflow sheet (grid / snap / openings)', (function () { moreBtn.click(); return sheetHTML().indexOf('Grid') !== -1 && sheetHTML().indexOf('Snap') !== -1 && sheetHTML().indexOf('openings') !== -1; })());
+  closeSheets2();
+  clickRibbon2(edSt.root, 'Home', 'switch-project');
+  check('stage2: Project switcher lists the flagship', sheetHTML().indexOf('2-Storey Apartment Block') !== -1);
+  closeSheets2();
+  clickRibbon2(edSt.root, 'Design', 'design-conditions');
+  // The conditions body is painted by the modal's onOpen, so it is
+  // read off the body element itself, not the sheet's stale string.
+  check('stage2: Settings modal has the design conditions + Reset Defaults', sheetHTML().indexOf('Design conditions') !== -1 && (function () { var cb = sheetEl().querySelector('[data-cond-body]'); return cb && (cb.innerHTML || '').indexOf('Reset Defaults') !== -1; })());
+  key2('Escape');
+  check('stage2: Settings modal closes with Esc (action 0 is Apply, not Close)', openSheets().length === 0);
+  // Member search + save indicator.
+  var edM = renderNav2('app/project/:id/editor', 'p-stage2-flag');
+  var searchIn = edM.root.querySelector('[data-wb-member-search]');
+  check('stage2: member search sits in the panel head', !!searchIn);
+  if (searchIn) {
+    searchIn.value = 'B17';
+    edM.root.querySelector('[data-act="member-search"]').click();
+    check('stage2: member search jumps to B17', edM.navs.some(function (r) { return r.indexOf('/editor') !== -1; }));
+  }
+  var edM2 = renderNav2('app/project/:id/editor', 'p-stage2-flag');
+  check('stage2: member search lands on B17 in the panel', !!edM2.root.querySelector('[data-edit="B17:depthMm"]') && edM2.root.innerHTML.indexOf('Beam B17') !== -1);
+  // Save indicator: it shows the stored project's last save time,
+  // and a real save updates it in place (the parsed element reads
+  // empty until the write lands — that transition is the proof).
+  var edM3 = renderNav2('app/project/:id/editor', 'p-stage2-flag');
+  var saveEl3 = edM3.root.querySelector('[data-wb-save]');
+  var storedAt = A2S.store.getProject('p-stage2-flag').updatedAt;
+  var expectSaved = 'Saved · ' + new Date(storedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  check('stage2: save indicator shows the last real save time', edM3.root.innerHTML.indexOf(expectSaved) !== -1, 'expected ' + expectSaved + ' in the status bar');
+  var saveBefore = saveEl3.textContent;
+  clickRibbon2(edM3.root, 'Home', 'save');
+  check('stage2: saving updates the indicator in place (Saved · HH:MM)', saveEl3.textContent.indexOf('Saved ·') === 0 && saveEl3.textContent !== saveBefore, 'was ' + JSON.stringify(saveBefore) + ', now ' + saveEl3.textContent);
+
+  // ---------- Import sheet (LAST — its timer closes everything) ----------
+  var edI = renderNav2('app/project/:id/editor', 'p-stage2-flag');
+  clickRibbon2(edI.root, 'Home', 'import-sheet');
+  check('stage2: Import sheet opens over the canvas with a file drop', openSheets().length === 1 && !!sheetEl().querySelector('[data-import-file]') && sheetHTML().indexOf('Import plan') !== -1);
+  var fileIn = sheetEl().querySelector('[data-import-file]');
+  if (fileIn) {
+    fileIn.files = [{ name: 'sample-walls.dxf', size: dxfText2.length, __text: dxfText2 }];
+    fireEvent2(fileIn, 'change');
+  }
+  check('stage2: Import sheet shows the cleanup report before generating', (function () { var b = sheetEl().querySelector('[data-import-body]'); var h = b ? (b.innerHTML || '') : ''; return h.indexOf('10 wall segments in') !== -1 && h.indexOf('5 walls out') !== -1; })());
+  sheetEl().querySelector('[data-import-generate]').click();
+  var impNavs = edI.navs;
+
+  // ---------- Deferred: every 60ms timer has drained ----------
+  globalThis.__stage2Check = function () {
+    // Run analysis leaves its Failures sheet open by design — it is
+    // the only sheet the flows leave behind; close it, then nothing
+    // may remain.
+    if (openSheets().length) {
+      check('stage2: the only sheet left open is the Failures sheet from Run analysis', sheetHTML().indexOf('Failing members') !== -1);
+      closeSheets2();
+    }
+    check('stage2: no sheet is left open after the flows', openSheets().length === 0);
+    // Loads: the floor-1 use was staged and applied.
+    var flag2 = A2S.store.getProject('p-stage2-flag');
+    check('stage2: Loads Apply wrote the floor-1 use (parking-F)', flag2 && flag2.analysis.settings.floorUses[1] === 'parking-F', flag2 ? flag2.analysis.settings.floorUses[1] : '?');
+    check('stage2: Loads Apply toasted the change', edL.toasts.some(function (t) { return t.indexOf('Loads applied by B. K. Ayomide') !== -1; }), edL.toasts.join(' | '));
+    // Failures: Accept deepened B17 (it still fails — width governs);
+    // Reject dismissed B12 for the session and audited it.
+    var fail2 = A2S.store.getProject('p-stage2-fail');
+    var ov = fail2 && fail2.analysis.designOverrides && fail2.analysis.designOverrides.beams && fail2.analysis.designOverrides.beams['0:B17'];
+    check('stage2: Failures Accept applied the B17 deepening (+50 mm)', !!ov && ov.depthMm === 500, ov ? JSON.stringify(ov) : '?');
+    check('stage2: Failures Reject audited the B12 rejection', fail2 && (fail2.audit || []).some(function (a) { return (a.text || '').indexOf('Fix proposal rejected for Beam B12') !== -1; }));
+    var edF3 = renderNav2('app/project/:id/editor', 'p-stage2-fail');
+    clickRibbon2(edF3.root, 'Design', 'failures-sheet');
+    // The 500 x 300 panel edit FIXED B17 (it passes now), so it
+    // leaves the Failures sheet — the fix worked, not the list.
+    check('stage2: reopening Failures no longer lists B17 (the 500 x 300 edit fixed it)', !sheetEl().querySelector('[data-fail-row="beam:0:B17"]'));
+    check('stage2: reopening Failures no longer lists the rejected B12', !sheetEl().querySelector('[data-fail-row="beam:0:B12"]'));
+    closeSheets2();
+    // Run analysis: the progress modal drained and the Failures
+    // sheet opened, with the completion toast.
+    check('stage2: Run analysis completed with a toast', edA.toasts.some(function (t) { return t.indexOf('Analysis complete') !== -1; }), edA.toasts.join(' | '));
+    // Panel edit: depth 500 + width 300; undo restores the Accept's
+    // depth-only override; redo brings the width back.
+    var ov2 = fail2.analysis.designOverrides.beams['0:B17'];
+    check('stage2: panel edit applied B17 500 x 300', !!ov2 && ov2.depthMm === 500 && ov2.widthMm === 300, ov2 ? JSON.stringify(ov2) : '?');
+    var edU = renderNav2('app/project/:id/editor', 'p-stage2-fail');
+    closeSheets2();
+    key2('z', { ctrlKey: true });
+    var afterUndo = A2S.store.getProject('p-stage2-fail').analysis.designOverrides.beams['0:B17'];
+    check('stage2: Ctrl+Z undoes the panel edit (depth-only override remains)', !!afterUndo && afterUndo.depthMm === 500 && afterUndo.widthMm === undefined, afterUndo ? JSON.stringify(afterUndo) : '?');
+    check('stage2: undo toasted', edU.toasts.some(function (t) { return t.indexOf('Undone') !== -1; }), edU.toasts.join(' | '));
+    key2('Z', { ctrlKey: true, shiftKey: true });
+    var afterRedo = A2S.store.getProject('p-stage2-fail').analysis.designOverrides.beams['0:B17'];
+    check('stage2: Ctrl+Shift+Z redoes the panel edit (width 300 back)', !!afterRedo && afterRedo.depthMm === 500 && afterRedo.widthMm === 300, afterRedo ? JSON.stringify(afterRedo) : '?');
+    // Checker: the two reviews were written through the same mechanism.
+    var chk2 = A2S.store.getProject('p-stage2-check');
+    var revs = chk2 && chk2.analysis.checkerReviews;
+    check('stage2: Checker drawer recorded B17 accepted', revs && revs['beam:0:B17'] && revs['beam:0:B17'].status === 'accepted', revs ? JSON.stringify(revs['beam:0:B17']) : '?');
+    check('stage2: Checker drawer recorded B3 under review', revs && revs['beam:0:B3'] && revs['beam:0:B3'].status === 'under-review', revs ? JSON.stringify(revs['beam:0:B3']) : '?');
+    // Reopen the drawer (checker role) and read the sign-off log.
+    var edK3 = renderNav2('app/project/:id/editor', 'p-stage2-check');
+    edK3.root.querySelector('[data-wb-role="checker"]').click();
+    var edK4 = renderNav2('app/project/:id/editor', 'p-stage2-check');
+    clickRibbon2(edK4.root, 'Export', 'checker-drawer');
+    check('stage2: sign-off log records the B17 decision', sheetHTML().indexOf('Sign-off log') !== -1 && sheetHTML().indexOf('Checker accepted Beam B17') !== -1);
+    closeSheets2();
+    edK4.root.querySelector('[data-wb-role="engineer"]').click();
+    // Export: the whole-project IFC went out and the project is Exported.
+    var anchors = bodyEl.children.filter(function (c) { return c.tagName === 'A' && c.download; });
+    check('stage2: Export modal downloaded the whole-project IFC', anchors.length >= 1 && anchors[anchors.length - 1].download.indexOf('-whole.ifc') !== -1, 'got ' + anchors.map(function (a) { return a.download; }).join(','));
+    var exp2 = A2S.store.getProject('p-stage2-export');
+    check('stage2: Export modal audited the IFC export', exp2 && (exp2.audit || []).some(function (a) { return (a.text || '').indexOf('Exported IFC') !== -1; }));
+    check('stage2: Export modal marked the project Exported', exp2 && exp2.status === 'Exported');
+    // Import: the new project exists, named after the file, and opens.
+    var impParts = (impNavs && impNavs.length ? impNavs[impNavs.length - 1].split('/') : []).filter(function (p) { return p; });
+    var impId = impParts.length >= 2 ? impParts[impParts.length - 2] : null;
+    var imp2 = impId ? A2S.store.getProject(impId) : null;
+    check('stage2: Import generated the sample-walls project', !!imp2 && imp2.name === 'sample-walls', impId || '?');
+    if (imp2) {
+      var edImp = renderNav2('app/project/:id/editor', imp2.id);
+      check('stage2: imported project renders in the editor', edImp.html.indexOf('sample-walls') !== -1);
+      A2S.store.deleteProject(imp2.id);
+    }
+    // Restore the selection Stage D's deferred check expects (B12 on
+    // the Stage F flagship) and the engineer role.
+    var edD = renderNav2('app/project/:id/beams', 'p-stageF-flag');
+    var allF = edD.root.querySelector('[data-filter="all"]');
+    if (allF) allF.click();
+    var b12 = edD.root.querySelector('[data-member="beam:0:B12"]');
+    if (b12) b12.click();
+    ['p-stage2-flag', 'p-stage2-fail', 'p-stage2-check', 'p-stage2-export', 'p-stage2-edit'].forEach(function (id) { A2S.store.deleteProject(id); });
+  };
+}
+
 console.log('\n== Stage 1 (Stitch shell: tokens, top bar, ribbon, pipeline, rail) ==');
 {
   function renderNav1(route, id) {
@@ -3294,7 +3828,7 @@ console.log('\n== Stage 1 (Stitch shell: tokens, top bar, ribbon, pipeline, rail
   check('stage1: status bar is light (#FFFFFF), not navy', styleText1.indexOf('background:#FFFFFF;color:#5B403D;font-family:"Space Mono"') !== -1);
   check('stage1: primary buttons are vermilion #93000B', styleText1.indexOf('.a2s-btn-primary{background:#93000B') !== -1);
   check('stage1: zero drop shadows on the shell', styleText1.indexOf('box-shadow:0 4px 16px') === -1 && styleText1.indexOf('box-shadow:0 -4px 24px') === -1);
-  check('stage1: rail buttons are 40px', styleText1.indexOf('.a2s-tool-btn{width:40px;height:40px') !== -1);
+  check('stage1: rail buttons are 32px (Stitch w-8 h-8)', styleText1.indexOf('.a2s-tool-btn{width:32px;height:32px') !== -1);
   check('stage1: top bar wraps on a phone', styleText1.indexOf('@media(max-width:900px){.a2s-topbar{flex-wrap:wrap') !== -1);
 
   // The flagship fixture still exists here (Stage F's deferred
@@ -3369,6 +3903,7 @@ setTimeout(function () {
   // Stage G first: its deferred check deletes the Stage G test
   // projects, whose audit entries would otherwise push Stage E's
   // checker decision out of the dashboard feed's newest 10.
+  if (globalThis.__stage2Check) globalThis.__stage2Check();
   if (globalThis.__stageGCheck) globalThis.__stageGCheck();
   if (globalThis.__stageDCheck) globalThis.__stageDCheck();
   if (globalThis.__stageECheck) globalThis.__stageECheck();

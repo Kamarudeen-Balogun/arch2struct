@@ -141,13 +141,24 @@
     }
     el._a2sFrame = state;
 
-    /* ----- DOM: toolbar, svg, legend, inspector ----- */
+    /* ----- DOM: toolbar (or nothing), svg, legend, inspector ----- */
+    // Stitch (31 Dec): NO zoom controls on the CAD Editor at all —
+    // zoom stays via keyboard (+/−), wheel and pinch only, with the
+    // zoom % as text in the status bar. The app's frame view shows
+    // the drawing and nothing else — presets, wireframe, slabs/stairs
+    // and zoom live in the ribbon's View tab, so the app passes
+    // toolbar:false and nothing is rendered above the drawing.
+    // Direct renders keep the toolbar by default, so the component's
+    // own tests still exercise it.
     el.innerHTML = '';
-    var toolbar = document.createElement('div');
-    toolbar.className = 'a2s-frame-toolbar';
-    toolbar.setAttribute('role', 'toolbar');
-    toolbar.setAttribute('aria-label', 'Frame view controls');
-    toolbar.innerHTML =
+    var toolbar = null, readoutEl = null;
+    var presetBtns = {};
+    if (opts.toolbar !== false) {
+      toolbar = document.createElement('div');
+      toolbar.className = 'a2s-frame-toolbar';
+      toolbar.setAttribute('role', 'toolbar');
+      toolbar.setAttribute('aria-label', 'Frame view controls');
+      toolbar.innerHTML =
       '<button type="button" data-preset="iso" aria-pressed="true">Isometric</button>' +
       '<button type="button" data-preset="front" aria-pressed="false">Front</button>' +
       '<button type="button" data-preset="side" aria-pressed="false">Side</button>' +
@@ -159,6 +170,9 @@
       '<span class="a2s-zoom-readout" aria-live="polite">100%</span>' +
       '<button type="button" data-act="zoom-in" aria-label="Zoom in">+</button>' +
       '<button type="button" data-act="reset">Reset</button>';
+      readoutEl = toolbar.querySelector('.a2s-zoom-readout');
+      toolbar.querySelectorAll('[data-preset]').forEach(function (b) { presetBtns[b.getAttribute('data-preset')] = b; });
+    }
     var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('class', 'a2s-frame-svg');
     svg.setAttribute('height', String(height));
@@ -170,14 +184,10 @@
     var inspector = document.createElement('div');
     inspector.className = 'a2s-inspector';
     inspector.setAttribute('aria-live', 'polite');
-    el.appendChild(toolbar);
+    if (toolbar) el.appendChild(toolbar);
     el.appendChild(svg);
     el.appendChild(legendWrap.firstChild);
     el.appendChild(inspector);
-
-    var readoutEl = toolbar.querySelector('.a2s-zoom-readout');
-    var presetBtns = {};
-    toolbar.querySelectorAll('[data-preset]').forEach(function (b) { presetBtns[b.getAttribute('data-preset')] = b; });
 
     function on(target, type, fn, options) {
       target.addEventListener(type, fn, options);
@@ -556,13 +566,20 @@
       Object.keys(presetBtns).forEach(function (k) {
         presetBtns[k].setAttribute('aria-pressed', state.mode === k ? 'true' : 'false');
       });
-      var wfBtn = toolbar.querySelector('[data-act="wireframe"]');
-      if (wfBtn) wfBtn.setAttribute('aria-pressed', state.wireframe ? 'true' : 'false');
-      var slBtn = toolbar.querySelector('[data-act="slabs"]');
-      if (slBtn) slBtn.setAttribute('aria-pressed', state.showSlabs ? 'true' : 'false');
-      var stBtn = toolbar.querySelector('[data-act="stairs"]');
-      if (stBtn) stBtn.setAttribute('aria-pressed', state.showStairs ? 'true' : 'false');
+      if (toolbar) {
+        var wfBtn = toolbar.querySelector('[data-act="wireframe"]');
+        if (wfBtn) wfBtn.setAttribute('aria-pressed', state.wireframe ? 'true' : 'false');
+        var slBtn = toolbar.querySelector('[data-act="slabs"]');
+        if (slBtn) slBtn.setAttribute('aria-pressed', state.showSlabs ? 'true' : 'false');
+        var stBtn = toolbar.querySelector('[data-act="stairs"]');
+        if (stBtn) stBtn.setAttribute('aria-pressed', state.showStairs ? 'true' : 'false');
+      }
       renderInspector();
+      // 3D navigation widget (31 Dec): the host's cube follows the
+      // live view — mode, orbit angles and zoom, after every render.
+      if (opts.onViewChange) {
+        try { opts.onViewChange({ mode: state.mode, theta: state.theta, phi: state.phi, zoom: state.zoom }); } catch (e) { /* the cube update is best-effort */ }
+      }
     }
 
     /* ----- inspector + verify ----- */
@@ -648,41 +665,44 @@
       render();
     }
 
-    on(toolbar.querySelector('[data-act="zoom-in"]'), 'click', function () {
-      state.zoom = Math.min(4, state.zoom * 1.25); render();
-    });
-    on(toolbar.querySelector('[data-act="zoom-out"]'), 'click', function () {
-      state.zoom = Math.max(0.25, state.zoom / 1.25); render();
-    });
-    var wfBtn = toolbar.querySelector('[data-act="wireframe"]');
-    if (wfBtn) on(wfBtn, 'click', function () {
-      state.wireframe = !state.wireframe; render();
-    });
-    var slBtn = toolbar.querySelector('[data-act="slabs"]');
-    if (slBtn) on(slBtn, 'click', function () {
-      state.showSlabs = !state.showSlabs; render();
-    });
-    var stBtn = toolbar.querySelector('[data-act="stairs"]');
-    if (stBtn) on(stBtn, 'click', function () {
-      state.showStairs = !state.showStairs; render();
-    });
+    function zoomInF() { state.zoom = Math.min(4, state.zoom * 1.25); render(); }
+    function zoomOutF() { state.zoom = Math.max(0.25, state.zoom / 1.25); render(); }
+    function fitF() { state.zoom = 1; state.mode = 'iso'; state.theta = 45; state.phi = 35; render(); }
+    if (toolbar) {
+      on(toolbar.querySelector('[data-act="zoom-in"]'), 'click', zoomInF);
+      on(toolbar.querySelector('[data-act="zoom-out"]'), 'click', zoomOutF);
+      var wfBtn = toolbar.querySelector('[data-act="wireframe"]');
+      if (wfBtn) on(wfBtn, 'click', function () {
+        state.wireframe = !state.wireframe; render();
+      });
+      var slBtn = toolbar.querySelector('[data-act="slabs"]');
+      if (slBtn) on(slBtn, 'click', function () {
+        state.showSlabs = !state.showSlabs; render();
+      });
+      var stBtn = toolbar.querySelector('[data-act="stairs"]');
+      if (stBtn) on(stBtn, 'click', function () {
+        state.showStairs = !state.showStairs; render();
+      });
+      on(toolbar.querySelector('[data-act="reset"]'), 'click', fitF);
+      Object.keys(presetBtns).forEach(function (k) {
+        on(presetBtns[k], 'click', function () { setPreset(k); });
+      });
+    }
     // Wheel zoom (0.25x–4x, same clamp as the +/− buttons).
     on(svg, 'wheel', function (e) {
       if (e.preventDefault) e.preventDefault();
       state.zoom = Math.max(0.25, Math.min(4, state.zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1)));
       render();
     });
-    on(toolbar.querySelector('[data-act="reset"]'), 'click', function () {
-      state.zoom = 1; state.mode = 'iso'; state.theta = 45; state.phi = 35; render();
-    });
-    Object.keys(presetBtns).forEach(function (k) {
-      on(presetBtns[k], 'click', function () { setPreset(k); });
-    });
+    // Right-click drag orbits too (AutoCAD behaviour) — the
+    // browser menu must not open over the model while orbiting.
+    on(svg, 'contextmenu', function (e) { if (e.preventDefault) e.preventDefault(); });
 
     // Drag to rotate (background); click a column or beam to select
-    // it. Touch drag rotates; a two-finger pinch zooms (the second
-    // pointer down starts a pinch and cancels the drag, so a pinch
-    // never fires a tap).
+    // it. Left-drag orbits; right-drag orbits too. Touch drag
+    // rotates; a two-finger pinch zooms (the second pointer down
+    // starts a pinch and cancels the drag, so a pinch never fires
+    // a tap).
     var pointers = {};
     function pinchDist() {
       var ids = Object.keys(pointers);
@@ -691,7 +711,7 @@
       return Math.hypot(a.x - b.x, a.y - b.y);
     }
     on(svg, 'pointerdown', function (e) {
-      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 2) return;
       if (e.pointerId != null) pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
       if (Object.keys(pointers).length === 2) {
         state.pinch = { d0: pinchDist() || 1, zoom: state.zoom };
@@ -800,6 +820,9 @@
         if (bm) { state.selectedBeam = { beam: bm, floorIdx: floorIdx || 0 }; state.selected = null; render(); }
       },
       setPreset: function (mode) { setPreset(mode); },
+      // 3D navigation widget (31 Dec): the live view — mode, orbit
+      // angles and zoom — so the cube can follow the model.
+      view: function () { return { mode: state.mode, theta: state.theta, phi: state.phi, zoom: state.zoom }; },
       setWireframe: function (on) { state.wireframe = !!on; render(); },
       setSlabs: function (on) { state.showSlabs = !!on; render(); },
       setStairs: function (on) { state.showStairs = !!on; render(); },
