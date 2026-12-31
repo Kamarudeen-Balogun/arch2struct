@@ -857,6 +857,14 @@
       '.a2s-ribbon-tool{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:6px 10px;border:1px solid #334155;border-radius:8px;background:#0F172A;color:#E5E7EB;font:inherit;font-size:13px;cursor:pointer;text-decoration:none;white-space:nowrap}' +
       '.a2s-ribbon-tool:hover{border-color:#64748B}' +
       '.a2s-ribbon-tool:disabled{opacity:.45;cursor:default}' +
+      // Stage E — Engineer / Checker role toggle (ribbon) and the
+      // checker review box (properties panel). 44px targets, text
+      // labels kept on both role buttons.
+      '.a2s-role-toggle{display:flex;align-items:center;gap:8px;background:#0F172A;padding:0 12px 8px}' +
+      '.a2s-role-label{color:#94A3B8;font-size:13px}' +
+      '.a2s-role-btn{min-height:44px;padding:6px 14px;border:1px solid #334155;border-radius:8px;background:#0F172A;color:#E5E7EB;font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}' +
+      '.a2s-role-btn-on{background:#2563EB;border-color:#2563EB;color:#fff}' +
+      '.a2s-review textarea{width:100%;min-height:44px;font:inherit;padding:8px;border:1px solid #D1D5DB;border-radius:8px;box-sizing:border-box}' +
       '.a2s-ribbon-note{font-size:12px;color:#94A3B8;align-self:center}' +
       '.a2s-wb-body{flex:1;display:grid;grid-template-columns:54px minmax(0,1fr) auto;align-items:start;min-height:0}' +
       '.a2s-wb-body.a2s-wb-tree-open{grid-template-columns:252px minmax(0,1fr) auto}' +
@@ -1377,6 +1385,7 @@
    */
   var wbState = {
     ribbonTab: 'Home', ribbonPage: '',
+    role: 'engineer', // Stage E — per-session Engineer/Checker role (never stored on the project)
     selection: null, // {kind:'beam'|'column', id, floorIndex}
     pendingSelection: null, pendingFloor: null, pendingFrameView: null,
     pendingLoadsView: null, pendingMemberModal: null,
@@ -1460,7 +1469,7 @@
     if (active === 'loads') return 'Loads';
     if (active === 'beams' || active === 'columns' || active === 'slabs' || active === 'footings' || active === 'stairs' || active === 'roof' || active === 'lateral') return 'Design';
     if (active === 'frame') return 'View';
-    if (active === 'detailing' || active === 'report' || active === 'export' || active === 'issue') return 'Export';
+    if (active === 'detailing' || active === 'report' || active === 'export' || active === 'issue' || active === 'audit') return 'Export';
     return 'Home';
   }
 
@@ -1574,7 +1583,10 @@
       tabs.map(function (t) {
         return '<button type="button" class="a2s-ribbon-tab" role="tab" data-wb-tab="' + t + '" aria-selected="' + (t === wbState.ribbonTab) + '">' + t + '</button>';
       }).join('') + '</div>' +
-      '<div class="a2s-ribbon-tools" data-wb-tools>' + wbRibbonToolsHTML(project, wbState.ribbonTab) + '</div>';
+      '<div class="a2s-ribbon-tools" data-wb-tools>' + wbRibbonToolsHTML(project, wbState.ribbonTab) + '</div>' +
+      // Stage E — Engineer / Checker role toggle, in the ribbon on
+      // every project page. Per-session only (wbState.role).
+      wbRoleToggleHTML();
   }
 
   // ---- project tree ----
@@ -1675,6 +1687,8 @@
       childLink('Report', P + 'report', 'report', '') +
       // Stage D — the pre-submission gate, before the exports it gates.
       childLink('Issue report', P + 'issue', 'issue', '') +
+      // Stage E — the per-project audit trail (who did what, when).
+      childLink('Audit trail', P + 'audit', 'audit', wbAuditOf(project).length ? String(wbAuditOf(project).length) : '') +
       childLink('Export', P + 'export', 'export', '') + '</div>';
     html += '</div></nav>';
     return html;
@@ -1871,6 +1885,7 @@
     if (btn) setBusy(btn, true, 'Applying…');
     setTimeout(function () {
       try {
+        project = wbFreshProject(project);
         var cached = wbDesignRun(project);
         var qf = wbQuickFixFor(sel, cached, project);
         if (!qf) { toast(ctx, 'No quick fix applies to this member — open the full calculation for the Fix-it options.'); return; }
@@ -1882,7 +1897,7 @@
           return;
         }
         if (!applied || !applied.applied) { toast(ctx, 'That fix does not apply here.'); return; }
-        saveDesignOverrides(project, applied.overrides);
+        saveDesignOverrides(project, applied.overrides, wbFixAuditText(qf.member, applied.applied));
         // A slab / stair thickening changes the loads setting (the
         // self-weight changes) — same handling as the slab and
         // stair modals. A roof spacing / grade / pitch fix changes
@@ -2126,7 +2141,14 @@
       return null;
     }
     var qf = null;
-    try { qf = wbQuickFixFor(sel, cached, project); } catch (e) { qf = null; }
+    // Stage E — the Checker never gets a Quick Fix: review-only
+    // means no design edit from the panel (the note in the review
+    // section says so). Engineer mode is unchanged.
+    try { qf = (wbState.role || 'engineer') === 'checker' ? null : wbQuickFixFor(sel, cached, project); } catch (e) { qf = null; }
+    // Stage E — the checker review section, on every reviewable
+    // member (loads takedown rows are loads, not members — no
+    // review box there).
+    var reviewable = sel.kind !== 'load-column' && sel.kind !== 'load-beam' && sel.kind !== 'load-panel';
     return '<div class="a2s-card"><h2 style="margin-top:0">' + esc(title) + '</h2>' +
       (badge ? '<p style="margin:0 0 8px">' + badge + '</p>' : '') +
       '<dl style="display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:0 0 12px">' + rows + '</dl>' +
@@ -2134,6 +2156,7 @@
       wbVerdictBox(pass, worst, fails) +
       extra +
       (qf ? wbQuickFixHTML(qf) : '') +
+      (reviewable ? wbReviewHTML(sel, project, title) : '') +
       wbPanelButtons(showInPlan) + '</div>';
   }
   function wbWorstListHTML(title, worst) {
@@ -2333,6 +2356,197 @@
     } catch (e) { return ''; }
   }
 
+  // ---- Stage E — audit trail + Engineer/Checker roles ----
+  // The audit trail is a per-project log of REAL events only
+  // (import, frame generated, loads confirmed, settings applied,
+  // fix applied, transfer decision, checker decision, export,
+  // issue stamp). Entries are recorded when the action actually
+  // happens — never seeded, never hardcoded, never back-filled.
+  // A fresh project starts with its real import event only.
+  // Stored on the project (project.audit, oldest first, capped
+  // at 200 entries) so it survives save/reload like any other
+  // project property. Rendered newest first.
+  function wbAuditOf(project) {
+    return (project && Array.isArray(project.audit)) ? project.audit : [];
+  }
+  function wbRecordAudit(project, kind, text) {
+    if (!project || !text) return;
+    var list = wbAuditOf(project);
+    list.push({ at: nowISO(), by: wbEngineerName(project) || 'engineer', kind: kind, text: text });
+    if (list.length > 200) list.splice(0, list.length - 200);
+    project.audit = list;
+  }
+  // Record + save in one step, for actions that do not save the
+  // project themselves (exports, downloads).
+  function wbLogAudit(project, kind, text) {
+    wbRecordAudit(project, kind, text);
+    saveProject(project);
+  }
+  // An async action (60 ms timer) may fire after another render
+  // saved a newer copy of the same project: re-read the stored
+  // project first, or the save at the end of this callback would
+  // silently overwrite the newer state (a checker decision, a fix,
+  // an export stamp) with this callback's stale clone. In the
+  // normal case the stored copy is identical, so this changes
+  // nothing — it only stops the last writer from winning.
+  function wbFreshProject(project) {
+    try {
+      var fresh = storeAPI().getProject && storeAPI().getProject(project.id);
+      return fresh || project;
+    } catch (e) { return project; }
+  }
+  // "31 Dec 2026, 18:20" — date + time, local time.
+  function wbAuditWhen(at) {
+    try {
+      var d = new Date(at);
+      if (isNaN(d.getTime())) return String(at || '');
+      return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) + ', ' +
+        d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    } catch (e) { return String(at || ''); }
+  }
+  // The stable key for one member's checker review — the same
+  // 'kind:floor:id' form the Issue Report gate already uses as a
+  // memberKey, so a review, a gate entry and an Open button all
+  // agree on the member.
+  function wbMemberKey(sel) {
+    return sel.kind + ':' + sel.floorIndex + ':' + sel.id;
+  }
+  var WB_KIND_WORDS = {
+    beam: 'Beam', column: 'Column', transfer: 'Transfer beam', slab: 'Slab',
+    'roof-slab': 'Roof slab', footing: 'Footing', stair: 'Stair',
+    'roof-member': 'Truss member', 'roof-purlin': 'Purlin', 'shear-wall': 'Shear wall'
+  };
+  function wbMemberLabel(key) {
+    var parts = String(key || '').split(':');
+    var kind = parts[0] || '', floor = parseInt(parts[1], 10), id = parts.slice(2).join(':');
+    var word = WB_KIND_WORDS[kind] || kind;
+    return word + ' ' + id + (isFinite(floor) ? ' · ' + floorName(floor) : '');
+  }
+  function wbCheckerReviews(project) {
+    return (project.analysis && project.analysis.checkerReviews) || {};
+  }
+  // The role is per-session (wbState, never stored on the
+  // project — a stored role could confuse the next user). Every
+  // decision the checker makes IS stored with the project.
+  // Checker is review-only: comment + accept/reject. Anything
+  // that would edit the design refuses with this toast and
+  // returns true (the caller returns without saving).
+  function wbCheckerBlocksEdit(ctx) {
+    if ((wbState.role || 'engineer') !== 'checker') return false;
+    toast(ctx, 'Checker is review-only — switch back to Engineer to edit the design.');
+    return true;
+  }
+  function wbRouteFor(active) {
+    var route = 'editor';
+    WB_FLOW.forEach(function (f) { if (f.key === active) route = f.route; });
+    if (active === 'issue') route = 'issue';
+    if (active === 'audit') route = 'audit';
+    return route;
+  }
+  function wbRoleToggleHTML() {
+    var role = wbState.role || 'engineer';
+    return '<div class="a2s-role-toggle" role="group" aria-label="Role">' +
+      '<span class="a2s-role-label">Role:</span>' +
+      '<button type="button" class="a2s-role-btn' + (role === 'engineer' ? ' a2s-role-btn-on' : '') + '" data-wb-role="engineer" aria-pressed="' + (role === 'engineer') + '">Engineer</button>' +
+      '<button type="button" class="a2s-role-btn' + (role === 'checker' ? ' a2s-role-btn-on' : '') + '" data-wb-role="checker" aria-pressed="' + (role === 'checker') + '">Checker</button>' +
+      '</div>';
+  }
+  // The checker review section in the properties panel. In Checker
+  // mode it is the comment box + Accept / Reject buttons; in
+  // Engineer mode it is a read-only line when a review exists (so
+  // the engineer sees the checker's verdict on the member), and a
+  // one-line note when none exists yet.
+  function wbReviewHTML(sel, project, title) {
+    var key = wbMemberKey(sel);
+    var r = wbCheckerReviews(project)[key] || null;
+    var h = '<div class="a2s-review" data-wb-review><h3 style="margin:12px 0 8px">Checker review</h3>';
+    if (r) {
+      h += '<p>' + (r.status === 'accepted'
+        ? '<span class="a2s-verdict a2s-verdict-pass">✓ ACCEPTED</span>'
+        : '<span class="a2s-verdict a2s-verdict-fail">✗ REJECTED</span>') +
+        ' by ' + esc(r.by || 'checker') + ' · ' + esc(wbAuditWhen(r.at)) +
+        (r.comment ? ' — ' + esc(r.comment) : '') + '</p>';
+    }
+    if ((wbState.role || 'engineer') === 'checker') {
+      h += '<p style="margin:8px 0"><label>Review comment<br><textarea data-wb-review-comment rows="2" placeholder="What did you check? A rejection needs a reason.">' + esc(r ? (r.comment || '') : '') + '</textarea></label></p>' +
+        '<p style="margin:8px 0"><button type="button" class="a2s-btn a2s-btn-primary" data-wb-review-accept>Accept</button> ' +
+        '<button type="button" class="a2s-btn" data-wb-review-reject>Reject</button></p>' +
+        '<p class="a2s-muted" style="font-size:13px">Checker is review-only — comment + accept/reject only. Editing the design stays with the Engineer role.</p>' +
+        '<p class="a2s-muted" data-wb-review-status style="font-size:13px"></p>';
+    } else if (!r) {
+      h += '<p class="a2s-muted" style="font-size:13px">No checker review yet — switch to the Checker role to review this member.</p>';
+    }
+    return h + '</div>';
+  }
+  // One checker decision on the selected member. A rejection
+  // needs a comment (that is the reason the gate shows). The
+  // decision is stored with the project and recorded in the audit
+  // trail; the panel re-renders on the same member so the verdict
+  // is visible at once. The name gate is the same as every other
+  // decision — the name in Design settings is the reviewer.
+  function wbApplyCheckerReview(rootEl, project, active, ctx, status, btn) {
+    var name = wbEngineerName(project);
+    if (!name) { toast(ctx, 'Enter your name in Design settings first — every checker decision is recorded with your name.'); return; }
+    var sel = wbState.selection;
+    if (!sel) return;
+    var panel = rootEl ? rootEl.querySelector('[data-wb-panel-body]') : null;
+    var commentEl = panel ? panel.querySelector('[data-wb-review-comment]') : null;
+    var comment = commentEl ? (commentEl.value || '').trim() : '';
+    if (status === 'rejected' && !comment) {
+      toast(ctx, 'Give a reason for rejecting — the member stays blocked until it is fixed and accepted.');
+      if (commentEl && commentEl.focus) commentEl.focus();
+      return;
+    }
+    var statusEl = rootEl ? rootEl.querySelector('[data-wb-review-status]') : null;
+    if (statusEl) statusEl.textContent = status === 'accepted' ? 'Recording acceptance…' : 'Recording rejection…';
+    if (btn) setBusy(btn, true, 'Saving…');
+    setTimeout(function () {
+      try {
+        project = wbFreshProject(project);
+        var key = wbMemberKey(sel);
+        var reviews = wbCheckerReviews(project);
+        reviews[key] = { status: status, by: name, at: nowISO(), comment: comment };
+        project.analysis = project.analysis || {};
+        project.analysis.checkerReviews = reviews;
+        var label = wbMemberLabel(key);
+        wbRecordAudit(project, 'checker', 'Checker ' + (status === 'accepted' ? 'accepted ' : 'rejected ') + label + (comment ? ' — ' + comment : ''));
+        saveProject(project);
+        toast(ctx, 'Checker ' + status + ' ' + label + ' — recorded.');
+        if (isFinite(sel.floorIndex)) wbState.pendingFloor = sel.floorIndex;
+        var route = wbRouteFor(active);
+        if (route === 'editor' || route === 'frame') {
+          wbState.pendingSelection = { kind: sel.kind, id: sel.id, floorIndex: sel.floorIndex };
+        }
+        go(ctx, '#/app/project/' + project.id + '/' + route);
+      } finally {
+        if (btn) setBusy(btn, false);
+      }
+    }, 60);
+  }
+  // Recent activity across the user's own projects (never the
+  // built-in examples), newest first, capped at 10 — the
+  // Dashboard feed. Every row links to that project's audit trail.
+  function wbActivityFeedHTML(userProjects) {
+    var items = [];
+    (userProjects || []).forEach(function (p) {
+      wbAuditOf(p).forEach(function (e) {
+        items.push({ project: p, e: e });
+      });
+    });
+    items.sort(function (a, b) {
+      var x = a.e.at || '', y = b.e.at || '';
+      return x < y ? 1 : (x > y ? -1 : 0);
+    });
+    items = items.slice(0, 10);
+    var h = '<h2 style="margin-top:24px">Recent activity</h2>';
+    if (!items.length) return h + '<p class="a2s-muted">No activity yet — import a plan or open a sample to start a project.</p>';
+    h += '<div class="a2s-card"><ul style="margin:0;padding-left:18px">';
+    items.forEach(function (it) {
+      h += '<li data-audit-feed-item><strong>' + esc(wbAuditWhen(it.e.at)) + '</strong> — <a href="#/app/project/' + esc(it.project.id) + '/audit">' + esc(it.project.name) + '</a> — ' + esc(it.e.text || '') + ' <span class="a2s-muted">(' + esc(it.e.by || 'engineer') + ')</span></li>';
+    });
+    return h + '</ul></div>';
+  }
+
   // ---- Stage D — pre-submission gate ("Issue Report") ----
   // Everything here is read off the live engine run — never
   // hardcoded counts or hardcoded issues. Critical = a real engine
@@ -2465,11 +2679,26 @@
     if (tp && tp.points) {
       tp.points.forEach(function (p) {
         gate.checker.push({
-          id: p.id, label: 'Transfer point ' + p.id + ' — new column ' + p.colId + ' under ' + (p.sourceColId || p.source || '') + ' · service ' + fmtNum(p.serviceN, 1) + ' kN',
+          id: p.id, kind: 'transfer', label: 'Transfer point ' + p.id + ' — new column ' + p.colId + ' under ' + (p.sourceColId || p.source || '') + ' · service ' + fmtNum(p.serviceN, 1) + ' kN',
           status: p.status, by: p.decidedBy || '', reason: p.rejectReason || ''
         });
       });
     }
+    // Stage E — per-member checker reviews use the SAME gate, not
+    // a parallel one: a rejected member blocks the stamp exactly
+    // like a rejected transfer point, and an accepted member is
+    // listed as accepted. Only members the checker has actually
+    // reviewed appear — there is no "awaiting" list for members,
+    // so an unreviewed member never blocks.
+    var cr = (project.analysis && project.analysis.checkerReviews) || {};
+    Object.keys(cr).forEach(function (k) {
+      var r = cr[k];
+      gate.checker.push({
+        id: k, kind: 'member', memberKey: k, route: WB_MEMBER_ROUTE[(String(k).split(':')[0])] || 'beams',
+        label: 'Member review — ' + wbMemberLabel(k),
+        status: r.status, by: r.by || '', reason: r.comment || ''
+      });
+    });
     var checkerOpen = gate.checker.filter(function (c) { return c.status !== 'accepted'; }).length;
     gate.checkerOpen = checkerOpen;
     gate.ready = gate.critical.length === 0 && checkerOpen === 0;
@@ -2493,7 +2722,7 @@
     } else {
       h += '<p style="margin:8px 0 0"><strong>Not ready to submit.</strong> ' + gate.critical.length + ' critical issue(s) · ' + gate.checkerOpen + ' checker item(s) still open.</p>';
       if (gate.critical.length) h += '<ul style="margin:8px 0">' + gate.critical.slice(0, 5).map(function (c) { return '<li><strong>' + esc(c.kind) + ' ' + esc(c.id) + '</strong> — ' + esc(c.why) + '</li>'; }).join('') + (gate.critical.length > 5 ? '<li>…and ' + (gate.critical.length - 5) + ' more — see the Critical issues above.</li>' : '') + '</ul>';
-      if (gate.checkerOpen) h += '<p class="a2s-muted" style="font-size:13px;margin:4px 0 0">' + gate.checkerOpen + ' transfer point(s) still awaiting a decision or rejected — see the Reviewer checklist.</p>';
+      if (gate.checkerOpen) h += '<p class="a2s-muted" style="font-size:13px;margin:4px 0 0">' + gate.checkerOpen + ' checker item(s) still awaiting a decision or rejected — see the Reviewer checklist.</p>';
     }
     if (!name) h += '<p class="a2s-warn" style="margin:8px 0 0">Enter your name in Design settings first — every issue stamp is recorded with the engineer\u2019s name.</p>';
     h += '<p style="margin:12px 0 0"><button type="button" class="a2s-btn a2s-btn-primary" data-wb-issue-stamp' + (gate.ready && name ? '' : ' disabled') + '>' + (gate.issued && gate.ready ? 'Re-stamp as issued' : 'Mark as issued') + '</button> ' +
@@ -2512,6 +2741,7 @@
     if (btn) setBusy(btn, true, 'Checking…');
     setTimeout(function () {
       try {
+        project = wbFreshProject(project);
         var run = null;
         try { run = computeDesignFor(project); } catch (e) { run = null; }
         var layouts = null;
@@ -2524,6 +2754,8 @@
           return;
         }
         project.issued = { by: name, at: nowISO() };
+        // Stage E — a real event: the stamp itself.
+        wbRecordAudit(project, 'issue', 'Marked as issued by ' + name);
         saveProject(project);
         toast(ctx, 'Marked as issued by ' + name + ' — ' + String(project.issued.at).slice(0, 10) + '.');
         var route = 'editor';
@@ -2629,7 +2861,7 @@
             '<div class="a2s-std">Standard: BS 6399-1 Table 1 — the use sets the imposed load for the whole floor</div></div>';
         }).join('') +
         '<div data-cond-warnings></div>' +
-        '<p><button type="button" class="a2s-btn a2s-btn-primary" data-cond-apply-settings>Apply settings</button> <span class="a2s-muted" style="font-size:13px">Saves once and re-runs the design once.</span></p>';
+        '<p><button type="button" class="a2s-btn a2s-btn-primary" data-cond-apply-settings' + ((wbState.role || 'engineer') === 'checker' ? ' disabled' : '') + '>Apply settings</button> <span class="a2s-muted" style="font-size:13px">' + ((wbState.role || 'engineer') === 'checker' ? 'Checker is review-only — switch back to Engineer to change settings.' : 'Saves once and re-runs the design once.') + '</span></p>';
       return html;
     }
 
@@ -2735,7 +2967,12 @@
             });
             if (!n) { toast(ctx, 'All ' + st.tp.totalCount + ' transfer points are already accepted.'); return; }
             setBusy(acceptBtn, true, 'Applying…');
-            try { wbSaveTransferProposal(project, tp); } finally { setBusy(acceptBtn, false); }
+            // Stage E — the decision is a real event: record it
+            // before the save, so the audit trail carries it.
+            try {
+              wbRecordAudit(project, 'transfer', 'Accepted ' + n + ' transfer point' + (n > 1 ? 's' : '') + ' — new 225 × 225 ground columns with pad footings');
+              wbSaveTransferProposal(project, tp);
+            } finally { setBusy(acceptBtn, false); }
             toast(ctx, n + ' transfer column' + (n > 1 ? 's' : '') + ' accepted by ' + name + ' — footing totals updated.');
             paint();
             rerenderBehind();
@@ -2765,7 +3002,10 @@
             });
             if (!n) { toast(ctx, 'All ' + st.tp.totalCount + ' transfer points are already rejected.'); return; }
             setBusy(rejectBtn, true, 'Applying…');
-            try { wbSaveTransferProposal(project, tp); } finally { setBusy(rejectBtn, false); }
+            try {
+              wbRecordAudit(project, 'transfer', 'Rejected ' + n + ' transfer point' + (n > 1 ? 's' : '') + ' — ' + reason);
+              wbSaveTransferProposal(project, tp);
+            } finally { setBusy(rejectBtn, false); }
             toast(ctx, n + ' transfer point' + (n > 1 ? 's' : '') + ' rejected by ' + name + ' — the loads stay unresolved.');
             paint();
             rerenderBehind();
@@ -2779,11 +3019,18 @@
           var applyBtn = body.querySelector('[data-cond-apply-settings]');
           if (applyBtn) applyBtn.addEventListener('click', function () {
             if (applyBtn._a2sBusy) return;
+            // Stage E — Checker is review-only: settings are a
+            // design edit (the button is also disabled in the
+            // markup; this is the defence in depth).
+            if (wbCheckerBlocksEdit(ctx)) return;
             var name = ensureName(sheet);
             if (!name) return;
             var next = readStaged(sheet);
             setBusy(applyBtn, true, 'Applying…');
-            try { saveLoadsSettings(project, next); } finally { setBusy(applyBtn, false); }
+            try {
+              wbRecordAudit(project, 'setting', 'Design settings applied — C' + next.fcu + ', fy ' + next.fy + ' N/mm², ' + next.exposure + ' exposure, slab ' + next.slabThicknessMm + ' mm');
+              saveLoadsSettings(project, next);
+            } finally { setBusy(applyBtn, false); }
             toast(ctx, 'Design settings applied by ' + name + ' — design re-run.');
             close();
             rerenderBehind();
@@ -3015,6 +3262,19 @@
         wbApplyQuickFix(rootEl, project, active, ctx, b);
       });
     });
+    // Stage E — Checker review: Accept / Reject on the selected
+    // member. Bound here so wbRefreshPanel rebinds them on every
+    // panel refresh, like the Quick Fix above.
+    rootEl.querySelectorAll('[data-wb-review-accept]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        wbApplyCheckerReview(rootEl, project, active, ctx, 'accepted', b);
+      });
+    });
+    rootEl.querySelectorAll('[data-wb-review-reject]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        wbApplyCheckerReview(rootEl, project, active, ctx, 'rejected', b);
+      });
+    });
   }
   function bindWorkbench(rootEl, project, active, ctx) {
     if (!rootEl || !rootEl.querySelectorAll) return;
@@ -3042,6 +3302,24 @@
       });
     });
     wbBindRibbonActions(rootEl, project, active, ctx);
+    // Stage E — the Engineer / Checker role toggle: switching
+    // roles re-renders the current page, so the properties panel
+    // swaps its controls (Quick Fix + editing in Engineer mode,
+    // comment + Accept/Reject in Checker mode) at once.
+    rootEl.querySelectorAll('[data-wb-role]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var role = b.getAttribute('data-wb-role');
+        if (!role || role === (wbState.role || 'engineer')) return;
+        wbState.role = role;
+        rootEl.querySelectorAll('[data-wb-role]').forEach(function (t) {
+          var on = t.getAttribute('data-wb-role') === role;
+          t.setAttribute('aria-pressed', String(on));
+          if (on) wbAddClass(t, 'a2s-role-btn-on'); else wbRemoveClass(t, 'a2s-role-btn-on');
+        });
+        toast(ctx, role === 'checker' ? 'Checker role — review-only: comment + accept/reject. Editing stays with the Engineer role.' : 'Engineer role — editing controls restored.');
+        go(ctx, '#/app/project/' + project.id + '/' + wbRouteFor(active));
+      });
+    });
     // Tree: rail expand, group expand/collapse, floor + member rows.
     var bodyEl = rootEl.querySelector('.a2s-wb-body');
     var treeEl = rootEl.querySelector('[data-wb-tree]');
@@ -3297,6 +3575,8 @@
       if (cp) {
         cp.sourceExampleId = id;
         if (cp.name !== ex.name) cp.name = ex.name;
+        // Stage E — a real event: the copy was just opened.
+        wbRecordAudit(cp, 'import', 'Opened a copy of \u201c' + ex.name + '\u201d');
         store.saveProject(cp);
       }
     } catch (e) { /* copy exists; stamping is best-effort */ }
@@ -3379,6 +3659,10 @@
     html += '<div class="a2s-project-grid" style="margin-top:16px">';
     userProjects.forEach(function (p) { html += projectCardHTML(p); });
     html += '</div>' +
+      // Stage E — Recent activity: the newest real events across
+      // the user's own projects, each linking to that project's
+      // audit trail.
+      wbActivityFeedHTML(userProjects) +
       '<h2 style="margin-top:24px">Examples</h2>' +
       '<p class="a2s-muted">Templates — opening one creates your own copy to edit. They are not your projects, and they never change when you edit a copy.</p>' +
       '<div class="a2s-project-grid" style="margin-top:16px">';
@@ -3419,6 +3703,8 @@
           var s = findSample(id);
           if (!s) { toast(ctx, 'Sample not found.'); return; }
           var copy = createUserCopy(s);
+          // Stage E — a real event: the copy was just opened.
+          wbRecordAudit(copy, 'import', 'Opened a copy of \u201c' + s.name + '\u201d');
           try { storeAPI().saveProject(copy); opened = { id: copy.id, existing: false }; } catch (e) { toast(ctx, 'Could not open the sample: ' + e.message); return; }
         }
         toast(ctx, opened.existing ? 'Already open — opened your existing copy.' : 'Opened a copy — you can edit it freely.');
@@ -4363,7 +4649,29 @@
           }
           var project = buildProject();
           // Run the engine once now so a broken plan fails here, next to the problem.
-          computeLayouts(project);
+          var lays0 = computeLayouts(project);
+          // Stage E — the audit trail starts here, with the real
+          // events: the import (what file, what was found) and the
+          // frame generation (real column/beam counts). Never
+          // seeded, never back-filled.
+          (function () {
+            var totC = 0, totB = 0;
+            (lays0 || []).forEach(function (l) {
+              var s = l.stats || computeStats(l.columns || [], l.beams || []);
+              totC += s.columns; totB += s.beams;
+            });
+            if (state.sampleId) {
+              var s0 = findSample(state.sampleId);
+              wbRecordAudit(project, 'import', 'Opened the sample \u201c' + (s0 ? s0.name : state.sampleId) + '\u201d as a new project');
+            } else {
+              (state.floors || []).forEach(function (f, i) {
+                if (!f || (!f.parsed && !f.applied)) return;
+                var fl = project.storeys[i] || {};
+                wbRecordAudit(project, 'import', 'Imported ' + (f.fileName || 'plan') + ' — ' + ((fl.walls || []).length) + ' walls, ' + ((fl.rooms || []).length) + ' rooms on ' + floorName(i));
+              });
+            }
+            wbRecordAudit(project, 'frame', 'Frame generated — ' + totC + ' columns, ' + totB + ' beams');
+          })();
           storeAPI().saveProject(project);
           for (var j = 0; j < state.floors.length; j++) freeDwgSession(state.floors[j]);
           toast(ctx, 'Project created — layout generated.');
@@ -4484,6 +4792,7 @@
     // lands. The canvas itself is never blanked: re-rendering keeps
     // the plan on screen.
     function doRegenerate(btn) {
+      if (wbCheckerBlocksEdit(ctx)) return;
       var regenBtn = btn || rootEl.querySelector('[data-act="regenerate"]');
       if (regenBtn && regenBtn._a2sBusy) return; // already running
       if (regenBtn) setBusy(regenBtn, true, 'Regenerating…');
@@ -4492,12 +4801,15 @@
       var panelEl = rootEl.querySelector('[data-wb-panel-body]');
       if (panelEl) panelEl.innerHTML = skeletonHTML(4);
       setTimeout(function () {
+        project = wbFreshProject(project);
         project.prefs = clone(state.draftPrefs);
         try {
           state.layouts = computeLayouts(project);
-          saveProject(project);
           var l = currentLayout();
           var st = l.stats || computeStats(l.columns, l.beams);
+          // Stage E — a real event: the frame was regenerated.
+          wbRecordAudit(project, 'frame', 'Frame regenerated — ' + st.columns + ' columns, ' + st.beams + ' beams on ' + currentFloor().name);
+          saveProject(project);
           toast(ctx, 'Layout regenerated — ' + st.columns + ' columns, ' + st.beams + ' beams, longest span ' + fmtNum(st.longestSpan) + ' m.');
         } catch (e) {
           toast(ctx, 'Regenerate failed: ' + e.message);
@@ -5327,10 +5639,13 @@
         btn.textContent = 'Preparing…';
         setTimeout(function () {
           try {
+            project = wbFreshProject(project);
             var run = computeDesignFor(project);
             var rep = A2S.report.buildReport(project, layouts, run.loads, run.design, floorIdx, buildBBSForRun(run));
             var name = slug(project.name) + '-' + (floorIdx == null ? 'whole' : floorSlug(floorIdx)) + '-report.json';
             downloadFile(name, JSON.stringify(rep, null, 2), 'application/json');
+            // Stage E — a real event: the report that just downloaded.
+            wbLogAudit(project, 'export', 'Exported report JSON (' + (floorIdx == null ? 'whole project' : floorName(floorIdx) + ' only') + ') — ' + name);
             toast(ctx, 'Downloaded ' + name + '.');
           } catch (e) {
             toast(ctx, 'Report download failed: ' + e.message);
@@ -5428,9 +5743,16 @@
         '<span class="a2s-issue-why">' + esc(c.label) + '</span>' + st +
         (c.by ? '<span class="a2s-muted">by ' + esc(c.by) + '</span>' : '') +
         (c.reason ? '<span class="a2s-muted">— ' + esc(c.reason) + '</span>' : '') +
+        // Stage E — a member review opens that member (same
+        // data-issue-open path as a critical row).
+        (c.memberKey ? '<button type="button" class="a2s-btn" data-issue-open="' + esc(c.route + '|' + c.memberKey) + '">Open →</button>' : '') +
         '</div>';
     });
-    if (gate.checker.length) html += '<p style="margin:12px 0 0"><button type="button" class="a2s-btn" data-issue-proposal>Review the transfer proposal on the Footings page →</button></p>';
+    // Stage E — the transfer-proposal button only when a transfer
+    // item is actually on the checklist (a member-only checklist
+    // has nothing to review on the Footings page).
+    var hasTransferItem = gate.checker.some(function (c) { return c.kind === 'transfer'; });
+    if (hasTransferItem) html += '<p style="margin:12px 0 0"><button type="button" class="a2s-btn" data-issue-proposal>Review the transfer proposal on the Footings page →</button></p>';
     html += '</div>';
 
     // Sign-off panel.
@@ -5459,6 +5781,35 @@
         go(ctx, '#/app/project/' + project.id + '/footings');
       });
     });
+  };
+
+  /* ---------- Stage E — Audit trail ---------- */
+  // One line per real event, newest first: who did what, and
+  // when. Nothing is seeded or back-filled — a project created
+  // before Stage E simply has no entries until its next real
+  // event, and the page says so plainly.
+  A2S.routes['app/project/:id/audit'] = function (rootEl, ctx) {
+    injectStyle();
+    var project = loadProjectOrError(rootEl, ctx, 'audit');
+    if (!project) return;
+    var entries = wbAuditOf(project).slice().reverse();
+    var html = wbShellOpen(project, 'audit', ctx) +
+      '<h1>' + esc(project.name) + ' — Audit trail</h1>' +
+      '<p class="a2s-muted" style="font-size:13px">Every entry below is a real event on this project — who did what, and when. Nothing here is typed by hand: imports, frame generations, loads confirmations, settings, fixes, transfer and checker decisions, exports and the issue stamp are recorded when they happen.</p>' +
+      '<div class="a2s-card"><h2 style="margin-top:0">History (' + entries.length + ')</h2>';
+    if (!entries.length) {
+      html += '<p>No activity recorded yet — activity is recorded from now on, starting with the next import, decision or export.</p>';
+    } else {
+      html += '<ul style="margin:0;padding-left:18px">';
+      entries.forEach(function (e) {
+        html += '<li data-audit-entry><strong>' + esc(wbAuditWhen(e.at)) + '</strong> — ' + esc(e.text || '') + ' <span class="a2s-muted">(' + esc(e.by || 'engineer') + ')</span></li>';
+      });
+      html += '</ul>';
+    }
+    html += '</div><p><a class="a2s-btn" href="#/app/project/' + project.id + '/issue">← Back to Issue report</a> <a class="a2s-btn a2s-btn-primary" href="#/app/project/' + project.id + '/export">Continue to Export →</a></p></div>' +
+      wbShellClose(project, 'audit', ctx);
+    rootEl.innerHTML = html;
+    bindWorkbench(rootEl, project, 'audit', ctx);
   };
 
   /* ---------- Loads & takedown (analysis Phase A) ---------- */
@@ -5557,6 +5908,7 @@
 
     function onSettingChange(ev) {
       var el = ev.target;
+      if (wbCheckerBlocksEdit(ctx)) { render(); return; }
       var key = el.getAttribute('data-set');
       if (!key) return;
       var s = getSettings();
@@ -5623,6 +5975,9 @@
         note: 'Confirmed with the unresolved items listed on this page.',
         confirmedAt: nowISO()
       };
+      // Stage E — a real event: the analysis (takedown) was
+      // confirmed, with the unresolved figures as they stand.
+      wbRecordAudit(project, 'analysis', 'Loads confirmed — ' + fmtNum(r.totals.unresolvedTransfer.value, 1) + ' kN transfer unresolved, ' + fmtNum(r.totals.unresolvedStair.value, 1) + ' kN stair unresolved');
       saveProject(project);
       toast(ctx, 'Loads confirmed.');
       render();
@@ -5632,7 +5987,10 @@
       var c = compute();
       if (!c.result) return;
       var base = (project.name || 'project').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'project';
-      downloadFile(base + '-loads.json', JSON.stringify(c.result, null, 2), 'application/json');
+      var loadsName = base + '-loads.json';
+      downloadFile(loadsName, JSON.stringify(c.result, null, 2), 'application/json');
+      // Stage E — a real event: the loads file that just downloaded.
+      wbLogAudit(project, 'export', 'Exported loads JSON — ' + loadsName);
     }
 
     // ---- Loads split (ui-redesign-spec §3.6, Piece 3) ----
@@ -6187,6 +6545,7 @@
       rootEl.querySelectorAll('[data-floor-use]').forEach(function (el) {
         el.addEventListener('change', function () {
           var s2 = getSettings();
+          if (wbCheckerBlocksEdit(ctx)) { render(); return; }
           var i = parseInt(el.getAttribute('data-floor-use'), 10);
           s2.floorUses[i] = el.value;
           saveLoadsSettings(project, s2);
@@ -6196,6 +6555,7 @@
       rootEl.querySelectorAll('[data-custom-qk]').forEach(function (el) {
         el.addEventListener('change', function () {
           var s2 = getSettings();
+          if (wbCheckerBlocksEdit(ctx)) { render(); return; }
           var i = el.getAttribute('data-custom-qk');
           s2.customQk = s2.customQk || {};
           if (el.value === '') delete s2.customQk[i];
@@ -6207,6 +6567,7 @@
       rootEl.querySelectorAll('[data-storey-height-floor]').forEach(function (el) {
         el.addEventListener('change', function () {
           var s2 = getSettings();
+          if (wbCheckerBlocksEdit(ctx)) { render(); return; }
           var i = parseInt(el.getAttribute('data-storey-height-floor'), 10);
           var arr = (s2.storeyHeightByFloor || []).slice();
           while (arr.length < nFloors) arr.push(null);
@@ -6219,6 +6580,7 @@
       rootEl.querySelectorAll('[data-finishes-floor]').forEach(function (el) {
         el.addEventListener('change', function () {
           var s2 = getSettings();
+          if (wbCheckerBlocksEdit(ctx)) { render(); return; }
           var i = parseInt(el.getAttribute('data-finishes-floor'), 10);
           var arr = (s2.finishesByFloor || []).slice();
           while (arr.length < nFloors) arr.push(null);
@@ -6231,6 +6593,7 @@
       rootEl.querySelectorAll('[data-finishes-use]').forEach(function (el) {
         el.addEventListener('change', function () {
           var s2 = getSettings();
+          if (wbCheckerBlocksEdit(ctx)) { render(); return; }
           var u = el.getAttribute('data-finishes-use');
           s2.finishesByUse = s2.finishesByUse || {};
           if (el.value === '') delete s2.finishesByUse[u];
@@ -6242,6 +6605,7 @@
       rootEl.querySelectorAll('[data-room-use]').forEach(function (el) {
         el.addEventListener('change', function () {
           var s2 = getSettings();
+          if (wbCheckerBlocksEdit(ctx)) { render(); return; }
           var parts = el.getAttribute('data-room-use').split(':');
           var fi = parts[0], ri = parts[1];
           s2.roomUses = s2.roomUses || {};
@@ -6405,7 +6769,13 @@
             return;
           }
           setBusy(applyBtn, true, 'Applying…');
-          try { saveDesignSettings(project, next); }
+          // Stage E — Checker is review-only: design settings are
+          // a design edit.
+          try {
+            if (wbCheckerBlocksEdit(ctx)) return;
+            wbRecordAudit(project, 'setting', 'Design settings saved');
+            saveDesignSettings(project, next);
+          }
           finally { setBusy(applyBtn, false); }
           if (opts.rerender) opts.rerender();
           close();
@@ -6418,9 +6788,19 @@
     return (project.analysis && project.analysis.designOverrides) || {};
   }
 
-  function saveDesignOverrides(project, overrides) {
+  // Stage E — auditText (optional) records the fix/edit as a
+  // real audit event before the save, so the trail carries it.
+  // The engine's applied string alone never names the member
+  // ('Depth 450 mm → 500 mm'), so the call sites label it.
+  function wbFixAuditText(member, appliedText) {
+    if (!member) return appliedText;
+    var word = WB_KIND_WORDS[member.kind] || member.kind;
+    return word + ' ' + member.id + ': ' + appliedText;
+  }
+  function saveDesignOverrides(project, overrides, auditText) {
     project.analysis = project.analysis || {};
     project.analysis.designOverrides = overrides;
+    if (auditText) wbRecordAudit(project, 'fix', auditText);
     saveProject(project);
   }
 
@@ -6961,6 +7341,7 @@
 
     function onFix(ev, opts) {
       opts = opts || {};
+      if (wbCheckerBlocksEdit(ctx)) return;
       var btn = ev.currentTarget;
       var name = engineerName();
       if (!name) { toast(ctx, 'Enter your name in Design settings first — every change is recorded with the engineer\u2019s name.'); return; }
@@ -6975,7 +7356,7 @@
       try {
         applied = DS.applyFixToOverrides(overrides, member, btn.getAttribute('data-fix-id'), name, designSettingsFor(project));
         if (!applied.applied) { toast(ctx, 'That fix does not apply here.'); return; }
-        saveDesignOverrides(project, applied.overrides);
+        saveDesignOverrides(project, applied.overrides, wbFixAuditText(member, applied.applied));
       } finally {
         setBusy(btn, false);
       }
@@ -6988,6 +7369,7 @@
 
     function onApplyEdit(ev, opts) {
       opts = opts || {};
+      if (wbCheckerBlocksEdit(ctx)) return;
       var container = opts.container || rootEl;
       var btn = ev.currentTarget;
       var name = engineerName();
@@ -7018,7 +7400,7 @@
           ov.by = name;
           overrides.beams = overrides.beams || {};
           overrides.beams[bkey] = ov;
-          saveDesignOverrides(project, overrides);
+          saveDesignOverrides(project, overrides, 'Beam ' + bid + ' edited (floor ' + bfi + ')');
           toast(ctx, 'Beam ' + bid + ' (floor ' + bfi + ') edit saved — design re-run.');
           saved = true;
         } else if (ekind === 'column') {
@@ -7033,7 +7415,7 @@
           ovC.by = name;
           overrides.columns = overrides.columns || {};
           overrides.columns[key] = ovC;
-          saveDesignOverrides(project, overrides);
+          saveDesignOverrides(project, overrides, 'Column ' + cid + ' edited (floor ' + fi + ')');
           toast(ctx, 'Column ' + cid + ' edit saved — design re-run.');
           saved = true;
         }
@@ -7253,6 +7635,7 @@
 
     function onFix(ev, opts) {
       opts = opts || {};
+      if (wbCheckerBlocksEdit(ctx)) return;
       var btn = ev.currentTarget;
       var name = engineerName();
       if (!name) { toast(ctx, 'Enter your name in Design settings first — every change is recorded with the engineer\u2019s name.'); return; }
@@ -7264,7 +7647,7 @@
       try {
         applied = DS.applyFixToOverrides(overrides, member, btn.getAttribute('data-fix-id'), name, designSettingsFor(project));
         if (!applied.applied) { toast(ctx, 'That fix does not apply here.'); return; }
-        saveDesignOverrides(project, applied.overrides);
+        saveDesignOverrides(project, applied.overrides, wbFixAuditText(member, applied.applied));
       } finally {
         setBusy(btn, false);
       }
@@ -7285,6 +7668,7 @@
 
     function onApplyEdit(ev, opts) {
       opts = opts || {};
+      if (wbCheckerBlocksEdit(ctx)) return;
       var container = opts.container || rootEl;
       var btn = ev.currentTarget;
       var name = engineerName();
@@ -7312,7 +7696,7 @@
       try {
         overrides.slabs = overrides.slabs || {};
         overrides.slabs[key] = ov;
-        saveDesignOverrides(project, overrides);
+        saveDesignOverrides(project, overrides, 'Slab ' + sid + ' edited (floor ' + fi + ')');
       } finally {
         setBusy(btn, false);
       }
@@ -7873,6 +8257,7 @@
 
     function onFix(ev, opts) {
       opts = opts || {};
+      if (wbCheckerBlocksEdit(ctx)) return;
       var btn = ev.currentTarget;
       var name = engineerName();
       if (!name) { toast(ctx, 'Enter your name in Design settings first — every change is recorded with the engineer\u2019s name.'); return; }
@@ -7884,7 +8269,7 @@
       try {
         applied = DS.applyFixToOverrides(overrides, member, btn.getAttribute('data-fix-id'), name, designSettingsFor(project));
         if (!applied.applied) { toast(ctx, 'That fix does not apply here.'); return; }
-        saveDesignOverrides(project, applied.overrides);
+        saveDesignOverrides(project, applied.overrides, wbFixAuditText(member, applied.applied));
       } finally {
         setBusy(btn, false);
       }
@@ -7914,6 +8299,7 @@
 
     function onApplyEdit(ev, opts) {
       opts = opts || {};
+      if (wbCheckerBlocksEdit(ctx)) return;
       var container = opts.container || rootEl;
       var btn = ev.currentTarget;
       var name = engineerName();
@@ -7941,7 +8327,7 @@
       try {
         overrides.footings = overrides.footings || {};
         overrides.footings[key] = ov;
-        saveDesignOverrides(project, overrides);
+        saveDesignOverrides(project, overrides, 'Footing ' + key + ' edited');
       } finally {
         setBusy(btn, false);
       }
@@ -7952,6 +8338,7 @@
 
     function onDesignSettingChange(ev) {
       var el = ev.target;
+      if (wbCheckerBlocksEdit(ctx)) return;
       var key = el.getAttribute('data-dset');
       if (!key) return;
       var s = designSettingsFor(project);
@@ -7982,7 +8369,8 @@
         });
         if (!n) { toast(ctx, 'No proposal points are awaiting a decision.'); return; }
         setBusy(btn, true, 'Applying…');
-        try { saveTransferProposal(tp); } finally { setBusy(btn, false); }
+        // Stage E — a real event: the decision.
+        try { wbRecordAudit(project, 'transfer', 'Accepted ' + n + ' transfer point' + (n > 1 ? 's' : '') + ' — new 225 × 225 ground columns with pad footings'); saveTransferProposal(tp); } finally { setBusy(btn, false); }
         toast(ctx, n + ' transfer column' + (n > 1 ? 's' : '') + ' accepted by ' + name + ' — footing totals updated.');
         render();
         if (opts.closeModal) { opts.closeModal(); openProposalModal(); }
@@ -7992,18 +8380,18 @@
       if (!id) return;
       if (btn.hasAttribute('data-proposal-accept')) {
         setBusy(btn, true, 'Applying…');
-        try { setStatus(id, 'accepted', ''); saveTransferProposal(tp); } finally { setBusy(btn, false); }
+        try { setStatus(id, 'accepted', ''); wbRecordAudit(project, 'transfer', 'Transfer point ' + id + ' accepted — new 225 × 225 ground column with pad footing'); saveTransferProposal(tp); } finally { setBusy(btn, false); }
         toast(ctx, id + ' accepted by ' + name + ' — footing totals updated.');
       } else if (btn.hasAttribute('data-proposal-reject')) {
         var reasonEl = container.querySelector('[data-reject-reason="' + id + '"]');
         var reason = reasonEl ? reasonEl.value.trim() : '';
         if (!reason) { toast(ctx, 'Give a reason for rejecting ' + id + ' — the load stays unresolved with that reason.'); return; }
         setBusy(btn, true, 'Applying…');
-        try { setStatus(id, 'rejected', reason); saveTransferProposal(tp); } finally { setBusy(btn, false); }
+        try { setStatus(id, 'rejected', reason); wbRecordAudit(project, 'transfer', 'Transfer point ' + id + ' rejected — ' + reason); saveTransferProposal(tp); } finally { setBusy(btn, false); }
         toast(ctx, id + ' rejected — the load stays unresolved.');
       } else {
         setBusy(btn, true, 'Applying…');
-        try { delete tp.decisions[id]; saveTransferProposal(tp); } finally { setBusy(btn, false); }
+        try { delete tp.decisions[id]; wbRecordAudit(project, 'transfer', 'Transfer point ' + id + ' reopened — awaiting a decision'); saveTransferProposal(tp); } finally { setBusy(btn, false); }
         toast(ctx, id + ' is proposed again — awaiting a decision.');
       }
       render();
@@ -8496,6 +8884,7 @@
 
     function onFix(ev, opts) {
       opts = opts || {};
+      if (wbCheckerBlocksEdit(ctx)) return;
       var btn = ev.currentTarget;
       var name = engineerName();
       if (!name) { toast(ctx, 'Enter your name in Design settings first — every change is recorded with the engineer\u2019s name.'); return; }
@@ -8507,7 +8896,7 @@
       try {
         applied = DS.applyFixToOverrides(overrides, member, btn.getAttribute('data-fix-id'), name, designSettingsFor(project));
         if (!applied.applied) { toast(ctx, 'That fix does not apply here.'); return; }
-        saveDesignOverrides(project, applied.overrides);
+        saveDesignOverrides(project, applied.overrides, wbFixAuditText(member, applied.applied));
       } finally {
         setBusy(btn, false);
       }
@@ -8528,6 +8917,7 @@
 
     function onApplyEdit(ev, opts) {
       opts = opts || {};
+      if (wbCheckerBlocksEdit(ctx)) return;
       var container = opts.container || rootEl;
       var btn = ev.currentTarget;
       var name = engineerName();
@@ -8554,7 +8944,7 @@
       try {
         overrides.stairs = overrides.stairs || {};
         overrides.stairs[key] = ov;
-        saveDesignOverrides(project, overrides);
+        saveDesignOverrides(project, overrides, 'Stair ' + sid + ' edited (floor ' + fi + ')');
       } finally {
         setBusy(btn, false);
       }
@@ -9014,6 +9404,7 @@
 
     function onFix(ev, opts) {
       opts = opts || {};
+      if (wbCheckerBlocksEdit(ctx)) return;
       var btn = ev.currentTarget;
       var name = engineerName();
       if (!name) { toast(ctx, 'Enter your name in Design settings first — every change is recorded with the engineer\u2019s name.'); return; }
@@ -9025,7 +9416,7 @@
       try {
         applied = DS.applyFixToOverrides(overrides, member, btn.getAttribute('data-fix-id'), name, designSettingsFor(project));
         if (!applied.applied) { toast(ctx, 'That fix does not apply here.'); return; }
-        saveDesignOverrides(project, applied.overrides);
+        saveDesignOverrides(project, applied.overrides, wbFixAuditText(member, applied.applied));
       } finally {
         setBusy(btn, false);
       }
@@ -9056,6 +9447,7 @@
 
     function onApplyEdit(ev, opts) {
       opts = opts || {};
+      if (wbCheckerBlocksEdit(ctx)) return;
       var container = opts.container || rootEl;
       var btn = ev.currentTarget;
       var name = engineerName();
@@ -9076,7 +9468,7 @@
           var ov = overrides.roof[sid] || {};
           ov.bMm = Math.round(b); ov.hMm = Math.round(h); ov.by = name;
           overrides.roof[sid] = ov;
-          saveDesignOverrides(project, overrides);
+          saveDesignOverrides(project, overrides, 'Truss member ' + sid + ' set to ' + Math.round(b) + '×' + Math.round(h) + ' mm');
           toast(ctx, 'Member ' + sid + ' set to ' + Math.round(b) + '×' + Math.round(h) + ' mm in every truss — design re-run.');
         } else if (kind === 'slab') {
           var key = fi + ':' + sid;
@@ -9092,7 +9484,7 @@
           ov2.by = name;
           overrides.slabs = overrides.slabs || {};
           overrides.slabs[key] = ov2;
-          saveDesignOverrides(project, overrides);
+          saveDesignOverrides(project, overrides, 'Roof slab ' + sid + ' edited (floor ' + fi + ')');
           toast(ctx, 'Roof slab ' + sid + ' edit saved — design re-run.');
         }
       } finally {
@@ -9543,6 +9935,7 @@
 
     function onDesignSettingChange(ev) {
       var el = ev.target;
+      if (wbCheckerBlocksEdit(ctx)) return;
       var key = el.getAttribute('data-dset');
       if (!key) return;
       var st = designSettingsFor(project);
@@ -10097,6 +10490,7 @@
       if (btn) setBusy(btn, true, 'Preparing…');
       setTimeout(function () {
         try {
+          project = wbFreshProject(project);
           var name, text, mime;
           if (kind === 'ifc') {
             if (!A2S.ifc || !A2S.ifc.exportIFC) throw new Error('The IFC writer is not loaded.');
@@ -10150,6 +10544,8 @@
             throw new Error('Unknown export "' + kind + '".');
           }
           project.status = 'Exported';
+          // Stage E — a real event: the export that just downloaded.
+          wbRecordAudit(project, 'export', 'Exported ' + label + ' (' + (floorIdx == null ? 'whole project' : floorName(floorIdx) + ' only') + ') — ' + name);
           saveProject(project);
           if (kind !== 'saf') toast(ctx, 'Downloaded ' + name + '.');
           if (statusEl) statusEl.textContent = 'Downloaded ' + name + '.';

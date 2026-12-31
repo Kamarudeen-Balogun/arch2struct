@@ -2141,10 +2141,229 @@ console.log('\n== Stage D coverage (viewport tabs, Issue Report gate, Quick Fix)
   };
 }
 
+console.log('\n== Stage E coverage (audit trail, Engineer/Checker role toggle) ==');
+{
+  function renderNavE(route, id) {
+    const root = fakeRoot();
+    const navs = [];
+    const toasts = [];
+    const ctx = { params: { id: id }, navigate: (r) => { navs.push(r); }, toast: (m) => { toasts.push(m); } };
+    A2S.routes[route](root, ctx);
+    return { root: root, html: root.innerHTML, ctx: ctx, navs: navs, toasts: toasts };
+  }
+  function rowE(root, key) {
+    return root.querySelector('[data-member="' + key + '"]');
+  }
+  function panelTextE(root) {
+    const b = root.querySelector('[data-wb-panel-body]');
+    if (!b) return '';
+    let out = '';
+    (function walk(n) {
+      if (!n) return;
+      if (n.nodeType === 3) { out += n.textContent || ''; return; }
+      (n.children || []).forEach(walk);
+    })(b);
+    return out;
+  }
+  for (var ei = 0; ei < 5 && openSheets().length; ei++) closeTopSheet();
+
+  // Fresh flagship copy with the real test inputs + engineer name.
+  const ef = JSON.parse(JSON.stringify(A2S.data.EXAMPLES[0]));
+  ef.id = 'p-stageE-flag'; delete ef.builtin;
+  const est = A2S.analysis.defaultSettings(3);
+  est.floorUses = ['parking-F', 'dwelling', 'dwelling'];
+  est.stairUse = 'shared-stair'; est.roof = { deadBuildUp: 4.6, access: false };
+  ef.analysis = { settings: est };
+  ef.analysis.designSettings = { bearingPressure: 150, bearingSource: 'soil-report', bearingSourceNote: 'TEST INPUT', pitchDeg: 30, engineerName: 'B. K. Ayomide' };
+  A2S.store.saveProject(ef);
+
+  // --- (d) Audit trail: a fresh project has no entries — nothing is seeded.
+  const au0 = renderNavE('app/project/:id/audit', 'p-stageE-flag');
+  check('stageE: audit route renders the empty state on a fresh project', au0.html.indexOf('No activity recorded yet') !== -1);
+  check('stageE: audit trail is reachable from the tree', au0.html.indexOf('Audit trail') !== -1);
+  check('stageE: audit route is a workbench page (ribbon + tree)', au0.root.querySelectorAll('[data-wb-role]').length === 2 && au0.html.indexOf('Recent activity') === -1);
+
+  // --- Transfer accept-all through the conditions picker records a real event.
+  const tp = JSON.parse(JSON.stringify(A2S.data.EXAMPLES[0]));
+  tp.id = 'p-stageE-tp'; delete tp.builtin;
+  const tpst = A2S.analysis.defaultSettings(3);
+  tpst.floorUses = ['parking-F', 'dwelling', 'dwelling'];
+  tpst.stairUse = 'shared-stair'; tpst.roof = { deadBuildUp: 4.6, access: false };
+  tp.analysis = { settings: tpst };
+  tp.analysis.designSettings = { bearingPressure: 150, bearingSource: 'soil-report', bearingSourceNote: 'TEST INPUT', pitchDeg: 30, engineerName: 'B. K. Ayomide' };
+  A2S.store.saveProject(tp);
+  const tpEd = renderNavE('app/project/:id/editor', 'p-stageE-tp');
+  tpEd.root.querySelector('[data-wb-tab="Design"]').click();
+  tpEd.root.querySelector('[data-wb-act="design-conditions"]').click();
+  check('stageE: conditions picker opens for the transfer run', openSheets().length === 1);
+  sheetEl().querySelector('[data-cond-accept-all]').click();
+  const tpStored = A2S.store.getProject('p-stageE-tp');
+  check('stageE: Accept all 19 records all 19 decisions', Object.keys(((tpStored.analysis.transferProposal || {}).decisions) || {}).filter(function (k) { return tpStored.analysis.transferProposal.decisions[k].status === 'accepted'; }).length === 19);
+  check('stageE: transfer decision recorded in the audit trail', (tpStored.audit || []).some(function (e) { return e.kind === 'transfer' && e.text.indexOf('Accepted 19 transfer points') !== -1 && e.by === 'B. K. Ayomide'; }));
+  if (openSheets().length) closeTopSheet();
+
+  // --- Dashboard Recent activity feed (across the user's projects, newest first).
+  const dash = renderNavE('app', 'x');
+  check('stageE: dashboard shows the Recent activity feed', dash.html.indexOf('Recent activity') !== -1);
+  check('stageE: feed lists the transfer decision with the project name', dash.html.indexOf('Accepted 19 transfer points') !== -1 && dash.html.indexOf('#/app/project/p-stageE-tp/audit') !== -1);
+  check('stageE: feed rows carry who did it', dash.html.indexOf('B. K. Ayomide') !== -1);
+
+  // --- Opening a sample copy records its real import event.
+  const ex2 = A2S.data.EXAMPLES[2];
+  const dash2 = renderNavE('app', 'x');
+  const openBtns = dash2.root.querySelectorAll('[data-act="open-sample"]');
+  let openEx2 = null;
+  openBtns.forEach(function (b) { if (b.getAttribute('data-id') === ex2.id) openEx2 = b; });
+  check('stageE: dashboard has an Open-a-copy button for ' + ex2.name, !!openEx2);
+  openEx2.click();
+  const copies = A2S.store.listProjects().filter(function (p) { return p.sourceExampleId === ex2.id; });
+  check('stageE: opening a sample creates exactly one copy', copies.length === 1, 'got ' + copies.length);
+  const copyAud = (copies[0] && copies[0].audit) || [];
+  check('stageE: the copy starts with its real import event only', copyAud.length === 1 && copyAud[0].kind === 'import' && copyAud[0].text.indexOf('Opened a copy of') !== -1, JSON.stringify(copyAud));
+  const dash3 = renderNavE('app', 'x');
+  check('stageE: feed lists the sample-open import event', dash3.html.indexOf('Opened a copy of') !== -1);
+  A2S.store.deleteProject(copies[0].id);
+
+  // --- (e) Role toggle: Engineer is the default, Checker flips the panel.
+  const bm = renderNavE('app/project/:id/beams', 'p-stageE-flag');
+  check('stageE: ribbon carries the Engineer/Checker toggle', bm.root.querySelectorAll('[data-wb-role]').length === 2);
+  check('stageE: Engineer is the default role', bm.root.querySelector('[data-wb-role="engineer"]').getAttribute('aria-pressed') === 'true' && bm.root.querySelector('[data-wb-role="checker"]').getAttribute('aria-pressed') === 'false');
+  bm.root.querySelector('[data-wb-role="checker"]').click();
+  check('stageE: switching to Checker flips the toggle', bm.root.querySelector('[data-wb-role="checker"]').getAttribute('aria-pressed') === 'true' && bm.root.querySelector('[data-wb-role="engineer"]').getAttribute('aria-pressed') === 'false');
+  check('stageE: switching to Checker re-renders the same page', bm.navs.indexOf('#/app/project/p-stageE-flag/beams') !== -1, bm.navs.join(','));
+  const bmC = renderNavE('app/project/:id/beams', 'p-stageE-flag');
+  rowE(bmC.root, 'beam:0:B17').click();
+  check('stageE: Checker panel shows the Review comment box', !!bmC.root.querySelector('[data-wb-review-comment]'));
+  check('stageE: Checker panel shows Accept and Reject with text labels', !!bmC.root.querySelector('[data-wb-review-accept]') && !!bmC.root.querySelector('[data-wb-review-reject]') && panelTextE(bmC.root).indexOf('Accept') !== -1 && panelTextE(bmC.root).indexOf('Reject') !== -1);
+  check('stageE: Checker panel has no Quick Fix button', !bmC.root.querySelector('[data-wb-quick-fix]'));
+  check('stageE: Checker panel keeps the traced checks table', panelTextE(bmC.root).indexOf('Beam B17') !== -1 && bmC.root.querySelector('[data-wb-panel-body]').innerHTML.indexOf('a2s-checks') !== -1);
+  // Reject without a comment is refused and stores nothing.
+  bmC.root.querySelector('[data-wb-review-reject]').click();
+  check('stageE: Reject without a comment is refused', bmC.toasts.some(function (t) { return t.indexOf('Give a reason for rejecting') !== -1; }), bmC.toasts.join(' | '));
+  check('stageE: refused Reject stores nothing', !(((A2S.store.getProject('p-stageE-flag').analysis || {}).checkerReviews || {})['beam:0:B17']));
+  // Accept B17 with a comment; reject B3 with a comment (both timers fire before the tally).
+  bmC.root.querySelector('[data-wb-review-comment]').value = 'Checked against BS 8110 cl. 3.4.4 — passes.';
+  bmC.root.querySelector('[data-wb-review-accept]').click();
+  check('stageE: Accept disables the button while it records', bmC.root.querySelector('[data-wb-review-accept]').disabled === true);
+  check('stageE: Accept shows Recording acceptance… in the status line', bmC.root.querySelector('[data-wb-review-status]').textContent.indexOf('Recording acceptance') !== -1);
+  rowE(bmC.root, 'beam:0:B3').click();
+  bmC.root.querySelector('[data-wb-review-comment]').value = 'Width governs — needs widening, not deepening.';
+  bmC.root.querySelector('[data-wb-review-reject]').click();
+  check('stageE: Reject disables the button while it records', bmC.root.querySelector('[data-wb-review-reject]').disabled === true);
+  // Conditions picker: Apply settings is disabled in Checker mode.
+  bmC.root.querySelector('[data-wb-conditions]').click();
+  check('stageE: conditions picker opens in Checker mode', openSheets().length === 1);
+  check('stageE: Apply settings is disabled in Checker mode', sheetEl().querySelector('[data-cond-apply-settings]').hasAttribute('disabled'));
+  sheetEl().querySelector('[data-cond-apply-settings]').click();
+  check('stageE: disabled Apply still refuses in Checker mode', bmC.toasts.some(function (t) { return t.indexOf('review-only') !== -1; }), bmC.toasts.join(' | '));
+  if (openSheets().length) closeTopSheet();
+  // Modal Fix-it is refused in Checker mode too.
+  bmC.root.querySelector('[data-wb-open-member]').click();
+  const bmM = renderNavE('app/project/:id/beams', 'p-stageE-flag');
+  check('stageE: member modal opens in Checker mode', openSheets().length === 1);
+  const fixBtn = sheetEl().querySelector('[data-fix]');
+  check('stageE: modal has a Fix-it button to refuse', !!fixBtn);
+  if (fixBtn) fixBtn.click();
+  check('stageE: modal Fix-it is refused in Checker mode', bmM.toasts.some(function (t) { return t.indexOf('review-only') !== -1; }), bmM.toasts.join(' | '));
+  check('stageE: refused Fix-it saved no override', !((A2S.store.getProject('p-stageE-flag').analysis.designOverrides || {}).beams));
+  if (openSheets().length) closeTopSheet();
+  // Switching back to Engineer restores the editing controls.
+  bmC.root.querySelector('[data-wb-role="engineer"]').click();
+  check('stageE: switching back to Engineer flips the toggle', bmC.root.querySelector('[data-wb-role="engineer"]').getAttribute('aria-pressed') === 'true');
+  const bmE = renderNavE('app/project/:id/beams', 'p-stageE-flag');
+  rowE(bmE.root, 'beam:0:B17').click();
+  check('stageE: Engineer panel shows the Quick Fix again', !!bmE.root.querySelector('[data-wb-quick-fix]'));
+  check('stageE: Engineer panel has no Review comment box', !bmE.root.querySelector('[data-wb-review-comment]'));
+  // Quick Fix on B12 in Engineer mode (timer) — also proves the fix audit event.
+  rowE(bmE.root, 'beam:0:B12').click();
+  bmE.root.querySelector('[data-wb-quick-fix]').click();
+  check('stageE: Quick Fix disables the button while it runs', bmE.root.querySelector('[data-wb-quick-fix]').disabled === true);
+  // Export IFC (timer) — proves the export audit event.
+  const exE = renderNavE('app/project/:id/export', 'p-stageE-flag');
+  exE.root.querySelector('[data-export-open="ifc"]').click();
+  check('stageE: IFC scope modal opens', openSheets().length === 1);
+  sheetEl().querySelector('[data-export-scope="whole"]').click();
+  check('stageE: export disables the scope button while it prepares', sheetEl().querySelector('[data-export-scope="whole"]').disabled === true);
+
+  // --- 390px: role toggle is a 44px target, audit + dashboard render at phone width.
+  var styleTextE = '';
+  (headEl.children || []).forEach(function (c) { if (c.tagName === 'STYLE') styleTextE += c.textContent || ''; });
+  check('stageE: role toggle buttons are 44px tap targets with text labels', styleTextE.indexOf('.a2s-role-btn{min-height:44px') !== -1);
+  check('stageE: review comment box is full-width with a 44px minimum', styleTextE.indexOf('.a2s-review textarea{width:100%;min-height:44px') !== -1);
+  const au390 = renderNavE('app/project/:id/audit', 'p-stageE-flag');
+  check('stageE: audit renders at 390px with the role toggle', au390.root.querySelectorAll('[data-wb-role]').length === 2 && au390.html.length > 1000);
+  const dash390 = renderNavE('app', 'x');
+  check('stageE: dashboard renders at 390px with the activity feed', dash390.html.indexOf('Recent activity') !== -1 && dash390.html.length > 1000);
+
+  // --- Flagship + six samples: audit route + role toggle on every sample.
+  A2S.data.EXAMPLES.forEach(function (sample, i) {
+    if (i === 0) return;
+    const c = JSON.parse(JSON.stringify(sample));
+    c.id = 'p-stageE-' + i; delete c.builtin;
+    const n = c.storeys.length;
+    const st = A2S.analysis.defaultSettings(n);
+    st.floorUses = c.storeys.map(function () { return 'dwelling'; });
+    st.stairUse = 'shared-stair';
+    st.roof = { deadBuildUp: 4.6, access: false };
+    c.analysis = { settings: st };
+    A2S.store.saveProject(c);
+    const sa = renderNavE('app/project/:id/audit', c.id);
+    check('stageE: sample ' + sample.name + ' renders the audit trail empty state', sa.html.indexOf('No activity recorded yet') !== -1 && sa.root.querySelectorAll('[data-wb-role]').length === 2);
+    A2S.store.deleteProject(c.id);
+  });
+
+  // Deferred checks: the checker-decision, Quick Fix and export
+  // timers (60 ms) fire before the final tally at 300 ms.
+  globalThis.__stageECheck = function () {
+    var pe = A2S.store.getProject('p-stageE-flag');
+    var revs = ((pe.analysis || {}).checkerReviews) || {};
+    var r17 = revs['beam:0:B17'], r3 = revs['beam:0:B3'];
+    check('stageE: checker Accept stored with name, date and comment', !!(r17 && r17.status === 'accepted' && r17.by === 'B. K. Ayomide' && r17.comment.indexOf('BS 8110') !== -1 && typeof r17.at === 'string' && r17.at.length >= 10), JSON.stringify(r17));
+    check('stageE: checker Reject stored with its reason', !!(r3 && r3.status === 'rejected' && r3.by === 'B. K. Ayomide' && r3.comment.indexOf('Width governs') !== -1), JSON.stringify(r3));
+    check('stageE: checker decision recorded in the audit trail', (pe.audit || []).some(function (e) { return e.kind === 'checker' && e.text.indexOf('accepted Beam B17') !== -1; }) && (pe.audit || []).some(function (e) { return e.kind === 'checker' && e.text.indexOf('rejected Beam B3') !== -1; }));
+    check('stageE: checker decisions survive save/reload', (function () {
+      var re = A2S.store.getProject('p-stageE-flag');
+      return !!(((re.analysis || {}).checkerReviews || {})['beam:0:B17']);
+    })());
+    // The gate uses the SAME checker list: 19 transfer points
+    // awaiting + 1 rejected member = 20 open, and the rejected
+    // member is listed with its reason and an Open button.
+    var issE = renderNavE('app/project/:id/issue', 'p-stageE-flag');
+    check('stageE: Reviewer checklist gains the member reviews (19 + 2)', issE.html.indexOf('Reviewer checklist (21)') !== -1, 'checklist ' + (issE.html.match(/Reviewer checklist \(\d+\)/) || ['?'])[0]);
+    check('stageE: checklist shows the accepted member review', issE.html.indexOf('Member review — Beam B17') !== -1 && (issE.html.match(/✓ ACCEPTED/g) || []).length === 1);
+    check('stageE: checklist shows the rejected member with its reason', issE.html.indexOf('Member review — Beam B3') !== -1 && issE.html.indexOf('Width governs') !== -1 && (issE.html.match(/✗ REJECTED/g) || []).length === 1);
+    check('stageE: rejected member blocks the stamp through the same gate', issE.html.indexOf('20 checker item(s) still open') !== -1 && issE.root.querySelector('[data-wb-issue-stamp]').hasAttribute('disabled'));
+    check('stageE: member review row has an Open button to the member', !!issE.root.querySelector('[data-issue-open="beams|beam:0:B3"]'));
+    // Audit trail: newest first — Exported IFC, then the fix,
+    // then the checker decisions.
+    var auE = renderNavE('app/project/:id/audit', 'p-stageE-flag');
+    check('stageE: audit trail lists the export, fix and checker events', auE.html.indexOf('Exported IFC') !== -1 && auE.html.indexOf('Checker accepted Beam B17') !== -1 && auE.html.indexOf('Checker rejected Beam B3') !== -1);
+    check('stageE: audit trail is newest first', auE.html.indexOf('Exported IFC') !== -1 && auE.html.indexOf('Exported IFC') < auE.html.indexOf('Checker rejected Beam B3') && auE.html.indexOf('Checker rejected Beam B3') < auE.html.indexOf('Checker accepted Beam B17'), 'order wrong');
+    check('stageE: audit entries carry who and when', auE.html.indexOf('B. K. Ayomide') !== -1 && auE.html.indexOf('2026') !== -1);
+    // Quick Fix audit + the fix itself.
+    var ov = (pe.analysis && pe.analysis.designOverrides) || {};
+    check('stageE: Quick Fix saved the B12 override (depth 500)', !!((ov.beams || {})['0:B12'] && (ov.beams || {})['0:B12'].depthMm === 500), JSON.stringify((ov.beams || {})['0:B12']));
+    check('stageE: fix recorded in the audit trail', (pe.audit || []).some(function (e) { return e.kind === 'fix' && e.text.indexOf('B12') !== -1; }));
+    check('stageE: export recorded in the audit trail', (pe.audit || []).some(function (e) { return e.kind === 'export' && e.text.indexOf('Exported IFC') !== -1 && e.text.indexOf('whole project') !== -1; }));
+    // Engineer panel shows the recorded decision read-only.
+    var bmE2 = renderNavE('app/project/:id/beams', 'p-stageE-flag');
+    rowE(bmE2.root, 'beam:0:B17').click();
+    check('stageE: Engineer panel shows the recorded checker decision', panelTextE(bmE2.root).indexOf('✓ ACCEPTED') !== -1 && panelTextE(bmE2.root).indexOf('B. K. Ayomide') !== -1);
+    check('stageE: Engineer panel shows the decision without the comment box', !bmE2.root.querySelector('[data-wb-review-comment]'));
+    // Dashboard feed: newest first across projects.
+    var dashE = renderNavE('app', 'x');
+    check('stageE: dashboard feed lists the checker decision', dashE.html.indexOf('Checker accepted Beam B17') !== -1);
+    check('stageE: dashboard feed lists the export', dashE.html.indexOf('Exported IFC') !== -1);
+    A2S.store.deleteProject('p-stageE-flag');
+    A2S.store.deleteProject('p-stageE-tp');
+  };
+}
+
 // The export download above runs on a timer — wait for it before
 // the final tally, or the anchor check would run after the summary.
 setTimeout(function () {
   if (globalThis.__stageDCheck) globalThis.__stageDCheck();
+  if (globalThis.__stageECheck) globalThis.__stageECheck();
   if (globalThis.__stageCAnchorCheck) globalThis.__stageCAnchorCheck();
   console.log('\n' + passes + ' passed, ' + failures + ' failed.');
   if (failures) { console.log('UI SMOKE TEST FAILED'); process.exit(1); }
