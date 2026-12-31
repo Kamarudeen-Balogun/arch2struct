@@ -627,6 +627,35 @@
     setTimeout(function () { URL.revokeObjectURL(url); if (a.parentNode) a.parentNode.removeChild(a); }, 600);
   }
 
+  // Stage C — print one sheet (or a filtered selection of sheets)
+  // from a persistent off-screen area, not from the page: the
+  // workbench shell and any open modal are hidden while
+  // body.a2s-printing is set (print CSS in injectStyle). The area
+  // keeps its content until the next print, so the test harness
+  // (which has no window.print) can inspect what would print.
+  function a2sPrintHTML(html) {
+    if (typeof document === 'undefined') return;
+    var area = document.getElementById('a2s-print-area');
+    if (!area) {
+      area = document.createElement('div');
+      area.id = 'a2s-print-area';
+      document.body.appendChild(area);
+    }
+    area.innerHTML = html;
+    var body = document.body;
+    function cleanup() {
+      if (!body) return;
+      body.className = (' ' + (body.className || '') + ' ').replace(' a2s-printing ', ' ').replace(/^\s+|\s+$/g, '');
+      if (typeof window !== 'undefined' && window.removeEventListener) { try { window.removeEventListener('afterprint', cleanup); } catch (e) { /* no listener */ } }
+    }
+    if (body && (' ' + (body.className || '') + ' ').indexOf(' a2s-printing ') === -1) {
+      body.className = ((body.className || '') + ' a2s-printing').replace(/^\s+/, '');
+    }
+    if (typeof window !== 'undefined' && window.addEventListener) { try { window.addEventListener('afterprint', cleanup); } catch (e) { /* no events */ } }
+    setTimeout(cleanup, 10000);
+    if (typeof window !== 'undefined' && window.print) window.print();
+  }
+
   // Floor slug for file names: 'ground-floor', 'first-floor', …
   function floorSlug(i) {
     return floorName(i).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || ('floor-' + (i + 1));
@@ -762,6 +791,13 @@
       '.a2s-panel-fab{display:none}' +
       '@media(max-width:899px){.a2s-editor-panel{position:fixed;left:0;right:0;bottom:0;max-height:62vh;overflow:auto;background:#fff;border-top:1px solid #E5E7EB;border-radius:16px 16px 0 0;box-shadow:0 -4px 24px rgba(0,0,0,.2);z-index:9990;padding:16px}.a2s-editor-panel-collapsed{display:none}.a2s-panel-close{display:inline-flex}.a2s-panel-fab{display:inline-flex;position:fixed;right:16px;bottom:16px;z-index:9990;box-shadow:0 4px 16px rgba(0,0,0,.2)}}' +
       '@media print{.a2s-tabs,.a2s-btn,.a2s-stepper,.a2s-toast-fallback,.a2s-confirm-overlay,.a2s-editor-toolbar,.a2s-editor-panel,.a2s-panel-fab{display:none!important}.a2s-wrap{max-width:none;padding:0}.a2s-card{border:1px solid #999;break-inside:avoid;margin-bottom:12px}.a2s-wrap h1{font-size:20px}}' +
+      // Stage C print area: a single sheet (or the filtered
+      // selection of sheets) is printed from here, not from the
+      // page — the workbench shell and any open modal are hidden
+      // while body.a2s-printing is set. The area is filled by
+      // a2sPrintHTML and kept until the next print (test-visible).
+      '#a2s-print-area{display:none}' +
+      '@media print{body.a2s-printing #a2s-print-area{display:block}body.a2s-printing .a2s-wb,body.a2s-printing .a2s-sheet-overlay,body.a2s-printing #modal-root,body.a2s-printing .a2s-toast-fallback{display:none!important}}' +
       '.a2s-kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px 16px;font-size:14px}' +
       '.a2s-kv dt{color:#6B7280;font-size:12px}' +
       '.a2s-kv dd{margin:0;font-weight:600}' +
@@ -1561,36 +1597,291 @@
     return html;
   }
   // ---- properties panel ----
-  // Same data as the member modals (checks table, clauses, verdict)
-  // — just the panel form of it. Figures come from the design run.
-  function wbMemberPanelHTML(member) {
-    var d = member.design || {};
-    var isBeam = member.kind === 'beam';
-    var rows = '';
-    if (isBeam) {
-      rows = '<dt class="a2s-muted">Section</dt><dd>' + d.b + ' × ' + d.h + ' mm</dd>' +
-        '<dt class="a2s-muted">Span</dt><dd>' + fmtNum(member.L, 2) + ' m</dd>' +
-        '<dt class="a2s-muted">Floor</dt><dd>' + esc(floorName(member.floorIndex)) + '</dd>' +
-        '<dt class="a2s-muted">Code</dt><dd>BS 8110</dd>';
+  // Stage C — the workbench selection. A tap on ANY member row
+  // (loads takedown, beams, columns, slabs, footings, lateral
+  // walls, stairs, roof members / purlins / slabs) opens that
+  // member in the properties panel first; the modal is the
+  // expanded view ("Open full calculation"), where Fix-it and Edit
+  // live. The panel carries the member's key figures and its
+  // checks table (formula + substituted values + clause on every
+  // number, as in the modal), so the traced calculation is visible
+  // without opening the modal. Detailing sheet rows are the one
+  // exception: a sheet is read one at a time in its modal (§3.10).
+  //
+  // Route each selection kind opens for its full calculation, and
+  // the modal kind the target route's pendingMemberModal expects
+  // (loads takedown rows open the column / beam / panel takedown
+  // modal of the same member).
+  var WB_MEMBER_ROUTE = {
+    beam: 'beams', column: 'columns', transfer: 'beams',
+    slab: 'slabs', footing: 'footings', stair: 'stairs',
+    'roof-member': 'roof', 'roof-purlin': 'roof', 'roof-slab': 'roof',
+    'shear-wall': 'lateral',
+    'load-column': 'loads', 'load-beam': 'loads', 'load-panel': 'loads'
+  };
+  var WB_MEMBER_MODAL_KIND = {
+    beam: 'beam', column: 'column', transfer: 'transfer',
+    slab: 'slab', footing: 'footing', stair: 'stair',
+    'roof-member': 'roof-member', 'roof-purlin': 'roof-purlin', 'roof-slab': 'roof-slab',
+    'shear-wall': 'shear-wall',
+    'load-column': 'column', 'load-beam': 'beam', 'load-panel': 'panel'
+  };
+
+  // Select a member into the properties panel. Tapping a row that
+  // is already selected deselects it (the panel goes back to the
+  // page summary) — the list pages have no empty canvas to tap, so
+  // the row itself is the deselect gesture.
+  function wbToggleMember(rootEl, project, active, ctx, kind, floorIndex, id) {
+    var sel = wbState.selection;
+    if (sel && sel.kind === kind && sel.floorIndex === floorIndex && sel.id === id) {
+      wbState.selection = null;
     } else {
-      rows = '<dt class="a2s-muted">Section</dt><dd>' + d.b + ' × ' + d.h + ' mm</dd>' +
-        '<dt class="a2s-muted">Position</dt><dd>' + fmtNum(member.x, 2) + ' m, ' + fmtNum(member.y, 2) + ' m</dd>' +
-        '<dt class="a2s-muted">Floor</dt><dd>' + esc(floorName(member.floorIndex)) + '</dd>' +
-        '<dt class="a2s-muted">Code</dt><dd>BS 8110</dd>';
+      wbState.selection = { kind: kind, floorIndex: floorIndex, id: id };
     }
-    var verdict = '';
-    if (!member.pass && d.failReasons && d.failReasons.length) {
-      verdict = '<div class="a2s-error"><strong>✗ FAIL</strong> — ' + esc(d.failReasons.join('; ')) + '</div>';
-    } else if (member.pass) {
-      verdict = '<div class="a2s-info"><strong>✓ PASS</strong> — worst ratio ' + (d.worstRatio >= 99 ? '—' : fmtNum(d.worstRatio, 2)) + '.</div>';
+    wbRefreshPanel(rootEl, project, active, ctx);
+  }
+  function wbSelectMember(rootEl, project, active, ctx, kind, floorIndex, id) {
+    wbState.selection = { kind: kind, floorIndex: floorIndex, id: id };
+    wbRefreshPanel(rootEl, project, active, ctx);
+  }
+
+  function wbVerdictBox(pass, worstRatio, failReasons) {
+    if (!pass && failReasons && failReasons.length) {
+      return '<div class="a2s-error"><strong>✗ FAIL</strong> — ' + esc(failReasons.join('; ')) + '</div>';
     }
-    return '<div class="a2s-card"><h2 style="margin-top:0">' + (isBeam ? 'Beam ' : 'Column ') + esc(member.id) + '</h2>' +
-      '<p style="margin:0 0 8px">' + verdictBadge(member) + '</p>' +
+    if (pass) {
+      return '<div class="a2s-info"><strong>✓ PASS</strong> — worst ratio ' + (worstRatio >= 99 ? '—' : fmtNum(worstRatio, 2)) + '.</div>';
+    }
+    return '';
+  }
+
+  // Panel buttons, shared by every member kind: the modal is the
+  // expanded view, Show in plan only where the member is drawn on
+  // the plan (beam / column), and Design conditions so the Stage B
+  // picker stays reachable from the panel even with a member
+  // selected (the task requires it from the ribbon AND the panel
+  // on every page — with a member selected the Conditions card is
+  // replaced by the member).
+  function wbPanelButtons(showInPlan) {
+    var h = '';
+    if (showInPlan) h += '<p style="margin:12px 0 0"><button type="button" class="a2s-btn" data-wb-show-plan>Show in plan</button></p>';
+    h += '<p style="margin:8px 0 0"><button type="button" class="a2s-btn a2s-btn-primary" data-wb-open-member>Open full calculation</button></p>' +
+      '<p style="margin:8px 0 0"><button type="button" class="a2s-btn" data-wb-conditions>Design conditions…</button></p>';
+    return h;
+  }
+
+  // Same data as the member modals (checks table, clauses,
+  // verdict) — just the panel form of it. Figures come from the
+  // design run. Returns null when the selection is not in the
+  // current run (wbPanelContent falls back to "No design result").
+  function wbSelectionPanelHTML(sel, cached) {
+    var run = cached.run;
+    var AN = A2S.analysis;
+    var title = '', rows = '', checks = null, pass = null, worst = null, fails = null;
+    var extra = '', showInPlan = false, badge = '';
+    function findIn(list) {
+      var f = null;
+      (list || []).forEach(function (m) { if (m.floorIndex === sel.floorIndex && m.id === sel.id) f = m; });
+      return f;
+    }
+    function dlRow(k, v) { return '<dt class="a2s-muted">' + esc(k) + '</dt><dd>' + v + '</dd>'; }
+    if (sel.kind === 'beam' || sel.kind === 'column') {
+      var m = findIn(sel.kind === 'beam' ? run.design.beams : run.design.columns);
+      if (!m) return null;
+      var d = m.design || {};
+      title = (sel.kind === 'beam' ? 'Beam ' : 'Column ') + m.id;
+      rows = dlRow('Section', d.b + ' × ' + d.h + ' mm') +
+        (sel.kind === 'beam'
+          ? dlRow('Span', fmtNum(m.L, 2) + ' m')
+          : dlRow('Position', fmtNum(m.x, 2) + ' m, ' + fmtNum(m.y, 2) + ' m')) +
+        dlRow('Floor', esc(floorName(m.floorIndex))) + dlRow('Code', 'BS 8110');
+      checks = d.checks; pass = m.pass; worst = d.worstRatio; fails = d.failReasons;
+      badge = verdictBadge(m); showInPlan = true;
+      if (m.override) extra = '<p class="a2s-muted" style="font-size:13px">Edited by ' + esc(m.override.by || 'engineer') + '.</p>';
+    } else if (sel.kind === 'transfer') {
+      var tb = null;
+      (run.design.transferBeams || []).forEach(function (t) { if (t.floorIndex === sel.floorIndex && t.id === sel.id) tb = t; });
+      if (!tb) return null;
+      var sp = tb.design && tb.design.spans ? tb.design.spans[0] : null;
+      title = 'Transfer beam ' + tb.id;
+      badge = tb.status === 'pass' ? '<span class="a2s-verdict a2s-verdict-pass">✓ PASS</span>' :
+        tb.status === 'fail' ? '<span class="a2s-verdict a2s-verdict-fail">✗ FAIL</span>' :
+        '<span class="a2s-verdict a2s-verdict-nogeo">NO GEOMETRY</span>';
+      rows = dlRow('Section', sp ? sp.b + ' × ' + sp.h + ' mm' : '—') +
+        dlRow('Span', fmtNum(tb.L, 2) + ' m between ' + esc(tb.aId || '') + ' and ' + esc(tb.bId || '')) +
+        dlRow('Position', fmtNum(tb.x, 2) + ' m, ' + fmtNum(tb.y, 2) + ' m') +
+        dlRow('Floor', esc(floorName(tb.floorIndex))) + dlRow('Code', 'BS 8110');
+      if (sp) { checks = sp.checks; worst = sp.worstRatio; fails = sp.failReasons; }
+      pass = tb.status === 'pass';
+      if (tb.status === 'no-geometry') extra = '<div class="a2s-warn"><strong>No transfer beam can be drawn.</strong> ' + esc(tb.reason || '') + '</div>';
+      else if (tb.status === 'fail') extra = '<div class="a2s-warn"><strong>Problem:</strong> ' + esc(tb.reason || '') + '</div>';
+      else extra = '<p class="a2s-info">✓ ' + esc(tb.reason || '') + '</p>';
+    } else if (sel.kind === 'slab' || sel.kind === 'roof-slab') {
+      var sl = findIn(sel.kind === 'slab' ? run.design.slabs : (run.design.roof && run.design.roof.slabs));
+      if (!sl) return null;
+      var sd = sl.design || {};
+      title = 'Slab ' + sl.id + (sl.roomName ? ' · ' + sl.roomName : '');
+      rows = dlRow('Type', esc(sd.type || '—')) +
+        dlRow('Size', fmtNum(sd.lx, 2) + ' × ' + fmtNum(sd.ly, 2) + ' m') +
+        dlRow('Thickness', sd.h + ' mm') +
+        dlRow('Floor', esc(floorName(sl.floorIndex))) + dlRow('Code', 'BS 8110');
+      checks = sd.checks; pass = sl.pass; worst = sd.worstRatio; fails = sd.failReasons;
+      badge = verdictBadge(sl);
+      if (sl.groundBearing) {
+        // Ground-bearing panels are not designed as suspended
+        // slabs — no PASS/FAIL badge, the note says why.
+        badge = ''; pass = null; checks = null;
+        extra = '<div class="a2s-info">Ground-bearing panel — bears on the ground, not designed as a suspended slab.</div>';
+      } else if (sl.undesigned) {
+        badge = ''; pass = null; checks = null;
+        extra = '<div class="a2s-warn">' + esc(sl.reason || 'This slab was not designed.') + '</div>';
+      }
+    } else if (sel.kind === 'footing') {
+      // Footings carry no floorIndex (every footing is ground floor)
+      // — match on id only, the same rule the Footings route's
+      // findFooting uses.
+      var f = null;
+      (run.design.footings && run.design.footings.footings || []).forEach(function (m) { if (m.id === sel.id) f = m; });
+      var fPt = null;
+      if (!f && sel.id.indexOf('NC') === 0) {
+        // A proposed column's footing (transfer proposal point):
+        // the footing lives on the point, the loads on the point
+        // itself — the same split openFootingModal uses.
+        (run.design.transferProposal.points || []).forEach(function (pp) { if (pp.colId === sel.id) fPt = pp; });
+        if (fPt && fPt.footing) f = fPt.footing;
+      }
+      if (!f) return null;
+      var fx = f.x != null ? f.x : (fPt ? fPt.x : 0);
+      var fy = f.y != null ? f.y : (fPt ? fPt.y : 0);
+      var fService = f.serviceN != null ? f.serviceN : (fPt ? fPt.serviceN : null);
+      var fUlt = f.ultN != null ? f.ultN : (fPt ? fPt.ultN : null);
+      title = 'Footing ' + sel.id;
+      rows = dlRow('Size', fmtNum(f.L, 2) + ' × ' + fmtNum(f.B, 2) + ' m · ' + f.h + ' mm deep') +
+        dlRow('Column at', fmtNum(fx, 2) + ' m, ' + fmtNum(fy, 2) + ' m') +
+        dlRow('Service', fService != null ? fmtNum(fService, 1) + ' kN' : '—') +
+        dlRow('Ultimate', fUlt != null ? fmtNum(fUlt, 1) + ' kN' : '—') +
+        dlRow('Bearing', fmtNum(f.bearingMax, 1) + ' / ' + fmtNum(f.bearingAllowable, 1) + ' kN/m²') +
+        dlRow('Floor', 'Ground');
+      checks = f.checks; pass = f.pass; worst = f.worstRatio; fails = f.failReasons;
+      badge = verdictBadge(f);
+      if (f.override) extra = '<p class="a2s-muted" style="font-size:13px">Edited by ' + esc(f.override.by || 'engineer') + '.</p>';
+    } else if (sel.kind === 'stair') {
+      var st = findIn(run.design.stairs && run.design.stairs.stairs);
+      if (!st) return null;
+      var std = st.design || {};
+      title = 'Stair ' + st.id;
+      rows = dlRow('Riser', std.riserMm + ' mm') + dlRow('Going', std.goingMm + ' mm') +
+        dlRow('Run', fmtNum(std.runMm / 1000, 2) + ' m') + dlRow('Width', std.widthMm + ' mm') +
+        dlRow('Treads', String(std.treads == null ? '—' : std.treads)) +
+        dlRow('Floor', esc(st.floorName || floorName(st.floorIndex))) + dlRow('Code', 'BS 8110');
+      checks = std.checks; pass = st.pass; worst = std.worstRatio; fails = std.failReasons;
+      badge = verdictBadge(st);
+      if (st.undesigned) {
+        badge = ''; pass = null; checks = null;
+        extra = '<div class="a2s-warn">' + esc(st.reason || 'This stair was not designed.') + '</div>';
+      }
+    } else if (sel.kind === 'roof-member') {
+      var rm = findIn(run.design.roof && run.design.roof.members);
+      if (!rm) return null;
+      var rd = rm.design || {};
+      var roleWord = rm.role === 'top' ? 'Top chord' : (rm.role === 'bottom' ? 'Bottom chord (ceiling tie)' : 'Web member');
+      title = 'Truss member ' + rm.id;
+      rows = dlRow('Role', esc(roleWord)) +
+        dlRow('Section', rm.bMm + ' × ' + rm.hMm + ' mm ' + esc(rm.gradeKey || '')) +
+        dlRow('Length', fmtNum(rm.lengthM, 2) + ' m') +
+        dlRow('Floor', esc(floorName(rm.floorIndex))) + dlRow('Code', 'BS 5268-2');
+      checks = rd.checks; pass = rm.pass; worst = rd.worstRatio; fails = rd.failReasons;
+      badge = verdictBadge(rm);
+      if (rm.override) extra = '<p class="a2s-muted" style="font-size:13px">Edited by ' + esc(rm.override.by || 'engineer') + '.</p>';
+    } else if (sel.kind === 'roof-purlin') {
+      // Purlins carry no floorIndex (the roof sits on the top floor)
+      // — match on id only.
+      var p = null;
+      (run.design.roof && run.design.roof.purlins || []).forEach(function (m) { if (m.id === sel.id) p = m; });
+      if (!p) return null;
+      title = 'Purlin at joint ' + p.atJoint;
+      rows = dlRow('Section', p.bMm + ' × ' + p.hMm + ' mm') +
+        dlRow('Span between trusses', fmtNum(p.spanM, 2) + ' m') +
+        dlRow('Tributary slope', fmtNum(p.tribSlopeM, 2) + ' m') +
+        dlRow('Load', fmtNum(p.wMedKNm, 3) + ' kN/m') +
+        dlRow('Floor', esc(floorName(p.floorIndex))) + dlRow('Code', 'BS 5268-2');
+      checks = roofPurlinChecks(p); pass = p.pass; worst = p.worstRatio;
+      fails = p.failReason ? [p.failReason] : null;
+      badge = verdictBadge(p);
+      if (p.override) extra = '<p class="a2s-muted" style="font-size:13px">Edited by ' + esc(p.override.by || 'engineer') + '.</p>';
+    } else if (sel.kind === 'shear-wall') {
+      var w = findIn(run.design.h3 && run.design.h3.shearWalls);
+      if (!w) return null;
+      title = 'Shear wall ' + w.id;
+      rows = dlRow('Length', w.lengthMm + ' mm') + dlRow('Thickness', w.thicknessMm + ' mm') +
+        dlRow('Shear V', fmtNum(w.V, 1) + ' kN') + dlRow('Moment M', fmtNum(w.M, 1) + ' kN·m') +
+        dlRow('Axial N', fmtNum(w.N, 1) + ' kN') +
+        dlRow('Floor', esc(floorName(w.floorIndex)));
+      checks = w.checks; pass = w.pass; worst = w.worstRatio; fails = w.failReasons;
+      badge = verdictBadge(w);
+      if (w.blocked) extra = '<div class="a2s-error"><strong>Blocked.</strong> ' + esc(w.blockedReason || '') + '</div>';
+      else if (w.outsideScope) extra = '<div class="a2s-warn"><strong>Outside scope — design in ProtaStructure.</strong> ' + esc(w.outsideScope) + '</div>';
+    } else if (sel.kind === 'load-column' || sel.kind === 'load-beam' || sel.kind === 'load-panel') {
+      // Takedown rows: compact traced figures in the panel; the
+      // full 15-row breakdown stays in the takedown modal.
+      // The lookup is already scoped to this floor's list (fl), so
+      // it matches on id only — beam and panel takedown rows carry
+      // no floorIndex in the engine output.
+      var fl = run.loads && run.loads.perFloor ? run.loads.perFloor[sel.floorIndex] : null;
+      if (!fl || !AN) return null;
+      function findInFloor(list) {
+        var f = null;
+        (list || []).forEach(function (m) { if (m.id === sel.id) f = m; });
+        return f;
+      }
+      if (sel.kind === 'load-column') {
+        var col = findInFloor(fl.columns);
+        if (!col) return null;
+        title = 'Column ' + col.id + ' — Loads';
+        rows = dlRow('Status', col.status === 'new' ? 'New — starts here' : 'Continuing') +
+          dlRow('Position', fmtNum(col.x, 2) + ' m, ' + fmtNum(col.y, 2) + ' m') +
+          dlRow('Floor', esc(fl.name || floorName(col.floorIndex))) +
+          dlRow('Service load', esc(AN.renderTraced(col.serviceLoad))) +
+          dlRow('Ultimate load', esc(AN.renderTraced(col.ultimateLoad))) +
+          dlRow('Ultimate load (reduced)', esc(AN.renderTraced(col.ultimateLoadReduced)));
+        if (col.status === 'new' && col.floorIndex > 0) {
+          var belowFl = run.loads.perFloor[col.floorIndex - 1];
+          var unres = belowFl && (belowFl.unresolvedTransfers || []).some(function (t) { return t.source.indexOf('Column ' + col.id + ' ') === 0; });
+          extra = unres
+            ? '<div class="a2s-warn">⚠ Transfer unresolved — no beam within 0.15 m on the floor below. This load does NOT reach the footing.</div>'
+            : '<div class="a2s-info">✓ Transfers to a beam on the floor below (within 0.15 m).</div>';
+        }
+      } else if (sel.kind === 'load-beam') {
+        var bm = findInFloor(fl.beams);
+        if (!bm) return null;
+        title = 'Beam ' + bm.id + ' — Loads';
+        rows = dlRow('Length', esc(AN.renderTraced(bm.length))) +
+          dlRow('Floor', esc(fl.name || floorName(bm.floorIndex))) +
+          dlRow('Reaction L (service)', esc(AN.renderTraced(bm.reactionLeft.service))) +
+          dlRow('Reaction R (service)', esc(AN.renderTraced(bm.reactionRight.service))) +
+          dlRow('Reaction L (ultimate)', esc(AN.renderTraced(bm.reactionLeft.ultimate))) +
+          dlRow('Reaction R (ultimate)', esc(AN.renderTraced(bm.reactionRight.ultimate)));
+      } else {
+        var pn = findInFloor(fl.panels);
+        if (!pn) return null;
+        title = 'Panel ' + pn.id + ' — Loads';
+        rows = dlRow('Type', esc(pn.type || '—')) +
+          dlRow('Size', fmtNum(pn.lx, 2) + ' × ' + fmtNum(pn.ly, 2) + ' m · ' + fmtNum(pn.area, 2) + ' m²') +
+          dlRow('Floor', esc(fl.name || floorName(pn.floorIndex))) +
+          dlRow('Slab Gk', esc(AN.renderTraced(pn.gk))) +
+          dlRow('Imposed Qk', esc(AN.renderTraced(pn.qkTraced))) +
+          dlRow('Panel service load', esc(AN.renderTraced(pn.loadService)));
+      }
+    } else {
+      return null;
+    }
+    return '<div class="a2s-card"><h2 style="margin-top:0">' + esc(title) + '</h2>' +
+      (badge ? '<p style="margin:0 0 8px">' + badge + '</p>' : '') +
       '<dl style="display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:0 0 12px">' + rows + '</dl>' +
-      (d.checks && d.checks.length ? checksTable(d.checks) : '') +
-      verdict +
-      '<p style="margin:12px 0 0"><button type="button" class="a2s-btn" data-wb-show-plan>Show in plan</button></p>' +
-      '<p style="margin:8px 0 0"><button type="button" class="a2s-btn a2s-btn-primary" data-wb-open-design>' + (isBeam ? 'Beam design' : 'Column design') + '</button></p></div>';
+      (checks && checks.length ? checksTable(checks) : '') +
+      wbVerdictBox(pass, worst, fails) +
+      extra +
+      wbPanelButtons(showInPlan) + '</div>';
   }
   function wbWorstListHTML(title, worst) {
     if (!worst || !worst.length) return '';
@@ -1652,11 +1943,8 @@
     if (wbState.selection) {
       var cached = wbDesignRun(project);
       if (cached.run) {
-        var sel = wbState.selection;
-        var list = sel.kind === 'beam' ? cached.run.design.beams : sel.kind === 'column' ? cached.run.design.columns : null;
-        var found = null;
-        if (list) list.forEach(function (m) { if (m.floorIndex === sel.floorIndex && m.id === sel.id) found = m; });
-        if (found) return wbMemberPanelHTML(found);
+        var panel = wbSelectionPanelHTML(wbState.selection, cached);
+        if (panel) return panel;
       }
       return '<div class="a2s-card"><h2 style="margin-top:0">' + esc(wbState.selection.id || 'Selected member') + '</h2>' +
         '<p class="a2s-muted">No design result for this selection on the current run.</p>' +
@@ -2140,8 +2428,13 @@
     if (!body) return;
     body.innerHTML = wbPanelContent(project, active, ctx);
     bindWorkbenchPanel(rootEl, project, active, ctx);
+    // Stage C: a row tap must REVEAL the panel — a previously
+    // closed panel is inline display:none, so adding the open
+    // class alone would leave it hidden (and the fab showing).
     var panel = rootEl.querySelector('[data-wb-panel]');
-    if (panel) wbAddClass(panel, 'a2s-wb-panel-open');
+    if (panel) { panel.style.display = ''; wbAddClass(panel, 'a2s-wb-panel-open'); }
+    var fab = rootEl.querySelector('[data-wb-panel-open]');
+    if (fab) fab.style.display = 'none';
   }
 
   // ---- shell open / close ----
@@ -2221,8 +2514,9 @@
       });
     });
   }
-  // Panel buttons: "Show in plan" and "Beam/Column design". Bound
-  // separately so wbRefreshPanel can rebind a refreshed panel.
+  // Panel buttons: "Show in plan", "Open full calculation" and
+  // "Design conditions…". Bound separately so wbRefreshPanel can
+  // rebind a refreshed panel.
   function bindWorkbenchPanel(rootEl, project, active, ctx) {
     if (!rootEl || !rootEl.querySelectorAll) return;
     rootEl.querySelectorAll('[data-wb-show-plan]').forEach(function (b) {
@@ -2231,13 +2525,17 @@
         go(ctx, '#/app/project/' + project.id + '/editor');
       });
     });
-    rootEl.querySelectorAll('[data-wb-open-design]').forEach(function (b) {
+    // Stage C — "Open full calculation": the panel is the first
+    // place a member opens; the modal is the expanded view. The
+    // target route consumes pendingMemberModal and opens the modal
+    // after it renders (the design route's existing pattern).
+    rootEl.querySelectorAll('[data-wb-open-member]').forEach(function (b) {
       b.addEventListener('click', function () {
         var sel = wbState.selection;
         if (!sel) return;
-        wbState.pendingMemberModal = sel.kind + ':' + sel.floorIndex + ':' + sel.id;
+        wbState.pendingMemberModal = (WB_MEMBER_MODAL_KIND[sel.kind] || sel.kind) + ':' + sel.floorIndex + ':' + sel.id;
         wbState.pendingFloor = sel.floorIndex;
-        go(ctx, '#/app/project/' + project.id + '/' + (sel.kind === 'beam' ? 'beams' : 'columns'));
+        go(ctx, '#/app/project/' + project.id + '/' + (WB_MEMBER_ROUTE[sel.kind] || 'beams'));
       });
     });
     // Stage B — the picker's other front door: the Conditions
@@ -2327,9 +2625,12 @@
     });
     rootEl.querySelectorAll('[data-wb-member]').forEach(function (b) {
       b.addEventListener('click', function () {
+        // Stage C: a tree tap selects the member into the
+        // properties panel (the Stage A pattern) — the modal is
+        // one tap further, from the panel's "Open full calculation".
         var parts = (b.getAttribute('data-wb-member') || '').split(':');
         var kind = parts[0], fi = parseInt(parts[1], 10), id = parts.slice(2).join(':');
-        wbState.pendingMemberModal = kind + ':' + fi + ':' + id;
+        wbState.selection = { kind: kind, floorIndex: fi, id: id };
         wbState.pendingFloor = fi;
         go(ctx, '#/app/project/' + project.id + '/' + (kind === 'beam' ? 'beams' : 'columns'));
       });
@@ -2386,7 +2687,8 @@
       dragEl.addEventListener('pointermove', onMove);
       dragEl.addEventListener('pointerup', onUp);
     });
-    // Panel buttons (Show in plan / Beam design / Column design).
+    // Panel buttons (Show in plan / Open full calculation /
+    // Design conditions…).
     bindWorkbenchPanel(rootEl, project, active, ctx);
     // Command line: Enter or the Run button.
     var cmdInput = rootEl.querySelector('[data-wb-cmd-input]');
@@ -4300,7 +4602,12 @@
       '<p style="margin:8px 0 0"><strong>Analysis method:</strong> ' + esc(methodName) + ' — ' + esc(rep.methods.beams) + ' ' + esc(rep.methods.columns) + '</p>' +
       '<p style="margin:8px 0 0"><strong>Design approach in force:</strong> ' + esc(wbApproachText(run.design.transferProposal)) + (sum.transferProposalAccepted ? ' — the accepted transfer loads reach the footings on new 225 × 225 ground columns with their own pad footings; ' + fmtNum(run.design.transferProposal.remainingService, 1) + ' kN transfer service still unresolved.' : ' — the transfer loads stay unresolved and excluded from the footing totals.') + '</p>' +
       (rep.methods.frameSolverNote ? '<div class="a2s-mustverify"><strong>Must verify:</strong> ' + esc(rep.methods.frameSolverNote) + '</div>' : '') +
-      '<h3>Per-phase summary</h3>' +
+      // Stage C (§3.11): the per-phase detail sections collapse
+      // behind section headers (one tap to expand a phase) instead
+      // of printing every phase in full. The verdict, the method,
+      // the approach in force, the traceability box and the
+      // downloads stay visible.
+      '<details class="a2s-details" data-report-phase><summary>Per-phase summary</summary>' +
       '<table class="a2s-table"><thead><tr><th>Phase</th><th>Result</th><th>Worst</th></tr></thead><tbody>' +
       '<tr><td>Loads</td><td>Footing service total <strong>' + esc(A2S.analysis.renderTraced(run.loads.totals.footing.serviceTotal)) + '</strong> · ultimate (reduced) <strong>' + esc(A2S.analysis.renderTraced(run.loads.totals.footing.ultimateReducedTotal)) + '</strong> · wind ' + esc(run.loads.wind.state) + '</td><td>—</td></tr>' +
       '<tr><td>Beams</td><td>' + sum.beamsPass + ' of ' + sum.beams + ' pass</td><td>' + (sum.worstBeams[0] ? esc(sum.worstBeams[0].id) + ' — ratio ' + sum.worstBeams[0].ratio : '—') + '</td></tr>' +
@@ -4312,14 +4619,14 @@
       '<tr><td>Stairs</td><td>' + (sum.stairsBlocked ? 'Blocked — needs storey height' : sum.stairsPass + ' of ' + sum.stairs + ' pass') + (sum.stairsUndesigned ? ' · ' + sum.stairsUndesigned + ' undesigned' : '') + '</td><td>' + (sum.worstStairs[0] ? esc(sum.worstStairs[0].id) + ' — ratio ' + sum.worstStairs[0].ratio : '—') + '</td></tr>' +
       '<tr><td>Roof</td><td>' + (sum.roofBlocked ? 'Blocked — ' + esc(sum.roofBlockedReason || '') : (sum.roofType === 'slab' ? sum.roofSlabsPass + ' of ' + sum.roofSlabs + ' roof slabs pass' : sum.roofPass + ' of ' + sum.roofMembers + ' truss members pass · ' + sum.roofTrussCount + ' trusses')) + '</td><td>' + (sum.worstRoof[0] ? esc(sum.worstRoof[0].id) + ' — ratio ' + sum.worstRoof[0].ratio : '—') + '</td></tr>' +
       '<tr><td>Transfer proposal</td><td>' + esc(wbApproachText(run.design.transferProposal)) + ' · ' + sum.transferProposalRejected + ' rejected</td><td>' + (rep.transferProposal && rep.transferProposal.total ? 'Proposal only — never assumed accepted' : '—') + '</td></tr>' +
-      '</tbody></table>';
+      '</tbody></table></details>';
 
     // Bar bending schedule summary (Phase H2) — the same BBS as
     // the Detailing page and the CSV export, from the same run.
     if (rep.bbsSummary) {
       var bsum = rep.bbsSummary;
       var lapRow = (A2S.bbs && A2S.bbs.LAP_TABLE && A2S.bbs.LAP_TABLE[bsum.fcu]) || { lapT: 44, lapC: 36 };
-      html += '<h3>Bar bending schedule (Phase H2)</h3>' +
+      html += '<details class="a2s-details" data-report-phase><summary>Bar bending schedule (Phase H2)</summary>' +
         '<p style="margin:0"><strong>' + bsum.totalWeightKg + ' kg</strong> of reinforcement in ' + bsum.lines + ' bar lines (' + bsum.totalBars + ' bars) across ' + bsum.members + ' members. ' +
         (bsum.failedWeightKg > 0 ? '<strong>' + bsum.failedWeightKg + ' kg</strong> of that is in FAILED members — designed steel, not a passing design. ' : '') +
         (bsum.toConfirmLines > 0 ? '<strong>' + bsum.toConfirmLines + ' line(s)</strong> (' + bsum.toConfirmBars + ' bars) marked “length to confirm” — see the Detailing page. ' : '') +
@@ -4329,29 +4636,30 @@
           return '<tr><td>' + esc(t.label) + '</td><td>' + t.barCount + '</td><td>' + t.totalLengthM + ' m</td><td>' + t.totalWeightKg + ' kg</td></tr>';
         }).join('') +
         '</tbody></table>' +
-        '<p style="margin:8px 0 0"><a class="a2s-btn" href="#/app/project/' + project.id + '/detailing">Open Detailing (BBS + detail sheets) →</a></p>';
+        '<p style="margin:8px 0 0"><a class="a2s-btn" href="#/app/project/' + project.id + '/detailing">Open Detailing (BBS + detail sheets) →</a></p></details>';
     } else {
-      html += '<h3>Bar bending schedule (Phase H2)</h3><p class="a2s-muted">The BBS could not be built — js/bbs.js did not load.</p>';
+      html += '<details class="a2s-details" data-report-phase><summary>Bar bending schedule (Phase H2)</summary><p class="a2s-muted">The BBS could not be built — js/bbs.js did not load.</p></details>';
     }
 
     // Assumptions box.
-    html += '<h3>Assumptions</h3><dl class="a2s-kv">';
+    html += '<details class="a2s-details" data-report-phase><summary>Assumptions</summary><dl class="a2s-kv">';
     rep.assumptions.forEach(function (a) {
       html += '<div><dt>' + esc(a.item) + '</dt><dd>' + esc(a.value) + ' · ' + esc(a.source) + (a.assumed ? ' · <strong>ASSUMED</strong>' : '') + '</dd></div>';
     });
-    html += '</dl>';
+    html += '</dl></details>';
 
     // Must-verify.
-    html += '<h3>Must-verify</h3>';
+    html += '<details class="a2s-details" data-report-phase><summary>Must-verify</summary>';
     if (!rep.mustVerify.length) html += '<p>None.</p>';
     else {
       html += '<ul>';
       rep.mustVerify.forEach(function (mv) { html += '<li><strong>' + esc(mv.key) + ':</strong> ' + esc(mv.note) + '</li>'; });
       html += '</ul>';
     }
+    html += '</details>';
 
     // Unresolved items with exact figures.
-    html += '<h3>Unresolved items</h3>';
+    html += '<details class="a2s-details" data-report-phase><summary>Unresolved items</summary>';
     var un = rep.unresolved;
     html += '<p>Transfer points unresolved: <strong>' + un.transfers.length + '</strong>' +
       (un.transferLoadTotal ? ' · transfer load <strong>' + esc(A2S.analysis.renderTraced(un.transferLoadTotal)) + '</strong>' : '') +
@@ -4363,6 +4671,7 @@
     if (un.walls || un.panels || un.stairs) {
       html += '<p>Other unresolved: ' + un.walls + ' wall load(s), ' + un.panels + ' panel(s), ' + un.stairs + ' stair load(s) — see the Loads page.</p>';
     }
+    html += '</details>';
 
     // Trace check.
     var violations = A2S.report.walkTraced(rep);
@@ -4391,7 +4700,11 @@
     var layouts = null, loadError = '';
     try { layouts = computeLayouts(project); } catch (e) { loadError = e.message; layouts = []; }
     var prefs = normPrefs(project.prefs);
+    // Stage C — the warnings filter needs a re-render, so the route
+    // is render() now (was one-shot).
+    var state = { warnFilter: 'all' };
 
+    function render() {
     var html = wbShellOpen(project, 'report', ctx, { layouts: layouts }) +
       '<h1>' + esc(project.name) + ' — Review &amp; report</h1>' +
       warningsBanner(prefs) +
@@ -4455,15 +4768,27 @@
     if (!anyContinuity) html += '<p>All columns continue through every floor.</p>';
     html += '<p class="a2s-muted">A new column is only valid when a beam below is designed to carry it and it is needed. It is never “fixed” by adding a column in the room below.</p></div>';
 
-    // Warnings
+    // Warnings — filterable (Stage C, §3.11). The engine only
+    // emits two levels: 'warn' (a rule failed — over-span, a column
+    // with no beam below) and 'info' (a note — a new column on a
+    // beam, a discontinued column). So Failures = level 'warn',
+    // Warnings = level 'info'.
     var allWarnings = [];
     layouts.forEach(function (lay, fi) {
       (lay.warnings || []).forEach(function (w) { allWarnings.push({ floor: fi, w: w }); });
     });
-    html += '<div class="a2s-card"><h2 style="margin-top:0">Warnings (' + allWarnings.length + ')</h2>';
-    if (!allWarnings.length) html += '<p>None — every span is within the limits.</p>';
-    allWarnings.forEach(function (item) {
-      html += '<div class="' + (item.w.level === 'warn' ? 'a2s-warn' : 'a2s-info') + '"><strong>' + esc((project.storeys[item.floor] || {}).name || floorName(item.floor)) + ':</strong> ' + esc(item.w.message) + '</div>';
+    var warnFails = allWarnings.filter(function (item) { return item.w.level === 'warn'; });
+    var warnNotes = allWarnings.filter(function (item) { return item.w.level !== 'warn'; });
+    var shownWarnings = state.warnFilter === 'failures' ? warnFails : state.warnFilter === 'warnings' ? warnNotes : allWarnings;
+    html += '<div class="a2s-card"><h2 style="margin-top:0">Warnings (' + allWarnings.length + ')</h2>' +
+      '<div class="a2s-filter-row" role="group" aria-label="Filter warnings">' +
+      '<button type="button" class="a2s-tab a2s-filter" data-report-warn-filter="all" aria-pressed="' + (state.warnFilter === 'all') + '">All (' + allWarnings.length + ')</button>' +
+      '<button type="button" class="a2s-tab a2s-filter" data-report-warn-filter="failures" aria-pressed="' + (state.warnFilter === 'failures') + '">Failures (' + warnFails.length + ')</button>' +
+      '<button type="button" class="a2s-tab a2s-filter" data-report-warn-filter="warnings" aria-pressed="' + (state.warnFilter === 'warnings') + '">Warnings (' + warnNotes.length + ')</button>' +
+      '</div>';
+    if (!shownWarnings.length) html += '<p>None — every span is within the limits.</p>';
+    shownWarnings.forEach(function (item) {
+      html += '<div data-report-warn="' + (item.w.level === 'warn' ? 'fail' : 'warn') + '" class="' + (item.w.level === 'warn' ? 'a2s-warn' : 'a2s-info') + '"><strong>' + esc((project.storeys[item.floor] || {}).name || floorName(item.floor)) + ':</strong> ' + esc(item.w.message) + '</div>';
     });
     html += '</div>';
 
@@ -4509,13 +4834,27 @@
         }, 60);
       });
     });
+    rootEl.querySelectorAll('[data-report-warn-filter]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        state.warnFilter = btn.getAttribute('data-report-warn-filter');
+        render();
+      });
+    });
     rootEl.querySelectorAll('[data-print]').forEach(function (btn) {
-      btn.addEventListener('click', function () { window.print(); });
+      btn.addEventListener('click', function () {
+        // Stage C: the phase sections are collapsed by default —
+        // expand them all so the printout has every phase.
+        rootEl.querySelectorAll('details[data-report-phase]').forEach(function (d) { d.open = true; });
+        if (typeof window !== 'undefined' && window.print) window.print();
+      });
     });
 
     function yoursRow(setting, yours, standard, note) {
       return '<tr><td>' + setting + '</td><td>' + yours + '</td><td>' + standard + '</td><td>' + esc(note) + '</td></tr>';
     }
+    }
+
+    render();
   };
 
   /* ---------- Loads & takedown (analysis Phase A) ---------- */
@@ -4581,6 +4920,18 @@
     if (wbState.pendingLoadsView) {
       state.view = wbState.pendingLoadsView;
       wbState.pendingLoadsView = null;
+    }
+    // Stage C — pending member modal (properties panel's "Open
+    // full calculation") and selection sync: both consumed once, on
+    // the first render. The modal kind is the takedown kind
+    // (column / beam / panel); the selection kind is load-*.
+    var pendingKey = wbState.pendingMemberModal || null;
+    wbState.pendingMemberModal = null;
+    var pendingOpenKey = null;
+    var pendingSelSync = null;
+    if (wbState.selection) {
+      var selKindL = wbState.selection.kind;
+      if (selKindL === 'load-column' || selKindL === 'load-beam' || selKindL === 'load-panel') pendingSelSync = wbState.selection;
     }
     var layouts = null, loadError = '';
     try { layouts = computeLayouts(project); } catch (e) { loadError = e.message; layouts = []; }
@@ -4889,6 +5240,30 @@
       var s = getSettings();
       var c = compute();
       var result = c.result;
+      // Stage C — pending takedown modal / selection sync (see
+      // above): switch to the takedown view on the member's floor
+      // with its kind filter, so its row is visible behind the
+      // panel. The member must exist on that floor, or the view
+      // stays as it is.
+      if (pendingKey || pendingSelSync) {
+        var pkParts = (pendingKey || '').split(':');
+        var pkKind = pendingKey ? pkParts[0] : (pendingSelSync.kind === 'load-column' ? 'column' : pendingSelSync.kind === 'load-beam' ? 'beam' : 'panel');
+        var pkFloor = pendingKey ? parseInt(pkParts[1], 10) : pendingSelSync.floorIndex;
+        var pkId = pendingKey ? pkParts.slice(2).join(':') : pendingSelSync.id;
+        var pkFl = result && result.perFloor ? result.perFloor[pkFloor] : null;
+        var pkFound = false;
+        if (pkFl) {
+          var pkList = pkKind === 'column' ? pkFl.columns : pkKind === 'beam' ? pkFl.beams : pkFl.panels;
+          (pkList || []).forEach(function (x) { if (x.id === pkId) pkFound = true; });
+        }
+        if (pkFound) {
+          state.view = 'takedown';
+          if (isFinite(pkFloor)) state.floor = pkFloor;
+          state.takedownFilter = pkKind === 'column' ? 'columns' : pkKind === 'beam' ? 'beams' : 'panels';
+          if (pendingKey) pendingOpenKey = pendingKey;
+        }
+        pendingKey = null; pendingSelSync = null;
+      }
       var cover = AN.coverFor(s.exposure, s.fcu);
       var ww = AN.wallWeight(s);
       var conf = (project.analysis && project.analysis.confirmation) || null;
@@ -5293,8 +5668,11 @@
       });
       rootEl.querySelectorAll('[data-take]').forEach(function (b) {
         b.addEventListener('click', function () {
+          // Stage C: a takedown row tap selects the member into
+          // the properties panel (the full 15-row breakdown is one
+          // tap further, from the panel's "Open full calculation").
           var parts = b.getAttribute('data-take').split(':');
-          openTakedownModal(parts[0], parseInt(parts[1], 10), parts.slice(2).join(':'));
+          wbToggleMember(rootEl, project, 'loads', ctx, 'load-' + parts[0], parseInt(parts[1], 10), parts.slice(2).join(':'));
         });
       });
       rootEl.querySelectorAll('[data-unresolved]').forEach(function (b) {
@@ -5310,6 +5688,14 @@
       });
       var dlBtn = rootEl.querySelector('[data-act="download-loads"]');
       if (dlBtn) dlBtn.addEventListener('click', downloadLoads);
+      // Stage C — pending takedown modal (panel's "Open full
+      // calculation"): open it on first paint, after the list is bound.
+      if (pendingOpenKey) {
+        var ok = pendingOpenKey;
+        pendingOpenKey = null;
+        var okParts = ok.split(':');
+        openTakedownModal(okParts[0], parseInt(okParts[1], 10), okParts.slice(2).join(':'));
+      }
     }
 
     render();
@@ -5829,6 +6215,18 @@
     var pendingKey = wbState.pendingMemberModal || null;
     wbState.pendingMemberModal = null;
     var pendingOpenKey = null;
+    // Stage C — selection sync: landing on this page with a member
+    // selected (plan / frame / tree / another page) shows that
+    // member's floor and filter so its row is visible behind the
+    // panel. Consumed once, like pendingKey — later renders (floor
+    // / filter changes) do not snap back to it.
+    var pendingSelSync = null;
+    if (wbState.selection) {
+      var selKind0 = wbState.selection.kind;
+      if ((isBeams && (selKind0 === 'beam' || selKind0 === 'transfer')) || (!isBeams && selKind0 === 'column')) {
+        pendingSelSync = wbState.selection;
+      }
+    }
 
     function findMember(key) {
       // key: kind:floorIndex:id
@@ -5850,7 +6248,7 @@
         run.design.transferBeams.forEach(function (t) { if (t.id === id) tb = t; });
         if (!tb || !tb.design) return null;
         var sp = tb.design.spans[0];
-        return { kind: 'transfer', id: tb.id, floorIndex: tb.floorIndex, design: tb.design, h: sp.h, b: sp.b };
+        return { kind: 'transfer', id: tb.id, floorIndex: tb.floorIndex, design: tb.design, h: sp.h, b: sp.b, pass: tb.status === 'pass' };
       }
       return null;
     }
@@ -6062,6 +6460,16 @@
         if (pkMember) { state.filter = pkMember.pass ? 'all' : 'failed'; pendingOpenKey = pendingKey; }
         pendingKey = null;
       }
+      // Stage C — selection sync (see above): the selected member's
+      // floor and filter, on the first render only.
+      if (pendingSelSync && run) {
+        var selMember = findMember(pendingSelSync.kind + ':' + pendingSelSync.floorIndex + ':' + pendingSelSync.id);
+        if (selMember) {
+          state.floor = pendingSelSync.floorIndex;
+          state.filter = selMember.pass ? 'all' : 'failed';
+        }
+        pendingSelSync = null;
+      }
       var s = designSettingsFor(project);
       var title = isBeams ? 'Beams' : 'Columns';
       var html = wbShellOpen(project, kind, ctx, { layouts: run ? run.layouts : null }) +
@@ -6176,7 +6584,12 @@
       });
       rootEl.querySelectorAll('[data-member]').forEach(function (b) {
         b.addEventListener('click', function () {
-          openMemberModal(b.getAttribute('data-member'));
+          // Stage C: a row tap selects the member into the
+          // properties panel (the modal is one tap further, from
+          // the panel's "Open full calculation"). The worst-3 rows
+          // share data-member, so they converge on the same panel.
+          var parts = (b.getAttribute('data-member') || '').split(':');
+          wbToggleMember(rootEl, project, kind, ctx, parts[0], parseInt(parts[1], 10), parts.slice(2).join(':'));
         });
       });
       var dsBtn = rootEl.querySelector('[data-design-settings]');
@@ -6211,6 +6624,13 @@
     // traced calculation; design settings live in the shared modal.
     var state = { floor: 0, filter: 'failed', init: false };
     var run = null, runError = '';
+    // Stage C — pending member modal (properties panel's "Open
+    // full calculation") and selection sync (landing with a slab
+    // selected): both consumed once, on the first render.
+    var pendingKey = wbState.pendingMemberModal || null;
+    wbState.pendingMemberModal = null;
+    var pendingOpenKey = null;
+    var pendingSelSync = (wbState.selection && wbState.selection.kind === 'slab') ? wbState.selection : null;
 
     function findSlab(key) {
       // key: slab:floorIndex:id
@@ -6371,6 +6791,20 @@
 
     function render() {
       try { run = computeDesignFor(project); runError = ''; } catch (e) { run = null; runError = e.message; }
+      // Stage C — pending member modal / selection sync (see
+      // above): land on the slab's floor and set the filter so its
+      // row is visible; the auto-floor (below) must not override it.
+      if ((pendingKey || pendingSelSync) && run) {
+        var pkKey = pendingKey || (pendingSelSync.kind + ':' + pendingSelSync.floorIndex + ':' + pendingSelSync.id);
+        var pkMember = findSlab(pkKey);
+        if (pkMember) {
+          state.floor = pkMember.floorIndex;
+          state.filter = pkMember.groundBearing ? 'ground-bearing' : (pkMember.pass ? 'all' : 'failed');
+          state.init = true;
+          if (pendingKey) pendingOpenKey = pendingKey;
+        }
+        pendingKey = null; pendingSelSync = null;
+      }
       var s = designSettingsFor(project);
       var html = wbShellOpen(project, 'slabs', ctx, { layouts: run ? run.layouts : null }) +
         '<div class="a2s-page-head"><h1>' + esc(project.name) + ' — Slabs</h1>' +
@@ -6462,11 +6896,22 @@
       });
       rootEl.querySelectorAll('[data-member]').forEach(function (b) {
         b.addEventListener('click', function () {
-          openSlabModal(b.getAttribute('data-member'));
+          // Stage C: a row tap selects the slab into the properties
+          // panel (the modal is one tap further, from the panel's
+          // "Open full calculation").
+          var parts = (b.getAttribute('data-member') || '').split(':');
+          wbToggleMember(rootEl, project, 'slabs', ctx, parts[0], parseInt(parts[1], 10), parts.slice(2).join(':'));
         });
       });
       var dsBtn = rootEl.querySelector('[data-design-settings]');
       if (dsBtn) dsBtn.addEventListener('click', openDesignSettings);
+      // Stage C — pending member modal (panel's "Open full
+      // calculation"): open it on first paint, after the list is bound.
+      if (pendingOpenKey) {
+        var ok = pendingOpenKey;
+        pendingOpenKey = null;
+        openSlabModal(ok);
+      }
     }
 
     render();
@@ -6701,6 +7146,13 @@
     // Consumed once — later renders do not re-open it.
     var pendingProposal = wbState.pendingProposalModal || false;
     wbState.pendingProposalModal = false;
+    // Stage C — pending member modal (properties panel's "Open full
+    // calculation") and selection sync: both consumed once, on the
+    // first render.
+    var pendingKey = wbState.pendingMemberModal || null;
+    wbState.pendingMemberModal = null;
+    var pendingOpenKey = null;
+    var pendingSelSync = (wbState.selection && wbState.selection.kind === 'footing') ? wbState.selection : null;
 
     function getTransferProposal() {
       return (project.analysis && project.analysis.transferProposal) || { decisions: {} };
@@ -6964,6 +7416,17 @@
 
     function render() {
       try { run = computeDesignFor(project); runError = ''; } catch (e) { run = null; runError = e.message; }
+      // Stage C — pending member modal / selection sync (see
+      // above): set the filter so the footing's row is visible.
+      if ((pendingKey || pendingSelSync) && run) {
+        var pkKey = pendingKey || ('footing:0:' + pendingSelSync.id);
+        var pkFooting = findFooting(pkKey);
+        if (pkFooting) {
+          state.filter = pkFooting.pass ? 'all' : 'failed';
+          if (pendingKey) pendingOpenKey = pendingKey;
+        }
+        pendingKey = null; pendingSelSync = null;
+      }
       var s = designSettingsFor(project);
       var html = wbShellOpen(project, 'footings', ctx, { layouts: run ? run.layouts : null }) +
         '<h1>' + esc(project.name) + ' — Footings</h1>' +
@@ -7135,7 +7598,11 @@
       });
       rootEl.querySelectorAll('[data-member]').forEach(function (b) {
         b.addEventListener('click', function () {
-          openFootingModal(b.getAttribute('data-member'));
+          // Stage C: a row tap selects the footing into the
+          // properties panel (the modal is one tap further, from
+          // the panel's "Open full calculation").
+          var parts = (b.getAttribute('data-member') || '').split(':');
+          wbToggleMember(rootEl, project, 'footings', ctx, parts[0], parseInt(parts[1], 10), parts.slice(2).join(':'));
         });
       });
       rootEl.querySelectorAll('[data-fix]').forEach(function (b) {
@@ -7154,6 +7621,13 @@
       if (pendingProposal) {
         pendingProposal = false;
         if (run && run.design.transferProposal.totalCount) openProposalModal();
+      }
+      // Stage C — pending member modal (panel's "Open full
+      // calculation"): open it on first paint, after the list is bound.
+      if (pendingOpenKey) {
+        var ok = pendingOpenKey;
+        pendingOpenKey = null;
+        openFootingModal(ok);
       }
     }
 
@@ -7293,6 +7767,13 @@
     // the page: it is a result, not a setting.
     var state = { floor: 0, filter: 'failed' };
     var run = null, runError = '';
+    // Stage C — pending member modal (properties panel's "Open
+    // full calculation") and selection sync: both consumed once, on
+    // the first render.
+    var pendingKey = wbState.pendingMemberModal || null;
+    wbState.pendingMemberModal = null;
+    var pendingOpenKey = null;
+    var pendingSelSync = (wbState.selection && wbState.selection.kind === 'stair') ? wbState.selection : null;
 
     function findStair(key) {
       // key: stair:floorIndex:id
@@ -7480,6 +7961,19 @@
 
     function render() {
       try { run = computeDesignFor(project); runError = ''; } catch (e) { run = null; runError = e.message; }
+      // Stage C — pending member modal / selection sync (see
+      // above): land on the stair's floor and set the filter so its
+      // row is visible.
+      if ((pendingKey || pendingSelSync) && run) {
+        var pkKey = pendingKey || (pendingSelSync.kind + ':' + pendingSelSync.floorIndex + ':' + pendingSelSync.id);
+        var pkStair = findStair(pkKey);
+        if (pkStair) {
+          state.floor = pkStair.floorIndex;
+          state.filter = pkStair.pass ? 'all' : 'failed';
+          if (pendingKey) pendingOpenKey = pendingKey;
+        }
+        pendingKey = null; pendingSelSync = null;
+      }
       var s = designSettingsFor(project);
       var pre = storeyHeightPrefill();
       var stairsHeightShown = pre.shown;
@@ -7586,11 +8080,22 @@
       });
       rootEl.querySelectorAll('[data-member]').forEach(function (b) {
         b.addEventListener('click', function () {
-          openStairModal(b.getAttribute('data-member'));
+          // Stage C: a row tap selects the stair into the
+          // properties panel (the modal is one tap further, from
+          // the panel's "Open full calculation").
+          var parts = (b.getAttribute('data-member') || '').split(':');
+          wbToggleMember(rootEl, project, 'stairs', ctx, parts[0], parseInt(parts[1], 10), parts.slice(2).join(':'));
         });
       });
       var dsBtn = rootEl.querySelector('[data-design-settings]');
       if (dsBtn) dsBtn.addEventListener('click', openDesignSettings);
+      // Stage C — pending member modal (panel's "Open full
+      // calculation"): open it on first paint, after the list is bound.
+      if (pendingOpenKey) {
+        var ok = pendingOpenKey;
+        pendingOpenKey = null;
+        openStairModal(ok);
+      }
     }
 
     render();
@@ -7690,7 +8195,10 @@
     return html;
   }
 
-  function roofPurlinCard(p, DS, AN, settings) {
+  // Stage C: the purlin's raw checks (one row per load case) as a
+  // checksTable-shaped array — shared by the purlin card and the
+  // properties panel, so both show the same table.
+  function roofPurlinChecks(p) {
     var checks = [];
     (p.checks || []).forEach(function (c) {
       checks.push({ label: 'Bending (' + c.caseKey + ' case)', demand: c.sigmaM, capacity: c.sigmaMAdm, ratio: c.sigmaMAdm > 0 ? c.sigmaM / c.sigmaMAdm : 99, result: c.sigmaM <= c.sigmaMAdm ? 'pass' : 'fail', clause: 'BS 5268-2 cl. 2.10.6 (K7 depth; K8 = 1.0 — purlins are at panel spacing, over 610 mm)' });
@@ -7700,6 +8208,11 @@
     if (p.bearingRatio != null) {
       checks.push({ label: 'Bearing on the top chord', demand: p.bearingSigma, capacity: p.bearingAdm, ratio: p.bearingRatio, result: p.bearingRatio <= 1 ? 'pass' : 'fail', clause: 'BS 5268-2 Table 8 (compression perpendicular, wane permitted)' });
     }
+    return checks;
+  }
+
+  function roofPurlinCard(p, DS, AN, settings) {
+    var checks = roofPurlinChecks(p);
     var html = '<article class="a2s-member' + (p.pass ? '' : ' a2s-member-fail') + '">' +
       '<div class="a2s-member-head"><div><strong>Purlin at joint ' + esc(p.atJoint) + '</strong> · ' + p.bMm + '×' + p.hMm + ' mm · spans ' + fmtNum(p.spanM, 2) + ' m between trusses · tributary slope ' + fmtNum(p.tribSlopeM, 2) + ' m' +
       (p.override ? ' · <span class="a2s-muted">edited by ' + esc(p.override.by || 'engineer') + '</span>' : '') + '</div>' +
@@ -7737,6 +8250,13 @@
     // Cancel + engineer-name gate pattern as Design settings).
     var state = { filter: 'failed' };
     var run = null, runError = '';
+    // Stage C — pending member modal (properties panel's "Open
+    // full calculation") and selection sync: both consumed once, on
+    // the first render.
+    var pendingKey = wbState.pendingMemberModal || null;
+    wbState.pendingMemberModal = null;
+    var pendingOpenKey = null;
+    var pendingSelSync = (wbState.selection && (wbState.selection.kind === 'roof-member' || wbState.selection.kind === 'roof-purlin' || wbState.selection.kind === 'roof-slab')) ? wbState.selection : null;
 
     function engineerName() {
       var s = designSettingsFor(project);
@@ -7755,8 +8275,11 @@
         return found;
       }
       if (kind === 'roof-purlin') {
+        // Purlins carry no floorIndex in the design output (the
+        // route assigns it later in render, after the pending-key
+        // handling) — match on id only; purlin ids are unique.
         var foundP = null;
-        (roof.purlins || []).forEach(function (p) { if (p.floorIndex === fi && p.id === id) foundP = p; });
+        (roof.purlins || []).forEach(function (p) { if (p.id === id) foundP = p; });
         return foundP;
       }
       if (kind === 'roof') {
@@ -8055,6 +8578,19 @@
 
     function render() {
       try { run = computeDesignFor(project); runError = ''; } catch (e) { run = null; runError = e.message; }
+      // Stage C — pending member modal / selection sync (see
+      // above): set the filter so the roof member's row is visible
+      // (ground-bearing / undesigned roof slabs only show under
+      // "All", so they land on All).
+      if ((pendingKey || pendingSelSync) && run) {
+        var pkKey = pendingKey || (pendingSelSync.kind + ':' + pendingSelSync.floorIndex + ':' + pendingSelSync.id);
+        var pkRoof = findRoofMember(pkKey);
+        if (pkRoof) {
+          state.filter = (pkRoof.pass === false && !pkRoof.groundBearing && !pkRoof.undesigned) ? 'failed' : 'all';
+          if (pendingKey) pendingOpenKey = pendingKey;
+        }
+        pendingKey = null; pendingSelSync = null;
+      }
       var s = designSettingsFor(project);
       var html = wbShellOpen(project, 'roof', ctx, { layouts: run ? run.layouts : null }) +
         '<div class="a2s-page-head"><h1>' + esc(project.name) + ' — Roof</h1>' +
@@ -8175,11 +8711,22 @@
       });
       rootEl.querySelectorAll('[data-member]').forEach(function (b) {
         b.addEventListener('click', function () {
-          openRoofModal(b.getAttribute('data-member'));
+          // Stage C: a row tap selects the roof member into the
+          // properties panel (the modal is one tap further, from
+          // the panel's "Open full calculation").
+          var parts = (b.getAttribute('data-member') || '').split(':');
+          wbToggleMember(rootEl, project, 'roof', ctx, parts[0], parseInt(parts[1], 10), parts.slice(2).join(':'));
         });
       });
       var rsBtn = rootEl.querySelector('[data-roof-settings]');
       if (rsBtn) rsBtn.addEventListener('click', openRoofSettingsModal);
+      // Stage C — pending member modal (panel's "Open full
+      // calculation"): open it on first paint, after the list is bound.
+      if (pendingOpenKey) {
+        var ok = pendingOpenKey;
+        pendingOpenKey = null;
+        openRoofModal(ok);
+      }
     }
 
     render();
@@ -8212,6 +8759,12 @@
     // stay as a compact card (they are required inputs). Results
     // stay as a summary card; each shear wall opens in a modal.
     var run = null, runError = '';
+    // Stage C — pending member modal (properties panel's "Open full
+    // calculation"): consumed once, on the first render. (No
+    // selection sync: every shear-wall row is always shown.)
+    var pendingKey = wbState.pendingMemberModal || null;
+    wbState.pendingMemberModal = null;
+    var pendingOpenKey = null;
 
     function getShearWalls() {
       return (project.analysis && project.analysis.shearWalls) || [];
@@ -8391,6 +8944,8 @@
 
     function render() {
       try { run = computeDesignFor(project); runError = ''; } catch (e) { run = null; runError = e.message; }
+      // Stage C — pending member modal (see above).
+      if (pendingKey && run) { pendingOpenKey = pendingKey; pendingKey = null; }
       var st = designSettingsFor(project);
       var html = wbShellOpen(project, 'lateral', ctx, { layouts: run ? run.layouts : null }) +
         '<h1>' + esc(project.name) + ' — Lateral (wind + shear walls)</h1>' +
@@ -8488,9 +9043,22 @@
       if (desBtn) desBtn.addEventListener('click', openDesignateModal);
       rootEl.querySelectorAll('[data-wall-card]').forEach(function (b) {
         b.addEventListener('click', function () {
-          openShearWallModal(b.getAttribute('data-wall-card'));
+          // Stage C: a row tap selects the shear wall into the
+          // properties panel (the modal is one tap further, from
+          // the panel's "Open full calculation"). The wall id is
+          // WALL-<floorIndex>-<wallIndex>, so the floor parses out.
+          var id = b.getAttribute('data-wall-card');
+          var fi = parseInt((id || '').split('-')[1], 10);
+          wbToggleMember(rootEl, project, 'lateral', ctx, 'shear-wall', isFinite(fi) ? fi : 0, id);
         });
       });
+      // Stage C — pending member modal (panel's "Open full
+      // calculation"): open it on first paint, after the list is bound.
+      if (pendingOpenKey) {
+        var ok = pendingOpenKey;
+        pendingOpenKey = null;
+        openShearWallModal(ok.split(':').slice(2).join(':'));
+      }
     }
 
     render();
@@ -8545,12 +9113,47 @@
       }).join('') + '</div>';
     }
 
+    // Stage C — one sheet's full content (bar lines, SVG drawing,
+    // notes), shared by the sheet modal and the print area. The
+    // list page shows rows only; the sheet is read one at a time,
+    // like a drawing sheet in CAD (§3.10).
+    function detailSheetHTML(m, sheet) {
+      var html = '<h2 style="margin-top:0">' + esc(m.title) + ' — ' + (m.pass ? '✓ PASS' : '✗ FAILED') + '</h2>' +
+        '<p class="a2s-muted" style="font-size:13px">' + m.lines.length + ' bar line(s)' + (m.lines.length ? ' · ' + memberWeight(m) + ' kg' : '') + (m.pass ? '' : ' — ' + esc(m.failReasons[0] || '')) + '</p>';
+      if (m.noSteelReason) html += '<p class="a2s-muted">' + esc(m.noSteelReason) + '</p>';
+      m.lines.forEach(function (l) { html += lineCard(l); });
+      if (sheet) {
+        html += '<h3 style="margin:16px 0 8px">Detail sheet</h3><div class="a2s-detail-svg">' + sheet.svg + '</div>';
+        sheet.notes.forEach(function (n) { html += '<p class="a2s-muted" style="font-size:13px">' + esc(n) + '</p>'; });
+      } else if (m.lines.length && (m.kind === 'footing' || m.kind === 'stair')) {
+        html += '<p class="a2s-muted" style="font-size:13px">No drawn detail sheet for ' + esc(m.kind) + 's in Phase H2 — the bars above are the schedule; the detail is drawn on the general arrangement.</p>';
+      }
+      return html;
+    }
+    function openSheetModal(key) {
+      var parts = (key || '').split('|');
+      var kind = parts[0], fi = parseInt(parts[parts.length - 1], 10), id = parts.slice(1, -1).join('|');
+      var m = null;
+      (bbs ? bbs.members : []).forEach(function (x) { if (x.kind === kind && x.id === id && x.floorIndex === fi) m = x; });
+      if (!m) { toast(ctx, 'That sheet is no longer in the schedule.'); return; }
+      var sheet = null;
+      (details || []).forEach(function (d) { if (d.kind === kind && d.id === id && d.floorIndex === fi) sheet = d; });
+      var body = detailSheetHTML(m, sheet);
+      openA2sModal({
+        title: m.title + ' — Detail sheet',
+        wide: true,
+        bodyHTML: body,
+        actions: [
+          { label: 'Print this sheet', close: false, onClick: function () { a2sPrintHTML(body); } },
+          { label: 'Close', kind: 'primary' }
+        ]
+      });
+    }
+
     function render() {
       try { run = computeDesignFor(project); runError = ''; } catch (e) { run = null; runError = e.message; }
       bbs = run ? buildBBSForRun(run) : null;
       details = (bbs && A2S.detailing && A2S.detailing.buildDetails) ? A2S.detailing.buildDetails(bbs, run.design) : [];
-      var detailByKey = {};
-      details.forEach(function (d) { detailByKey[d.kind + '|' + d.id + '|' + d.floorIndex] = d; });
 
       var html = wbShellOpen(project, 'detailing', ctx, { layouts: run ? run.layouts : null }) +
         '<h1>' + esc(project.name) + ' — Detailing</h1>' +
@@ -8586,27 +9189,21 @@
           '</ul></div>';
         // ---- filters + print ----
         html += floorTabs() + typeTabs(counts) +
-          '<div class="a2s-fix-row"><button type="button" class="a2s-btn" data-detail-expand="1">Expand all</button>' +
-          '<button type="button" class="a2s-btn" data-detail-expand="0">Collapse all</button>' +
-          '<button type="button" class="a2s-btn a2s-btn-primary" data-print="1">Print / Save as PDF</button></div>' +
-          '<p class="a2s-muted" style="font-size:13px">Printing: expand the sheets you want in the printout first — a closed sheet does not print — then Print → “Save as PDF” in your browser’s print dialog. No HTML file is ever served with a .pdf name.</p>';
-        // ---- members ----
+          '<div class="a2s-fix-row"><button type="button" class="a2s-btn a2s-btn-primary" data-print="1">Print / Save as PDF</button></div>' +
+          '<p class="a2s-muted" style="font-size:13px">Printing prints the filtered selection below — the full sheet for each member listed, one sheet per page. To print one sheet only, open it and use “Print this sheet”. No HTML file is ever served with a .pdf name.</p>';
+        // ---- members: one row per sheet (§3.10) ----
+        // A row opens ONE sheet in a modal (full-width, SVG drawing,
+        // bar lines, notes) — the sheet is read one at a time, like
+        // a drawing sheet in CAD. Nothing expands on this page.
         var shown = scoped.members.filter(function (m) { return state.type === 'all' || typeOf(m) === state.type; });
         if (!shown.length) html += '<div class="a2s-card"><p style="margin:0">No members of this type' + (state.floor == null ? '' : ' on this floor') + '.</p></div>';
         shown.forEach(function (m) {
-          var sheet = detailByKey[m.kind + '|' + m.id + '|' + m.floorIndex] || null;
-          var verdict = m.pass ? '✓ PASS' : '✗ FAILED';
-          var summary = '<span>' + esc(m.title) + ' — ' + esc(verdict) + (m.pass ? '' : ' — ' + esc((m.failReasons[0] || ''))) + ' · ' + m.lines.length + ' bar line(s)' + (m.lines.length ? ' · ' + memberWeight(m) + ' kg' : '') + '</span>';
-          html += '<details class="a2s-details"><summary>' + summary + '</summary>';
-          if (m.noSteelReason) html += '<p class="a2s-muted">' + esc(m.noSteelReason) + '</p>';
-          m.lines.forEach(function (l) { html += lineCard(l); });
-          if (sheet) {
-            html += '<h3 style="margin:16px 0 8px">Detail sheet</h3><div class="a2s-detail-svg">' + sheet.svg + '</div>';
-            sheet.notes.forEach(function (n) { html += '<p class="a2s-muted" style="font-size:13px">' + esc(n) + '</p>'; });
-          } else if (m.lines.length && (m.kind === 'footing' || m.kind === 'stair')) {
-            html += '<p class="a2s-muted" style="font-size:13px">No drawn detail sheet for ' + esc(m.kind) + 's in Phase H2 — the bars above are the schedule; the detail is drawn on the general arrangement.</p>';
-          }
-          html += '</details>';
+          html += '<button type="button" class="a2s-member-row' + (m.pass ? '' : ' a2s-member-row-fail') + '" data-detail-sheet="' + esc(m.kind + '|' + m.id + '|' + m.floorIndex) + '">' +
+            '<span class="a2s-member-row-id">' + esc(m.title) + '</span>' +
+            '<span class="a2s-member-row-sub">' + m.lines.length + ' bar line(s)' + (m.lines.length ? ' · ' + memberWeight(m) + ' kg' : '') + '</span>' +
+            '<span>' + (m.pass ? '<span class="a2s-verdict a2s-verdict-pass">✓ PASS</span>' : '<span class="a2s-verdict a2s-verdict-fail">✗ FAILED</span>') + '</span>' +
+            (m.pass ? '' : '<span class="a2s-member-row-why">' + esc(m.failReasons[0] || '') + '</span>') +
+            '</button>';
         });
         html += '<p><a class="a2s-btn" href="#/app/project/' + project.id + '/roof">← Back to Roof</a> <a class="a2s-btn a2s-btn-primary" href="#/app/project/' + project.id + '/report">Continue to Report →</a></p>';
       }
@@ -8627,14 +9224,22 @@
           render();
         });
       });
-      rootEl.querySelectorAll('[data-detail-expand]').forEach(function (b) {
+      rootEl.querySelectorAll('[data-detail-sheet]').forEach(function (b) {
         b.addEventListener('click', function () {
-          var open = b.getAttribute('data-detail-expand') === '1';
-          rootEl.querySelectorAll('details.a2s-details').forEach(function (d) { d.open = open; });
+          openSheetModal(b.getAttribute('data-detail-sheet'));
         });
       });
       rootEl.querySelectorAll('[data-print]').forEach(function (b) {
-        b.addEventListener('click', function () { window.print(); });
+        b.addEventListener('click', function () {
+          // Stage C: print the filtered selection — the full sheet
+          // for each member listed, one sheet per page.
+          var sheets = shown.map(function (m) {
+            var sheet = null;
+            (details || []).forEach(function (d) { if (d.kind === m.kind && d.id === m.id && d.floorIndex === m.floorIndex) sheet = d; });
+            return '<div style="break-after:page">' + detailSheetHTML(m, sheet) + '</div>';
+          }).join('');
+          a2sPrintHTML(sheets);
+        });
       });
     }
     render();
@@ -8658,11 +9263,143 @@
     var run = null, runError = '';
     try { run = computeDesignFor(project); } catch (e) { runError = e.message; run = null; }
 
-    function floorButtons(kind) {
-      if (!multiFloor) return '';
-      return '<div class="a2s-fix-row">' + floors.map(function (f, i) {
-        return '<button type="button" class="a2s-btn" data-export="' + kind + '" data-floor="' + i + '">' + esc(f.name || floorName(i)) + ' only</button>';
-      }).join('') + '</div>';
+    // Stage C (§3.12) — the export picker. One card per format:
+    // one line of description + a ⓘ button for the Contains /
+    // Does NOT contain text + ONE primary "Download…" button that
+    // opens a SCOPE modal (whole project / one floor). The
+    // per-card download buttons and the SAF version select move
+    // into the scope modal; the two page-link cards keep a single
+    // navigation button (there is no download to scope — the scope
+    // is chosen on the target page, and no HTML is ever served
+    // with a .pdf name).
+    function exportCard(kind, title, desc, filesLine) {
+      return '<article class="a2s-card"><h2 style="margin-top:0">' + esc(title) + '</h2>' +
+        '<p>' + esc(desc) + '</p>' +
+        '<p class="a2s-muted">Files: ' + filesLine + '</p>' +
+        '<div class="a2s-fix-row"><button type="button" class="a2s-btn a2s-btn-primary" data-export-open="' + kind + '">Download…</button> <button type="button" class="a2s-btn" data-export-info="' + kind + '" aria-label="About the ' + esc(title) + ' export">ⓘ</button></div></article>';
+    }
+    // The Contains / Does NOT contain paragraphs, verbatim from
+    // the old cards — now behind the ⓘ button. The run-dependent
+    // notes read the current run at open time, as before.
+    function exportInfoHTML(kind) {
+      if (kind === 'ifc') return '<p>IFC2x3 model for BIM tools. <strong>Contains:</strong> columns and beams by storey' + (run ? '; slabs (one IfcSlab per designed panel); footings (one IfcFooting per designed pad); stairs (IfcStair + IfcStairFlight per flight, with riser/tread counts); roof truss members as IfcMember; accepted transfer-proposal columns/footings only.' : ' (design not run — slabs, footings, stairs and trusses are not in this file).') + '</p>' +
+        '<p><strong>Does NOT contain:</strong> reinforcement (IfcReinforcingBar — whether ProtaStructure imports it usefully is still must-verify, so it is not promised); rejected or undecided transfer-proposal columns (never exported as real columns); discontinued ghosts.</p>';
+      if (kind === 'saf') return '<p>Structural Analysis Format 2.0.0 (saf.guide) — the analytical handoff for ProtaStructure to re-analyse. <strong>Contains:</strong> nodes, curve members (columns, beams, truss chords/diagonals), surface members (slabs), cross-sections, materials (C30 concrete, timber grades), fixed supports at footing bases.</p>' +
+        '<p><strong>Does NOT contain:</strong> loads (load cases not verified in this pass — carry the report JSON alongside); stairs; footings as members (their bases are the support nodes); RelConnectsStructuralMember (connectivity is carried by shared node names). <strong>Must-verify:</strong> the concrete E value — check on import into ProtaStructure before relying on it (listed on this page and in the report). Sheet headers are verified against the official SAF example and saf.guide 2.1.0.</p>';
+      if (kind === 'prota') return '<p>Axes + column rectangles on one COLUMNS layer, ready for ProtaStructure import. Gridlines run through every column centre-line. <strong>Contains:</strong> axes, columns, beam centrelines on BEAMS-REF (reference only — model beams natively in ProtaStructure). <strong>Does NOT contain:</strong> beams as importable members; slabs, footings or stairs.</p>';
+      if (kind === 'drawing') return '<p>Walls, columns, beams and labels (column ids, sizes) plus room names and stair treads with UP labels, for visual checking. <strong>Contains:</strong> footing outlines on the FOOTINGS layer' + (run ? '' : ' (design not run — no footing outlines in this file)') + '. Discontinued columns appear only as labelled ghost annotations.</p>';
+      if (kind === 'report-json') return '<p>The traced design: every number with value + source + formula + clause + inputs, per-phase pass/fail, worst members, loads + footing totals, assumptions, must-verify list, unresolved items.</p>';
+      if (kind === 'bbs') return '<p>The bar bending schedule (Phase H2): bar mark, member, shape (BS 8666), size, length, count and weight per bar, plus totals by bar size. Bar marks are the same marks used on the detail sheets and in the report. ' + (run ? 'Lap lengths: BS 8110 Table 3.27. Lines marked “length to confirm” carry no invented length.' : 'The design must run first — open the Report page and check the design error.') + '</p>';
+      return '';
+    }
+    function openExportInfoModal(kind) {
+      var titles = { ifc: 'IFC model', saf: 'SAF model (.xlsx)', prota: 'Prota-friendly DXF', drawing: 'Structural drawing DXF', 'report-json': 'Calculation report (JSON)', bbs: 'Bar bending schedule (CSV)' };
+      openA2sModal({ title: (titles[kind] || kind) + ' — what is in the file', bodyHTML: exportInfoHTML(kind), actions: [{ label: 'Close', kind: 'primary' }] });
+    }
+    function openExportScopeModal(kind) {
+      var titles = { ifc: 'Download IFC model', saf: 'Download SAF model (.xlsx)', prota: 'Download Prota-friendly DXF', drawing: 'Download structural drawing DXF', 'report-json': 'Download calculation report (JSON)', bbs: 'Download bar bending schedule (CSV)' };
+      var body = '<p class="a2s-muted" style="font-size:13px">' + (multiFloor ? 'Every download offers the whole project AND one floor on its own — the ProtaStructure workflow is floor by floor.' : 'Single-floor project — whole-project downloads only.') + '</p>' +
+        (kind === 'saf' ? '<p style="margin:8px 0 0"><label>SAF version <select data-export-saf-version><option value="2.0.0" selected>2.0.0 — ProtaStructure and older readers</option><option value="2.1.0">2.1.0</option></select></label> <span class="a2s-muted">The file content is identical in both versions — only the declared version changes.</span></p>' : '') +
+        '<div class="a2s-fix-row"><button type="button" class="a2s-btn a2s-btn-primary" data-export-scope="whole">Whole project</button>' +
+        (multiFloor ? floors.map(function (f, i) {
+          return '<button type="button" class="a2s-btn" data-export-scope="' + i + '">' + esc(f.name || floorName(i)) + ' only</button>';
+        }).join('') : '') + '</div>' +
+        '<p class="a2s-muted" data-export-status style="font-size:13px">Choose a scope to download.</p>';
+      openA2sModal({
+        title: titles[kind] || kind,
+        bodyHTML: body,
+        actions: [{ label: 'Cancel' }],
+        onOpen: function (sheet, close) {
+          sheet.querySelectorAll('[data-export-scope]').forEach(function (b) {
+            b.addEventListener('click', function () {
+              var floorAttr = b.getAttribute('data-export-scope');
+              var floorIdx = floorAttr === 'whole' ? null : parseInt(floorAttr, 10);
+              var safVersionEl = sheet.querySelector('[data-export-saf-version]');
+              var statusEl = sheet.querySelector('[data-export-status]');
+              runExport(kind, floorIdx, { btn: b, statusEl: statusEl, safVersion: safVersionEl ? safVersionEl.value : '2.0.0', close: close });
+            });
+          });
+        }
+      });
+    }
+    // One export, run from the scope modal. The download code is
+    // the existing per-kind implementation, moved here unchanged:
+    // every download is real, no stub toasts. Loading feedback is
+    // the Piece 1 setBusy helper (spinner + status line, button
+    // disabled while it runs); on success the modal closes, on
+    // failure it stays open with the error in the status line.
+    function runExport(kind, floorIdx, opts) {
+      opts = opts || {};
+      var btn = opts.btn, statusEl = opts.statusEl;
+      var floorPart = floorIdx == null ? 'whole' : floorSlug(floorIdx);
+      var label = kind === 'ifc' ? 'IFC' : kind === 'saf' ? 'SAF' : kind === 'prota' ? 'Prota DXF' : kind === 'drawing' ? 'drawing DXF' : kind === 'report-json' ? 'report JSON' : 'BBS CSV';
+      if (statusEl) statusEl.textContent = 'Preparing ' + label + '…';
+      if (btn) setBusy(btn, true, 'Preparing…');
+      setTimeout(function () {
+        try {
+          var name, text, mime;
+          if (kind === 'ifc') {
+            if (!A2S.ifc || !A2S.ifc.exportIFC) throw new Error('The IFC writer is not loaded.');
+            name = base + '-' + floorPart + '.ifc';
+            // IFC storey elevations read project.storeys heights —
+            // pass a copy whose storeys carry the resolved
+            // per-floor heights, so a taller ground floor exports
+            // at its real elevation.
+            text = A2S.ifc.exportIFC(projectWithResolvedHeights(project), layouts, prefs, { design: run ? run.design : null, loads: run ? run.loads : null, floorIndex: floorIdx });
+            mime = 'application/octet-stream';
+            downloadFile(name, text, mime);
+          } else if (kind === 'saf') {
+            if (!A2S.saf || !A2S.saf.buildSAF) throw new Error('The SAF writer is not loaded.');
+            if (!run) throw new Error('SAF needs the design to run first — open the Report page and check the design error.');
+            name = base + '-' + floorPart + '.saf.xlsx';
+            var safVersion = opts.safVersion || '2.0.0';
+            var saf = A2S.saf.buildSAF(project, layouts, run.loads, run.design, { prefs: prefs, floorIndex: floorIdx, safVersion: safVersion });
+            downloadBytes(name, saf.bytes, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+            toast(ctx, 'Downloaded ' + name + ' (SAF ' + safVersion + ', ' + saf.counts.nodes + ' nodes, ' + (saf.counts.columns + saf.counts.beams + saf.counts.trussMembers) + ' curve members, ' + saf.counts.slabs + ' slabs). ' + saf.omitted.length + ' omission(s) listed on this page.');
+          } else if (kind === 'prota') {
+            if (!A2S.dxfexport || !A2S.dxfexport.exportProtaDXF) throw new Error('The DXF writer is not loaded.');
+            name = base + '-' + floorPart + '-prota.dxf';
+            text = A2S.dxfexport.exportProtaDXF(project, layouts, prefs, { floorIndex: floorIdx });
+            mime = 'application/dxf';
+            downloadFile(name, text, mime);
+          } else if (kind === 'drawing') {
+            if (!A2S.dxfexport || !A2S.dxfexport.exportDrawingDXF) throw new Error('The DXF writer is not loaded.');
+            name = base + '-' + floorPart + '-drawing.dxf';
+            text = A2S.dxfexport.exportDrawingDXF(project, layouts, prefs, { design: run ? run.design : null, floorIndex: floorIdx });
+            mime = 'application/dxf';
+            downloadFile(name, text, mime);
+          } else if (kind === 'report-json') {
+            if (!A2S.report || !A2S.report.buildReport) throw new Error('The report builder is not loaded.');
+            if (!run) throw new Error('The report needs the design to run first — open the Report page and check the design error.');
+            name = base + '-' + floorPart + '-report.json';
+            var rep = A2S.report.buildReport(project, layouts, run.loads, run.design, floorIdx, buildBBSForRun(run));
+            downloadFile(name, JSON.stringify(rep, null, 2), 'application/json');
+          } else if (kind === 'bbs') {
+            // Phase H2 — the BBS as a real CSV file (never a .pdf
+            // name for anything that is not a PDF). Whole-project
+            // and per-floor files come from the same BBS built in
+            // this run, so they always agree.
+            if (!A2S.bbs || !A2S.bbs.buildBBS || !A2S.bbs.bbsToCSV) throw new Error('The BBS builder is not loaded.');
+            if (!run) throw new Error('The BBS needs the design to run first — open the Report page and check the design error.');
+            var wholeBBS = buildBBSForRun(run);
+            if (!wholeBBS) throw new Error('The BBS could not be built from this design.');
+            var scopedBBS = floorIdx == null ? wholeBBS : A2S.bbs.bbsForFloor(wholeBBS, floorIdx);
+            name = base + '-' + floorPart + '-bbs.csv';
+            downloadFile(name, A2S.bbs.bbsToCSV(scopedBBS, project.name), 'text/csv');
+          } else {
+            throw new Error('Unknown export "' + kind + '".');
+          }
+          project.status = 'Exported';
+          saveProject(project);
+          if (kind !== 'saf') toast(ctx, 'Downloaded ' + name + '.');
+          if (statusEl) statusEl.textContent = 'Downloaded ' + name + '.';
+          if (opts.close) opts.close();
+        } catch (e) {
+          toast(ctx, 'Export failed: ' + e.message);
+          if (statusEl) statusEl.textContent = 'Export failed: ' + e.message;
+        }
+        if (btn) setBusy(btn, false);
+      }, 60);
     }
 
     var html = wbShellOpen(project, 'export', ctx, { layouts: layouts }) +
@@ -8672,121 +9409,30 @@
       '<div class="a2s-card"><p style="margin:0"><strong>Member sizes are PRELIMINARY — final design and analysis happen in ProtaStructure.</strong> Exports are real files downloaded to your device. ' + (multiFloor ? 'Every download offers the whole project AND one floor on its own — the ProtaStructure workflow is floor by floor.' : 'Single-floor project — whole-project downloads only.') + '</p>' +
       (runError ? '<p class="a2s-warn" style="margin:8px 0 0"><strong>Design not available for the extended exports:</strong> ' + esc(runError) + ' IFC/SAF carry columns and beams only until the design runs.</p>' : '') + '</div>' +
       '<div class="a2s-project-grid">' +
-      '<article class="a2s-card"><h2 style="margin-top:0">IFC model</h2>' +
-      '<p>IFC2x3 model for BIM tools. <strong>Contains:</strong> columns and beams by storey' + (run ? '; slabs (one IfcSlab per designed panel); footings (one IfcFooting per designed pad); stairs (IfcStair + IfcStairFlight per flight, with riser/tread counts); roof truss members as IfcMember; accepted transfer-proposal columns/footings only.' : ' (design not run — slabs, footings, stairs and trusses are not in this file).') + '</p>' +
-      '<p><strong>Does NOT contain:</strong> reinforcement (IfcReinforcingBar — whether ProtaStructure imports it usefully is still must-verify, so it is not promised); rejected or undecided transfer-proposal columns (never exported as real columns); discontinued ghosts.</p>' +
-      '<p class="a2s-muted">Files: ' + esc(base) + '-whole.ifc' + (multiFloor ? ' · ' + esc(base) + '-ground-floor.ifc …' : '') + '</p>' +
-      '<div class="a2s-fix-row"><button type="button" class="a2s-btn a2s-btn-primary" data-export="ifc" data-floor="whole">Download IFC — whole project</button></div>' + floorButtons('ifc') + '</article>' +
-      '<article class="a2s-card"><h2 style="margin-top:0">SAF model (.xlsx)</h2>' +
-      '<p>Structural Analysis Format 2.0.0 (saf.guide) — the analytical handoff for ProtaStructure to re-analyse. <strong>Contains:</strong> nodes, curve members (columns, beams, truss chords/diagonals), surface members (slabs), cross-sections, materials (C30 concrete, timber grades), fixed supports at footing bases.</p>' +
-      '<p><strong>Does NOT contain:</strong> loads (load cases not verified in this pass — carry the report JSON alongside); stairs; footings as members (their bases are the support nodes); RelConnectsStructuralMember (connectivity is carried by shared node names). <strong>Must-verify:</strong> the concrete E value — check on import into ProtaStructure before relying on it (listed on this page and in the report). Sheet headers are verified against the official SAF example and saf.guide 2.1.0.</p>' +
-      '<p class="a2s-muted">Files: ' + esc(base) + '-whole.saf.xlsx' + (multiFloor ? ' · ' + esc(base) + '-ground-floor.saf.xlsx …' : '') + '</p>' +
-      '<p style="margin:8px 0 0"><label>SAF version <select id="a2s-saf-version"><option value="2.0.0" selected>2.0.0 — ProtaStructure and older readers</option><option value="2.1.0">2.1.0</option></select></label> <span class="a2s-muted">The file content is identical in both versions — only the declared version changes.</span></p>' +
-      '<div class="a2s-fix-row"><button type="button" class="a2s-btn a2s-btn-primary" data-export="saf" data-floor="whole">Download SAF — whole project</button></div>' + floorButtons('saf') + '</article>' +
-      '<article class="a2s-card"><h2 style="margin-top:0">Prota-friendly DXF</h2>' +
-      '<p>Axes + column rectangles on one COLUMNS layer, ready for ProtaStructure import. Gridlines run through every column centre-line. <strong>Contains:</strong> axes, columns, beam centrelines on BEAMS-REF (reference only — model beams natively in ProtaStructure). <strong>Does NOT contain:</strong> beams as importable members; slabs, footings or stairs.</p>' +
-      '<p class="a2s-muted">Files: ' + esc(base) + '-whole-prota.dxf' + (multiFloor ? ' · ' + esc(base) + '-ground-floor-prota.dxf …' : '') + '</p>' +
-      '<div class="a2s-fix-row"><button type="button" class="a2s-btn a2s-btn-primary" data-export="prota" data-floor="whole">Download DXF — whole project</button></div>' + floorButtons('prota') + '</article>' +
-      '<article class="a2s-card"><h2 style="margin-top:0">Structural drawing DXF</h2>' +
-      '<p>Walls, columns, beams and labels (column ids, sizes) plus room names and stair treads with UP labels, for visual checking. <strong>Contains:</strong> footing outlines on the FOOTINGS layer' + (run ? '' : ' (design not run — no footing outlines in this file)') + '. Discontinued columns appear only as labelled ghost annotations.</p>' +
-      '<p class="a2s-muted">Files: ' + esc(base) + '-whole-drawing.dxf' + (multiFloor ? ' · ' + esc(base) + '-ground-floor-drawing.dxf …' : '') + '</p>' +
-      '<div class="a2s-fix-row"><button type="button" class="a2s-btn a2s-btn-primary" data-export="drawing" data-floor="whole">Download DXF — whole project</button></div>' + floorButtons('drawing') + '</article>' +
-      '<article class="a2s-card"><h2 style="margin-top:0">Calculation report (JSON)</h2>' +
-      '<p>The traced design: every number with value + source + formula + clause + inputs, per-phase pass/fail, worst members, loads + footing totals, assumptions, must-verify list, unresolved items.</p>' +
-      '<p class="a2s-muted">Files: ' + esc(base) + '-whole-report.json' + (multiFloor ? ' · ' + esc(base) + '-ground-floor-report.json …' : '') + '</p>' +
-      '<div class="a2s-fix-row"><button type="button" class="a2s-btn a2s-btn-primary" data-export="report-json" data-floor="whole">Download JSON — whole project</button></div>' + floorButtons('report-json') + '</article>' +
-      '<article class="a2s-card"><h2 style="margin-top:0">Bar bending schedule (CSV)</h2>' +
-      '<p>The bar bending schedule (Phase H2): bar mark, member, shape (BS 8666), size, length, count and weight per bar, plus totals by bar size. Bar marks are the same marks used on the detail sheets and in the report. ' + (run ? 'Lap lengths: BS 8110 Table 3.27. Lines marked “length to confirm” carry no invented length.' : 'The design must run first — open the Report page and check the design error.') + '</p>' +
-      '<p class="a2s-muted">Files: ' + esc(base) + '-whole-bbs.csv' + (multiFloor ? ' · ' + esc(base) + '-ground-floor-bbs.csv …' : '') + '</p>' +
-      '<div class="a2s-fix-row"><button type="button" class="a2s-btn a2s-btn-primary" data-export="bbs" data-floor="whole">Download CSV — whole project</button></div>' + floorButtons('bbs') + '</article>' +
+      exportCard('ifc', 'IFC model', 'IFC2x3 model for BIM tools.', esc(base) + '-whole.ifc' + (multiFloor ? ' · ' + esc(base) + '-ground-floor.ifc …' : '')) +
+      exportCard('saf', 'SAF model (.xlsx)', 'Structural Analysis Format — the analytical handoff for ProtaStructure to re-analyse.', esc(base) + '-whole.saf.xlsx' + (multiFloor ? ' · ' + esc(base) + '-ground-floor.saf.xlsx …' : '')) +
+      exportCard('prota', 'Prota-friendly DXF', 'Axes + column rectangles on one COLUMNS layer, ready for ProtaStructure import.', esc(base) + '-whole-prota.dxf' + (multiFloor ? ' · ' + esc(base) + '-ground-floor-prota.dxf …' : '')) +
+      exportCard('drawing', 'Structural drawing DXF', 'Walls, columns, beams and labels for visual checking.', esc(base) + '-whole-drawing.dxf' + (multiFloor ? ' · ' + esc(base) + '-ground-floor-drawing.dxf …' : '')) +
+      exportCard('report-json', 'Calculation report (JSON)', 'The traced design: every number with value + source + formula + clause + inputs.', esc(base) + '-whole-report.json' + (multiFloor ? ' · ' + esc(base) + '-ground-floor-report.json …' : '')) +
+      exportCard('bbs', 'Bar bending schedule (CSV)', 'The bar bending schedule (Phase H2): bar mark, member, shape, size, length, count and weight per bar.', esc(base) + '-whole-bbs.csv' + (multiFloor ? ' · ' + esc(base) + '-ground-floor-bbs.csv …' : '')) +
       '<article class="a2s-card"><h2 style="margin-top:0">Detail sheets (print)</h2>' +
-      '<p>Beam elevations, column elevations + sections, and slab plans (Phase H2), with bar marks, laps and curtailment. FAILED members are drawn as FAILED with the reason — never as passing. Print from the Detailing page: expand the sheets you want in the printout, then Print → “Save as PDF” in your browser’s print dialog. No HTML file is ever served with a .pdf name.</p>' +
+      '<p>Beam elevations, column elevations + sections, and slab plans (Phase H2), with bar marks, laps and curtailment. FAILED members are drawn as FAILED with the reason — never as passing. Read one sheet at a time on the Detailing page, or print the filtered selection there — Print → “Save as PDF” in your browser’s print dialog. No HTML file is ever served with a .pdf name.</p>' +
       '<p><a class="a2s-btn a2s-btn-primary" href="#/app/project/' + project.id + '/detailing">Open the Detailing page →</a></p></article>' +
       '<article class="a2s-card"><h2 style="margin-top:0">Printable report (PDF)</h2>' +
-      '<p>The full report on the Report page, with the print stylesheet. Save as PDF from your browser\u2019s print dialog — the page says so plainly, and no HTML file is ever served with a .pdf name.</p>' +
+      '<p>The full report on the Report page, with the print stylesheet. Save as PDF from your browser’s print dialog — the page says so plainly, and no HTML file is ever served with a .pdf name.</p>' +
       '<p><a class="a2s-btn a2s-btn-primary" href="#/app/project/' + project.id + '/report">Open the Report page →</a></p></article>' +
       '</div></div>' + wbShellClose(project, 'export', ctx);
     rootEl.innerHTML = html;
 
     bindWorkbench(rootEl, project, 'export', ctx);
-    rootEl.querySelectorAll('[data-export]').forEach(function (btn) {
+    rootEl.querySelectorAll('[data-export-open]').forEach(function (btn) {
       btn.addEventListener('click', function () {
-        var kind = btn.getAttribute('data-export');
-        var floorAttr = btn.getAttribute('data-floor');
-        var floorIdx = floorAttr === 'whole' ? null : parseInt(floorAttr, 10);
-        var floorPart = floorIdx == null ? 'whole' : floorSlug(floorIdx);
-        var original = btn.textContent;
-        btn.disabled = true;
-        btn.textContent = 'Preparing…';
-        setTimeout(function () {
-          try {
-            var name, text, mime;
-            if (kind === 'ifc') {
-              if (!A2S.ifc || !A2S.ifc.exportIFC) throw new Error('The IFC writer is not loaded.');
-              name = base + '-' + floorPart + '.ifc';
-              // IFC storey elevations read project.storeys heights —
-              // pass a copy whose storeys carry the resolved
-              // per-floor heights, so a taller ground floor exports
-              // at its real elevation.
-              text = A2S.ifc.exportIFC(projectWithResolvedHeights(project), layouts, prefs, { design: run ? run.design : null, loads: run ? run.loads : null, floorIndex: floorIdx });
-              mime = 'application/octet-stream';
-              downloadFile(name, text, mime);
-            } else if (kind === 'saf') {
-              if (!A2S.saf || !A2S.saf.buildSAF) throw new Error('The SAF writer is not loaded.');
-              if (!run) throw new Error('SAF needs the design to run first — open the Report page and check the design error.');
-              name = base + '-' + floorPart + '.saf.xlsx';
-              var safVersionEl = rootEl.querySelector('#a2s-saf-version');
-              var safVersion = safVersionEl ? safVersionEl.value : '2.0.0';
-              var saf = A2S.saf.buildSAF(project, layouts, run.loads, run.design, { prefs: prefs, floorIndex: floorIdx, safVersion: safVersion });
-              downloadBytes(name, saf.bytes, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-              toast(ctx, 'Downloaded ' + name + ' (SAF ' + safVersion + ', ' + saf.counts.nodes + ' nodes, ' + (saf.counts.columns + saf.counts.beams + saf.counts.trussMembers) + ' curve members, ' + saf.counts.slabs + ' slabs). ' + saf.omitted.length + ' omission(s) listed on this page.');
-              project.status = 'Exported';
-              saveProject(project);
-              btn.disabled = false;
-              btn.textContent = original;
-              return;
-            } else if (kind === 'prota') {
-              if (!A2S.dxfexport || !A2S.dxfexport.exportProtaDXF) throw new Error('The DXF writer is not loaded.');
-              name = base + '-' + floorPart + '-prota.dxf';
-              text = A2S.dxfexport.exportProtaDXF(project, layouts, prefs, { floorIndex: floorIdx });
-              mime = 'application/dxf';
-              downloadFile(name, text, mime);
-            } else if (kind === 'drawing') {
-              if (!A2S.dxfexport || !A2S.dxfexport.exportDrawingDXF) throw new Error('The DXF writer is not loaded.');
-              name = base + '-' + floorPart + '-drawing.dxf';
-              text = A2S.dxfexport.exportDrawingDXF(project, layouts, prefs, { design: run ? run.design : null, floorIndex: floorIdx });
-              mime = 'application/dxf';
-              downloadFile(name, text, mime);
-            } else if (kind === 'report-json') {
-              if (!A2S.report || !A2S.report.buildReport) throw new Error('The report builder is not loaded.');
-              if (!run) throw new Error('The report needs the design to run first — open the Report page and check the design error.');
-              name = base + '-' + floorPart + '-report.json';
-              var rep = A2S.report.buildReport(project, layouts, run.loads, run.design, floorIdx, buildBBSForRun(run));
-              downloadFile(name, JSON.stringify(rep, null, 2), 'application/json');
-            } else if (kind === 'bbs') {
-              // Phase H2 — the BBS as a real CSV file (never a .pdf
-              // name for anything that is not a PDF). Whole-project
-              // and per-floor files come from the same BBS built in
-              // this run, so they always agree.
-              if (!A2S.bbs || !A2S.bbs.buildBBS || !A2S.bbs.bbsToCSV) throw new Error('The BBS builder is not loaded.');
-              if (!run) throw new Error('The BBS needs the design to run first — open the Report page and check the design error.');
-              var wholeBBS = buildBBSForRun(run);
-              if (!wholeBBS) throw new Error('The BBS could not be built from this design.');
-              var scopedBBS = floorIdx == null ? wholeBBS : A2S.bbs.bbsForFloor(wholeBBS, floorIdx);
-              name = base + '-' + floorPart + '-bbs.csv';
-              downloadFile(name, A2S.bbs.bbsToCSV(scopedBBS, project.name), 'text/csv');
-            } else {
-              throw new Error('Unknown export "' + kind + '".');
-            }
-            project.status = 'Exported';
-            saveProject(project);
-            toast(ctx, 'Downloaded ' + name + '.');
-          } catch (e) {
-            toast(ctx, 'Export failed: ' + e.message);
-          }
-          btn.disabled = false;
-          btn.textContent = original;
-        }, 60);
+        openExportScopeModal(btn.getAttribute('data-export-open'));
+      });
+    });
+    rootEl.querySelectorAll('[data-export-info]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        openExportInfoModal(btn.getAttribute('data-export-info'));
       });
     });
   };

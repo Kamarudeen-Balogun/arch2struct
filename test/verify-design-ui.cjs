@@ -134,7 +134,15 @@ const headEl = makeEl('head');
 const _headAppend = headEl.appendChild;
 headEl.appendChild = function (c) { if (c && c.tagName === 'STYLE') styleInjected = true; return _headAppend.call(headEl, c); };
 globalThis.document = {
-  getElementById: (id) => (id === 'a2s-views-style' && styleInjected ? {} : null),
+  // Like a browser: the style element, plus any element appended to
+  // body (the persistent #a2s-print-area) — so a second print reuses
+  // the same area instead of appending a duplicate.
+  getElementById: (id) => {
+    if (id === 'a2s-views-style' && styleInjected) return {};
+    var found = null;
+    (bodyEl.children || []).forEach(function (c) { if (c.id === id) found = c; });
+    return found;
+  },
   createElement: (tag) => makeEl(tag),
   createElementNS: (ns, tag) => makeEl(tag),
   head: headEl,
@@ -163,6 +171,13 @@ A2S0.bbs = require('/home/hatch/workspace/arch2struct/mvp/js/bbs.js');
 A2S0.detailing = require('/home/hatch/workspace/arch2struct/mvp/js/detailing.js');
 // Phase H3 module (UMD, same pattern as bbs/detailing above).
 A2S0.lateral = require('/home/hatch/workspace/arch2struct/mvp/js/lateral.js');
+// Export writers (UMD, same pattern): without these, the export
+// route's real downloads throw "writer is not loaded" in Node.
+// SAF needs the .xlsx writer first.
+A2S0.xlsx = require('/home/hatch/workspace/arch2struct/mvp/js/xlsx.js');
+A2S0.ifc = require('/home/hatch/workspace/arch2struct/mvp/js/ifc.js');
+A2S0.saf = require('/home/hatch/workspace/arch2struct/mvp/js/saf.js');
+A2S0.dxfexport = require('/home/hatch/workspace/arch2struct/mvp/js/dxfexport.js');
 
 const A2S = globalThis.A2S;
 let failures = 0, passes = 0;
@@ -217,6 +232,19 @@ function closeTopSheet() {
   const b = s.querySelector('[data-modal-act="0"]');
   if (b) b.click();
 }
+// Properties-panel helper: the panel body lives in the route root;
+// its innerHTML is the fresh panel HTML after a row tap (Stage C).
+function panelHTML(root) {
+  const b = root.querySelector('[data-wb-panel-body]');
+  return b ? b.innerHTML : '';
+}
+// Print-area helper (Stage C): a2sPrintHTML fills the persistent
+// #a2s-print-area div on document.body; the harness has no
+// window.print, so the area's content is what would print.
+function printAreaHTML() {
+  const a = bodyEl.children.filter(function (c) { return c.id === 'a2s-print-area'; });
+  return a.length ? a[0].innerHTML : '';
+}
 
 console.log('== Beams route (Piece 2: list + member modal) ==');
 {
@@ -259,11 +287,20 @@ console.log('== Beams route (Piece 2: list + member modal) ==');
   // covers it in Piece 4) — no other page's counts on this page.
   check('beams: no cross-page summary (no columns/slabs/footings lines)', html.indexOf('69 of 74') === -1 && html.indexOf('8 of 19') === -1 && html.indexOf('needs bearing pressure') === -1 && html.indexOf('Transfer columns (proposal)') === -1);
 
-  // Member modal: clicking the worst row (B17) opens the full card.
+  // Stage C: a row tap opens the member in the PROPERTIES PANEL
+  // first (no modal yet); the panel's "Open full calculation"
+  // opens the modal with the same full card.
   const r = renderRouteCtx('app/project/:id/beams', 'p-flag');
   const rows = r.root.querySelectorAll('[data-member]');
   check('beams modal: rows are bound (3 worst + 27 shown)', rows.length === 30, 'got ' + rows.length);
+  const beamKey = rows[0].getAttribute('data-member');
   rows[0].click();
+  check('beams panel: row tap opens the member in the panel, not a modal', openSheets().length === 0 && panelHTML(r.root).indexOf('Beam B17') !== -1);
+  check('beams panel: panel shows the checks table', panelHTML(r.root).indexOf('a2s-checks') !== -1);
+  check('beams panel: panel offers Open full calculation', panelHTML(r.root).indexOf('Open full calculation') !== -1);
+  check('beams panel: panel offers Design conditions', panelHTML(r.root).indexOf('Design conditions…') !== -1);
+  r.root.querySelector('[data-wb-open-member]').click();
+  renderRouteCtx('app/project/:id/beams', 'p-flag');
   check('beams modal: a sheet opens', openSheets().length === 1);
   const modal = sheetHTML();
   check('beams modal: member card has a drawn cross-section', modal.indexOf('<svg') !== -1 && modal.indexOf('Reinforced beam cross-section') !== -1);
@@ -314,15 +351,22 @@ console.log('== Beams route (Piece 2: list + member modal) ==');
   sheetEl().querySelector('[data-act="layout-settings"]').click();
   check('beams settings: layout button opens the shared layout modal', openSheets().length === 1 && sheetHTML().indexOf('Layout settings') !== -1 && sheetHTML().indexOf('Max span') !== -1);
   closeTopSheet();
+  // Stage C: clear the selection (tap the selected row again) so
+  // the fix test below starts from a clean panel.
+  r2.root.querySelector('[data-member="' + beamKey + '"]').click();
+  check('beams panel: tapping the selected row again clears the selection', panelHTML(r2.root).indexOf('Nothing selected') !== -1);
 
   // Fix-it inside the member modal: applies, re-runs, and the modal
   // reopens on the fresh member — with the engineer name recorded.
   const r3 = renderRouteCtx('app/project/:id/beams', 'p-flag');
   r3.root.querySelectorAll('[data-member]')[0].click();
+  check('beams fix: row tap opens B17 in the panel', panelHTML(r3.root).indexOf('Beam B17') !== -1);
+  r3.root.querySelector('[data-wb-open-member]').click();
+  const r3m = renderRouteCtx('app/project/:id/beams', 'p-flag');
   const fixBtn = sheetEl().querySelector('[data-fix]');
   check('beams fix: a Fix-it button exists in the modal', !!fixBtn);
   fixBtn.click();
-  check('beams fix: toast confirms the re-run', r3.toasts.some((t) => t.indexOf('design re-run') !== -1));
+  check('beams fix: toast confirms the re-run', r3m.toasts.some((t) => t.indexOf('design re-run') !== -1));
   check('beams fix: modal reopens on the fresh member', openSheets().length === 1);
   check('beams fix: override saved under the floor-scoped key', !!(A2S.store.getProject('p-flag').analysis.designOverrides && A2S.store.getProject('p-flag').analysis.designOverrides.beams && A2S.store.getProject('p-flag').analysis.designOverrides.beams['0:B17']));
   check('beams fix: override records the engineer', A2S.store.getProject('p-flag').analysis.designOverrides.beams['0:B17'].by === 'B. K. Ayomide');
@@ -332,6 +376,11 @@ console.log('== Beams route (Piece 2: list + member modal) ==');
   fresh.analysis.designOverrides = {};
   A2S.store.saveProject(fresh);
   check('beams fix: counts pin back after reset', renderRoute('app/project/:id/beams', 'p-flag').indexOf('Beams: 83 of 91 pass — 8 fail') !== -1);
+  // Stage C: the fix test left B17 selected — clear it (fresh
+  // render, tap the row again) so later blocks start clean.
+  const r4 = renderRouteCtx('app/project/:id/beams', 'p-flag');
+  r4.root.querySelector('[data-member="' + beamKey + '"]').click();
+  check('beams panel: selection cleared after the fix test', panelHTML(r4.root).indexOf('Nothing selected') !== -1);
 }
 
 console.log('\n== Columns route (Piece 2: list + member modal) ==');
@@ -350,11 +399,18 @@ console.log('\n== Columns route (Piece 2: list + member modal) ==');
   check('columns: gravity-only wind note is NOT on the page (it lives in the modal)', html.indexOf('gravity-only') === -1);
   check('columns: back to Loads', html.indexOf('Back to Loads') !== -1);
 
-  // Member modal: clicking the worst row (C5) opens the full card.
+  // Stage C: a row tap opens the member in the PROPERTIES PANEL
+  // first (no modal yet); the panel's "Open full calculation"
+  // opens the modal with the same full card.
   const r = renderRouteCtx('app/project/:id/columns', 'p-flag');
   const rows = r.root.querySelectorAll('[data-member]');
   check('columns modal: rows are bound (3 worst + 5 failing)', rows.length === 8, 'got ' + rows.length);
+  const colKey = rows[0].getAttribute('data-member');
   rows[0].click();
+  check('columns panel: row tap opens the member in the panel, not a modal', openSheets().length === 0 && panelHTML(r.root).indexOf('Column C5') !== -1);
+  check('columns panel: panel offers Open full calculation', panelHTML(r.root).indexOf('Open full calculation') !== -1);
+  r.root.querySelector('[data-wb-open-member]').click();
+  renderRouteCtx('app/project/:id/columns', 'p-flag');
   check('columns modal: a sheet opens', openSheets().length === 1);
   const modal = sheetHTML();
   check('columns modal: member card has a drawn cross-section', modal.indexOf('Reinforced column cross-section') !== -1);
@@ -371,6 +427,10 @@ console.log('\n== Columns route (Piece 2: list + member modal) ==');
   check('columns settings: gravity-only wind note shown', sheetHTML().indexOf('gravity-only') !== -1);
   check('columns settings: must-verify flagged', sheetHTML().indexOf('Must verify') !== -1);
   closeTopSheet();
+  // Stage C: clear the selection so later blocks start clean.
+  const rc = renderRouteCtx('app/project/:id/columns', 'p-flag');
+  rc.root.querySelector('[data-member="' + colKey + '"]').click();
+  check('columns panel: selection cleared', panelHTML(rc.root).indexOf('Nothing selected') !== -1);
 }
 
 console.log('\n== Slabs route (Phase C) ==');
@@ -408,7 +468,13 @@ console.log('\n== Slabs route (Phase C) ==');
   r.root.querySelector('[data-filter="ground-bearing"]').click();
   check('slabs modal: Ground-bearing filter lists the ground-bearing panels', r.root.querySelectorAll('[data-member]').length === 18);
   r.root.querySelector('[data-filter="failed"]').click();
-  r.root.querySelector('.a2s-worst-row').click();
+  const worstRow = r.root.querySelector('.a2s-worst-row');
+  const slabKey = worstRow.getAttribute('data-member');
+  worstRow.click();
+  check('slabs panel: worst row opens the slab in the panel, not a modal', openSheets().length === 0 && panelHTML(r.root).indexOf('Slab S2') !== -1);
+  check('slabs panel: panel offers Open full calculation', panelHTML(r.root).indexOf('Open full calculation') !== -1);
+  r.root.querySelector('[data-wb-open-member]').click();
+  const rm = renderRouteCtx('app/project/:id/slabs', 'p-flag');
   check('slabs modal: worst row opens the slab modal', openSheets().length === 1);
   check('slabs modal: plan svg drawn', sheetHTML().indexOf('Slab plan') !== -1);
   check('slabs modal: strip section svgs drawn', sheetHTML().indexOf('Slab strip section') !== -1);
@@ -420,7 +486,7 @@ console.log('\n== Slabs route (Phase C) ==');
   // Fix-it applies (the engineer name is saved from the beams
   // section) and the modal reopens on the fresh member.
   sheetEl().querySelector('[data-fix]').click();
-  check('slabs fix: toast confirms the loads re-run', r.toasts.some(function (t) { return t.indexOf('loads re-run') !== -1; }));
+  check('slabs fix: toast confirms the loads re-run', rm.toasts.some(function (t) { return t.indexOf('loads re-run') !== -1; }));
   check('slabs fix: modal reopens on the fresh member', openSheets().length === 1);
   closeTopSheet();
   // The thicken fix raised the slab thickness — restore 150 mm and
@@ -439,6 +505,10 @@ console.log('\n== Slabs route (Phase C) ==');
   check('slabs settings: must-verify flagged', sheetHTML().indexOf('Must verify') !== -1);
   check('slabs settings: layout fields are NOT duplicated here', sheetHTML().indexOf('Max span') === -1);
   closeTopSheet();
+  // Stage C: clear the selection so later blocks start clean.
+  const rs = renderRouteCtx('app/project/:id/slabs', 'p-flag');
+  rs.root.querySelector('[data-member="' + slabKey + '"]').click();
+  check('slabs panel: selection cleared', panelHTML(rs.root).indexOf('Nothing selected') !== -1);
 }
 
 console.log('\n== Footings route (Phase D) — blocked, no bearing pressure ==');
@@ -565,11 +635,19 @@ console.log('\n== Lateral route (Phase H3) ==');
   const r2 = renderRouteCtx('app/project/:id/lateral', 'p-flag');
   check('lateral wall: designated wall is listed as a row', r2.root.querySelectorAll('[data-wall-card]').length === 1);
   r2.root.querySelector('[data-wall-card]').click();
+  check('lateral wall: wall row opens the wall in the panel, not a modal', openSheets().length === 0 && panelHTML(r2.root).indexOf('Shear wall WALL-0-3') !== -1);
+  check('lateral wall: panel offers Open full calculation', panelHTML(r2.root).indexOf('Open full calculation') !== -1);
+  r2.root.querySelector('[data-wb-open-member]').click();
+  renderRouteCtx('app/project/:id/lateral', 'p-flag');
   check('lateral wall: wall row opens the shear-wall modal', openSheets().length === 1);
   check('lateral wall: modal shows the wall checks', sheetHTML().indexOf('✓ PASS') !== -1 || sheetHTML().indexOf('✗ FAIL') !== -1);
   check('lateral wall: modal shows the traced steps', sheetHTML().indexOf('Full steps') !== -1);
   check('lateral wall: modal names the end-zone steel', sheetHTML().indexOf('end-zone steel') !== -1);
   closeTopSheet();
+  // Stage C: clear the selection (tap the wall row again) before
+  // the designation is reset — after the reset the wall is gone.
+  r2.root.querySelector('[data-wall-card]').click();
+  check('lateral wall: selection cleared', panelHTML(r2.root).indexOf('Nothing selected') !== -1);
   // Reset the wind, Sb and designation the test set.
   const wallReset = A2S.store.getProject('p-flag');
   wallReset.analysis.designSettings = savedDS;
@@ -611,7 +689,12 @@ console.log('\n== Footings route (Phase D) — live at the 150 kN/m² test beari
   check('footings live modal: rows are bound (5 worst + 0 failing)', r.root.querySelectorAll('[data-member]').length === 5);
   r.root.querySelector('[data-filter="all"]').click();
   check('footings live modal: All filter lists all 22 footings', r.root.querySelectorAll('[data-member]').length === 27, 'got ' + r.root.querySelectorAll('[data-member]').length);
+  const footKey = r.root.querySelector('.a2s-worst-row').getAttribute('data-member');
   r.root.querySelector('.a2s-worst-row').click();
+  check('footings live panel: worst row opens the footing in the panel, not a modal', openSheets().length === 0 && panelHTML(r.root).indexOf('Footing C9') !== -1);
+  check('footings live panel: panel offers Open full calculation', panelHTML(r.root).indexOf('Open full calculation') !== -1);
+  r.root.querySelector('[data-wb-open-member]').click();
+  renderRouteCtx('app/project/:id/footings', 'p-flag');
   check('footings live modal: worst row opens the footing modal', openSheets().length === 1);
   check('footings live modal: worst footing is C9', sheetHTML().indexOf('Footing C9') !== -1);
   check('footings live modal: card draws the plan with bars', sheetHTML().indexOf('Pad footing plan') !== -1);
@@ -626,6 +709,10 @@ console.log('\n== Footings route (Phase D) — live at the 150 kN/m² test beari
   r.root.querySelector('[data-proposal-open]').click();
   check('footings live modal: proposal totals show the before/after', sheetHTML().indexOf('3771.8') !== -1 && sheetHTML().indexOf('4471.6') !== -1);
   closeTopSheet();
+  // Stage C: clear the selection so later blocks start clean.
+  const rf = renderRouteCtx('app/project/:id/footings', 'p-flag');
+  rf.root.querySelector('[data-member="' + footKey + '"]').click();
+  check('footings live panel: selection cleared', panelHTML(rf.root).indexOf('Nothing selected') !== -1);
 }
 
 console.log('\n== Footings route (Phase D) — assumed bearing pressure is flagged ==');
@@ -698,7 +785,12 @@ console.log('\n== Stairs route (Phase E) — live at the 3000 mm test storey hei
 {
   const r = renderRouteCtx('app/project/:id/stairs', 'p-flag');
   check('stairs live modal: rows are bound (3 worst + 2 failing on this floor)', r.root.querySelectorAll('[data-member]').length === 5, 'got ' + r.root.querySelectorAll('[data-member]').length);
+  const stairKey = r.root.querySelector('.a2s-worst-row').getAttribute('data-member');
   r.root.querySelector('.a2s-worst-row').click();
+  check('stairs live panel: worst row opens the stair in the panel, not a modal', openSheets().length === 0 && panelHTML(r.root).indexOf('Stair ST1-F1') !== -1);
+  check('stairs live panel: panel offers Open full calculation', panelHTML(r.root).indexOf('Open full calculation') !== -1);
+  r.root.querySelector('[data-wb-open-member]').click();
+  renderRouteCtx('app/project/:id/stairs', 'p-flag');
   check('stairs live modal: worst row opens the stair modal', openSheets().length === 1);
   check('stairs live modal: card draws the stair side elevation', sheetHTML().indexOf('Side elevation') !== -1);
   check('stairs live modal: card draws the waist cross-section', sheetHTML().indexOf('1 m strip cross-section') !== -1);
@@ -714,6 +806,10 @@ console.log('\n== Stairs route (Phase E) — live at the 3000 mm test storey hei
   check('stairs live settings: engineer name field present', sheetHTML().indexOf('Engineer name') !== -1);
   check('stairs live settings: must-verify flagged', sheetHTML().indexOf('Must verify') !== -1);
   closeTopSheet();
+  // Stage C: clear the selection so later blocks start clean.
+  const rst = renderRouteCtx('app/project/:id/stairs', 'p-flag');
+  rst.root.querySelector('[data-member="' + stairKey + '"]').click();
+  check('stairs live panel: selection cleared', panelHTML(rst.root).indexOf('Nothing selected') !== -1);
 }
 {
   // Reset to the bearing-only settings the later sections expect.
@@ -815,7 +911,12 @@ console.log('\n== Roof route (Phase F) — live at pitch 22.5 deg ==');
     if (k.indexOf('roof-purlin:') === 0) purlin = b;
   });
   check('roof live modal: AP1 row is listed', !!ap1);
+  const ap1Key = ap1.getAttribute('data-member');
   ap1.click();
+  check('roof live panel: member row opens the member in the panel, not a modal', openSheets().length === 0 && panelHTML(r.root).indexOf('Truss member AP1') !== -1);
+  check('roof live panel: panel offers Open full calculation', panelHTML(r.root).indexOf('Open full calculation') !== -1);
+  r.root.querySelector('[data-wb-open-member]').click();
+  renderRouteCtx('app/project/:id/roof', 'p-flag');
   check('roof live modal: member row opens the member modal', openSheets().length === 1);
   check('roof live modal: worst ratio shown', sheetHTML().indexOf('0.989') !== -1);
   check('roof live modal: checks table has PASS/FAIL words', sheetHTML().indexOf('✓ PASS') !== -1);
@@ -823,13 +924,21 @@ console.log('\n== Roof route (Phase F) — live at pitch 22.5 deg ==');
   check('roof live modal: edit form present', sheetHTML().indexOf('Edit this member') !== -1);
   closeTopSheet();
   check('roof live modal: a purlin row is listed', !!purlin);
+  const purlinKey = purlin.getAttribute('data-member');
   purlin.click();
+  check('roof live panel: purlin row opens the purlin in the panel, not a modal', openSheets().length === 0 && panelHTML(r.root).indexOf('Purlin at joint') !== -1);
+  r.root.querySelector('[data-wb-open-member]').click();
+  renderRouteCtx('app/project/:id/roof', 'p-flag');
   check('roof live modal: purlin row opens the purlin modal', openSheets().length === 1);
   check('roof live modal: purlin modal has the purlin checks', sheetHTML().indexOf('Purlin at joint') !== -1 && (sheetHTML().indexOf('✓ PASS') !== -1 || sheetHTML().indexOf('✗ FAIL') !== -1));
   closeTopSheet();
   r.root.querySelector('[data-roof-settings]').click();
   check('roof live settings: must-verify flagged', sheetHTML().indexOf('Must verify') !== -1);
   closeTopSheet();
+  // Stage C: clear the selection so later blocks start clean.
+  const rr = renderRouteCtx('app/project/:id/roof', 'p-flag');
+  rr.root.querySelector('[data-member="' + purlinKey + '"]').click();
+  check('roof live panel: selection cleared', panelHTML(rr.root).indexOf('Nothing selected') !== -1);
   // Reset to the bearing-only settings the Loads section expects.
   flagship.analysis.designSettings = { bearingPressure: 150, bearingSource: 'soil-report', bearingSourceNote: 'TEST INPUT' };
   A2S.store.saveProject(flagship);
@@ -887,17 +996,29 @@ console.log('\n== Loads route (Phase B updates) ==');
     if (!beamRow && k.indexOf('beam:') === 0) beamRow = b;
     if (!panelRow && k.indexOf('panel:') === 0) panelRow = b;
   });
+  const colKey = colRow.getAttribute('data-take');
   colRow.click();
+  check('loads: column row opens the column in the panel, not a modal', openSheets().length === 0 && panelHTML(r.root).indexOf('— Loads') !== -1 && panelHTML(r.root).indexOf('Service load') !== -1);
+  check('loads: column panel offers Open full calculation', panelHTML(r.root).indexOf('Open full calculation') !== -1);
+  r.root.querySelector('[data-wb-open-member]').click();
+  renderRouteCtx('app/project/:id/loads', 'p-flag');
   check('loads: column row opens the column modal', openSheets().length === 1);
   check('loads: non-reducible Qk shown on column cards', sheetHTML().indexOf('non-reducible') !== -1);
   check('loads: column modal shows how it was worked out', sheetHTML().indexOf('How was this worked out?') !== -1);
   closeTopSheet();
   beamRow.click();
+  check('loads: beam row opens the beam in the panel, not a modal', openSheets().length === 0 && panelHTML(r.root).indexOf('— Loads') !== -1 && panelHTML(r.root).indexOf('Reaction L (service)') !== -1);
+  r.root.querySelector('[data-wb-open-member]').click();
+  renderRouteCtx('app/project/:id/loads', 'p-flag');
   check('loads: beam row opens the beam modal', openSheets().length === 1);
   check('loads: beam modal shows the reactions', sheetHTML().indexOf('Reaction L (service)') !== -1);
   check('loads: beam modal states the pattern loading', sheetHTML().indexOf('Pattern loading') !== -1);
   closeTopSheet();
+  const panelKey = panelRow.getAttribute('data-take');
   panelRow.click();
+  check('loads: panel row opens the panel in the properties panel, not a modal', openSheets().length === 0 && panelHTML(r.root).indexOf('Panel ') !== -1 && panelHTML(r.root).indexOf('Panel service load') !== -1);
+  r.root.querySelector('[data-wb-open-member]').click();
+  renderRouteCtx('app/project/:id/loads', 'p-flag');
   check('loads: panel row opens the panel modal', openSheets().length === 1);
   check('loads: panel modal shows the panel service load', sheetHTML().indexOf('Panel service load') !== -1);
   closeTopSheet();
@@ -915,6 +1036,10 @@ console.log('\n== Loads route (Phase B updates) ==');
   const freshLoads = A2S.store.getProject('p-flag');
   freshLoads.analysis.confirmation = prevConf;
   A2S.store.saveProject(freshLoads);
+  // Stage C: clear the selection so later blocks start clean.
+  const rl = renderRouteCtx('app/project/:id/loads', 'p-flag');
+  rl.root.querySelector('[data-take="' + panelKey + '"]').click();
+  check('loads: selection cleared', panelHTML(rl.root).indexOf('Nothing selected') !== -1);
 }
 
 console.log('\n== Detailing route (Phase H2) ==');
@@ -931,18 +1056,18 @@ console.log('\n== Detailing route (Phase H2) ==');
   check('detailing: BBS totals card present', html.indexOf('Bar bending schedule — whole project') !== -1);
   check('detailing: totals show total steel in kg', html.indexOf('Total steel') !== -1 && html.indexOf('kg') !== -1);
   check('detailing: totals table has bar sizes', html.indexOf('R8') !== -1 && html.indexOf('Y16') !== -1);
-  check('detailing: bar marks are drawn (floor-prefixed)', html.indexOf('F0-') !== -1);
+  check('detailing: bar marks live in the sheet modal, not on the list page', html.indexOf('F0-') === -1);
   check('detailing: FAILED members are flagged in words', html.indexOf('✗ FAILED') !== -1);
-  check('detailing: TO CONFIRM lines are flagged in words', html.indexOf('TO CONFIRM') !== -1);
-  check('detailing: detail sheets are drawn (beam elevation SVG)', html.indexOf('Detail sheet') !== -1 && html.indexOf('<svg') !== -1);
-  check('detailing: curtailment is dimensioned on a beam sheet', html.indexOf('0.25L') !== -1);
+  check('detailing: TO CONFIRM lines live in the sheets, not on the list page', html.indexOf('TO CONFIRM') === -1);
+  check('detailing: sheet rows are listed (member, verdict, weight, bar lines)', html.indexOf('data-detail-sheet=') !== -1 && html.indexOf('bar line(s)') !== -1);
+  check('detailing: no sheet is drawn inline on the list page (sheets live in the modal)', html.indexOf('Detail sheet') === -1);
   check('detailing: notes card tells the engineer to read before cutting steel', html.indexOf('read before cutting steel') !== -1);
   check('detailing: hanger-bar note present', html.indexOf('hanger bars') !== -1);
   check('detailing: stairs-blocked note present (no invented stair steel)', html.indexOf('Stairs blocked') !== -1);
   check('detailing: floor tabs present (whole + named floors)', html.indexOf('Whole project') !== -1 && html.indexOf('Ground floor') !== -1);
   check('detailing: member-type tabs present', html.indexOf('Beams (') !== -1 && html.indexOf('Columns (') !== -1 && html.indexOf('Slabs (') !== -1);
-  check('detailing: Expand all / Collapse all buttons present', html.indexOf('Expand all') !== -1 && html.indexOf('Collapse all') !== -1);
-  check('detailing: print button present with the expand-first warning', html.indexOf('Print / Save as PDF') !== -1 && html.indexOf('expand the sheets you want') !== -1);
+  check('detailing: Expand all / Collapse all are gone (nothing to expand on the list page)', html.indexOf('Expand all') === -1 && html.indexOf('Collapse all') === -1);
+  check('detailing: print button present, printing the filtered selection', html.indexOf('Print / Save as PDF') !== -1 && html.indexOf('prints the filtered selection') !== -1);
   check('detailing: no fake PDF — the print note names Save as PDF from the browser dialog', html.indexOf('Save as PDF') !== -1);
   check('detailing: link to the CSV export present', html.indexOf('Download the BBS as CSV') !== -1);
   check('detailing: Continue to Report', html.indexOf('Continue to Report') !== -1);
@@ -962,6 +1087,31 @@ console.log('\n== Detailing route (Phase H2) ==');
   check('export: BBS CSV card present', exportHtml.indexOf('Bar bending schedule (CSV)') !== -1);
   check('export: BBS CSV file named .csv, never .pdf', exportHtml.indexOf('-bbs.csv') !== -1);
   check('export: detail-sheets print card present', exportHtml.indexOf('Detail sheets (print)') !== -1);
+  // Stage C: a sheet row opens ONE sheet in a modal (§3.10).
+  const rd = renderRouteCtx('app/project/:id/detailing', 'p-flag');
+  const sheetRows = rd.root.querySelectorAll('[data-detail-sheet]');
+  check('detailing: sheet rows listed (200+ sheets)', sheetRows.length > 200, 'got ' + sheetRows.length);
+  let beamSheet = null;
+  sheetRows.forEach(function (b) { if (!beamSheet && b.getAttribute('data-detail-sheet').indexOf('beam|') === 0) beamSheet = b; });
+  check('detailing: a beam sheet row is listed', !!beamSheet);
+  beamSheet.click();
+  check('detailing: sheet row opens ONE sheet in a modal', openSheets().length === 1);
+  check('detailing: sheet modal has the SVG drawing', sheetHTML().indexOf('<svg') !== -1);
+  check('detailing: sheet modal has the bar lines', sheetHTML().indexOf('a2s-bbs-line') !== -1);
+  check('detailing: sheet modal has bar marks (floor-prefixed)', sheetHTML().indexOf('F0-') !== -1);
+  check('detailing: curtailment is dimensioned on a beam sheet', sheetHTML().indexOf('0.25L') !== -1);
+  check('detailing: sheet modal has a Print this sheet button', sheetHTML().indexOf('Print this sheet') !== -1);
+  // Print this sheet is action 0 (close:false) — it fills the print
+  // area and keeps the modal open; Close is action 1.
+  sheetEl().querySelector('[data-modal-act="0"]').click();
+  check('detailing: Print this sheet fills the print area', printAreaHTML().indexOf('<svg') !== -1);
+  check('detailing: Print this sheet keeps the modal open', openSheets().length === 1);
+  sheetEl().querySelector('[data-modal-act="1"]').click();
+  check('detailing: sheet modal closes', openSheets().length === 0);
+  // List-page print prints the filtered selection (whole project).
+  rd.root.querySelector('[data-print]').click();
+  check('detailing: list-page print fills the print area with the filtered selection', printAreaHTML().indexOf('Detail sheet') !== -1 && printAreaHTML().indexOf('break-after:page') !== -1);
+  check('detailing: list-page print includes the TO CONFIRM lines', printAreaHTML().indexOf('TO CONFIRM') !== -1);
 }
 
 console.log('\n== Examples page (Issue 1: thumbnails + storey badges) ==');
@@ -1322,14 +1472,27 @@ console.log('\n== Workbench shell (Stage A: ribbon, tree, panel, status, command
   const e3 = renderNav('app/project/:id/editor', 'p-shell');
   check('shell cmd: B17 lands in the properties panel on Ground', e3.html.indexOf('Beam B17') !== -1 && e3.html.indexOf('Ground') !== -1);
 
-  // Tree row B17: navigates to Beams, then the beams page opens the
-  // member modal on first paint.
+  // Tree row B17: navigates to Beams, then the beams page opens
+  // B17 in the properties panel (Stage C — panel first, the modal
+  // is the expanded view reached from the panel).
   const e4 = renderNav('app/project/:id/editor', 'p-shell');
   e4.root.querySelector('[data-wb-member="beam:0:B17"]').click();
   check('shell tree: B17 row navigates to Beams', e4.navs.indexOf('#/app/project/p-shell/beams') !== -1);
   const b2 = renderNav('app/project/:id/beams', 'p-shell');
+  // The panel on first paint comes from the initial render (the
+  // stub parser never fills a parsed element's innerHTML), so read
+  // it from the raw page HTML from the panel marker on.
+  const b2Panel = b2.html.slice(b2.html.indexOf('data-wb-panel-body'));
+  check('shell tree: beams page opens B17 in the panel, not a modal', openSheets().length === 0 && b2Panel.indexOf('Beam B17') !== -1);
+  check('shell tree: panel offers Open full calculation', b2Panel.indexOf('Open full calculation') !== -1);
+  b2.root.querySelector('[data-wb-open-member]').click();
+  renderNav('app/project/:id/beams', 'p-shell');
   check('shell tree: beams page opens the B17 modal', openSheets().length === 1 && sheetHTML().indexOf('B17 — Beam') !== -1, 'sheets ' + openSheets().length);
   closeTopSheet();
+  // Stage C: clear the selection so later blocks start clean.
+  const b3 = renderNav('app/project/:id/beams', 'p-shell');
+  b3.root.querySelector('[data-member="beam:0:B17"]').click();
+  check('shell tree: selection cleared', panelHTML(b3.root).indexOf('Nothing selected') !== -1);
   A2S.store.deleteProject('p-shell');
 }
 
@@ -1490,6 +1653,142 @@ console.log('\n== Design conditions picker (Stage B: approach + settings) ==');
   A2S.store.deleteProject('p-cond');
 }
 
-console.log('\n' + passes + ' passed, ' + failures + ' failed.');
-if (failures) { console.log('UI SMOKE TEST FAILED'); process.exit(1); }
-console.log('ALL UI SMOKE CHECKS PASSED');
+console.log('\n== Stage C coverage (panel-first, report, export, samples) ==');
+{
+  // p-flag was deleted by the Dashboard block — build a fresh
+  // flagship clone for this block (bearing-only settings, as the
+  // earlier member blocks used).
+  const cf = JSON.parse(JSON.stringify(A2S.data.EXAMPLES[0]));
+  cf.id = 'p-stagec-flag'; delete cf.builtin;
+  const cst = A2S.analysis.defaultSettings(3);
+  cst.floorUses = ['parking-F', 'dwelling', 'dwelling'];
+  cst.stairUse = 'shared-stair';
+  cst.roof = { deadBuildUp: 4.6, access: false };
+  cf.analysis = { settings: cst };
+  cf.analysis.designSettings = { bearingPressure: 150, bearingSource: 'soil-report', bearingSourceNote: 'TEST INPUT' };
+  A2S.store.saveProject(cf);
+  // --- Conditions picker from the properties panel (Stage C) ---
+  const cb = renderRouteCtx('app/project/:id/beams', 'p-stagec-flag');
+  cb.root.querySelectorAll('[data-member]')[0].click();
+  check('stageC: panel has a Design conditions button with a member selected', !!cb.root.querySelector('[data-wb-conditions]'));
+  cb.root.querySelector('[data-wb-conditions]').click();
+  check('stageC: conditions picker opens from the properties panel', openSheets().length === 1 && sheetHTML().indexOf('Design conditions') !== -1);
+  closeTopSheet();
+  check('stageC: picker closes', openSheets().length === 0);
+  // Status bar shows the approach in force on a member page.
+  const cbStatus = cb.html.slice(cb.html.indexOf('data-wb-status'));
+  check('stageC: status bar shows the approach in force on the Beams page', cbStatus.indexOf('Approach Main frame only 0/19') !== -1);
+  // Ribbon conditions on the Roof page too.
+  const cr = renderRouteCtx('app/project/:id/roof', 'p-stagec-flag');
+  cr.root.querySelector('[data-wb-tab="Design"]').click();
+  const rbtn = cr.root.querySelector('[data-wb-act="design-conditions"]');
+  check('stageC: Design tab has the Design conditions tool on Roof', !!rbtn);
+  rbtn.click();
+  check('stageC: conditions picker opens from the ribbon on Roof', openSheets().length === 1);
+  closeTopSheet();
+  // Clear the beam selection.
+  const cb2 = renderRouteCtx('app/project/:id/beams', 'p-stagec-flag');
+  cb2.root.querySelectorAll('[data-member]')[0].click();
+  check('stageC: selection cleared', panelHTML(cb2.root).indexOf('Nothing selected') !== -1);
+
+  // --- Report: collapsed phases + warnings filter (Stage C) ---
+  const rp = renderRouteCtx('app/project/:id/report', 'p-stagec-flag');
+  const phases = rp.root.querySelectorAll('details[data-report-phase]');
+  check('stageC: report has collapsed phase sections', phases.length >= 5, 'got ' + phases.length);
+  check('stageC: phase sections are collapsed by default', phases.every(function (d) { return !d.open; }));
+  check('stageC: report keeps the approach line', rp.html.indexOf('Design approach in force:') !== -1);
+  check('stageC: report keeps the Transfer proposal row', rp.html.indexOf('Transfer proposal') !== -1);
+  const allWarns = rp.root.querySelectorAll('[data-report-warn]');
+  const nFail = rp.root.querySelectorAll('[data-report-warn="fail"]').length;
+  const nWarn = rp.root.querySelectorAll('[data-report-warn="warn"]').length;
+  check('stageC: warnings list has both failures and warnings', nFail > 0 && nWarn > 0, 'fail ' + nFail + ' warn ' + nWarn);
+  check('stageC: warnings filter buttons show counts', rp.html.indexOf('All (' + allWarns.length + ')') !== -1 && rp.html.indexOf('Failures (' + nFail + ')') !== -1 && rp.html.indexOf('Warnings (' + nWarn + ')') !== -1);
+  rp.root.querySelector('[data-report-warn-filter="failures"]').click();
+  check('stageC: Failures filter shows only failures', rp.root.querySelectorAll('[data-report-warn]').length === nFail && rp.root.querySelectorAll('[data-report-warn="warn"]').length === 0);
+  rp.root.querySelector('[data-report-warn-filter="warnings"]').click();
+  check('stageC: Warnings filter shows only warnings', rp.root.querySelectorAll('[data-report-warn]').length === nWarn && rp.root.querySelectorAll('[data-report-warn="fail"]').length === 0);
+  rp.root.querySelector('[data-report-warn-filter="all"]').click();
+  check('stageC: All filter restores the full list', rp.root.querySelectorAll('[data-report-warn]').length === allWarns.length);
+  // Print expands the collapsed phases.
+  rp.root.querySelector('[data-print]').click();
+  check('stageC: print expands every phase section', rp.root.querySelectorAll('details[data-report-phase]').every(function (d) { return !!d.open; }));
+
+  // --- Export picker (Stage C) ---
+  const ex = renderRouteCtx('app/project/:id/export', 'p-stagec-flag');
+  check('stageC: six downloadable cards, one Download… each', ex.root.querySelectorAll('[data-export-open]').length === 6, 'got ' + ex.root.querySelectorAll('[data-export-open]').length);
+  check('stageC: each downloadable card has one ⓘ button', ex.root.querySelectorAll('[data-export-info]').length === 6, 'got ' + ex.root.querySelectorAll('[data-export-info]').length);
+  check('stageC: no old per-card whole/floor download buttons', ex.html.indexOf('data-export=') === -1);
+  check('stageC: Detail sheets and Printable report stay navigation cards', ex.html.indexOf('Open the Detailing page') !== -1 && ex.html.indexOf('Open the Report page') !== -1);
+  check('stageC: PRELIMINARY warning kept', ex.html.indexOf('PRELIMINARY') !== -1);
+  // ⓘ modal.
+  ex.root.querySelector('[data-export-info="ifc"]').click();
+  check('stageC: ⓘ opens the what-is-in-the-file modal', openSheets().length === 1 && sheetHTML().indexOf('Contains:') !== -1 && sheetHTML().indexOf('Does NOT contain:') !== -1);
+  closeTopSheet();
+  // Scope modal (SAF — has the version select).
+  ex.root.querySelector('[data-export-open="saf"]').click();
+  check('stageC: Download… opens the scope modal', openSheets().length === 1 && sheetHTML().indexOf('Whole project') !== -1);
+  check('stageC: scope modal offers one floor per button', sheetHTML().indexOf('Ground floor only') !== -1);
+  check('stageC: SAF scope modal has the version select', !!sheetEl().querySelector('[data-export-saf-version]'));
+  check('stageC: scope modal has the status line', sheetHTML().indexOf('Choose a scope to download.') !== -1);
+  closeTopSheet();
+
+  // --- Print CSS (Stage C) ---
+  var styleText = '';
+  (headEl.children || []).forEach(function (c) { if (c.tagName === 'STYLE') styleText += c.textContent || ''; });
+  check('stageC: print-area rules in the injected CSS', styleText.indexOf('#a2s-print-area') !== -1 && styleText.indexOf('a2s-printing') !== -1);
+
+  // --- Flagship + six samples (Stage C) ---
+  // Real-phone 390px touch is still owed; the harness covers the
+  // panel-first logic on every sample.
+  A2S.data.EXAMPLES.forEach(function (sample, i) {
+    if (i === 0) return;
+    const c = JSON.parse(JSON.stringify(sample));
+    c.id = 'p-stagec-' + i; delete c.builtin;
+    const n = c.storeys.length;
+    const st = A2S.analysis.defaultSettings(n);
+    st.floorUses = c.storeys.map(function () { return 'dwelling'; });
+    st.stairUse = 'shared-stair';
+    st.roof = { deadBuildUp: 4.6, access: false };
+    c.analysis = { settings: st };
+    A2S.store.saveProject(c);
+    const sb = renderRouteCtx('app/project/:id/beams', c.id);
+    const srows = sb.root.querySelectorAll('[data-member]');
+    check('stageC: sample ' + sample.name + ' renders beams rows', srows.length > 0, 'got ' + srows.length);
+    const skey = srows[0].getAttribute('data-member');
+    srows[0].click();
+    check('stageC: sample ' + sample.name + ' row opens the panel, not a modal', openSheets().length === 0 && panelHTML(sb.root).length > 0);
+    sb.root.querySelector('[data-member="' + skey + '"]').click();
+    const sd = renderRouteCtx('app/project/:id/detailing', c.id);
+    check('stageC: sample ' + sample.name + ' renders detailing rows', sd.root.querySelectorAll('[data-detail-sheet]').length > 0);
+    A2S.store.deleteProject(c.id);
+  });
+
+  // --- Real download (Stage C) ---
+  // The export runs on a 60 ms timer and the anchor is removed
+  // after 600 ms — stub URL, click Whole project, and check the
+  // anchor in the delayed summary (250 ms).
+  globalThis.URL = { createObjectURL: function () { return 'blob:fake'; }, revokeObjectURL: function () {} };
+  const rx = renderRouteCtx('app/project/:id/export', 'p-stagec-flag');
+  rx.root.querySelector('[data-export-open="ifc"]').click();
+  check('stageC: IFC Download… opens the scope modal', openSheets().length === 1 && sheetHTML().indexOf('Whole project') !== -1);
+  const scopeBtn = sheetEl().querySelector('[data-export-scope="whole"]');
+  scopeBtn.click();
+  check('stageC: scope click disables the button while it runs', scopeBtn.disabled === true);
+  check('stageC: scope click shows Preparing… in the status line', sheetEl().querySelector('[data-export-status]').textContent.indexOf('Preparing IFC') !== -1);
+  globalThis.__stageCAnchorCheck = function () {
+    var anchors = bodyEl.children.filter(function (c) { return c.tagName === 'A' && c.download; });
+    check('stageC: real IFC download — anchor carries the whole-project file name', anchors.length >= 1 && anchors[anchors.length - 1].download.indexOf('-whole.ifc') !== -1, 'got ' + anchors.map(function (a) { return a.download; }).join(','));
+    check('stageC: scope modal closes after a successful download', openSheets().length === 0);
+    check('stageC: project marked Exported', A2S.store.getProject('p-stagec-flag').status === 'Exported');
+    A2S.store.deleteProject('p-stagec-flag');
+  };
+}
+
+// The export download above runs on a timer — wait for it before
+// the final tally, or the anchor check would run after the summary.
+setTimeout(function () {
+  if (globalThis.__stageCAnchorCheck) globalThis.__stageCAnchorCheck();
+  console.log('\n' + passes + ' passed, ' + failures + ' failed.');
+  if (failures) { console.log('UI SMOKE TEST FAILED'); process.exit(1); }
+  console.log('ALL UI SMOKE CHECKS PASSED');
+}, 300);
