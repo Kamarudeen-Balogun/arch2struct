@@ -175,6 +175,25 @@ eq(flagXlsx.sheets['Project'].length, 11, 'flagship SAF: Project sheet has 11 ro
 check(flagXlsx.sheets['Project'].some(function (r) { return r[0] === 'Name' && r[1] === flag.project.name; }), 'flagship SAF: Project Name is the project name');
 eq(flagXlsx.sheets['Model'].length, 20, 'flagship SAF: Model sheet has 20 rows');
 eq(flagXlsx.sheets['Model'].filter(function (r) { return r[0] === 'SAF Version'; })[0][1], '2.0.0', 'flagship SAF: Model sheet says SAF Version 2.0.0 (ProtaStructure importer is labelled 2.0.0; headers identical in 2.0.0/2.1.0)');
+// SAF version picker (Export page): 2.1.0 declares 2.1.0, an unknown
+// version falls back to 2.0.0, and the two files are identical except
+// the Model SAF Version row.
+var saf210 = saf.buildSAF(flag.project, flag.layouts, flag.loads, flag.design, { prefs: prefs, safVersion: '2.1.0' });
+var wb210 = xlsx.parseWorkbook(saf210.bytes, inflateRawSync);
+eq(wb210.sheets['Model'].filter(function (r) { return r[0] === 'SAF Version'; })[0][1], '2.1.0', 'flagship SAF: safVersion 2.1.0 declares SAF Version 2.1.0');
+var safBad = saf.buildSAF(flag.project, flag.layouts, flag.loads, flag.design, { prefs: prefs, safVersion: '3.0.0' });
+var wbBad = xlsx.parseWorkbook(safBad.bytes, inflateRawSync);
+eq(wbBad.sheets['Model'].filter(function (r) { return r[0] === 'SAF Version'; })[0][1], '2.0.0', 'flagship SAF: unknown safVersion falls back to 2.0.0');
+var onlyVersionDiffers = true;
+Object.keys(flagXlsx.sheets).forEach(function (s) {
+  var a = flagXlsx.sheets[s], b = wb210.sheets[s];
+  if (a.length !== b.length) { onlyVersionDiffers = false; return; }
+  a.forEach(function (row, i) {
+    if (s === 'Model' && row[0] === 'SAF Version') return;
+    if (JSON.stringify(row) !== JSON.stringify(b[i])) onlyVersionDiffers = false;
+  });
+});
+check(onlyVersionDiffers, 'flagship SAF: 2.0.0 and 2.1.0 files are identical except the Model SAF Version row');
 check(flagXlsx.sheets['Model'].some(function (r) { return r[0] === 'LCS of cross-section' && r[1] === 'ZYX'; }), 'flagship SAF: Model sheet LCS of cross-section is ZYX');
 check(flagXlsx.sheets['Model'].some(function (r) { return r[0] === 'National code' && r[1] === 'EC-Standard-EN'; }), 'flagship SAF: Model sheet National code is EC-Standard-EN (official example value)');
 check(flagXlsx.sheets['Model'].some(function (r) { return r[0] === 'Source application' && r[1] === 'Arch2Struct'; }), 'flagship SAF: Model sheet Source application is Arch2Struct');

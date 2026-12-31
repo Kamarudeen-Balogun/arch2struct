@@ -21,10 +21,13 @@
  *                             National code / Ignored objects /
  *                             Ignored groups / Id (property name col A,
  *                             value col B). Declares SAF Version 2.0.0
- *                             (ProtaStructure's importer is labelled
- *                             2.0.0; the 2.0.0/2.1.0 examples carry
- *                             identical headers, so the file is valid
- *                             for both). System of units Metric,
+ *                             by default (ProtaStructure's importer is
+ *                             labelled 2.0.0); the Export page offers a
+ *                             2.0.0 / 2.1.0 picker (opts.safVersion) —
+ *                             the 2.0.0/2.1.0 examples carry identical
+ *                             headers, so the file content is the same
+ *                             and only the declared version changes.
+ *                             System of units Metric,
  *                             Global coordinate system Z vertical,
  *                             LCS of cross-section ZYX,
  *                             National code EC-Standard-EN (the official
@@ -191,6 +194,11 @@
     if (!A2S.xlsx || !A2S.xlsx.buildWorkbook) throw new Error('The .xlsx writer is not loaded (js/xlsx.js).');
     opts = opts || {};
     var floorIndex = (opts.floorIndex == null) ? null : opts.floorIndex;
+    // SAF version picker (Export page): 2.0.0 by default — an older
+    // reader can reject a file that declares a newer version. Only
+    // the declared version changes; the 2.0.0/2.1.0 examples carry
+    // identical headers, so the file content is the same.
+    var safVersion = (opts.safVersion === '2.1.0' || opts.safVersion === '2.0.0') ? opts.safVersion : '2.0.0';
     var layouts = normLayouts(layoutsByFloor);
     var prefs = opts.prefs || (project && project.prefs) || {};
     var storeys = (project && project.storeys) || [];
@@ -516,7 +524,7 @@
         ['Last update', ''],
         ['Source type', 'Software'],
         ['Source application', 'Arch2Struct'],
-        ['SAF Version', '2.0.0'],
+        ['SAF Version', safVersion],
         ['Source company', ''],
         ['Global coordinate system', 'Z vertical'],
         ['LCS of cross-section', 'ZYX'],

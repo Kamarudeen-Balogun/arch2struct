@@ -5824,6 +5824,7 @@
       '<p>Structural Analysis Format 2.0.0 (saf.guide) — the analytical handoff for ProtaStructure to re-analyse. <strong>Contains:</strong> nodes, curve members (columns, beams, truss chords/diagonals), surface members (slabs), cross-sections, materials (C30 concrete, timber grades), fixed supports at footing bases.</p>' +
       '<p><strong>Does NOT contain:</strong> loads (load cases not verified in this pass — carry the report JSON alongside); stairs; footings as members (their bases are the support nodes); RelConnectsStructuralMember (connectivity is carried by shared node names). <strong>Must-verify:</strong> the concrete E value — check on import into ProtaStructure before relying on it (listed on this page and in the report). Sheet headers are verified against the official SAF example and saf.guide 2.1.0.</p>' +
       '<p class="a2s-muted">Files: ' + esc(base) + '-whole.saf.xlsx' + (multiFloor ? ' · ' + esc(base) + '-ground-floor.saf.xlsx …' : '') + '</p>' +
+      '<p style="margin:8px 0 0"><label>SAF version <select id="a2s-saf-version"><option value="2.0.0" selected>2.0.0 — ProtaStructure and older readers</option><option value="2.1.0">2.1.0</option></select></label> <span class="a2s-muted">The file content is identical in both versions — only the declared version changes.</span></p>' +
       '<div class="a2s-fix-row"><button type="button" class="a2s-btn a2s-btn-primary" data-export="saf" data-floor="whole">Download SAF — whole project</button></div>' + floorButtons('saf') + '</article>' +
       '<article class="a2s-card"><h2 style="margin-top:0">Prota-friendly DXF</h2>' +
       '<p>Axes + column rectangles on one COLUMNS layer, ready for ProtaStructure import. Gridlines run through every column centre-line. <strong>Contains:</strong> axes, columns, beam centrelines on BEAMS-REF (reference only — model beams natively in ProtaStructure). <strong>Does NOT contain:</strong> beams as importable members; slabs, footings or stairs.</p>' +
@@ -5876,9 +5877,11 @@
               if (!A2S.saf || !A2S.saf.buildSAF) throw new Error('The SAF writer is not loaded.');
               if (!run) throw new Error('SAF needs the design to run first — open the Report page and check the design error.');
               name = base + '-' + floorPart + '.saf.xlsx';
-              var saf = A2S.saf.buildSAF(project, layouts, run.loads, run.design, { prefs: prefs, floorIndex: floorIdx });
+              var safVersionEl = rootEl.querySelector('#a2s-saf-version');
+              var safVersion = safVersionEl ? safVersionEl.value : '2.0.0';
+              var saf = A2S.saf.buildSAF(project, layouts, run.loads, run.design, { prefs: prefs, floorIndex: floorIdx, safVersion: safVersion });
               downloadBytes(name, saf.bytes, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-              toast(ctx, 'Downloaded ' + name + ' (' + saf.counts.nodes + ' nodes, ' + (saf.counts.columns + saf.counts.beams + saf.counts.trussMembers) + ' curve members, ' + saf.counts.slabs + ' slabs). ' + saf.omitted.length + ' omission(s) listed on this page.');
+              toast(ctx, 'Downloaded ' + name + ' (SAF ' + safVersion + ', ' + saf.counts.nodes + ' nodes, ' + (saf.counts.columns + saf.counts.beams + saf.counts.trussMembers) + ' curve members, ' + saf.counts.slabs + ' slabs). ' + saf.omitted.length + ' omission(s) listed on this page.');
               project.status = 'Exported';
               saveProject(project);
               btn.disabled = false;
