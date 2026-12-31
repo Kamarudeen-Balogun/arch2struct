@@ -162,7 +162,7 @@ eq(flagXlsx.sheets['StructuralStorey'][0].join('|'), 'Name|Height level [m]|Id',
 eq(flagXlsx.sheets['Project'].length, 9, 'flagship SAF: Project sheet has 9 rows');
 check(flagXlsx.sheets['Project'].some(function (r) { return r[0] === 'Name' && r[1] === flag.project.name; }), 'flagship SAF: Project Name is the project name');
 eq(flagXlsx.sheets['Model'].length, 15, 'flagship SAF: Model sheet has 15 rows');
-eq(flagXlsx.sheets['Model'].filter(function (r) { return r[0] === 'SAF Version'; })[0][1], '2.1.0', 'flagship SAF: Model sheet says SAF Version 2.1.0');
+eq(flagXlsx.sheets['Model'].filter(function (r) { return r[0] === 'SAF Version'; })[0][1], '2.0.0', 'flagship SAF: Model sheet says SAF Version 2.0.0 (ProtaStructure importer is labelled 2.0.0; headers identical in 2.0.0/2.1.0)');
 check(flagXlsx.sheets['Model'].some(function (r) { return r[0] === 'LCS of cross-section' && r[1] === 'ZYX'; }), 'flagship SAF: Model sheet LCS of cross-section is ZYX');
 check(flagXlsx.sheets['Model'].some(function (r) { return r[0] === 'National code' && r[1] === 'EC-BS-EN'; }), 'flagship SAF: Model sheet National code is EC-BS-EN');
 check(flagXlsx.sheets['Model'].some(function (r) { return r[0] === 'Source application' && r[1] === 'Arch2Struct'; }), 'flagship SAF: Model sheet Source application is Arch2Struct');

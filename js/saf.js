@@ -20,9 +20,13 @@
  *                             LCS of cross-section / System of units /
  *                             National code / Ignored objects /
  *                             Ignored groups / Id (property name col A,
- *                             value col B). Declares SAF Version 2.1.0,
- *                             System of units Metric, Global coordinate
- *                             system Z vertical, LCS of cross-section ZYX,
+ *                             value col B). Declares SAF Version 2.0.0
+ *                             (ProtaStructure's importer is labelled
+ *                             2.0.0; the 2.0.0/2.1.0 examples carry
+ *                             identical headers, so the file is valid
+ *                             for both). System of units Metric,
+ *                             Global coordinate system Z vertical,
+ *                             LCS of cross-section ZYX,
  *                             National code EC-BS-EN (the closest valid
  *                             SAF enum for a British-code project; the
  *                             design itself is BS 8110, stated on the
@@ -503,7 +507,7 @@
         ['Level of detail', 'Detailed'],
         ['Source type', 'Software'],
         ['Source application', 'Arch2Struct'],
-        ['SAF Version', '2.1.0'],
+        ['SAF Version', '2.0.0'],
         ['Source company', ''],
         ['Global coordinate system', 'Z vertical'],
         ['LCS of cross-section', 'ZYX'],

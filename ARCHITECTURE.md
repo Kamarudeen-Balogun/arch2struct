@@ -410,14 +410,17 @@ necessity rule in js/engine.js. Test: `node test/dwg-smoke.mjs`.
   imports it usefully is still must-verify. Include a header comment
   stating the file is a proposal, not a design.
 - SAF (`js/saf.js`, `buildSAF(project, layouts, loads, design, {prefs, floorIndex})` → `{bytes, sheets, counts, omitted, mustVerify}`):
-  Structural Analysis Format 2.1.0 (saf.guide) as a real `.xlsx` file —
+  Structural Analysis Format (saf.guide) as a real `.xlsx` file —
   9 sheets, headers copied verbatim from the official SAF example house
-  file (SAF_example_HOUSE_metric_ZYX_210.xlsx) and the saf.guide 2.1.0
+  files (2.0.0 and 2.1.0) and the saf.guide 2.1.0
   spec: Project; Model (Name, Description, Discipline, Level of detail,
-  Source type, Source application Arch2Struct, SAF Version 2.1.0, Global
-  coordinate system Z vertical, LCS of cross-section ZYX, System of units
-  Metric, National code EC-BS-EN — the closest valid SAF enum for a
-  British-code project; the design is BS 8110); StructuralMaterial
+  Source type, Source application Arch2Struct, SAF Version 2.0.0
+  (declared 2.0.0 because ProtaStructure's importer is labelled 2.0.0;
+  the 2.0.0/2.1.0 examples carry identical headers, so the file is valid
+  for both readers), Global coordinate system Z vertical, LCS of
+  cross-section ZYX, System of units Metric, National code EC-BS-EN —
+  the closest valid SAF enum for a British-code project; the design is
+  BS 8110); StructuralMaterial
   (CONC-C30, TIMBER-C16/C24/TR26; E modulus / G modulus / Poisson
   coefficient / Thermal expansion 1e-05); StructuralCrossSection
   (Parametric Rectangle, Parameters 'H;B', A/Iy/Iz empty as in the
