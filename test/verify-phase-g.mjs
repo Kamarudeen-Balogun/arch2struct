@@ -139,6 +139,18 @@ console.log('\n== flagship: SAF .xlsx ==');
 const flagSaf = saf.buildSAF(flag.project, flag.layouts, flag.loads, flag.design, { prefs: prefs });
 check(flagSaf.bytes instanceof Uint8Array && flagSaf.bytes.length > 1000, 'flagship SAF: non-trivial .xlsx bytes produced');
 const flagXlsx = xlsx.parseWorkbook(flagSaf.bytes, inflateRawSync);
+// Shared strings, not inlineStr: ProtaStructure's SAF reader only
+// resolves shared strings — the inlineStr file imported blank there
+// (31 Dec 2026, verified with the xlsxwriter test file).
+var flagEntries = xlsx.readZipEntries(flagSaf.bytes, inflateRawSync);
+var td = new TextDecoder();
+check(!!flagEntries['xl/sharedStrings.xml'], 'flagship SAF: xl/sharedStrings.xml is present (ProtaStructure only resolves shared strings)');
+check(td.decode(flagEntries['[Content_Types].xml']).indexOf('sharedStrings') !== -1, 'flagship SAF: [Content_Types].xml declares the sharedStrings part');
+check(td.decode(flagEntries['xl/_rels/workbook.xml.rels']).indexOf('sharedStrings') !== -1, 'flagship SAF: workbook.xml.rels links the sharedStrings part');
+var flagSheetXml = Object.keys(flagEntries).filter(function (k) { return k.indexOf('xl/worksheets/sheet') === 0; }).map(function (k) { return td.decode(flagEntries[k]); }).join('');
+check(flagSheetXml.indexOf('inlineStr') === -1, 'flagship SAF: no inlineStr in any sheet (ProtaStructure imports inlineStr files blank)');
+check(flagSheetXml.indexOf('t="s"') !== -1, 'flagship SAF: string cells carry t="s" (shared strings)');
+check(td.decode(flagEntries['xl/sharedStrings.xml']).indexOf('<t>Begin node</t>') !== -1, 'flagship SAF: sharedStrings.xml holds the header strings (e.g. Begin node)');
 ['Project', 'Model', 'StructuralMaterial', 'StructuralCrossSection', 'StructuralPointConnection', 'StructuralCurveMember', 'StructuralSurfaceMember', 'StructuralStorey', 'StructuralPointSupport'].forEach(function (s) {
   check(Array.isArray(flagXlsx.sheets[s]) && flagXlsx.sheets[s].length > 0, 'flagship SAF: sheet "' + s + '" present with rows');
 });

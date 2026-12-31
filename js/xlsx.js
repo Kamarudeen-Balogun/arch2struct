@@ -4,17 +4,26 @@
  * with no build step; a CDN dependency would make every SAF export
  * fail offline and would pin the build to a third-party version. The
  * .xlsx format is a ZIP of XML parts, and our files are small
- * (hundreds of rows), so a stored (uncompressed, method 0) ZIP with
- * inline strings is a valid .xlsx that Excel, LibreOffice and the
- * Python/JS readers used in the tests open. CRC-32 is implemented
- * here; no compression is attempted, so no deflate code is needed
- * on the write path.
+ * (hundreds of rows), so a stored (uncompressed, method 0) ZIP is
+ * a valid .xlsx that Excel, LibreOffice and the Python/JS readers
+ * used in the tests open. CRC-32 is implemented here; no
+ * compression is attempted, so no deflate code is needed on the
+ * write path.
+ *
+ * Strings are stored as SHARED strings (xl/sharedStrings.xml,
+ * cells carry t="s" with an index) — NOT inlineStr. ProtaStructure's
+ * SAF reader only resolves shared strings: a file written with
+ * inlineStr imports blank there (verified 31 Dec 2026 — the
+ * shared-strings test file imported, the inlineStr file did not).
+ * Empty cells are written as self-closing <c/> elements so row
+ * widths survive a round-trip through our reader.
  *
  * API (UMD, like js/ifc.js):
  *   buildWorkbook(sheets) -> Uint8Array
  *     sheets: [{ name: string, rows: array-of-arrays }] — first row
  *     is the header. Numbers stay numbers, everything else is a
- *     string (inlineStr). Empty cells are written as empty strings.
+ *     shared string. Empty cells are written as empty self-closing
+ *     cells.
  *   parseWorkbook(bytes, inflate) -> { sheets: { name: [rows] } }
  *     Reads a .xlsx (stored or deflated entries) back. `inflate`
  *     is a function (Buffer -> Buffer/Uint8Array) for method-8
@@ -99,7 +108,8 @@
 
   /* ---------- writer ---------- */
 
-  function sheetXml(rows) {
+  // `shared` is a Map<string, number> (string -> shared-string index).
+  function sheetXml(rows, shared) {
     var parts = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'];
     rows.forEach(function (row, ri) {
       parts.push('<row r="' + (ri + 1) + '">');
@@ -107,8 +117,10 @@
         var ref = colLetter(ci) + (ri + 1);
         if (typeof cell === 'number') {
           parts.push('<c r="' + ref + '"><v>' + numStr(cell) + '</v></c>');
+        } else if (cell === '' || cell == null) {
+          parts.push('<c r="' + ref + '"/>');
         } else {
-          parts.push('<c r="' + ref + '" t="inlineStr"><is><t>' + xmlEsc(cell) + '</t></is></c>');
+          parts.push('<c r="' + ref + '" t="s"><v>' + shared.get(String(cell)) + '</v></c>');
         }
       });
       parts.push('</row>');
@@ -117,15 +129,37 @@
     return parts.join('');
   }
 
+  function sharedStringsXml(shared, count) {
+    var parts = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="' + count + '" uniqueCount="' + shared.size + '">'];
+    shared.forEach(function (idx, str) {
+      parts.push('<si><t>' + xmlEsc(str) + '</t></si>');
+    });
+    parts.push('</sst>');
+    return parts.join('');
+  }
+
   function buildWorkbook(sheets) {
     if (!Array.isArray(sheets) || !sheets.length) throw new Error('xlsx: no sheets to write.');
     sheets.forEach(function (s) {
       if (!s.name || !Array.isArray(s.rows)) throw new Error('xlsx: every sheet needs a name and rows.');
     });
+    // Shared strings, in first-seen order (index = insertion order).
+    var shared = new Map();
+    var sharedCount = 0;
+    sheets.forEach(function (s) {
+      s.rows.forEach(function (row) {
+        row.forEach(function (cell) {
+          if (typeof cell === 'number' || cell === '' || cell == null) return;
+          var str = String(cell);
+          if (!shared.has(str)) shared.set(str, shared.size);
+          sharedCount++;
+        });
+      });
+    });
     var files = [];
     files.push({
       name: '[Content_Types].xml',
-      data: utf8('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+      data: utf8('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>' +
         sheets.map(function (s, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join('') +
         '</Types>')
     });
@@ -143,10 +177,15 @@
       name: 'xl/_rels/workbook.xml.rels',
       data: utf8('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
         sheets.map(function (s, i) { return '<Relationship Id="rId' + (i + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>'; }).join('') +
+        '<Relationship Id="rId' + (sheets.length + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/>' +
         '</Relationships>')
     });
+    files.push({
+      name: 'xl/sharedStrings.xml',
+      data: utf8(sharedStringsXml(shared, sharedCount))
+    });
     sheets.forEach(function (s, i) {
-      files.push({ name: 'xl/worksheets/sheet' + (i + 1) + '.xml', data: utf8(sheetXml(s.rows)) });
+      files.push({ name: 'xl/worksheets/sheet' + (i + 1) + '.xml', data: utf8(sheetXml(s.rows, shared)) });
     });
 
     // Stored ZIP (method 0), fixed DOS date/time 1980-01-01 so the
@@ -291,14 +330,27 @@
       var rowRe = /<row[^>]*>([\s\S]*?)<\/row>/g, rm;
       while ((rm = rowRe.exec(xml))) {
         var row = [];
-        var cellRe = /<c[^>]*?(?:t="([^"]*)")?[^>]*>(?:<v>([\s\S]*?)<\/v>|<is><t[^>]*>([\s\S]*?)<\/t><\/is>)<\/c>|<c[^>]*\/>/g, cm;
+        // Match each cell element, then read its t attribute and its
+        // <v> / <is> content separately. A single regex cannot capture
+        // t="s" when r="..." precedes it (the old pattern silently
+        // returned shared-string indices as numbers — that is why
+        // the official example's text cells used to read back as
+        // index numbers).
+        var cellRe = /<c([^>]*)\/>|<c([^>]*)>([\s\S]*?)<\/c>/g, cm;
         while ((cm = cellRe.exec(rm[1]))) {
-          var t = cm[1] || '';
-          if (cm[2] != null) {
-            if (t === 's') row.push(shared[parseInt(cm[2], 10)] || '');
-            else row.push(parseFloat(cm[2]));
-          } else if (cm[3] != null) {
-            row.push(cm[3].replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'"));
+          if (cm[1] != null) { row.push(''); continue; }
+          var attrs = cm[2] || '';
+          var inner = cm[3] || '';
+          var tMatch = /t="([^"]*)"/.exec(attrs);
+          var t = tMatch ? tMatch[1] : '';
+          var vMatch = /<v>([\s\S]*?)<\/v>/.exec(inner);
+          var isMatch = /<is><t[^>]*>([\s\S]*?)<\/t><\/is>/.exec(inner);
+          if (vMatch) {
+            if (t === 's') row.push(shared[parseInt(vMatch[1], 10)] || '');
+            else if (t === 'str') row.push(vMatch[1]);
+            else row.push(parseFloat(vMatch[1]));
+          } else if (isMatch) {
+            row.push(isMatch[1].replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'"));
           } else row.push('');
         }
         rows.push(row);

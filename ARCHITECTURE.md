@@ -474,14 +474,17 @@ necessity rule in js/engine.js. Test: `node test/dwg-smoke.mjs`.
   column headers, concrete E = 20 + 0.2·fcu GPa and Poisson 0.2 are
   must-verify (not verified against the saf.guide 2.1.0 text).
 - xlsx (`js/xlsx.js`): the `.xlsx` is built BY HAND — a minimal stored-ZIP
-  (method 0, no compression) with inline strings, CRC-32, deterministic
-  (fixed DOS date). Decision (Phase G): hand-built, NOT SheetJS via CDN —
-  the site is a static offline-first site, the files are small, and a CDN
-  dependency would add a version/outage risk for a file the engineer
-  trusts. `buildWorkbook(sheets)` → Uint8Array; `parseWorkbook(bytes, inflate)`
-  reads it back (stored + deflated, inline + shared strings) and is used
-  by the test to assert the SAF round-trip. The reader is also used by the
-  SAF importer.
+  (method 0, no compression) with SHARED strings (xl/sharedStrings.xml,
+  cells carry t="s"), CRC-32, deterministic (fixed DOS date). Decision
+  (Phase G): hand-built, NOT SheetJS via CDN — the site is a static
+  offline-first site, the files are small, and a CDN dependency would add
+  a version/outage risk for a file the engineer trusts. Shared strings are
+  REQUIRED, not a style choice: ProtaStructure's SAF reader only resolves
+  shared strings — the inlineStr file imported blank there (31 Dec 2026,
+  verified with the xlsxwriter test file). `buildWorkbook(sheets)` →
+  Uint8Array; `parseWorkbook(bytes, inflate)` reads it back (stored +
+  deflated, inline + shared strings) and is used by the test to assert the
+  SAF round-trip. The reader is also used by the SAF importer.
 - DXF Prota-friendly (`js/dxfexport.js`, `exportProtaDXF(...)` → string): Layer
   `AXES`: LINE gridlines through column centre-lines (labels A,B,C… /
   1,2,3…, never blank). Layer `COLUMNS`: each column as a CLOSED LWPOLYLINE
