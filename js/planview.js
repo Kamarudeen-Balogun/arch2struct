@@ -21,8 +21,22 @@
  *     labelMode (default false) — room labelling: unlabelled rooms
  *       draw with a dashed outline so they read as "not labelled yet";
  *       labelled rooms show their name, as always.
+ *     layers — { walls, columns, beams, rooms, stairs, ghosts } booleans
+ *       (default all true). The toolbar carries one toggle per layer
+ *       (ui-redesign-spec §3.5); a layer off hides that element class.
+ *     onLayerChange(layers) — called when a toolbar toggle flips.
+ *     selectedBeamId — id of the beam to highlight (like selectedId
+ *       for columns).
+ *     onBeamClick(beam) — tap on a beam's hit stroke. Beams are
+ *       tappable like columns (invisible wide transparent hit stroke,
+ *       data-beam-id + data-floor); a beam tap never steals a column
+ *       tap or drag, and never steals a room tap (beam wins over the
+ *       room underneath it, column wins over the beam).
+ *     highlightNew (default false) — outline every new column, so the
+ *       continuity chip can point at them on the plan.
  *   }
- * Returns a handle: { setLayout, setSelected, setAddMode, zoomIn, zoomOut,
+ * Returns a handle: { setLayout, setSelected, setSelectedBeam,
+ *   setLayers, setHighlightNew, setAddMode, zoomIn, zoomOut,
  *   reset, fit, destroy }.
  *
  * Colour code (never colour alone — legend carries words):
@@ -159,6 +173,7 @@
       '.a2s-legend i{display:inline-block;width:14px;height:14px;border-radius:3px;flex:none}' +
       '.a2s-plan-svg{display:block;width:100%;background:#F3F4F6;border:1px solid #E5E7EB;border-radius:12px;touch-action:none}' +
       '.a2s-plan-svg .pv-col{cursor:pointer}' +
+      '.a2s-plan-svg .pv-beam{cursor:pointer}' +
       '.a2s-plan-svg .pv-room{cursor:pointer}' +
       '.a2s-plan-svg .pv-col text{pointer-events:none}';
     document.head.appendChild(s);
@@ -172,6 +187,19 @@
       '<span><i style="background:' + NAVY + ';height:3px"></i>Wall</span>' +
       '<span><i style="background:' + BEAM + ';height:2px"></i>Beam</span>' +
       '</div>';
+  }
+
+  // Layer visibility: every key defaults on; a partial object only
+  // overrides the keys it names, so older callers pass nothing.
+  var LAYER_KEYS = ['walls', 'columns', 'beams', 'rooms', 'stairs', 'ghosts'];
+  var LAYER_LABELS = { walls: 'Walls', columns: 'Columns', beams: 'Beams', rooms: 'Rooms', stairs: 'Stairs', ghosts: 'Ghosts' };
+  function layerState(layers) {
+    var out = {};
+    LAYER_KEYS.forEach(function (k) { out[k] = true; });
+    if (layers && typeof layers === 'object') {
+      LAYER_KEYS.forEach(function (k) { if (layers[k] != null) out[k] = !!layers[k]; });
+    }
+    return out;
   }
 
   /* ---------- main renderer ---------- */
@@ -193,8 +221,11 @@
       k: 40, fitK: 40, tx: 0, ty: 0,
       showGrid: opts.showGrid !== false,
       selectedId: opts.selectedId || null,
+      selectedBeamId: opts.selectedBeamId || null,
+      highlightNew: !!opts.highlightNew,
+      layers: layerState(opts.layers),
       addMode: !!opts.addMode,
-      drag: null, pan: null, roomTap: null,
+      drag: null, pan: null, roomTap: null, beamTap: null,
       listeners: [], toolbarEl: null, legendEl: null
     };
     svgEl._a2sPlan = state;
@@ -224,7 +255,10 @@
         '<button type="button" data-act="zoom-in" aria-label="Zoom in">+</button>' +
         '<button type="button" data-act="reset">Reset</button>' +
         '<button type="button" data-act="fit">Fit to width</button>' +
-        '<button type="button" data-act="grid" aria-pressed="' + (state.showGrid ? 'true' : 'false') + '">Grid</button>';
+        '<button type="button" data-act="grid" aria-pressed="' + (state.showGrid ? 'true' : 'false') + '">Grid</button>' +
+        LAYER_KEYS.map(function (k) {
+          return '<button type="button" data-layer="' + k + '" aria-pressed="' + (state.layers[k] ? 'true' : 'false') + '" aria-label="Show or hide ' + LAYER_LABELS[k].toLowerCase() + '">' + LAYER_LABELS[k] + '</button>';
+        }).join('');
       readoutEl = toolbar.querySelector('.a2s-zoom-readout');
       gridBtn = toolbar.querySelector('[data-act="grid"]');
       var legend = document.createElement('div');
@@ -247,6 +281,15 @@
         gridBtn.setAttribute('aria-pressed', state.showGrid ? 'true' : 'false');
         render();
       });
+      toolbar.querySelectorAll('[data-layer]').forEach(function (b) {
+        on(b, 'click', function () {
+          var key = b.getAttribute('data-layer');
+          state.layers[key] = !state.layers[key];
+          b.setAttribute('aria-pressed', state.layers[key] ? 'true' : 'false');
+          if (opts.onLayerChange) opts.onLayerChange(layerState(state.layers));
+          render();
+        });
+      });
     }
 
     /* ----- drawing ----- */
@@ -265,7 +308,7 @@
         }
         s += '</g>';
       }
-      (state.floor.rooms || []).forEach(function (r, ri) {
+      if (state.layers.rooms) (state.floor.rooms || []).forEach(function (r, ri) {
         var poly = (r.polygon || []).map(function (p) { return fmt(p[0], 2) + ',' + fmt(p[1], 2); }).join(' ');
         // Tappable rooms (room labelling): the polygon carries the
         // room index only when a room-click handler is set. In label
@@ -279,13 +322,13 @@
           s += '<text x="' + fmt(r.labelAt[0], 2) + '" y="' + fmt(r.labelAt[1], 2) + '" font-size="0.34" font-weight="600" fill="#334155" text-anchor="middle" pointer-events="none">' + esc(r.name || r.type || '') + '</text>';
         }
       });
-      (state.floor.walls || []).forEach(function (w) {
+      if (state.layers.walls) (state.floor.walls || []).forEach(function (w) {
         s += '<line x1="' + fmt(w.x1, 2) + '" y1="' + fmt(w.y1, 2) + '" x2="' + fmt(w.x2, 2) + '" y2="' + fmt(w.y2, 2) + '" stroke="' + NAVY + '" stroke-width="0.07" stroke-linecap="square"/>';
       });
       // Stair flights (from the floor's stored `stairs` — the cleanup
       // channel). Tread lines in blue with an UP label at the top end
       // (the direction of rise), so the stair reads in the plan.
-      (state.floor.stairs || []).forEach(function (f) {
+      if (state.layers.stairs) (state.floor.stairs || []).forEach(function (f) {
         (f.lines || []).forEach(function (l) {
           s += '<line x1="' + fmt(l.x1, 2) + '" y1="' + fmt(l.y1, 2) + '" x2="' + fmt(l.x2, 2) + '" y2="' + fmt(l.y2, 2) + '" stroke="' + BLUE + '" stroke-width="0.05" stroke-linecap="square"/>';
         });
@@ -299,10 +342,19 @@
         }
         s += '<text x="' + fmt(lx, 2) + '" y="' + fmt(ly, 2) + '" font-size="0.34" font-weight="600" fill="' + BLUE + '" text-anchor="middle">UP</text>';
       });
-      (state.layout.beams || []).forEach(function (bm) {
-        s += '<line x1="' + fmt(bm.x1, 2) + '" y1="' + fmt(bm.y1, 2) + '" x2="' + fmt(bm.x2, 2) + '" y2="' + fmt(bm.y2, 2) + '" stroke="' + BEAM + '" stroke-width="0.05"/>';
+      if (state.layers.beams) (state.layout.beams || []).forEach(function (bm) {
+        // Beams are tappable like columns (ui-redesign-spec §3.5): a
+        // wide invisible hit stroke carries the tap, so a 50 mm beam
+        // line is still a 44 px target; the visible line never
+        // intercepts anything. data-floor is the beam's floor index.
+        var selBm = state.selectedBeamId === bm.id;
+        s += '<g class="pv-beam" data-beam-id="' + esc(bm.id) + '" data-floor="' + (bm.floor != null ? bm.floor : '') + '">';
+        s += '<line x1="' + fmt(bm.x1, 2) + '" y1="' + fmt(bm.y1, 2) + '" x2="' + fmt(bm.x2, 2) + '" y2="' + fmt(bm.y2, 2) + '" stroke="rgba(0,0,0,0)" stroke-width="' + fmt(hit, 3) + '" pointer-events="stroke"/>';
+        if (selBm) s += '<line x1="' + fmt(bm.x1, 2) + '" y1="' + fmt(bm.y1, 2) + '" x2="' + fmt(bm.x2, 2) + '" y2="' + fmt(bm.y2, 2) + '" stroke="' + BLUE + '" stroke-width="0.14" stroke-linecap="round"/>';
+        s += '<line x1="' + fmt(bm.x1, 2) + '" y1="' + fmt(bm.y1, 2) + '" x2="' + fmt(bm.x2, 2) + '" y2="' + fmt(bm.y2, 2) + '" stroke="' + (selBm ? BLUE : BEAM) + '" stroke-width="0.05"/>';
+        s += '</g>';
       });
-      (state.layout.columns || []).forEach(function (col) {
+      if (state.layers.columns) (state.layout.columns || []).forEach(function (col) {
         var box = colBox(col);
         // A column with status "discontinued" is a REAL column on this
         // floor (it exists here; it just has no column above it). Only
@@ -315,12 +367,15 @@
         s += '<g class="pv-col" data-col-id="' + esc(col.id) + '" transform="translate(' + fmt(col.x, 2) + ',' + fmt(col.y, 2) + ')">';
         s += '<rect class="pv-col-hit" x="' + fmt(-hit / 2, 3) + '" y="' + fmt(-hit / 2, 3) + '" width="' + fmt(hit, 3) + '" height="' + fmt(hit, 3) + '" fill="transparent"/>';
         if (sel) s += '<rect x="' + fmt(-box.w / 2 - 0.09, 3) + '" y="' + fmt(-box.h / 2 - 0.09, 3) + '" width="' + fmt(box.w + 0.18, 3) + '" height="' + fmt(box.h + 0.18, 3) + '" fill="none" stroke="' + BLUE + '" stroke-width="0.05"/>';
+        // Continuity highlight (editor chip): new columns get an
+        // amber ring so they can be pointed at on the plan.
+        if (state.highlightNew && col.status === 'new') s += '<rect x="' + fmt(-box.w / 2 - 0.16, 3) + '" y="' + fmt(-box.h / 2 - 0.16, 3) + '" width="' + fmt(box.w + 0.32, 3) + '" height="' + fmt(box.h + 0.32, 3) + '" fill="none" stroke="#F59E0B" stroke-width="0.07"/>';
         s += '<rect x="' + fmt(-box.w / 2, 3) + '" y="' + fmt(-box.h / 2, 3) + '" width="' + fmt(box.w, 3) + '" height="' + fmt(box.h, 3) + '" fill="' + fill + '" stroke="' + stroke + '" stroke-width="0.03"' + dash + '/>';
         s += '<text x="0" y="' + fmt(-box.h / 2 - 0.12, 3) + '" font-size="0.3" font-weight="600" fill="' + NAVY + '" text-anchor="middle">' + esc(col.id) + '</text>';
         s += '</g>';
       });
       // Discontinued ghosts supplied separately (layout.ghosts) — upper floor.
-      (state.layout.ghosts || []).forEach(function (g) {
+      if (state.layers.ghosts) (state.layout.ghosts || []).forEach(function (g) {
         var box = colBox(g);
         s += '<g class="pv-col" data-ghost-id="' + esc(g.id) + '" transform="translate(' + fmt(g.x, 2) + ',' + fmt(g.y, 2) + ')">';
         s += '<rect x="' + fmt(-box.w / 2, 3) + '" y="' + fmt(-box.h / 2, 3) + '" width="' + fmt(box.w, 3) + '" height="' + fmt(box.h, 3) + '" fill="#F3F4F6" stroke="' + GREY + '" stroke-width="0.03" stroke-dasharray="0.12 0.08"/>';
@@ -383,6 +438,10 @@
       return (state.layout.columns || []).find(function (c) { return c.id === id; }) || null;
     }
 
+    function findBeam(id) {
+      return (state.layout.beams || []).find(function (b) { return b.id === id; }) || null;
+    }
+
     if (interactive) {
       on(svgEl, 'pointerdown', function (e) {
         if (e.button !== 0 && e.pointerType === 'mouse') return;
@@ -398,6 +457,19 @@
         }
         var ghostEl = e.target.closest ? e.target.closest('[data-ghost-id]') : null;
         if (ghostEl) return; // ghosts are not draggable / selectable
+        // Beam tap: record the beam under the pointer, like a room
+        // tap below. The pan still starts — a drag pans as usual and
+        // the tap only fires when the pointer never moved. A column
+        // tap above already returned, so a beam tap can never steal
+        // a column selection or drag.
+        state.beamTap = null;
+        if (opts.onBeamClick) {
+          var beamEl = e.target.closest ? e.target.closest('[data-beam-id]') : null;
+          if (beamEl) {
+            var bm = findBeam(beamEl.getAttribute('data-beam-id'));
+            if (bm) state.beamTap = { beam: bm };
+          }
+        }
         // Room tap (labelling): record the room under the pointer.
         // The pan still starts — a drag pans as usual and the tap
         // only fires when the pointer never moved (see pointerup).
@@ -451,6 +523,14 @@
             if (state.addMode && opts.onAddClick) {
               var snap = snapPoint(state.floor, m.x, m.y);
               opts.onAddClick(snap.x, snap.y);
+            } else if (state.beamTap && opts.onBeamClick) {
+              // Beam wins over the room underneath it (a beam runs
+              // along a wall / across a room); column already won
+              // above by returning early from pointerdown.
+              var bt = state.beamTap;
+              state.beamTap = null;
+              state.roomTap = null;
+              opts.onBeamClick(bt.beam);
             } else if (state.roomTap && opts.onRoomClick) {
               var rt = state.roomTap;
               state.roomTap = null;
@@ -460,10 +540,11 @@
             }
           }
           state.roomTap = null;
+          state.beamTap = null;
         }
       });
 
-      on(svgEl, 'pointercancel', function () { state.drag = null; state.pan = null; state.roomTap = null; });
+      on(svgEl, 'pointercancel', function () { state.drag = null; state.pan = null; state.roomTap = null; state.beamTap = null; });
     }
 
     function destroy() {
@@ -490,6 +571,9 @@
         render();
       },
       setSelected: function (id) { state.selectedId = id; render(); },
+      setSelectedBeam: function (id) { state.selectedBeamId = id; render(); },
+      setLayers: function (layers) { state.layers = layerState(layers); render(); },
+      setHighlightNew: function (b) { state.highlightNew = !!b; render(); },
       setAddMode: function (b) { state.addMode = !!b; },
       zoomIn: function () { zoomBy(1.25); },
       zoomOut: function () { zoomBy(1 / 1.25); },

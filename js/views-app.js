@@ -261,16 +261,23 @@
     });
     saveBtn.addEventListener('click', function () {
       if (!selected) return;
+      if (saveBtn._a2sBusy) return; // no double-tap while saving
+      setBusy(saveBtn, true, 'Saving…');
       var custom = customInput.value.trim();
       // The typed name wins as the type when it is a use word.
       var derived = LB.typeFromName(custom);
       var finalType = (derived && derived !== 'Unlabelled') ? derived : selected;
       close();
       if (opts.onPick) opts.onPick(finalType, custom);
+      setBusy(saveBtn, false);
     });
-    overlay.querySelector('[data-act="clear"]').addEventListener('click', function () {
+    var clearBtn = overlay.querySelector('[data-act="clear"]');
+    clearBtn.addEventListener('click', function () {
+      if (clearBtn._a2sBusy) return;
+      setBusy(clearBtn, true, 'Saving…');
       close();
       if (opts.onClear) opts.onClear();
+      setBusy(clearBtn, false);
     });
     overlay.querySelector('[data-act="cancel"]').addEventListener('click', close);
     overlay.addEventListener('click', function (e) { if (e.target === overlay) close(); });
@@ -314,6 +321,261 @@
     overlay.querySelector('[data-act="close"]').addEventListener('click', close);
     overlay.addEventListener('click', function (e) { if (e.target === overlay) close(); });
     host.appendChild(overlay);
+  }
+
+  /* ---------- shared modal (ui-redesign-spec §3.5, Piece 1) ----------
+   * openA2sModal(opts) — THE one modal helper every later piece
+   * reuses. Do NOT build a new overlay: call this instead.
+   *   opts = { title, bodyHTML, actions, wide, modal, onOpen, onClose }
+   *   actions: [{ label, kind ('primary'|'danger'|undefined),
+   *     onClick(close), close (default true) }]
+   *     An action's onClick receives close(); returning false (or
+   *     close:false) keeps the modal open — e.g. a failed validation.
+   *   wide: roomier sheet (720px) for tables / wide forms.
+   *   modal: true = Esc / overlay-click do NOT close (only for work
+   *     the user must finish or explicitly cancel, e.g. progress).
+   *   onOpen(sheet, close): bind inputs inside the body here.
+   *   onClose(): runs when the modal closes, however it closed.
+   * Chrome is the .a2s-sheet-overlay / .a2s-sheet pair: bottom sheet
+   * on the phone, centred modal at >=900px. Fixed overlay, never
+   * pushes content down. 44px targets; focus lands on the primary
+   * action (or the first button / field). Returns close().
+   */
+  function openA2sModal(opts) {
+    if (typeof document === 'undefined') return function () {};
+    opts = opts || {};
+    var host = document.getElementById('modal-root') || document.body;
+    var overlay = document.createElement('div');
+    overlay.className = 'a2s-sheet-overlay';
+    var sheet = document.createElement('div');
+    sheet.className = 'a2s-sheet' + (opts.wide ? ' a2s-sheet-wide' : '');
+    sheet.setAttribute('role', 'dialog');
+    sheet.setAttribute('aria-modal', 'true');
+    sheet.setAttribute('aria-label', opts.title || 'Dialog');
+    var actionsHTML = (opts.actions || []).map(function (a, i) {
+      var kind = a.kind === 'primary' ? ' a2s-btn-primary' : (a.kind === 'danger' ? ' a2s-btn-danger' : '');
+      return '<button type="button" class="a2s-btn' + kind + '" data-modal-act="' + i + '">' + esc(a.label) + '</button>';
+    }).join('');
+    sheet.innerHTML = (opts.title ? '<h2 style="margin-top:0">' + esc(opts.title) + '</h2>' : '') +
+      (opts.bodyHTML || '') +
+      (actionsHTML ? '<div class="a2s-confirm-actions">' + actionsHTML + '</div>' : '');
+    overlay.appendChild(sheet);
+    var closed = false;
+    function close() {
+      if (closed) return;
+      closed = true;
+      if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+      if (typeof document !== 'undefined' && document.removeEventListener) document.removeEventListener('keydown', onKey);
+      if (opts.onClose) opts.onClose();
+    }
+    function onKey(e) { if (e && e.key === 'Escape' && !opts.modal) close(); }
+    if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('keydown', onKey);
+    (opts.actions || []).forEach(function (a, i) {
+      var b = sheet.querySelector('[data-modal-act="' + i + '"]');
+      if (!b) return;
+      b.addEventListener('click', function () {
+        var r = a.onClick ? a.onClick(close) : undefined;
+        if (a.close === false || r === false) return;
+        close();
+      });
+    });
+    overlay.addEventListener('click', function (e) { if (e.target === overlay && !opts.modal) close(); });
+    host.appendChild(overlay);
+    if (opts.onOpen) opts.onOpen(sheet, close);
+    var first = sheet.querySelector('.a2s-btn-primary') || sheet.querySelector('.a2s-btn') || sheet.querySelector('input,select');
+    if (first && first.focus) { try { first.focus(); } catch (e) { /* focus is best-effort */ } }
+    return close;
+  }
+
+  /* ---------- loading / progress feedback (Piece 1 foundation) ----------
+   * Slow actions must never look like the site is hanging. Three
+   * shared pieces — reuse them, do not invent a fourth:
+   *
+   * setBusy(el, busy, busyLabel) — disables a button while its action
+   *   runs, swaps in a spinner + short status label (e.g.
+   *   "Regenerating…"), restores the original label and enabled state
+   *   when done. Safe on any .a2s-btn / button, including one already
+   *   busy (a second call while busy is a no-op — no double-tap).
+   *   Always pair it: setBusy(btn, true, ...) before the work,
+   *   setBusy(btn, false) in both the success and the error path.
+   *
+   * openProgressModal(opts) — a modal variant on the openA2sModal
+   *   chrome for work that takes noticeable time and cannot finish
+   *   inline: { title, status, cancellable, onCancel }. Shows an
+   *   indeterminate spinner + an honest status line — never a fake
+   *   0–100% bar, because the underlying work reports no percentage.
+   *   Returns { close, setStatus(text) }. The overlay is informational
+   *   only: Esc / overlay-click never close it (opts.modal), and a
+   *   Cancel button appears ONLY when cancellable is true and onCancel
+   *   is supplied — never a Cancel that does nothing. The rest of the
+   *   page stays usable underneath; this modal never blocks the UI.
+   *
+   * skeletonHTML(lines) — grey-bar placeholder for a panel whose
+   *   content is not ready yet (async load). Render this instead of a
+   *   blank area; swap in the real content when it arrives.
+   */
+  function setBusy(el, busy, busyLabel) {
+    if (!el) return;
+    if (busy) {
+      if (el._a2sBusy) return; // already busy — no double-tap
+      el._a2sBusy = { html: el.innerHTML, disabled: el.disabled };
+      el.disabled = true;
+      el.setAttribute('aria-busy', 'true');
+      el.innerHTML = '<span class="a2s-spinner" aria-hidden="true"></span> ' + esc(busyLabel || 'Working…');
+    } else {
+      if (!el._a2sBusy) return;
+      el.innerHTML = el._a2sBusy.html;
+      el.disabled = el._a2sBusy.disabled;
+      el.removeAttribute('aria-busy');
+      delete el._a2sBusy;
+    }
+  }
+
+  function openProgressModal(opts) {
+    if (typeof document === 'undefined') return { close: function () {}, setStatus: function () {} };
+    opts = opts || {};
+    var statusEl = null;
+    var actions = [];
+    if (opts.cancellable && opts.onCancel) {
+      actions.push({
+        label: 'Cancel', close: false,
+        onClick: function (close) { opts.onCancel(); close(); }
+      });
+    }
+    var close = openA2sModal({
+      title: opts.title || 'Working…',
+      bodyHTML: '<p style="display:flex;gap:10px;align-items:center;min-height:44px;margin:0">' +
+        '<span class="a2s-spinner" aria-hidden="true"></span>' +
+        '<span data-progress-status>' + esc(opts.status || 'Working…') + '</span></p>',
+      actions: actions,
+      modal: true,
+      onOpen: function (sheet) { statusEl = sheet.querySelector('[data-progress-status]'); }
+    });
+    return {
+      close: close,
+      setStatus: function (text) { if (statusEl) statusEl.textContent = text; }
+    };
+  }
+
+  function skeletonHTML(lines) {
+    var n = Math.max(1, Math.min(6, lines || 3));
+    var out = '<div class="a2s-skeleton" aria-hidden="true">';
+    for (var i = 0; i < n; i++) out += '<span class="a2s-skeleton-bar"' + (i === n - 1 ? ' style="width:60%"' : '') + '></span>';
+    return out + '</div>';
+  }
+
+  /* ---------- shared Layout settings modal (spec §3.5, Q2) ----------
+   * ONE component for the five layout fields (max/min span, column
+   * size, beam size, design code) — the same fields, the same
+   * standards text, the same deviation warnings wherever they are
+   * edited. Called from the Editor toolbar now; later from Settings
+   * and the design pages. Lives at top level in this IIFE, NOT nested
+   * inside the editor route, so later pieces can call it too.
+   *   prefs: the prefs object to edit (cloned inside — Cancel leaves
+   *     the caller's copy untouched; nothing re-runs on open).
+   *   opts.onApply(newPrefs): runs on Apply only. The caller owns
+   *     what Apply does (the Editor re-runs Regenerate once).
+   * Deviation warnings update live as fields change, and use the same
+   * wording as the old inline card. Apply is disabled (setBusy) while
+   * the caller's onApply runs, so it cannot be double-tapped.
+   */
+  function layoutSettingsModal(project, prefs, opts) {
+    if (typeof document === 'undefined') return;
+    opts = opts || {};
+    var p = clone(prefs || {});
+    function fieldWarn(id) { return '<p class="a2s-field-warn" data-warn="' + id + '"></p>'; }
+    var bodyHTML =
+      '<div class="a2s-field"><label for="a2s-ls-maxspan">Max span (m)</label>' +
+      '<input id="a2s-ls-maxspan" type="number" step="0.1" min="0" value="' + fmtNum(p.maxSpan, 1) + '">' +
+      '<p class="a2s-std">Standard: 6.0 m (BS 8110).</p>' + fieldWarn('maxSpan') + '</div>' +
+      '<div class="a2s-field"><label for="a2s-ls-minspan">Min span (m)</label>' +
+      '<input id="a2s-ls-minspan" type="number" step="0.1" min="0" value="' + fmtNum(p.minSpan, 1) + '">' +
+      '<p class="a2s-std">Standard: 2.5 m.</p>' + fieldWarn('minSpan') + '</div>' +
+      '<div class="a2s-field"><label>Column size (mm)</label><div class="a2s-size-row">' +
+      '<input type="number" min="0" value="' + (p.colSize ? p.colSize[0] : 225) + '" data-ls="colSize0" aria-label="Column width in millimetres"> × ' +
+      '<input type="number" min="0" value="' + (p.colSize ? p.colSize[1] : 225) + '" data-ls="colSize1" aria-label="Column depth in millimetres"></div>' +
+      '<p class="a2s-std">Standard: 225×225 mm.</p>' + fieldWarn('colSize') + '</div>' +
+      '<div class="a2s-field"><label>Beam size (mm)</label><div class="a2s-size-row">' +
+      '<input type="number" min="0" value="' + (p.beamSize ? p.beamSize[0] : 225) + '" data-ls="beamSize0" aria-label="Beam width in millimetres"> × ' +
+      '<input type="number" min="0" value="' + (p.beamSize ? p.beamSize[1] : 450) + '" data-ls="beamSize1" aria-label="Beam depth in millimetres"></div>' +
+      '<p class="a2s-std">Standard: 225×450 mm.</p>' + fieldWarn('beamSize') + '</div>' +
+      '<div class="a2s-field"><label for="a2s-ls-code">Design code</label>' +
+      '<select id="a2s-ls-code">' +
+      ['BS 8110', 'Eurocode 2', 'ACI 318'].map(function (c) {
+        return '<option' + (p.code === c ? ' selected' : '') + '>' + c + '</option>';
+      }).join('') + '</select>' +
+      '<p class="a2s-std">Standard: BS 8110 (Nigeria).</p>' + fieldWarn('code') + '</div>' +
+      '<p class="a2s-muted" style="font-size:13px">Span/depth guidance (BS 8110): cantilever 7, simply supported 20, continuous 26.</p>';
+    function readValues(sheet) {
+      var v = clone(p);
+      function num(sel, fallback) {
+        var el = sheet.querySelector(sel);
+        var n = el ? parseFloat(el.value) : NaN;
+        return isFinite(n) ? n : fallback;
+      }
+      function intVal(sel, fallback) {
+        var el = sheet.querySelector(sel);
+        var n = el ? parseInt(el.value, 10) : NaN;
+        return isFinite(n) ? n : fallback;
+      }
+      v.maxSpan = num('#a2s-ls-maxspan', v.maxSpan);
+      v.minSpan = num('#a2s-ls-minspan', v.minSpan);
+      v.colSize = [intVal('[data-ls="colSize0"]', v.colSize[0]), intVal('[data-ls="colSize1"]', v.colSize[1])];
+      v.beamSize = [intVal('[data-ls="beamSize0"]', v.beamSize[0]), intVal('[data-ls="beamSize1"]', v.beamSize[1])];
+      var codeEl = sheet.querySelector('#a2s-ls-code');
+      if (codeEl) v.code = codeEl.value;
+      return v;
+    }
+    function refreshWarns(sheet) {
+      var v = readValues(sheet);
+      function setWarn(id, msg) {
+        var el = sheet.querySelector('[data-warn="' + id + '"]');
+        if (el) el.textContent = msg || '';
+      }
+      setWarn('maxSpan', v.maxSpan > STANDARDS.maxSpan ? 'Beyond the BS 8110 standard of 6.0 m — still allowed.' : '');
+      setWarn('minSpan', v.minSpan < STANDARDS.minSpan ? 'Below the standard of 2.5 m — still allowed.' : '');
+      setWarn('colSize', (v.colSize[0] < 225 || v.colSize[1] < 225) ? 'Smaller than the standard 225×225 mm — still allowed.' : '');
+      setWarn('beamSize', (v.beamSize[0] < 225 || v.beamSize[1] < 450) ? 'Smaller than the standard 225×450 mm — still allowed.' : '');
+      setWarn('code', v.code !== STANDARDS.code ? 'Differs from the standard BS 8110 — still allowed.' : '');
+    }
+    openA2sModal({
+      title: 'Layout settings',
+      bodyHTML: bodyHTML,
+      actions: [
+        { label: 'Cancel' },
+        // Apply is wired in onOpen below (it must read the live field
+        // values, go busy while the caller re-runs, and close only
+        // when that run is done) — close:false here so the generic
+        // action handler never closes it first.
+        { label: 'Apply', kind: 'primary', close: false }
+      ],
+      onOpen: function (sheet, close) {
+        refreshWarns(sheet);
+        sheet.querySelectorAll('input,select').forEach(function (el) {
+          el.addEventListener('input', function () { refreshWarns(sheet); });
+          el.addEventListener('change', function () { refreshWarns(sheet); });
+        });
+        // The Apply button is wired here (not in the actions array)
+        // because it must read the live field values, go busy while
+        // the caller re-runs, and close only when that run is done.
+        var applyBtn = sheet.querySelector('[data-modal-act="1"]');
+        if (applyBtn) applyBtn.addEventListener('click', function () {
+          if (applyBtn._a2sBusy) return;
+          setBusy(applyBtn, true, 'Applying…');
+          var next = readValues(sheet);
+          try {
+            if (opts.onApply) opts.onApply(next);
+          } catch (e) {
+            setBusy(applyBtn, false);
+            throw e;
+          }
+          // The caller's onApply re-renders the page (and closes this
+          // modal by removing it); if it did not, restore the button.
+          setBusy(applyBtn, false);
+          close();
+        });
+      }
+    });
   }
 
   function downloadFile(name, text, mime) {
@@ -442,7 +704,26 @@
       '.a2s-mustverify{background:#FFFBEB;border:1px solid #F59E0B;border-radius:8px;padding:10px 12px;color:#92400E;margin:8px 0;font-size:13px}' +
       '.a2s-status{display:flex;flex-wrap:wrap;gap:8px}' +
       '.a2s-status-item{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:8px 12px;border:1px solid #E5E7EB;border-radius:8px;background:#F9FAFB;font-size:13px}' +
-      '@media print{.a2s-tabs,.a2s-btn,.a2s-stepper,.a2s-toast-fallback,.a2s-confirm-overlay{display:none!important}.a2s-wrap{max-width:none;padding:0}.a2s-card{border:1px solid #999;break-inside:avoid;margin-bottom:12px}.a2s-wrap h1{font-size:20px}}' +
+      '.a2s-sheet-wide{max-width:720px}' +
+      // Loading feedback (Piece 1 foundation): indeterminate spinner
+      // for busy buttons / progress modals, grey-bar skeleton for a
+      // panel whose content is not ready yet. No fake percentages.
+      '.a2s-spinner{display:inline-block;width:16px;height:16px;flex:none;border:2px solid #D1D5DB;border-top-color:#2563EB;border-radius:50%;animation:a2s-spin .8s linear infinite;vertical-align:-3px}' +
+      '@keyframes a2s-spin{to{transform:rotate(360deg)}}' +
+      '.a2s-skeleton{display:flex;flex-direction:column;gap:10px;padding:4px 0}' +
+      '.a2s-skeleton-bar{display:block;height:16px;border-radius:6px;background:#E5E7EB}' +
+      // Editor workbench (ui-redesign-spec §3.5, Piece 1): canvas
+      // toolbar row + overflow menu, and the properties panel — a
+      // right column on desktop, a fixed bottom sheet on the phone
+      // (never pushes content down; close it to get the canvas back).
+      '.a2s-editor-toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}' +
+      '.a2s-overflow{position:relative}' +
+      '.a2s-overflow-menu{position:absolute;right:0;top:48px;background:#fff;border:1px solid #E5E7EB;border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.15);padding:4px;z-index:50;min-width:200px}' +
+      '.a2s-overflow-menu .a2s-btn{width:100%;justify-content:flex-start}' +
+      '.a2s-panel-close{display:none}' +
+      '.a2s-panel-fab{display:none}' +
+      '@media(max-width:899px){.a2s-editor-panel{position:fixed;left:0;right:0;bottom:0;max-height:62vh;overflow:auto;background:#fff;border-top:1px solid #E5E7EB;border-radius:16px 16px 0 0;box-shadow:0 -4px 24px rgba(0,0,0,.2);z-index:9990;padding:16px}.a2s-editor-panel-collapsed{display:none}.a2s-panel-close{display:inline-flex}.a2s-panel-fab{display:inline-flex;position:fixed;right:16px;bottom:16px;z-index:9990;box-shadow:0 4px 16px rgba(0,0,0,.2)}}' +
+      '@media print{.a2s-tabs,.a2s-btn,.a2s-stepper,.a2s-toast-fallback,.a2s-confirm-overlay,.a2s-editor-toolbar,.a2s-editor-panel,.a2s-panel-fab{display:none!important}.a2s-wrap{max-width:none;padding:0}.a2s-card{border:1px solid #999;break-inside:avoid;margin-bottom:12px}.a2s-wrap h1{font-size:20px}}' +
       '.a2s-kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px 16px;font-size:14px}' +
       '.a2s-kv dt{color:#6B7280;font-size:12px}' +
       '.a2s-kv dd{margin:0;font-weight:600}' +
@@ -1932,7 +2213,9 @@
     var project = loadProjectOrError(rootEl, ctx, 'editor');
     if (!project) return;
     var state = {
-      floor: 0, selected: null, addMode: false,
+      floor: 0, selected: null, selectedBeam: null, addMode: false,
+      layers: { walls: true, columns: true, beams: true, rooms: true, stairs: true, ghosts: true },
+      highlightNew: false, panelCollapsed: false,
       layouts: null, draftPrefs: normPrefs(project.prefs),
       loadError: ''
     };
@@ -1991,73 +2274,156 @@
       return null;
     }
 
-    function settingsHTML() {
-      var p = state.draftPrefs;
-      function warnIf(cond, msg) { return cond ? '<p class="a2s-field-warn">' + esc(msg) + '</p>' : ''; }
-      return '<div class="a2s-field"><label for="ed-maxspan">Max span (m)</label>' +
-        '<input id="ed-maxspan" type="number" step="0.1" min="0" value="' + fmtNum(p.maxSpan, 1) + '" data-pref="maxSpan">' +
-        '<p class="a2s-std">Standard: 6.0 m (BS 8110).</p>' +
-        warnIf(p.maxSpan > STANDARDS.maxSpan, 'Beyond the BS 8110 standard of 6.0 m — still allowed.') + '</div>' +
-        '<div class="a2s-field"><label for="ed-minspan">Min span (m)</label>' +
-        '<input id="ed-minspan" type="number" step="0.1" min="0" value="' + fmtNum(p.minSpan, 1) + '" data-pref="minSpan">' +
-        '<p class="a2s-std">Standard: 2.5 m.</p>' +
-        warnIf(p.minSpan < STANDARDS.minSpan, 'Below the standard of 2.5 m — still allowed.') + '</div>' +
-        '<div class="a2s-field"><label>Column size (mm)</label><div class="a2s-size-row">' +
-        '<input type="number" min="0" value="' + p.colSize[0] + '" data-pref="colSize0" aria-label="Column width in millimetres"> × ' +
-        '<input type="number" min="0" value="' + p.colSize[1] + '" data-pref="colSize1" aria-label="Column depth in millimetres"></div>' +
-        '<p class="a2s-std">Standard: 225×225 mm.</p>' +
-        warnIf(p.colSize[0] < 225 || p.colSize[1] < 225, 'Smaller than the standard 225×225 mm — still allowed.') + '</div>' +
-        '<div class="a2s-field"><label>Beam size (mm)</label><div class="a2s-size-row">' +
-        '<input type="number" min="0" value="' + p.beamSize[0] + '" data-pref="beamSize0" aria-label="Beam width in millimetres"> × ' +
-        '<input type="number" min="0" value="' + p.beamSize[1] + '" data-pref="beamSize1" aria-label="Beam depth in millimetres"></div>' +
-        '<p class="a2s-std">Standard: 225×450 mm.</p>' +
-        warnIf(p.beamSize[0] < 225 || p.beamSize[1] < 450, 'Smaller than the standard 225×450 mm — still allowed.') + '</div>' +
-        '<div class="a2s-field"><label for="ed-code">Design code</label>' +
-        '<select id="ed-code" data-pref="code">' +
-        ['BS 8110', 'Eurocode 2', 'ACI 318'].map(function (c) {
-          return '<option' + (p.code === c ? ' selected' : '') + '>' + c + '</option>';
-        }).join('') + '</select>' +
-        '<p class="a2s-std">Standard: BS 8110 (Nigeria).</p>' +
-        warnIf(p.code !== STANDARDS.code, 'Differs from the standard BS 8110 — still allowed.') + '</div>' +
-        '<p class="a2s-muted" style="font-size:13px">Span/depth guidance (BS 8110): cantilever 7, simply supported 20, continuous 26.</p>';
+    // Regenerate, shared by the toolbar button and by the Layout
+    // settings modal's Apply (spec R4: Apply re-runs ONCE and closes).
+    // The button goes busy with an honest status line while the run
+    // is in flight — no double-tap, no hanging look — and the panel
+    // shows a skeleton instead of stale numbers until the new layout
+    // lands. The canvas itself is never blanked: re-rendering keeps
+    // the plan on screen.
+    function doRegenerate(btn) {
+      var regenBtn = btn || rootEl.querySelector('[data-act="regenerate"]');
+      if (regenBtn && regenBtn._a2sBusy) return; // already running
+      if (regenBtn) setBusy(regenBtn, true, 'Regenerating…');
+      var panelEl = rootEl.querySelector('[data-panel]');
+      if (panelEl) panelEl.innerHTML = skeletonHTML(4);
+      setTimeout(function () {
+        project.prefs = clone(state.draftPrefs);
+        try {
+          state.layouts = computeLayouts(project);
+          saveProject(project);
+          var l = currentLayout();
+          var st = l.stats || computeStats(l.columns, l.beams);
+          toast(ctx, 'Layout regenerated — ' + st.columns + ' columns, ' + st.beams + ' beams, longest span ' + fmtNum(st.longestSpan) + ' m.');
+        } catch (e) {
+          toast(ctx, 'Regenerate failed: ' + e.message);
+        }
+        if (regenBtn) setBusy(regenBtn, false);
+        render();
+      }, 60);
     }
 
-    function roomsHTML() {
+    // Properties panel (spec §3.5, R3): nothing selected → project
+    // summary (counts, longest span, warnings count) + the next step.
+    // A selection shows that element's properties only.
+    function panelHTML() {
+      var closeBtn = '<p style="text-align:right;margin:0 0 8px"><button type="button" class="a2s-btn a2s-panel-close" data-act="panel-close">✕ Close panel</button></p>';
+      if (state.selectedBeam) return closeBtn + beamPanelHTML(state.selectedBeam);
+      if (state.selected) return closeBtn + inspectorHTML();
+      var lay = currentLayout();
+      var stats = lay.stats || computeStats(lay.columns, lay.beams);
+      var warnCount = (lay.warnings || []).length;
+      return closeBtn +
+        '<div class="a2s-card"><h2 style="margin-top:0">Summary — ' + esc(currentFloor().name) + '</h2>' +
+        '<p style="margin:0"><strong>' + stats.columns + '</strong> columns · <strong>' + stats.beams + '</strong> beams · longest span <strong>' + fmtNum(stats.longestSpan) + ' m</strong></p>' +
+        '<p style="margin:12px 0 0"><button type="button" class="a2s-btn" data-act="warnings">⚠ Warnings: ' + warnCount + '</button></p>' +
+        '<p style="margin:12px 0 0"><a class="a2s-btn a2s-btn-primary" href="#/app/project/' + project.id + '/loads">Continue to Loads →</a></p>' +
+        '<p class="a2s-muted" style="font-size:13px;margin:12px 0 0">Regenerate never invents a column: if the governing span cannot be shortened, it warns plainly and adds nothing.</p></div>';
+    }
+
+    function beamPanelHTML(bm) {
+      var size = bm.size || (project.prefs && project.prefs.beamSize) || [225, 450];
+      function endCol(x, y) {
+        var best = null, bestD = 0.15;
+        (currentLayout().columns || []).forEach(function (c) {
+          var d = Math.hypot(c.x - x, c.y - y);
+          if (d <= bestD) { bestD = d; best = c; }
+        });
+        return best;
+      }
+      var c1 = endCol(bm.x1, bm.y1), c2 = endCol(bm.x2, bm.y2);
+      var joins = [c1 && c1.id, c2 && c2.id].filter(Boolean).join(' — ') || '—';
+      return '<div class="a2s-card"><h2 style="margin-top:0">Beam ' + esc(bm.id) + '</h2>' +
+        '<dl style="display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:0 0 12px">' +
+        '<dt class="a2s-muted">Span</dt><dd>' + fmtNum(bm.span) + ' m</dd>' +
+        '<dt class="a2s-muted">Size</dt><dd>' + size[0] + ' × ' + size[1] + ' mm</dd>' +
+        '<dt class="a2s-muted">Joins</dt><dd>' + esc(joins) + '</dd>' +
+        '<dt class="a2s-muted">Position</dt><dd>' + fmtNum(bm.x1, 2) + ' m, ' + fmtNum(bm.y1, 2) + ' m → ' + fmtNum(bm.x2, 2) + ' m, ' + fmtNum(bm.y2, 2) + ' m</dd></dl>' +
+        '<p><a class="a2s-btn" href="#/app/project/' + project.id + '/beams">Open beam design →</a></p>' +
+        '<p><a class="a2s-btn a2s-btn-primary" href="#/app/project/' + project.id + '/loads">Continue to Loads →</a></p></div>';
+    }
+
+    function openWarningsModal() {
+      var lay = currentLayout();
+      var body = (lay.warnings || []).length
+        ? (lay.warnings || []).map(function (w) {
+          return '<div class="' + (w.level === 'warn' ? 'a2s-warn' : 'a2s-info') + '">' + esc(w.message) + '</div>';
+        }).join('')
+        : '<p class="a2s-muted">No warnings on this floor.</p>';
+      openA2sModal({ title: 'Warnings — ' + currentFloor().name, bodyHTML: body, actions: [{ label: 'Close', kind: 'primary' }] });
+    }
+
+    // Rooms — importance drawer (spec §3.5): the per-room weight
+    // selects leave the main page; they live in this sheet. A change
+    // only edits the draft prefs and marks Regenerate — nothing
+    // re-runs until Regenerate (or Layout settings Apply) is pressed.
+    // Once labelling ships, this drawer becomes the override list.
+    function openRoomsDrawer() {
       var floor = currentFloor();
       var p = state.draftPrefs;
-      var html = '';
+      var rows = '';
       (floor.rooms || []).forEach(function (room, ri) {
         var std = STANDARDS.roomWeights[room.type] || 2;
         var cur = (p.roomWeights && p.roomWeights[room.type] != null) ? p.roomWeights[room.type] : std;
-        html += '<div class="a2s-room-row"><span class="a2s-room-name">' + esc(room.name) + ' <span class="a2s-muted">(' + esc(room.type) + ')</span></span>' +
+        rows += '<div class="a2s-room-row"><span class="a2s-room-name">' + esc(room.name) + ' <span class="a2s-muted">(' + esc(room.type) + ')</span></span>' +
           '<select data-room="' + ri + '" data-type="' + esc(room.type) + '" aria-label="Importance of ' + esc(room.name) + '">' +
           [3, 2, 1].map(function (w) {
             return '<option value="' + w + '"' + (cur === w ? ' selected' : '') + '>' + WEIGHT_LABEL[w] + '</option>';
           }).join('') + '</select></div>' +
           (cur < std ? '<p class="a2s-field-warn">Below the standard ' + WEIGHT_LABEL[std] + ' (' + std + ') for ' + esc(room.type) + ' — still allowed.</p>' : '');
       });
-      if (!(floor.rooms || []).length) html = '<p class="a2s-muted">No rooms labelled on this floor.</p>';
-      return html;
+      if (!rows) rows = '<p class="a2s-muted">No rooms labelled on this floor.</p>';
+      openA2sModal({
+        title: 'Rooms — importance',
+        bodyHTML: rows +
+          '<p class="a2s-muted" style="font-size:13px">Changing importance and pressing Regenerate re-runs the proposal. Standard weights: Sitting Room / Dining High (3), Bedroom / Hall Medium (2), Kitchen / Toilet / Corridor / Stairwell / Store Low (1). A room\u2019s weight follows its label — tap a room on the plan to label it.</p>',
+        actions: [{ label: 'Done', kind: 'primary' }],
+        onOpen: function (sheet) {
+          sheet.querySelectorAll('[data-room]').forEach(function (sel) {
+            sel.addEventListener('change', function () {
+              var type = sel.getAttribute('data-type');
+              state.draftPrefs.roomWeights = state.draftPrefs.roomWeights || {};
+              state.draftPrefs.roomWeights[type] = Number(sel.value);
+              var regen = rootEl.querySelector('[data-act="regenerate"]');
+              if (regen) regen.textContent = 'Regenerate *';
+            });
+          });
+        }
+      });
     }
 
-    function continuityHTML() {
+    // Continuity filter chip (spec §3.5): ONE chip on the canvas,
+    // not one chip per new column. Tapping it highlights the new
+    // columns on the plan and lists them in a modal; closing the
+    // modal clears the highlight.
+    function openContinuityModal() {
       var lay = currentLayout();
-      var chips = '';
+      var rows = '';
       (lay.columns || []).forEach(function (c) {
         if (c.status !== 'new') return;
         var verified = verifiedIds(project).indexOf(c.id) !== -1;
         if (c.onBeamBelow) {
-          chips += '<span class="a2s-chip a2s-chip-info">' + esc(c.id) + ' starts here — supported by beam below' + (verified ? ' — verified' : '') + '</span>';
+          rows += '<p>' + esc(c.id) + ' starts here — supported by beam below' + (verified ? ' — verified' : '') + '</p>';
         } else {
-          chips += '<span class="a2s-chip a2s-chip-warn">' + esc(c.id) + ' starts here — no beam below found, needs review</span>';
+          rows += '<p>' + esc(c.id) + ' starts here — no beam below found, needs review</p>';
         }
       });
       (lay.ghosts || []).forEach(function (g) {
-        chips += '<span class="a2s-chip">' + esc(g.id) + ' stops below — shown as ghost</span>';
+        rows += '<p>' + esc(g.id) + ' stops below — shown as ghost</p>';
       });
-      if (!chips) chips = '<span class="a2s-muted">All columns continue through this floor.</span>';
-      return '<div class="a2s-card"><h2 style="margin-top:0">Continuity</h2>' + chips +
-        '<p class="a2s-muted" style="font-size:13px;margin:8px 0 0">A new column is never a warning when a beam below supports it — and it is never “fixed” by adding a column in the room below.</p></div>';
+      if (!rows) rows = '<p class="a2s-muted">All columns continue through this floor.</p>';
+      state.highlightNew = true;
+      if (planHandle) planHandle.setHighlightNew(true);
+      openA2sModal({
+        title: 'New columns — ' + floorName(state.floor),
+        bodyHTML: rows +
+          '<p class="a2s-muted" style="font-size:13px;margin:8px 0 0">A new column is never a warning when a beam below supports it — and it is never “fixed” by adding a column in the room below. New columns are highlighted on the plan while this is open.</p>',
+        actions: [{ label: 'Close', kind: 'primary' }],
+        onClose: function () {
+          state.highlightNew = false;
+          if (planHandle) planHandle.setHighlightNew(false);
+        }
+      });
     }
 
     function inspectorHTML() {
@@ -2084,13 +2450,15 @@
 
     function render() {
       var lay = currentLayout();
-      var stats = lay.stats || computeStats(lay.columns, lay.beams);
-      var warnCount = (lay.warnings || []).length;
       // Room labels on this floor, for the counter under the plan.
       var labelCount = { labelled: 0, total: 0 };
       try {
         if (A2S.labels && A2S.labels.labelledCount) labelCount = A2S.labels.labelledCount(project, state.floor);
       } catch (e) { /* counts stay 0 */ }
+      var newCols = (lay.columns || []).filter(function (c) { return c.status === 'new'; });
+      var contHTML = newCols.length
+        ? '<button type="button" class="a2s-btn" data-act="continuity">New columns: ' + newCols.length + '</button>'
+        : '<span class="a2s-muted" style="font-size:13px">All columns continue through this floor.</span>';
       var html = '<div class="a2s-wrap">' +
         projectTabs(project, 'editor') +
         '<h1>' + esc(project.name) + ' <span class="a2s-badge a2s-badge-' + esc(project.status || 'Draft') + '">' + esc(project.status || 'Draft') + '</span></h1>' +
@@ -2102,33 +2470,24 @@
         project.storeys.map(function (f, i) {
           return '<button type="button" class="a2s-tab" role="tab" aria-selected="' + (i === state.floor) + '" data-floor="' + i + '"' + (i === state.floor ? ' aria-current="page"' : '') + ' title="' + esc(f.name) + '" aria-label="' + esc(f.name) + '">' + esc(shortFloorName(i)) + '</button>';
         }).join('') + '</div>' +
+        '<div class="a2s-editor-toolbar" role="toolbar" aria-label="Editor actions">' +
+        '<button type="button" class="a2s-btn a2s-btn-primary" data-act="regenerate">Regenerate</button>' +
+        '<button type="button" class="a2s-btn" data-act="add-col" aria-pressed="' + state.addMode + '">' + (state.addMode ? 'Click a wall intersection…' : 'Add column') + '</button>' +
+        '<button type="button" class="a2s-btn" data-act="layout-settings">Layout settings</button>' +
+        '<button type="button" class="a2s-btn" data-act="rooms-drawer">Rooms</button>' +
+        contHTML +
+        '<span class="a2s-overflow"><button type="button" class="a2s-btn" data-act="overflow" aria-haspopup="true" aria-expanded="false" aria-label="More actions">⋯</button>' +
+        '<span class="a2s-overflow-menu" data-overflow-menu hidden><button type="button" class="a2s-btn" data-act="reset">Reset layout</button></span></span>' +
+        '</div>' +
         '<div data-plan-controls></div>' +
         '<svg data-plan height="520" aria-label="Structural plan"></svg>' +
         '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px">' +
         '<button type="button" class="a2s-btn" data-act="rooms-list">Rooms — ' + labelCount.labelled + ' of ' + labelCount.total + ' labelled</button>' +
         '<span class="a2s-muted" style="font-size:13px">Tap a room on the plan to label it. Unlabelled rooms are dashed.</span></div>' +
-        '</div>' +
-        continuityHTML() +
-        '</div>' +
-        '<div>' +
-        inspectorHTML() +
-        '<div class="a2s-card"><h2 style="margin-top:0">Layout settings</h2>' + settingsHTML() + '</div>' +
-        '<div class="a2s-card"><h2 style="margin-top:0">Rooms — importance</h2>' + roomsHTML() +
-        '<p class="a2s-muted" style="font-size:13px">Changing importance and pressing Regenerate re-runs the proposal. Standard weights: Sitting Room / Dining High (3), Bedroom / Hall Medium (2), Kitchen / Toilet / Corridor / Stairwell / Store Low (1). A room\u2019s weight follows its label — tap a room on the plan to label it.</p></div>' +
-        '<div class="a2s-card"><h2 style="margin-top:0">Summary — ' + esc(currentFloor().name) + '</h2>' +
-        '<p style="margin:0"><strong>' + stats.columns + '</strong> columns · <strong>' + stats.beams + '</strong> beams · longest span <strong>' + fmtNum(stats.longestSpan) + ' m</strong> · <strong>' + warnCount + '</strong> warning' + (warnCount === 1 ? '' : 's') + '</p>' +
-        (lay.warnings || []).map(function (w) {
-          return '<div class="' + (w.level === 'warn' ? 'a2s-warn' : 'a2s-info') + '">' + esc(w.message) + '</div>';
-        }).join('') + '</div>' +
-        '<div class="a2s-card"><h2 style="margin-top:0">Actions</h2>' +
-        '<div style="display:flex;flex-wrap:wrap;gap:8px">' +
-        '<button type="button" class="a2s-btn a2s-btn-primary" data-act="regenerate">Regenerate</button>' +
-        '<button type="button" class="a2s-btn" data-act="add-col" aria-pressed="' + state.addMode + '">' + (state.addMode ? 'Click a wall intersection…' : 'Add column') + '</button>' +
-        '<button type="button" class="a2s-btn" data-act="reset">Reset layout</button>' +
-        '<a class="a2s-btn a2s-btn-primary" href="#/app/project/' + project.id + '/loads">Continue to Loads →</a>' +
-        '</div>' +
-        '<p class="a2s-muted" style="font-size:13px;margin:8px 0 0">Regenerate never invents a column: if the governing span cannot be shortened, it warns plainly and adds nothing.</p></div>' +
-        '</div></div></div>';
+        '</div></div>' +
+        '<div class="a2s-editor-panel' + (state.panelCollapsed ? ' a2s-editor-panel-collapsed' : '') + '" data-panel>' + panelHTML() + '</div>' +
+        (state.panelCollapsed ? '<button type="button" class="a2s-btn a2s-btn-primary a2s-panel-fab" data-act="panel-open">☰ Properties</button>' : '') +
+        '</div></div>';
       rootEl.innerHTML = html;
 
       // Plan canvas
@@ -2138,10 +2497,15 @@
         planHandle = A2S.planview.renderPlan(svg, currentFloor(), lay, {
           controlsEl: controlsEl,
           selectedId: state.selected ? state.selected.id : null,
+          selectedBeamId: state.selectedBeam ? state.selectedBeam.id : null,
+          highlightNew: state.highlightNew,
+          layers: state.layers,
+          onLayerChange: function (layers) { state.layers = layers; },
           addMode: state.addMode,
           labelMode: true,
           onRoomClick: function (ri) { openLabelForEditor(ri); },
-          onColumnClick: function (col) { state.selected = col; render(); },
+          onColumnClick: function (col) { state.selected = col; state.selectedBeam = null; state.panelCollapsed = false; render(); },
+          onBeamClick: function (bm) { state.selectedBeam = bm; state.selected = null; state.panelCollapsed = false; render(); },
           onColumnDragEnd: function (col, x, y, offWall) {
             project.overrides = project.overrides || {};
             project.overrides.movedColumns = project.overrides.movedColumns || {};
@@ -2153,6 +2517,7 @@
             else toast(ctx, 'Column ' + col.id + ' moved to ' + fmtNum(x, 2) + ' m, ' + fmtNum(y, 2) + ' m.');
             state.layouts = computeLayouts(project);
             state.selected = null;
+            state.selectedBeam = null;
             render();
           },
           onAddClick: function (x, y) {
@@ -2174,7 +2539,7 @@
             else toast(ctx, 'Column ' + id + ' added at ' + fmtNum(x, 2) + ' m, ' + fmtNum(y, 2) + ' m.');
             render();
           },
-          onBackgroundClick: function () { if (state.selected) { state.selected = null; render(); } }
+          onBackgroundClick: function () { if (state.selected || state.selectedBeam) { state.selected = null; state.selectedBeam = null; render(); } }
         });
       } catch (e) {
         svg.outerHTML = '<div class="a2s-error">Plan could not be drawn: ' + esc(e.message) + '</div>';
@@ -2185,6 +2550,8 @@
         b.addEventListener('click', function () {
           state.floor = Number(b.getAttribute('data-floor'));
           state.selected = null;
+          state.selectedBeam = null;
+          state.highlightNew = false;
           state.addMode = false;
           render();
         });
@@ -2213,50 +2580,50 @@
         });
       });
 
-      // Settings inputs -> draft prefs (applied on Regenerate)
-      rootEl.querySelectorAll('[data-pref]').forEach(function (input) {
-        input.addEventListener('change', function () {
-          var key = input.getAttribute('data-pref');
-          var p = state.draftPrefs;
-          if (key === 'maxSpan' || key === 'minSpan') p[key] = parseFloat(input.value) || 0;
-          else if (key === 'colSize0') p.colSize[0] = parseInt(input.value, 10) || 225;
-          else if (key === 'colSize1') p.colSize[1] = parseInt(input.value, 10) || 225;
-          else if (key === 'beamSize0') p.beamSize[0] = parseInt(input.value, 10) || 225;
-          else if (key === 'beamSize1') p.beamSize[1] = parseInt(input.value, 10) || 450;
-          else if (key === 'code') p.code = input.value;
-          var regen = rootEl.querySelector('[data-act="regenerate"]');
-          if (regen) regen.textContent = 'Regenerate *';
+      // Canvas toolbar: Layout settings opens the shared modal
+      // (Apply re-runs Regenerate once); Rooms opens the importance
+      // drawer; the continuity chip lists the new columns; the
+      // overflow ⋯ menu holds the destructive, rare Reset layout.
+      var settingsBtn = rootEl.querySelector('[data-act="layout-settings"]');
+      if (settingsBtn) settingsBtn.addEventListener('click', function () {
+        layoutSettingsModal(project, state.draftPrefs, {
+          onApply: function (newPrefs) {
+            state.draftPrefs = newPrefs;
+            doRegenerate();
+          }
         });
       });
-      rootEl.querySelectorAll('[data-room]').forEach(function (sel) {
-        sel.addEventListener('change', function () {
-          var type = sel.getAttribute('data-type');
-          state.draftPrefs.roomWeights = state.draftPrefs.roomWeights || {};
-          state.draftPrefs.roomWeights[type] = Number(sel.value);
-          var regen = rootEl.querySelector('[data-act="regenerate"]');
-          if (regen) regen.textContent = 'Regenerate *';
-        });
+      var roomsDrawerBtn = rootEl.querySelector('[data-act="rooms-drawer"]');
+      if (roomsDrawerBtn) roomsDrawerBtn.addEventListener('click', openRoomsDrawer);
+      var contBtn = rootEl.querySelector('[data-act="continuity"]');
+      if (contBtn) contBtn.addEventListener('click', openContinuityModal);
+      var warningsBtn = rootEl.querySelector('[data-act="warnings"]');
+      if (warningsBtn) warningsBtn.addEventListener('click', openWarningsModal);
+      var overflowBtn = rootEl.querySelector('[data-act="overflow"]');
+      var overflowMenu = rootEl.querySelector('[data-overflow-menu]');
+      if (overflowBtn && overflowMenu) overflowBtn.addEventListener('click', function () {
+        var open = overflowMenu.hasAttribute('hidden');
+        if (open) overflowMenu.removeAttribute('hidden');
+        else overflowMenu.setAttribute('hidden', '');
+        overflowBtn.setAttribute('aria-expanded', String(open));
+      });
+      // Properties panel (mobile bottom sheet): close collapses it
+      // to a floating Properties button; selecting an element
+      // re-opens it.
+      var panelCloseBtn = rootEl.querySelector('[data-act="panel-close"]');
+      if (panelCloseBtn) panelCloseBtn.addEventListener('click', function () {
+        state.panelCollapsed = true;
+        render();
+      });
+      var panelOpenBtn = rootEl.querySelector('[data-act="panel-open"]');
+      if (panelOpenBtn) panelOpenBtn.addEventListener('click', function () {
+        state.panelCollapsed = false;
+        render();
       });
 
       // Actions
       var regenBtn = rootEl.querySelector('[data-act="regenerate"]');
-      if (regenBtn) regenBtn.addEventListener('click', function () {
-        regenBtn.disabled = true;
-        regenBtn.textContent = 'Regenerating…';
-        setTimeout(function () {
-          project.prefs = clone(state.draftPrefs);
-          try {
-            state.layouts = computeLayouts(project);
-            saveProject(project);
-            var l = currentLayout();
-            var st = l.stats || computeStats(l.columns, l.beams);
-            toast(ctx, 'Layout regenerated — ' + st.columns + ' columns, ' + st.beams + ' beams, longest span ' + fmtNum(st.longestSpan) + ' m.');
-          } catch (e) {
-            toast(ctx, 'Regenerate failed: ' + e.message);
-          }
-          render();
-        }, 60);
-      });
+      if (regenBtn) regenBtn.addEventListener('click', function () { doRegenerate(regenBtn); });
       var addBtn = rootEl.querySelector('[data-act="add-col"]');
       if (addBtn) addBtn.addEventListener('click', function () {
         state.addMode = !state.addMode;
@@ -2278,6 +2645,10 @@
       });
       var verifyBtn = rootEl.querySelector('[data-act="verify"]');
       if (verifyBtn) verifyBtn.addEventListener('click', function () {
+        // Fast, but still busy-guarded: a double-tap cannot verify
+        // twice. The re-render destroys the button, so no restore
+        // is needed on the success path.
+        setBusy(verifyBtn, true, 'Verifying…');
         verifyColumn(project, state.selected.id, ctx);
         state.layouts = computeLayouts(project);
         render();
@@ -2286,11 +2657,15 @@
       if (delBtn) delBtn.addEventListener('click', function () {
         var col = state.selected;
         if (!col) return;
+        // Busy from the first tap: the confirm dialog is async, and
+        // without the guard a second tap opens a second confirm.
+        setBusy(delBtn, true, 'Deleting…');
         confirmDlg(ctx, 'Delete column ' + col.id + '? The layout will be re-proposed without it.', 'Delete column').then(function (ok) {
-          if (!ok) return;
+          if (!ok) { setBusy(delBtn, false); return; }
           deleteColumn(col);
           state.layouts = computeLayouts(project);
           state.selected = null;
+          state.selectedBeam = null;
           toast(ctx, 'Column ' + col.id + ' deleted.');
           render();
         });
