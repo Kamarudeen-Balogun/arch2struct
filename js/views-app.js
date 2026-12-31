@@ -795,6 +795,9 @@
       // radius, dark scrim. A drawer sheet docks to the right edge
       // on desktop and stays a bottom sheet on the phone.
       '.a2s-sheet{background:#FFFFFF;border:1px solid #E4BEB9;border-radius:6px 6px 0 0;padding:20px;width:100%;max-width:560px;max-height:88vh;overflow:auto}' +
+      // Compact density (31 Dec, owner): a dialog's buttons are
+      // compact, not large — 32px, like every other chrome control.
+      '.a2s-sheet .a2s-btn,.a2s-sheet-drawer .a2s-btn{min-height:32px;padding:6px 14px;font-size:12px}' +
       '@media(min-width:900px){.a2s-sheet{border-radius:6px}}' +
       '@media(min-width:900px){.a2s-sheet-overlay.a2s-overlay-drawer{align-items:stretch;justify-content:flex-end;padding:0}}' +
       '.a2s-sheet-drawer{border-radius:6px 0 0 6px;max-width:440px;max-height:100vh;height:100%}' +
@@ -941,25 +944,31 @@
       '.a2s-wb{display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden;background:#FFF8F5;font-family:"Geist",-apple-system,"Segoe UI",Roboto,Arial,sans-serif}' +
       '.a2s-ribbon{background:#FAF2EE;color:#1E1B19;flex:none;border-bottom:1px solid #E4BEB9}' +
       '.a2s-ribbon-tabs{display:flex;gap:2px;overflow-x:auto;-webkit-overflow-scrolling:touch;padding:6px 8px 0;scrollbar-width:none}' +
-      '.a2s-ribbon-tab{flex:0 0 auto;min-height:44px;padding:8px 16px;border:1px solid transparent;border-bottom:none;border-radius:4px 4px 0 0;background:transparent;color:#5B403D;font:inherit;cursor:pointer;white-space:nowrap}' +
+      '.a2s-ribbon-tab{flex:0 0 auto;min-height:32px;padding:6px 12px;border:1px solid transparent;border-bottom:none;border-radius:4px 4px 0 0;background:transparent;color:#5B403D;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}' +
       '.a2s-ribbon-tab[aria-selected="true"]{background:#93000B;color:#fff;font-weight:700}' +
-      '.a2s-ribbon-tools{display:flex;flex-wrap:wrap;gap:4px 20px;align-items:stretch;background:#FAF2EE;padding:8px 12px;min-height:64px}' +
+      // Compact density (31 Dec, owner): Stitch's sizes are the
+      // ceiling. The ribbon is COLLAPSED by default — only the
+      // category tabs show; the tool groups, the settings line
+      // and the pipeline strip appear when a category is clicked
+      // (the toggle button or the tab itself), so the worksheet
+      // is visible on first load.
+      '.a2s-ribbon-toggle{flex:0 0 auto;display:inline-flex;align-items:center;gap:2px;min-height:32px;padding:6px 10px;margin-left:auto;border:1px solid #E4BEB9;border-radius:4px;background:#FFFFFF;color:#1E1B19;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}' +
+      '.a2s-ribbon-toggle .material-symbols-outlined{font-size:16px}' +
+      '.a2s-ribbon-collapsed .a2s-ribbon-tools{display:none}' +
+      '.a2s-ribbon-collapsed .a2s-ribbon-settings{display:none}' +
+      '.a2s-ribbon-collapsed .a2s-pipeline{display:none}' +
+      '.a2s-ribbon-tools{display:flex;flex-wrap:wrap;gap:4px 20px;align-items:stretch;background:#FAF2EE;padding:4px 12px}' +
       '.a2s-ribbon-group{display:flex;flex-direction:column;gap:4px;padding:0 16px 0 0;border-right:1px solid #E4BEB9}' +
       '.a2s-ribbon-group:last-child{border-right:none;padding-right:0}' +
       '.a2s-ribbon-group-label{font-family:"Space Mono",ui-monospace,monospace;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#5B403D}' +
       '.a2s-ribbon-group-tools{display:flex;flex-wrap:wrap;gap:4px}' +
-      '.a2s-ribbon-tool{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:6px 10px;border:1px solid #E4BEB9;border-radius:4px;background:#FFFFFF;color:#1E1B19;font:inherit;font-size:13px;cursor:pointer;text-decoration:none;white-space:nowrap}' +
+      '.a2s-ribbon-tool{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:4px 8px;border:1px solid #E4BEB9;border-radius:4px;background:#FFFFFF;color:#1E1B19;font:inherit;font-size:12px;cursor:pointer;text-decoration:none;white-space:nowrap}' +
+      '.a2s-ribbon-tool .material-symbols-outlined{font-size:16px}' +
       '.a2s-ribbon-tool:hover{border-color:#8F6F6C}' +
       '.a2s-ribbon-tool[aria-pressed="true"]{background:#93000B;border-color:#93000B;color:#fff}' +
       '.a2s-ribbon-tool:disabled{opacity:.45;cursor:default}' +
-      // Stage F — mode banner (one line per mode, at the top of the
-      // viewport) and the keyboard-shortcut hint in the status bar.
-      // The banner is a slim strip, never a card — it explains the
-      // mode, it is not another panel to manage.
-      '.a2s-mode-banner{flex:none;background:#F4ECE8;border-left:4px solid #00497F;border-radius:0 4px 4px 0;color:#1E1B19;font-size:13px;padding:8px 12px;margin:0 0 12px}' +
-      '.a2s-mode-banner strong{font-weight:700}' +
+      // Stage F — the keyboard-shortcut hint in the status bar.
       '.a2s-wb-status-keys{color:#5B403D}' +
-      '@media(max-width:760px){.a2s-mode-banner{font-size:12px;padding:6px 10px}}' +
       // Stage F — the active draw tool reads as pressed on the
       // editor toolbar (same navy-on-white pressed state as the
       // plan toolbar's own toggles).
@@ -990,48 +999,69 @@
       '.a2s-wb-tree:not(.a2s-wb-tree-open) .a2s-wb-tree-toggle{display:none}' +
       '.a2s-wb-tree:not(.a2s-wb-tree-open) .a2s-wb-tree-count{display:none}' +
       '.a2s-wb-tree-open .a2s-wb-tree-rail .a2s-wb-tree-label{display:inline}' +
-      '.a2s-wb-tree-btn{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:8px;border:1px solid transparent;border-radius:4px;background:#fff;color:#1E1B19;font:inherit;font-size:13px;cursor:pointer;text-align:left;text-decoration:none;white-space:nowrap}' +
+      '.a2s-wb-tree-btn{display:flex;align-items:center;gap:8px;width:100%;min-height:32px;padding:6px 8px;border:1px solid transparent;border-radius:4px;background:#fff;color:#1E1B19;font:inherit;font-size:12px;cursor:pointer;text-align:left;text-decoration:none;white-space:nowrap}' +
       '.a2s-wb-tree-btn:hover{background:#FAF2EE}' +
       '.a2s-wb-tree-btn[aria-current="page"]{background:#93000B;color:#fff;font-weight:700}' +
       '.a2s-wb-tree-ico{flex:0 0 40px;width:40px;height:32px;display:inline-flex;align-items:center;justify-content:center;font-size:16px;color:#5B403D}' +
+      '.a2s-wb-tree-ico .material-symbols-outlined{font-size:16px}' +
       '.a2s-wb-tree-group{border-top:1px solid #E4BEB9}' +
       '.a2s-wb-tree-group-head{display:flex;align-items:center;gap:4px}' +
       '.a2s-wb-tree-group-head .a2s-wb-tree-btn{flex:1}' +
-      '.a2s-wb-tree-toggle{flex:0 0 44px;min-height:44px;border:none;background:transparent;font:inherit;cursor:pointer;color:#5B403D}' +
+      '.a2s-wb-tree-toggle{flex:0 0 32px;min-height:32px;border:none;background:transparent;font:inherit;cursor:pointer;color:#5B403D}' +
       '.a2s-wb-tree-children{padding-left:48px}' +
       '.a2s-wb-tree-open .a2s-wb-tree-children{padding-left:12px}' +
-      '.a2s-wb-tree-child{display:flex;align-items:center;gap:6px;width:100%;min-height:44px;padding:8px;border:none;border-radius:4px;background:#fff;color:#1E1B19;font:inherit;font-size:13px;cursor:pointer;text-align:left;text-decoration:none}' +
+      '.a2s-wb-tree-child{display:flex;align-items:center;gap:6px;width:100%;min-height:32px;padding:6px 8px;border:none;border-radius:4px;background:#fff;color:#1E1B19;font:inherit;font-size:12px;cursor:pointer;text-align:left;text-decoration:none}' +
+      '.a2s-wb-tree-child .material-symbols-outlined{font-size:16px;flex:0 0 auto}' +
       '.a2s-wb-tree-child:hover{background:#FAF2EE}' +
       '.a2s-wb-tree-child[aria-current="page"]{background:#93000B;color:#fff;font-weight:700}' +
       '.a2s-wb-tree-child-fail{color:#BA1A1A;font-weight:700}' +
       '.a2s-wb-tree-count{margin-left:auto;color:#5B403D;font-size:12px;white-space:nowrap}' +
       '.a2s-wb-tree-child .a2s-wb-tree-count{font-size:12px}' +
-      '.a2s-wb-panel{width:296px;flex:none;background:#fff;border-left:1px solid #E4BEB9;min-height:0;overflow-y:auto;padding:12px}' +
+      // Compact density (31 Dec, owner): the right panel is
+      // HIDDEN by default on every width — the worksheet is the
+      // dominant area on first load. It opens when a member is
+      // selected (or the Properties FAB is tapped) and collapses
+      // back down on demand. Compact 12px rows inside.
+      '.a2s-wb-panel{display:none;width:296px;flex:none;background:#fff;border-left:1px solid #E4BEB9;min-height:0;overflow-y:auto;padding:8px;font-size:12px}' +
+      '.a2s-wb-panel.a2s-wb-panel-open{display:block}' +
       '.a2s-wb-panel-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}' +
       '.a2s-wb-panel-head h2{margin:0}' +
+      '.a2s-wb-panel-head .a2s-btn{min-height:32px;padding:4px 10px;font-size:12px}' +
       '.a2s-wb-panel-drag{display:none;width:48px;height:6px;border-radius:3px;background:#E4BEB9;margin:0 auto 8px}' +
       '.a2s-wb-panel .a2s-card{margin-bottom:12px}' +
-      '.a2s-wb-cmd{flex:none;background:#fff;border-top:1px solid #E4BEB9;padding:8px 12px}' +
+      '.a2s-wb-cmd{flex:none;background:#fff;border-top:1px solid #E4BEB9;padding:6px 12px}' +
       '.a2s-wb-cmd-row{display:flex;gap:8px;align-items:center}' +
       '.a2s-wb-cmd-row label{font-weight:700;color:#1E1B19;flex:none}' +
-      '.a2s-wb-cmd-row input{flex:1;min-width:0;min-height:44px;padding:8px 10px;border:1px solid #E4BEB9;border-radius:4px;font:inherit;box-sizing:border-box}' +
-      '.a2s-wb-cmd-msg{font-size:13px;margin:6px 0 0;white-space:pre-line}' +
+      '.a2s-wb-cmd-row input{flex:1;min-width:0;min-height:32px;padding:6px 10px;border:1px solid #E4BEB9;border-radius:4px;font:inherit;font-size:12px;box-sizing:border-box}' +
+      '.a2s-wb-cmd-row .a2s-btn{min-height:32px;padding:4px 12px;font-size:12px}' +
+      '.a2s-wb-cmd-row .a2s-btn .material-symbols-outlined{font-size:16px}' +
+      '.a2s-wb-cmd-msg{font-size:12px;margin:4px 0 0;white-space:pre-line}' +
+      '.a2s-wb-cmd-msg:empty{margin:0}' +
       '.a2s-wb-cmd-msg-err{color:#BA1A1A}' +
       '.a2s-wb-cmd-msg-ok{color:#15803D}' +
-      '.a2s-wb-status{flex:none;display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;background:#FFFFFF;color:#5B403D;font-family:"Space Mono",ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;padding:8px 12px;min-height:36px;border-top:1px solid #E4BEB9}' +
+      // One line, always: nowrap + horizontal scroll, 12px mono.
+      // The keyboard list moved behind a Keys button (the
+      // Shortcuts sheet), so the bar never wraps to three lines.
+      '.a2s-wb-status{flex:none;display:flex;flex-wrap:nowrap;gap:4px 16px;align-items:center;background:#FFFFFF;color:#5B403D;font-family:"Space Mono",ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;padding:6px 12px;min-height:32px;border-top:1px solid #E4BEB9;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}' +
+      '.a2s-wb-status>*{flex:0 0 auto;white-space:nowrap}' +
       '.a2s-wb-status a{color:#93000B}' +
+      '.a2s-wb-status .a2s-btn{min-height:28px;padding:2px 10px;font-size:12px}' +
+      '.a2s-wb-status .a2s-btn .material-symbols-outlined{font-size:16px}' +
       '.a2s-wb-status .a2s-wb-status-next{margin-left:auto}' +
       // Stage D — viewport tabs (one workspace: 2D Plan / 3D Frame /
       // Footings / Roof Truss). The row scrolls horizontally on a
       // phone; every tab is a 44px target with a text label.
       '.a2s-vp-tabs{display:flex;gap:4px;overflow-x:auto;-webkit-overflow-scrolling:touch;margin:0 0 12px;padding:2px;scrollbar-width:none}' +
       '.a2s-vp-tab{flex:0 0 auto;min-height:44px;padding:8px 16px;border:1px solid #E4BEB9;border-bottom:3px solid transparent;border-radius:4px 4px 0 0;background:#fff;color:#1E1B19;font:inherit;cursor:pointer;white-space:nowrap}' +
+      '.a2s-vp-tab .material-symbols-outlined{font-size:16px;vertical-align:-4px}' +
+      '.a2s-wb-tree-btn .material-symbols-outlined{font-size:16px;flex:0 0 auto}' +
       // LAYER VISIBILITY toggles in the properties panel (the
       // Worksheet Rule: the layer buttons left the canvas).
       '.a2s-layer-btn[aria-pressed="true"]{background:#93000B;color:#fff;border-color:#93000B}' +
       // Member search in the properties panel head.
       '.a2s-wb-panel-search{display:flex;gap:6px;margin-bottom:8px}' +
-      '.a2s-wb-panel-search input{flex:1;min-width:0;min-height:44px;padding:8px 10px;border:1px solid #E4BEB9;border-radius:4px;font:inherit}' +
+      '.a2s-wb-panel-search input{flex:1;min-width:0;min-height:32px;padding:6px 8px;border:1px solid #E4BEB9;border-radius:4px;font:inherit;font-size:12px}' +
+      '.a2s-wb-panel-search .a2s-btn{min-height:32px;padding:4px 12px;font-size:12px}' +
       '.a2s-vp-tab[aria-selected="true"]{border-color:#93000B;background:#93000B;color:#fff;font-weight:700}' +
       '.a2s-vp-tab:disabled{opacity:.5;cursor:default}' +
       // Stage D — footing plan (the Footings viewport): pads are
@@ -1050,8 +1080,6 @@
       '.a2s-issue-row:first-of-type{border-top:none}' +
       '.a2s-issue-row .a2s-issue-id{font-weight:700}' +
       '.a2s-issue-row .a2s-issue-why{flex:1;min-width:200px}' +
-      '.a2s-tree-pill{display:none}' +
-      '.a2s-wb-panel-fab{display:none;position:fixed;right:12px;bottom:120px;z-index:9989}' +
       '@media(max-width:899px){' +
       // Fixed layout on the phone too: the body is the fixed middle
       // (the tree/panel are bottom sheets when open); the centre is
@@ -1067,11 +1095,11 @@
       '.a2s-wb-panel.a2s-wb-panel-tall{max-height:92vh}' +
       '.a2s-wb-panel-drag{display:block;touch-action:none;cursor:grab}' +
       '.a2s-wb .a2s-legend{display:none}' +
-      // The tree pill / Properties FAB sit above the fixed command
-      // line + status bar (about 112px tall together), never over
-      // the drawing.
-      '.a2s-tree-pill{display:inline-flex;position:fixed;left:12px;bottom:120px;z-index:9989}' +
-      '.a2s-wb-panel-fab{display:inline-flex;position:fixed;right:12px;bottom:120px;z-index:9989}' +
+      // Stage 3 — the tree pill and the Properties FAB live in
+      // the fixed top bar now, never floating over the worksheet
+      // or the status bar; no fixed positioning is left here.
+      // (The phone top bar itself is one compact row — see the
+      // max-width:900px rule with the top-bar styles.)
       // Stitch mobile worksheet (390px): no view controls, no tool
       // rail, no layer toggles, no zoom; the plan sheet is
       // full-width; storey pills are compact (F1/F2/F3) with the
@@ -1090,6 +1118,9 @@
       '.a2s-ribbon-tools{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch}' +
       '.a2s-ribbon-group{flex:0 0 auto}' +
       '.a2s-wb-status .a2s-wb-status-next{margin-left:0}' +
+      // One-line status bar on the phone: the live cursor and zoom
+      // readouts hide (they are desktop pointing-device values).
+      '.a2s-wb-status [data-wb-cursor],.a2s-wb-status [data-wb-zoom]{display:none}' +
       // Stage D: the viewport tab row scrolls edge-to-edge on a phone.
       '.a2s-vp-tabs{margin-left:-16px;margin-right:-16px;padding-left:16px;padding-right:16px}' +
       '}' +
@@ -1138,16 +1169,45 @@
       // wordmark + Export, 48px rail with 32px icon buttons
       // (Stitch w-8 h-8), pressed = solid primary.
       '.a2s-topbar{display:flex;align-items:center;gap:16px;min-height:48px;background:#FFFFFF;border-bottom:1px solid #E4BEB9;padding:0 24px;flex:none}' +
-      '.a2s-topbar .a2s-logo{display:inline-flex;align-items:center;gap:8px;font-family:"Space Grotesk","Geist",sans-serif;font-weight:700;font-size:20px;color:#1E1B19;text-decoration:none;white-space:nowrap;min-height:44px}' +
+      '.a2s-topbar .a2s-logo{display:inline-flex;align-items:center;gap:8px;font-family:"Space Grotesk","Geist",sans-serif;font-weight:700;font-size:18px;color:#1E1B19;text-decoration:none;white-space:nowrap;min-height:32px}' +
       '.a2s-topbar .a2s-logo .material-symbols-outlined{color:#93000B}' +
       '.a2s-topbar-crumb{font-family:"Space Mono",ui-monospace,monospace;font-size:12px;color:#5B403D;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}' +
       '.a2s-topbar-nav{display:flex;align-items:center;gap:4px;margin-left:auto}' +
-      '.a2s-topbar-nav a{display:inline-flex;align-items:center;min-height:44px;padding:8px 12px;border-radius:4px;color:#5B403D;text-decoration:none;font-size:14px;font-weight:600;white-space:nowrap}' +
+      '.a2s-topbar-nav a{display:inline-flex;align-items:center;min-height:32px;padding:4px 10px;border-radius:4px;color:#5B403D;text-decoration:none;font-size:12px;font-weight:600;white-space:nowrap}' +
       '.a2s-topbar-nav a:hover{color:#1E1B19;background:#FAF2EE}' +
       '.a2s-topbar-nav a[aria-current="page"]{color:#93000B;font-weight:700;box-shadow:inset 0 -3px 0 #93000B}' +
       '.a2s-topbar .a2s-role-toggle{margin-left:8px}' +
-      '.a2s-topbar .a2s-btn{flex:none}' +
-      '@media(max-width:900px){.a2s-topbar{flex-wrap:wrap;gap:4px 12px;padding:8px 16px}.a2s-topbar-crumb{flex-basis:100%;order:3}.a2s-topbar-nav{overflow-x:auto;-webkit-overflow-scrolling:touch}}' +
+      '.a2s-topbar .a2s-btn{flex:none;min-height:32px;padding:4px 12px;font-size:12px}' +
+      '.a2s-topbar .a2s-btn .material-symbols-outlined{font-size:16px}' +
+      // Chrome collapse (31 Dec, owner): EVERY chrome element has
+      // a hide control, and the hidden state leaves a slim fixed
+      // strip (never a floating button) to bring it back. The
+      // header, command line and status bar stay visible by
+      // default — only the ribbon and the panel start collapsed.
+      '.a2s-topbar-expand{display:none;flex:none;height:16px;align-items:center;justify-content:center;background:#FAF2EE;border-bottom:1px solid #E4BEB9}' +
+      '.a2s-topbar-expand .a2s-btn{min-height:16px;padding:0 10px;font-size:11px;border:none;background:transparent}' +
+      '.a2s-topbar-expand .a2s-btn .material-symbols-outlined{font-size:14px}' +
+      '.a2s-wb-topbar-hidden .a2s-topbar{display:none}' +
+      '.a2s-wb-topbar-hidden .a2s-topbar-expand{display:flex}' +
+      '.a2s-wb-cmd-hidden .a2s-wb-cmd{display:none}' +
+      '.a2s-wb-cmd .a2s-wb-cmd-collapse{flex:none;min-height:28px;padding:2px 8px;font-size:12px}' +
+      '.a2s-wb-status .a2s-cmd-expand{display:none}' +
+      '.a2s-wb-cmd-hidden .a2s-wb-status .a2s-cmd-expand{display:inline-flex}' +
+      '.a2s-wb-status-hidden .a2s-wb-status{display:none}' +
+      '.a2s-status-expand{display:none;flex:none;height:16px;align-items:center;justify-content:center;background:#FFFFFF;border-top:1px solid #E4BEB9}' +
+      '.a2s-status-expand .a2s-btn{min-height:16px;padding:0 10px;font-size:11px;border:none;background:transparent}' +
+      '.a2s-status-expand .a2s-btn .material-symbols-outlined{font-size:14px}' +
+      '.a2s-wb-status-hidden .a2s-status-expand{display:flex}' +
+      '.a2s-ws-top-expand{display:none}' +
+      '.a2s-ws-top-hidden .a2s-ws-top{display:none}' +
+      '.a2s-ws-top-hidden .a2s-ws-top-expand{display:inline-flex}' +
+      // Phone top bar (Stage 3): ONE compact row, never wrapped
+      // — the tall wrapping header was half the buried-worksheet
+      // problem. The nav links and the crumb hide (the ribbon,
+      // tree and bottom nav own navigation on the phone); the
+      // logo, role toggle, tree, Properties and Export stay in
+      // fixed chrome, scrolling horizontally if they must.
+      '@media(max-width:900px){.a2s-topbar{flex-wrap:nowrap;gap:8px;padding:0 16px;overflow-x:auto;scrollbar-width:none}.a2s-topbar-crumb{display:none}.a2s-topbar-nav{display:none}.a2s-topbar .a2s-role-label{display:none}}' +
       // The ribbon's settings line (real grades/cover/loads glance)
       // and the 10-step pipeline strip with live pass counts.
       '.a2s-ribbon-settings{font-family:"Space Mono",ui-monospace,monospace;font-size:12px;color:#5B403D;padding:4px 12px 8px;background:#FAF2EE;white-space:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch}' +
@@ -1181,15 +1241,14 @@
       // Footings / roof: the worksheet is a fixed-height block in
       // the scrolling page (lists and inputs live below it).
       '.a2s-ws-standalone{flex:none;height:560px}' +
-      '.a2s-ws-head{flex:none;padding:12px 16px 0}' +
-      '.a2s-ws-head h1{margin:0 0 8px}' +
-      '.a2s-ws-head .a2s-mode-banner{margin:0 0 12px}' +
+      '.a2s-ws-head{flex:none;padding:8px 16px 0}' +
       '.a2s-ws-head .a2s-card{margin:0 0 12px}' +
-      '.a2s-ws-top{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px}' +
+      '.a2s-ws-top{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 12px}' +
       '.a2s-ws-top .a2s-vp-tabs{margin:0;padding:0}' +
-      '.a2s-ws-top .a2s-vp-tab{min-height:36px;padding:6px 12px}' +
+      '.a2s-ws-top .a2s-vp-tab{min-height:32px;padding:4px 10px;font-size:12px}' +
+      '.a2s-ws-top .a2s-vp-tab .material-symbols-outlined{font-size:16px}' +
       '.a2s-ws-storeys{display:flex;gap:4px;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}' +
-      '.a2s-ws-storeys .a2s-tab{flex:0 0 auto;min-height:36px;padding:6px 12px;font-family:"Space Mono",ui-monospace,monospace;font-size:12px}' +
+      '.a2s-ws-storeys .a2s-tab{flex:0 0 auto;min-height:32px;padding:4px 10px;font-family:"Space Mono",ui-monospace,monospace;font-size:12px}' +
       '.a2s-ws-storeys .a2s-tab[aria-selected="true"]{background:#93000B;color:#fff;border-color:#93000B;font-weight:700}' +
       '.a2s-tab-short{display:none}' +
       '.a2s-ws-fail{display:none}' +
@@ -1204,9 +1263,10 @@
       // strip scrolls horizontally.
       '.a2s-ws-tabs{flex:none;display:flex;gap:4px;overflow-x:auto;-webkit-overflow-scrolling:touch;background:#FFFFFF;border-top:1px solid #E4BEB9;padding:4px 8px;scrollbar-width:none}' +
       '.a2s-ws-tab-wrap{flex:0 0 auto;display:inline-flex;align-items:stretch}' +
-      '.a2s-ws-tab{flex:0 0 auto;min-height:36px;padding:6px 12px;border:1px solid #E4BEB9;border-bottom:3px solid transparent;border-radius:4px 4px 0 0;background:#FAF2EE;color:#1E1B19;font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}' +
+      '.a2s-ws-tab{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:4px 10px;border:1px solid #E4BEB9;border-bottom:3px solid transparent;border-radius:4px 4px 0 0;background:#FAF2EE;color:#1E1B19;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}' +
+      '.a2s-ws-tab .material-symbols-outlined{font-size:16px}' +
       '.a2s-ws-tab-active{background:#93000B;border-color:#93000B;color:#fff;font-weight:700}' +
-      '.a2s-ws-tab-x{flex:0 0 auto;min-width:28px;min-height:36px;padding:6px 8px;border:1px solid #E4BEB9;border-left:none;border-radius:0 4px 0 0;background:#FAF2EE;color:#5B403D;font:inherit;cursor:pointer}' +
+      '.a2s-ws-tab-x{flex:0 0 auto;min-width:28px;min-height:32px;padding:4px 8px;border:1px solid #E4BEB9;border-left:none;border-radius:0 4px 0 0;background:#FAF2EE;color:#5B403D;font:inherit;cursor:pointer}' +
       '.a2s-ws-tab-active + .a2s-ws-tab-x{background:#93000B;border-color:#93000B;color:#fff}' +
       // 3D navigation widget (AutoCAD ViewCube-style, 31 Dec): the
       // ONE floating control allowed on the worksheet, and only in
@@ -1784,6 +1844,9 @@
    */
   var wbState = {
     ribbonTab: 'Home', ribbonPage: '',
+    ribbonOpen: false, // Stage 3 — the ribbon is COLLAPSED by
+    // default (category tabs only); a tab click or the toggle
+    // opens it, so the worksheet is visible on first load.
     role: 'engineer', // Stage E — per-session Engineer/Checker role (never stored on the project)
     selection: null, // {kind:'beam'|'column', id, floorIndex}
     pendingSelection: null, pendingFloor: null, pendingFrameView: null,
@@ -1925,15 +1988,15 @@
   // storey and the context travel with it through wbState — the
   // panel, the status bar and the command line never reset.
   var WB_VIEWPORT_TABS = [
-    { key: 'plan', label: '2D Plan', route: 'editor' },
-    { key: 'frame', label: '3D Frame', route: 'frame' },
-    { key: 'footings', label: 'Footings', route: 'footings' },
-    { key: 'roof', label: 'Roof Truss', route: 'roof' }
+    { key: 'plan', label: '2D Plan', route: 'editor', icon: 'map' },
+    { key: 'frame', label: '3D Frame', route: 'frame', icon: 'view_in_ar' },
+    { key: 'footings', label: 'Footings', route: 'footings', icon: 'foundation' },
+    { key: 'roof', label: 'Roof Truss', route: 'roof', icon: 'roofing' }
   ];
   function wbViewportTabsHTML(activeKey) {
     return '<div class="a2s-vp-tabs" role="tablist" aria-label="Viewport views">' +
       WB_VIEWPORT_TABS.map(function (t) {
-        return '<button type="button" class="a2s-vp-tab" role="tab" data-wb-vp-tab="' + t.key + '" aria-selected="' + (t.key === activeKey) + '">' + esc(t.label) + '</button>';
+        return '<button type="button" class="a2s-vp-tab" role="tab" data-wb-vp-tab="' + t.key + '" aria-selected="' + (t.key === activeKey) + '" title="' + esc(t.label) + '"><span class="material-symbols-outlined" aria-hidden="true">' + t.icon + '</span>' + esc(t.label) + '</button>';
       }).join('') + '</div>';
   }
   // Stitch worksheet top row (31 Dec): ONE compact row on the grid
@@ -1962,10 +2025,12 @@
       } catch (e) { fails = 0; }
       if (fails > 0) failBadge = '<span class="a2s-ws-fail">✗ ' + fails + ' FAIL</span>';
     }
-    return '<div class="a2s-ws-top">' +
+    return '<button type="button" class="a2s-btn a2s-ws-top-expand" data-ws-top-expand title="Show view and storey tabs" aria-label="Show view and storey tabs"><span class="material-symbols-outlined" aria-hidden="true">keyboard_arrow_down</span>View</button>' +
+      '<div class="a2s-ws-top">' +
       '<button type="button" class="a2s-btn a2s-ws-rail-expand" data-ws-rail-expand>› Tools</button>' +
       wbViewportTabsHTML(activeKey) +
       storeys + failBadge +
+      '<button type="button" class="a2s-btn" data-ws-top-collapse title="Hide view and storey tabs" aria-label="Hide view and storey tabs"><span class="material-symbols-outlined" aria-hidden="true">keyboard_arrow_up</span></button>' +
       '</div>';
   }
   // Bind the tab row on one of the four viewport routes. `floor` is
@@ -2024,12 +2089,19 @@
   function wbWsTabsHTML() {
     var tabs = wbState.wsTabs || [];
     if (!tabs.length) return '';
+    function wsTabIcon(key) {
+      if (key.indexOf('plan:') === 0) return 'map';
+      if (key === 'frame') return 'view_in_ar';
+      if (key === 'footings') return 'foundation';
+      if (key === 'roof') return 'roofing';
+      return 'description';
+    }
     return '<div class="a2s-ws-tabs" role="tablist" aria-label="Open drawings">' +
       tabs.map(function (t) {
         var active = t.key === wbState.wsActiveTab;
         var label = wbWsTabLabel(t.key);
         return '<span class="a2s-ws-tab-wrap" data-ws-tab-wrap="' + esc(t.key) + '">' +
-          '<button type="button" class="a2s-ws-tab' + (active ? ' a2s-ws-tab-active' : '') + '" role="tab" data-ws-tab="' + esc(t.key) + '" aria-selected="' + active + '">' + esc(label) + '</button>' +
+          '<button type="button" class="a2s-ws-tab' + (active ? ' a2s-ws-tab-active' : '') + '" role="tab" data-ws-tab="' + esc(t.key) + '" aria-selected="' + active + '" title="' + esc(label) + '"><span class="material-symbols-outlined" aria-hidden="true">' + wsTabIcon(t.key) + '</span>' + esc(label) + '</button>' +
           (tabs.length > 1 ? '<button type="button" class="a2s-ws-tab-x" data-ws-tab-close="' + esc(t.key) + '" aria-label="Close ' + esc(label) + '">×</button>' : '') +
           '</span>';
       }).join('') + '</div>';
@@ -2244,11 +2316,52 @@
       { label: 'Review', tools: [act('Checker review', 'checker-drawer'), act('Export…', 'export-modal')] }
     ];
   }
+  // Ribbon tool icons (31 Dec, owner — AutoCAD / ProtaStructure
+  // style): every ribbon tool is icon + short label, Material
+  // Symbols Outlined, Stitch's exact names where it names one
+  // (crop_square, horizontal_rule, grid_on, straighten,
+  // file_export). No text-only tool button remains.
+  var WB_RIBBON_ICONS = {
+    '＋ New': 'note_add', 'Open': 'folder_open', 'Save': 'save',
+    'Dashboard': 'dashboard', 'Switch project': 'swap_horiz',
+    'Import plan': 'upload_file', 'Keyboard shortcuts': 'keyboard',
+    'Undo': 'undo', 'Redo': 'redo',
+    'Columns': 'crop_square', 'Beams': 'horizontal_rule',
+    'Walls': 'fence', 'Slabs': 'grid_on', 'Stairs': 'stairs',
+    'Grids': 'grid_on', 'Layers': 'layers', 'Storey stack': 'stacks',
+    'Regenerate': 'autorenew', 'Layout settings': 'settings',
+    'Reset layout': 'restart_alt',
+    'Imposed': 'weight', 'Finishes': 'format_paint',
+    'Wall load': 'crop_square', 'Canvas loads': 'analytics',
+    'Takedown': 'account_tree', 'Confirm loads': 'check',
+    'Design conditions': 'tune', 'Footings': 'foundation',
+    'Lateral': 'air', 'Roof': 'roofing',
+    'Run analysis': 'play_arrow', 'Failures': 'warning',
+    'Warnings': 'report', 'Detailing': 'architecture',
+    'BBS': 'table_rows', 'Report': 'description',
+    '2D Plan': 'map', '3D Frame': 'view_in_ar',
+    'Roof Truss': 'roofing',
+    'Top': 'keyboard_arrow_up', 'Isometric': 'view_in_ar',
+    'Front': 'keyboard_arrow_right', 'Side': 'keyboard_arrow_left',
+    'Wireframe': 'grid_on', 'Fit': 'fit_screen', 'Zoom': 'zoom_in',
+    'Grid': 'grid_on', 'Dimensions': 'straighten',
+    'Prota DXF': 'file_export', 'IFC 2x3': 'file_export',
+    'SAF (.xlsx)': 'table_chart', 'Drawing DXF': 'file_export',
+    'BBS CSV': 'table_rows', 'Report PDF': 'description',
+    'Issue report': 'fact_check', 'Checker review': 'verified',
+    'Export…': 'file_export'
+  };
+  function wbRibbonIcon(label) {
+    if (WB_RIBBON_ICONS[label]) return WB_RIBBON_ICONS[label];
+    if (/^T\d+$/.test(label)) return 'roofing'; // truss picker T1..TN
+    return 'arrow_forward'; // every tool gets an icon — never none
+  }
   function wbRibbonToolsHTML(project, tab, active) {
     return wbRibbonGroups(project, tab, active).map(function (g) {
       var tools = g.tools.map(function (t) {
-        if (t.kind === 'nav') return '<a class="a2s-ribbon-tool" href="' + esc(t.target) + '">' + esc(t.label) + '</a>';
-        return '<button type="button" class="a2s-ribbon-tool" data-wb-act="' + esc(t.target) + '"' + (t.pressed != null ? ' aria-pressed="' + (t.pressed ? 'true' : 'false') + '"' : '') + '>' + esc(t.label) + '</button>';
+        var ico = '<span class="material-symbols-outlined" aria-hidden="true">' + wbRibbonIcon(t.label) + '</span>';
+        if (t.kind === 'nav') return '<a class="a2s-ribbon-tool" href="' + esc(t.target) + '" title="' + esc(t.label) + '">' + ico + esc(t.label) + '</a>';
+        return '<button type="button" class="a2s-ribbon-tool" data-wb-act="' + esc(t.target) + '"' + (t.pressed != null ? ' aria-pressed="' + (t.pressed ? 'true' : 'false') + '"' : '') + ' title="' + esc(t.label) + '">' + ico + esc(t.label) + '</button>';
       }).join('');
       return '<div class="a2s-ribbon-group"><span class="a2s-ribbon-group-label">' + esc(g.label) + '</span><span class="a2s-ribbon-group-tools">' + tools + '</span></div>';
     }).join('');
@@ -2260,6 +2373,12 @@
   // Engineer|Checker role toggle + the red Export button. The role
   // toggle lives here now, not in the ribbon (Stage E's binding
   // queries [data-wb-role] anywhere in the shell, so it still works).
+  // Stage 3 — the Properties FAB lives in the top bar (fixed
+  // chrome), not floating over the worksheet: visible exactly
+  // when the panel is closed, so there is always a way back in.
+  function wbPanelFabStyle() {
+    return (wbState.selection && !wbState.panelCollapsed) ? ' style="display:none"' : ' style="display:inline-flex"';
+  }
   function wbTopBarHTML(project, active) {
     var id = project.id;
     var P = '#/app/project/' + id + '/';
@@ -2280,8 +2399,20 @@
       navItem('detailing', 'Detailing', P + 'detailing') +
       '</nav>' +
       wbRoleToggleHTML() +
+      // Stage 3 — the tree pill and the Properties FAB are compact
+      // icon buttons in the fixed top bar, never floating over the
+      // worksheet or the status bar (the live site's floating red
+      // buttons covered text). The pill toggles the tree (desktop)
+      // or opens its drawer (phone); the FAB reopens the panel.
+      '<button type="button" class="a2s-btn" data-wb-tree-pill title="Project tree" aria-label="Project tree"><span class="material-symbols-outlined" aria-hidden="true">menu</span></button>' +
+      '<button type="button" class="a2s-btn a2s-wb-panel-fab" data-wb-panel-open' + wbPanelFabStyle() + ' title="Properties" aria-label="Properties"><span class="material-symbols-outlined" aria-hidden="true">tune</span></button>' +
+      '<button type="button" class="a2s-btn" data-wb-topbar-collapse title="Hide header" aria-label="Hide header"><span class="material-symbols-outlined" aria-hidden="true">keyboard_arrow_up</span></button>' +
       '<a class="a2s-btn a2s-btn-primary" href="' + P + 'export"><span class="material-symbols-outlined" aria-hidden="true">file_export</span>Export</a>' +
-      '</header>';
+      '</header>' +
+      // The header's collapse control: hiding the top bar leaves
+      // this slim strip (fixed chrome, never floating) to bring it
+      // back — every chrome element has a hide control.
+      '<div class="a2s-topbar-expand"><button type="button" class="a2s-btn" data-wb-topbar-expand title="Show header" aria-label="Show header"><span class="material-symbols-outlined" aria-hidden="true">keyboard_arrow_down</span>Arch2Struct</button></div>';
   }
   function wbRibbonHTML(project, active) {
     var tabs = ['Home', 'Model', 'Loads', 'Design', 'View', 'Export'];
@@ -2291,7 +2422,11 @@
     return '<div class="a2s-ribbon-tabs" role="tablist" aria-label="Workbench ribbon">' +
       tabs.map(function (t) {
         return '<button type="button" class="a2s-ribbon-tab" role="tab" data-wb-tab="' + t + '" aria-selected="' + (t === wbState.ribbonTab) + '">' + t + '</button>';
-      }).join('') + '</div>' +
+      }).join('') +
+      // Stage 3 — the ribbon's collapse control: the ribbon is
+      // collapsed by default (tabs only); this toggle — or a tab
+      // click — opens it, and the same toggle closes it again.
+      '<button type="button" class="a2s-ribbon-toggle" data-wb-ribbon-toggle aria-expanded="' + !!wbState.ribbonOpen + '" title="Show or hide ribbon tools"><span class="material-symbols-outlined" aria-hidden="true" data-wb-ribbon-toggle-ico>' + (wbState.ribbonOpen ? 'expand_less' : 'expand_more') + '</span>Tools</button></div>' +
       '<div class="a2s-ribbon-tools" data-wb-tools>' + wbRibbonToolsHTML(project, wbState.ribbonTab, active) + '</div>' +
       // Stage 1 — the real design-settings line under the menus
       // (grades, cover + exposure + clause, finishes, slab, uses),
@@ -2354,8 +2489,8 @@
     function childRow(label, count) {
       return '<div class="a2s-wb-tree-child"><span>' + esc(label) + '</span>' + (count ? '<span class="a2s-wb-tree-count">' + esc(count) + '</span>' : '') + '</div>';
     }
-    function childLink(label, href, key, count) {
-      return '<a class="a2s-wb-tree-child" href="' + href + '"' + (active === key ? ' aria-current="page"' : '') + '><span>' + esc(label) + '</span>' + (count ? '<span class="a2s-wb-tree-count">' + esc(count) + '</span>' : '') + '</a>';
+    function childLink(label, href, key, count, icon) {
+      return '<a class="a2s-wb-tree-child" href="' + href + '"' + (active === key ? ' aria-current="page"' : '') + '>' + (icon ? '<span class="material-symbols-outlined" aria-hidden="true">' + icon + '</span>' : '') + '<span>' + esc(label) + '</span>' + (count ? '<span class="a2s-wb-tree-count">' + esc(count) + '</span>' : '') + '</a>';
     }
     // A member group under a storey: a highlight button (opens the
     // floor's tab and highlights the group on the plan) + a toggle
@@ -2369,8 +2504,13 @@
       var key = 'floor:' + floorIdx + ':' + kind;
       var open = wbTreeGroupOpen(key, failing);
       var hl = wbTreeHighlightFor(project, layouts, kind, floorIdx);
+      // Stage 3 — an icon per node type (Material Symbols, same
+      // names as the ribbon: columns crop_square, beams
+      // horizontal_rule, slabs grid_on, walls fence, stairs
+      // stairs, roof roofing).
+      var kindIcon = { column: 'crop_square', beam: 'horizontal_rule', slab: 'grid_on', wall: 'fence', stair: 'stairs', roof: 'roofing' }[kind] || 'description';
       var out = '<div class="a2s-wb-tree-group-head">' +
-        '<button type="button" class="a2s-wb-tree-btn" data-wb-tree-group="' + kind + ':' + floorIdx + '" data-wb-tree-ids="' + esc(hl.ids.join(',')) + '"><span class="a2s-wb-tree-label">' + esc(label) + '</span></button>' +
+        '<button type="button" class="a2s-wb-tree-btn" data-wb-tree-group="' + kind + ':' + floorIdx + '" data-wb-tree-ids="' + esc(hl.ids.join(',')) + '"><span class="material-symbols-outlined" aria-hidden="true">' + kindIcon + '</span><span class="a2s-wb-tree-label">' + esc(label) + '</span></button>' +
         '<span class="a2s-wb-tree-count">' + count + '</span>';
       if (safe) {
         out += toggleBtn(key, open, label + ' on ' + floorName(floorIdx), failing) +
@@ -2387,7 +2527,7 @@
       var open = wbTreeGroupOpen(key, false);
       return '<div class="a2s-wb-tree-group">' +
         '<div class="a2s-wb-tree-group-head">' +
-        '<span class="a2s-wb-tree-btn"><span class="a2s-wb-tree-ico" aria-hidden="true">' + icon + '</span><span class="a2s-wb-tree-label">' + esc(label) + '</span></span>' +
+        '<span class="a2s-wb-tree-btn"><span class="a2s-wb-tree-ico" aria-hidden="true"><span class="material-symbols-outlined">' + icon + '</span></span><span class="a2s-wb-tree-label">' + esc(label) + '</span></span>' +
         toggleBtn(key, open, label, false) +
         '</div>' +
         '<div class="a2s-wb-tree-children" data-wb-tree-children="' + key + '"' + (open ? '' : ' hidden') + '>' +
@@ -2395,7 +2535,7 @@
     }
     var html = '<nav class="a2s-wb-tree' + (wbState.treeOpen ? ' a2s-wb-tree-open' : '') + '" data-wb-tree aria-label="Structure tree">' +
       '<div class="a2s-wb-tree-rail">' +
-      '<button type="button" class="a2s-wb-tree-btn" data-wb-tree-expand aria-expanded="' + wbState.treeOpen + '" aria-label="Expand project tree"><span class="a2s-wb-tree-ico" aria-hidden="true">\u2630</span><span class="a2s-wb-tree-label"><strong>' + esc(project.name) + '</strong></span></button>';
+      '<button type="button" class="a2s-wb-tree-btn" data-wb-tree-expand aria-expanded="' + wbState.treeOpen + '" aria-label="Expand project tree"><span class="a2s-wb-tree-ico" aria-hidden="true"><span class="material-symbols-outlined">menu</span></span><span class="a2s-wb-tree-label"><strong>' + esc(project.name) + '</strong></span></button>';
     // Storeys, storey by storey — the model hierarchy.
     (project.storeys || []).forEach(function (f, i) {
       var floorFailing = run ? (run.design.beams.concat(run.design.columns).some(function (m) { return m.floorIndex === i && !m.pass; })) : false;
@@ -2403,7 +2543,7 @@
       var floorOpen = wbTreeGroupOpen(floorKey, floorFailing);
       html += '<div class="a2s-wb-tree-group">' +
         '<div class="a2s-wb-tree-group-head">' +
-        '<button type="button" class="a2s-wb-tree-btn" data-wb-floor="' + i + '"><span class="a2s-wb-tree-ico" aria-hidden="true">\u25a4</span><span class="a2s-wb-tree-label">' + esc(floorName(i)) + ' (Storey ' + (i + 1) + ')</span></button>' +
+        '<button type="button" class="a2s-wb-tree-btn" data-wb-floor="' + i + '"><span class="a2s-wb-tree-ico" aria-hidden="true"><span class="material-symbols-outlined">layers</span></span><span class="a2s-wb-tree-label">' + esc(floorName(i)) + ' (Storey ' + (i + 1) + ')</span></button>' +
         '<span class="a2s-wb-tree-count">' + esc(floorCount(i)) + '</span>' +
         toggleBtn(floorKey, floorOpen, floorName(i), floorFailing) +
         '</div>' +
@@ -2424,16 +2564,16 @@
       // Roof Truss — only under the top floor.
       if (i === project.storeys.length - 1) {
         html += '<div class="a2s-wb-tree-group-head">' +
-          '<button type="button" class="a2s-wb-tree-btn" data-wb-tree-group="roof:' + i + '"><span class="a2s-wb-tree-label">Roof Truss</span></button></div>';
+          '<button type="button" class="a2s-wb-tree-btn" data-wb-tree-group="roof:' + i + '"><span class="material-symbols-outlined" aria-hidden="true">roofing</span><span class="a2s-wb-tree-label">Roof Truss</span></button></div>';
       }
       html += '</div></div>';
     });
     // Stage G — the storey stack dock: heights + Add storey above.
-    html += '<button type="button" class="a2s-wb-tree-child" data-wb-storey-stack><span>Storey stack\u2026</span><span class="a2s-wb-tree-count">' + (project.storeys || []).length + ' floors</span></button>';
+    html += '<button type="button" class="a2s-wb-tree-child" data-wb-storey-stack><span class="material-symbols-outlined" aria-hidden="true">layers</span><span>Storey stack\u2026</span><span class="a2s-wb-tree-count">' + (project.storeys || []).length + ' floors</span></button>';
     // Footings + 3D Frame — top-level rows (their tabs open when
     // the route renders).
-    html += childLink('Footings', P + 'footings', 'footings', sum ? sum.footingsPass + '/' + sum.footings : '') +
-      childLink('3D Frame', P + 'frame', 'frame', '');
+    html += childLink('Footings', P + 'footings', 'footings', sum ? sum.footingsPass + '/' + sum.footings : '', 'foundation') +
+      childLink('3D Frame', P + 'frame', 'frame', '', 'view_in_ar');
     // Materials / Loads / Approach / Checks — live, from the
     // settings and the design run, never hardcoded.
     var ls = null; try { ls = loadsSettings(project); } catch (e) { ls = null; }
@@ -2447,7 +2587,7 @@
     } else {
       matRows = childRow('No settings yet \u2014 open the Loads page');
     }
-    html += sectionGroup('materials', '\u25cd', 'Materials', matRows);
+    html += sectionGroup('materials', 'category', 'Materials', matRows);
     var loadRows = '';
     if (ls) {
       var AN2 = A2S.analysis;
@@ -2460,8 +2600,8 @@
     } else {
       loadRows = childRow('No settings yet \u2014 open the Loads page');
     }
-    html += sectionGroup('loads', '\u2211', 'Loads', loadRows);
-    html += sectionGroup('approach', '\u21c4', 'Approach', childRow(wbApproachText(run ? run.design.transferProposal : null)));
+    html += sectionGroup('loads', 'weight', 'Loads', loadRows);
+    html += sectionGroup('approach', 'swap_horiz', 'Approach', childRow(wbApproachText(run ? run.design.transferProposal : null)));
     var checkRows = '';
     if (sum) {
       var fails = (sum.beamsFail || 0) + (sum.columnsFail || 0) + (sum.slabsFail || 0) + (sum.footingsFail || 0);
@@ -2471,7 +2611,7 @@
     } else {
       checkRows = childRow('The design has not run yet');
     }
-    html += sectionGroup('checks', '\u2713', 'Check status', checkRows);
+    html += sectionGroup('checks', 'verified', 'Check status', checkRows);
     html += '</div></nav>';
     return html;
   }
@@ -3069,7 +3209,7 @@
       if (ap.key !== 'none') approach = 'Approach ' + (ap.key === 'transfer' ? 'Transfer-beam ' : 'Main frame only ') + ap.accepted + '/' + ap.total;
     }
     var next = wbNextStep(active);
-    var xy = wbState.cursor ? ('X ' + fmtNum(wbState.cursor.x * 1000, 0) + ' mm · Y ' + fmtNum(wbState.cursor.y * 1000, 0) + ' mm') : 'X — mm · Y — mm';
+    var xy = wbState.cursor ? ('X ' + fmtNum(wbState.cursor.x * 1000, 0) + ' mm · Y ' + fmtNum(wbState.cursor.y * 1000, 0) + ' mm') : 'Cursor — move over the plan';
     var zoom = wbState.zoomPct != null ? ('Zoom ' + wbState.zoomPct + '%') : 'Zoom —%';
     // Stage 2 — save indicator: the store stamps updatedAt on
     // every save, so this is the last real save time, never a
@@ -3082,7 +3222,6 @@
       }
     } catch (e) { saved = 'Not saved yet'; }
     return '<div class="a2s-wb-status" data-wb-status role="status">' +
-      '<span>' + esc(project.name) + '</span>' +
       '<span>' + esc(storeyLabel(project)) + '</span>' +
       '<span data-wb-save>' + esc(saved) + '</span>' +
       '<span data-wb-cursor>' + esc(xy) + '</span>' +
@@ -3092,17 +3231,17 @@
       '<span>' + esc(counts) + '</span>' +
       (unres ? '<span>' + esc(unres) + '</span>' : '') +
       (approach ? '<span>' + esc(approach) + '</span>' : '') +
-      // Stage F — the keyboard shortcuts, discoverable where the
-      // engineer already looks (every shortcut has a visible
-      // on-screen equivalent: the toolbar, the layers, the tree).
-      // Stage 2 adds Ctrl+Z undo / Ctrl+Shift+Z redo (the
-      // Shortcuts sheet lists them all).
-      '<span class="a2s-wb-status-keys" data-wb-keys>Keys: V select · H pan · W wall · C column · B beams · S slabs · T stairs · R room · D dims · G grid · Esc cancel · +/− zoom · Ctrl+Z undo</span>' +
+      // Stage 3 — one line, always: the keyboard list left the
+      // bar for a compact Keys button (the Shortcuts sheet lists
+      // them all, with the on-screen equivalent beside each one).
+      '<button type="button" class="a2s-btn" data-wb-act="shortcuts" title="Keyboard shortcuts"><span class="material-symbols-outlined" aria-hidden="true">keyboard</span>Keys</button>' +
+      '<button type="button" class="a2s-btn a2s-cmd-expand" data-wb-cmd-expand title="Show command line" aria-label="Show command line"><span class="material-symbols-outlined" aria-hidden="true">keyboard_arrow_up</span>Command</button>' +
       // The Worksheet Rule — the editor's status line lives here:
       // the continuity chip ("All columns continue…") and the
       // rooms-labelled count, passed in as opts.statusExtra.
       (statusExtra ? '<span data-wb-status-extra>' + statusExtra + '</span>' : '') +
       (next ? '<span class="a2s-wb-status-next"><a href="#/app/project/' + project.id + '/' + next.route + '">Continue to ' + esc(next.label) + ' →</a></span>' : '') +
+      '<button type="button" class="a2s-btn" data-wb-status-collapse title="Hide status bar" aria-label="Hide status bar"><span class="material-symbols-outlined" aria-hidden="true">keyboard_arrow_down</span></button>' +
       '</div>';
   }
 
@@ -4415,7 +4554,8 @@
     return '<div class="a2s-wb-cmd">' +
       '<div class="a2s-wb-cmd-row"><label for="a2s-wb-cmd-input">&gt;</label>' +
       '<input id="a2s-wb-cmd-input" data-wb-cmd-input type="text" autocomplete="off" spellcheck="false" placeholder="Type a command — beam, loads, B17, help…" aria-label="Command line">' +
-      '<button type="button" class="a2s-btn a2s-btn-primary" data-wb-cmd-run>Run</button></div>' +
+      '<button type="button" class="a2s-btn a2s-btn-primary" data-wb-cmd-run title="Run command"><span class="material-symbols-outlined" aria-hidden="true">play_arrow</span>Run</button>' +
+      '<button type="button" class="a2s-btn a2s-wb-cmd-collapse" data-wb-cmd-collapse title="Hide command line" aria-label="Hide command line"><span class="material-symbols-outlined" aria-hidden="true">keyboard_arrow_down</span></button></div>' +
       msg + '</div>';
   }
   function wbSetCmdMsg(msg, kind) {
@@ -4490,7 +4630,14 @@
     if (el) el.textContent = 'X ' + fmtNum(x * 1000, 0) + ' mm · Y ' + fmtNum(y * 1000, 0) + ' mm';
   }
   function wbSetZoom(pct) {
-    if (pct == null || !isFinite(pct)) return;
+    if (pct == null || !isFinite(pct)) {
+      // Stage 3 — never a blank: if the plan cannot fit, the
+      // status bar says so plainly instead of showing "—%".
+      wbState.zoomPct = null;
+      var el0 = wbState.statusEls && wbState.statusEls.zoom;
+      if (el0) el0.textContent = 'Zoom — fit unavailable';
+      return;
+    }
     wbState.zoomPct = Math.round(pct);
     var el = wbState.statusEls && wbState.statusEls.zoom;
     if (el) el.textContent = 'Zoom ' + wbState.zoomPct + '%';
@@ -4512,40 +4659,22 @@
   }
 
   // ---- shell open / close ----
-  // ---- Stage F — mode banner ----
-  // One line at the top of the viewport explaining the current mode
-  // in plain words — what this mode does, and where its numbers
-  // come from. The text is fixed per mode (never per member), so
-  // it cannot drift from the engine.
-  var WB_MODE_BANNERS = {
-    editor: '<strong>Model</strong> — walls, columns and beams from the drawing · every member carries its source',
-    loads: '<strong>Loads</strong> — imposed from room uses · every value carries its clause',
-    beams: '<strong>Design</strong> — BS 8110 checks with the formula, values and clause beside every number',
-    columns: '<strong>Design</strong> — BS 8110 checks with the formula, values and clause beside every number',
-    slabs: '<strong>Design</strong> — BS 8110 checks with the formula, values and clause beside every number',
-    footings: '<strong>Design</strong> — BS 8110 checks with the formula, values and clause beside every number',
-    lateral: '<strong>Design</strong> — BS 8110 checks with the formula, values and clause beside every number',
-    stairs: '<strong>Design</strong> — BS 8110 checks with the formula, values and clause beside every number',
-    roof: '<strong>Design</strong> — BS 8110 checks with the formula, values and clause beside every number',
-    frame: '<strong>Analysis</strong> — the frame the takedown was solved on · member forces live in the Loads takedown',
-    detailing: '<strong>Detailing</strong> — bar schedules from the designed members · nothing hand-typed',
-    report: '<strong>Check</strong> — every failing member, warning and checker decision in one place',
-    issue: '<strong>Check</strong> — every failing member, warning and checker decision in one place',
-    audit: '<strong>Check</strong> — every failing member, warning and checker decision in one place',
-    export: '<strong>Export</strong> — IFC, SAF and DXF from this exact model · nothing re-typed'
-  };
-  function wbModeBannerHTML(active) {
-    var text = WB_MODE_BANNERS[active];
-    if (!text) return '';
-    return '<div class="a2s-mode-banner" data-wb-mode-banner role="note">' + text + '</div>';
-  }
+  // Stage 3 (31 Dec, owner) — the mode banner is REMOVED: it was
+  // a caption bar above every page, and the worksheet must be the
+  // dominant area on first load. What it said lives where it
+  // belongs: the ribbon categories, the panel Conditions section
+  // and the Shortcuts sheet. (WB_MODE_BANNERS + wbModeBannerHTML
+  // deleted with it; the Stage F tests now assert its absence.)
   function wbShellOpen(project, active, ctx, opts) {
     opts = opts || {};
     // The ribbon tab resets to the page default when the PAGE
     // changes; re-renders of the same page keep the user's tab.
+    // The ribbon itself is COLLAPSED on every page change (31
+    // Dec, owner) — the worksheet must be visible on first load.
     if (wbState.ribbonPage !== active) {
       wbState.ribbonPage = active;
       wbState.ribbonTab = wbDefaultTab(active);
+      wbState.ribbonOpen = false;
     }
     wbState.frameHandle = null; // the frame route re-registers it
     wbState.planHandle = null; // the editor route re-registers it
@@ -4564,19 +4693,26 @@
     // lists and inputs below it — their worksheet is a fixed-height
     // block (.a2s-ws-standalone) in the scrolling page instead.
     var wsRoute = ['editor', 'frame'].indexOf(active) >= 0;
-    return '<div class="a2s-wb' + (wbState.panelCollapsed ? ' a2s-wb-panel-collapsed' : '') + (wbState.railCollapsed ? ' a2s-wb-rail-collapsed' : '') + '">' +
+    return '<div class="a2s-wb' + (wbState.panelCollapsed ? ' a2s-wb-panel-collapsed' : '') + (wbState.railCollapsed ? ' a2s-wb-rail-collapsed' : '') + (wbState.topbarHidden ? ' a2s-wb-topbar-hidden' : '') + (wbState.cmdHidden ? ' a2s-wb-cmd-hidden' : '') + (wbState.statusHidden ? ' a2s-wb-status-hidden' : '') + '">' +
       // Stage 1 — the Stitch top bar, then the ribbon with the
       // 10-step pipeline strip (live pass counts) under its menus.
+      // Stage 3 — the ribbon is collapsed by default (tabs only);
+      // the mode banner is gone (it was a caption, not a control),
+      // so the worksheet is the dominant area on first load.
       wbTopBarHTML(project, active) +
-      '<div class="a2s-ribbon">' + wbRibbonHTML(project, active) + '<div class="a2s-pipeline">' + stepper + '</div></div>' +
+      '<div class="a2s-ribbon' + (wbState.ribbonOpen ? '' : ' a2s-ribbon-collapsed') + '">' + wbRibbonHTML(project, active) + '<div class="a2s-pipeline">' + stepper + '</div></div>' +
       '<div class="a2s-wb-body' + (wbState.treeOpen ? ' a2s-wb-tree-open' : '') + '">' +
       wbTreeHTML(project, active, cached, layouts) +
-      '<div class="a2s-wb-centre' + (wsRoute ? ' a2s-wb-centre-ws' : '') + '">' + wbModeBannerHTML(active) +
+      '<div class="a2s-wb-centre' + (wsRoute ? ' a2s-wb-centre-ws' : '') + '">' +
       '<div class="a2s-wrap' + (wsRoute ? ' a2s-wrap-ws' : '') + '">';
   }
   function wbShellClose(project, active, ctx, opts) {
     opts = opts || {};
-    var panelOpen = wbState.selection ? ' a2s-wb-panel-open' : '';
+    // Stage 3 — the panel is hidden by default (no selection, or
+    // the user collapsed it); it opens when a member is selected
+    // or the Properties FAB is tapped. The FAB is visible exactly
+    // when the panel is closed, so there is always a way back in.
+    var panelOpen = (wbState.selection && !wbState.panelCollapsed) ? ' a2s-wb-panel-open' : '';
     return '</div>' + // .a2s-wb-centre
       '<aside class="a2s-wb-panel' + panelOpen + '" data-wb-panel aria-label="Properties">' +
       '<div class="a2s-wb-panel-drag" data-wb-panel-drag></div>' +
@@ -4595,9 +4731,10 @@
       '<div data-wb-panel-body>' + wbPanelContent(project, active, ctx, opts) + '</div>' +
       '</aside>' +
       '</div>' + // .a2s-wb-body
-      '<button type="button" class="a2s-btn a2s-btn-primary a2s-tree-pill" data-wb-tree-pill>☰ Project tree</button>' +
-      '<button type="button" class="a2s-btn a2s-btn-primary a2s-wb-panel-fab" data-wb-panel-open>☰ Properties</button>' +
       wbCommandHTML() + wbStatusHTML(project, active, opts.statusExtra) +
+      // The status bar's collapse control: hiding it leaves this
+      // slim strip (fixed chrome, never floating) to bring it back.
+      '<div class="a2s-status-expand"><button type="button" class="a2s-btn" data-wb-status-expand title="Show status bar" aria-label="Show status bar"><span class="material-symbols-outlined" aria-hidden="true">keyboard_arrow_up</span>Status</button></div>' +
       '</div>'; // .a2s-wb
   }
   // ---- binding ----
@@ -6328,11 +6465,28 @@
       document.addEventListener('keydown', wbHandleKey);
     }
     // Ribbon tabs: client-side only — swap the tool groups, never
-    // re-render the page.
+    // re-render the page. Stage 3 — the ribbon is collapsed by
+    // default (tabs only): clicking a category opens it on that
+    // category; clicking the open category again, or the Tools
+    // toggle, collapses it. The worksheet stays dominant either way.
+    function setRibbonOpen(open) {
+      wbState.ribbonOpen = !!open;
+      var rib = rootEl.querySelector('.a2s-ribbon');
+      if (rib) { if (open) wbRemoveClass(rib, 'a2s-ribbon-collapsed'); else wbAddClass(rib, 'a2s-ribbon-collapsed'); }
+      rootEl.querySelectorAll('[data-wb-ribbon-toggle]').forEach(function (t) {
+        t.setAttribute('aria-expanded', String(!!open));
+        var ico = t.querySelector('[data-wb-ribbon-toggle-ico]');
+        if (ico) ico.textContent = open ? 'expand_less' : 'expand_more';
+      });
+    }
+    rootEl.querySelectorAll('[data-wb-ribbon-toggle]').forEach(function (tgl) {
+      tgl.addEventListener('click', function () { setRibbonOpen(!wbState.ribbonOpen); });
+    });
     rootEl.querySelectorAll('[data-wb-tab]').forEach(function (tabBtn) {
       tabBtn.addEventListener('click', function () {
         var tab = tabBtn.getAttribute('data-wb-tab');
-        if (!tab || tab === wbState.ribbonTab) return;
+        if (!tab) return;
+        if (tab === wbState.ribbonTab) { setRibbonOpen(!wbState.ribbonOpen); return; }
         wbState.ribbonTab = tab;
         rootEl.querySelectorAll('[data-wb-tab]').forEach(function (t) {
           t.setAttribute('aria-selected', String(t.getAttribute('data-wb-tab') === tab));
@@ -6342,9 +6496,45 @@
           tools.innerHTML = wbRibbonToolsHTML(project, tab, active);
           wbBindRibbonActions(tools, project, active, ctx);
         }
+        setRibbonOpen(true);
       });
     });
     wbBindRibbonActions(rootEl, project, active, ctx);
+    // Stage 3 — chrome collapse: every chrome element has a hide
+    // control, and the hidden state leaves a slim fixed strip (or
+    // a button in the neighbouring bar) to bring it back. The
+    // header, command line and status bar start visible; the
+    // ribbon and the panel start collapsed.
+    (function () {
+      var wb0 = rootEl.querySelector('.a2s-wb');
+      function setHidden(key, hidden) {
+        wbState[key] = !!hidden;
+        var cls = { topbarHidden: 'a2s-wb-topbar-hidden', cmdHidden: 'a2s-wb-cmd-hidden', statusHidden: 'a2s-wb-status-hidden' }[key];
+        if (wb0 && cls) { if (hidden) wbAddClass(wb0, cls); else wbRemoveClass(wb0, cls); }
+      }
+      rootEl.querySelectorAll('[data-wb-topbar-collapse]').forEach(function (b) { b.addEventListener('click', function () { setHidden('topbarHidden', true); }); });
+      rootEl.querySelectorAll('[data-wb-topbar-expand]').forEach(function (b) { b.addEventListener('click', function () { setHidden('topbarHidden', false); }); });
+      rootEl.querySelectorAll('[data-wb-cmd-collapse]').forEach(function (b) { b.addEventListener('click', function () { setHidden('cmdHidden', true); }); });
+      rootEl.querySelectorAll('[data-wb-cmd-expand]').forEach(function (b) { b.addEventListener('click', function () { setHidden('cmdHidden', false); }); });
+      rootEl.querySelectorAll('[data-wb-status-collapse]').forEach(function (b) { b.addEventListener('click', function () { setHidden('statusHidden', true); }); });
+      rootEl.querySelectorAll('[data-wb-status-expand]').forEach(function (b) { b.addEventListener('click', function () { setHidden('statusHidden', false); }); });
+      // The worksheet's single top row (view tabs + storeys):
+      // collapses to a slim expand chip on the worksheet itself.
+      rootEl.querySelectorAll('[data-ws-top-collapse]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          wbState.wsTopHidden = true;
+          var ws = rootEl.querySelector('.a2s-ws');
+          if (ws) wbAddClass(ws, 'a2s-ws-top-hidden');
+        });
+      });
+      rootEl.querySelectorAll('[data-ws-top-expand]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          wbState.wsTopHidden = false;
+          var ws = rootEl.querySelector('.a2s-ws');
+          if (ws) wbRemoveClass(ws, 'a2s-ws-top-hidden');
+        });
+      });
+    })();
     // Stage 2 + the Worksheet Rule — find a member by id from the
     // panel search (the canvas toolbar's search moved to the panel
     // head, so it works on every route). Bound here, once per
@@ -6508,10 +6698,14 @@
         go(ctx, '#/app/project/' + project.id + '/' + (WB_MEMBER_ROUTE[kind] || 'beams'));
       });
     });
-    // Tree pill (phone): the tree is a left slide-in drawer.
+    // Tree pill (top bar): on desktop it toggles the tree open /
+    // collapsed (the rail is always there); on the phone the tree
+    // is a left slide-in drawer.
     rootEl.querySelectorAll('[data-wb-tree-pill]').forEach(function (b) {
       b.addEventListener('click', function () {
         if (!treeEl) return;
+        var vw0 = (typeof window !== 'undefined' && window.innerWidth) || 10000;
+        if (vw0 > 899) { setTreeOpen(!wbState.treeOpen); return; }
         if (wbHasClass(treeEl, 'a2s-wb-tree-sheet-open')) wbRemoveClass(treeEl, 'a2s-wb-tree-sheet-open');
         else {
           wbAddClass(treeEl, 'a2s-wb-tree-sheet-open');
@@ -8465,18 +8659,21 @@
         // drawing and nothing else — ONE compact top row (view tabs
         // left, storey buttons right, both above the drawing), the
         // tool rail pinned to the left edge, and the plan as a white
-        // sheet centred below. The h1 + banners sit in the head
-        // above the worksheet, never on it.
-        '<div class="a2s-ws cad-grid-bg">' +
-        '<div class="a2s-ws-head">' +
-        '<h1>' + esc(project.name) + ' <span class="a2s-badge a2s-badge-' + esc(project.status || 'Draft') + '">' + esc(project.status || 'Draft') + '</span></h1>' +
-        warningsBanner(project.prefs) +
-        (state.loadError ? '<div class="a2s-error">' + esc(state.loadError) + '</div>' : '') +
-        // Stage G — the import report (Found / Cleanup / Could not
-        // read) from the import that created this project, shown
-        // once until dismissed.
-        (project.importReport && !project.importReportDismissed ? wbImportReportHTML(project.importReport) : '') +
-        '</div>' +
+        // sheet centred below. Stage 3 — NO title block on the
+        // Editor: the project name lives only as the small crumb
+        // in the header; the head holds only warnings / errors /
+        // the one-time import report, and renders nothing at all
+        // when there is nothing to say.
+        '<div class="a2s-ws cad-grid-bg' + (wbState.wsTopHidden ? ' a2s-ws-top-hidden' : '') + '">' +
+        (function () {
+          var headHTML = warningsBanner(project.prefs) +
+            (state.loadError ? '<div class="a2s-error">' + esc(state.loadError) + '</div>' : '') +
+            // Stage G — the import report (Found / Cleanup / Could not
+            // read) from the import that created this project, shown
+            // once until dismissed.
+            (project.importReport && !project.importReportDismissed ? wbImportReportHTML(project.importReport) : '');
+          return headHTML ? '<div class="a2s-ws-head">' + headHTML + '</div>' : '';
+        })() +
         wbWorksheetTopRowHTML('plan', project, state.layouts, state.floor) +
         '<div class="a2s-ws-body">' +
         // Stage 1 — the Stitch drawing-tool rail (48px, 32px icon
@@ -8555,7 +8752,17 @@
           // through onViewChange and this render passes it back as
           // initialView (per project + floor, session only).
           initialView: wbGetPlanView(project, state.floor),
-          onViewChange: function (v) { wbSavePlanView(project, state.floor, v); },
+          // Stage 3 — the plan REPORTS its fitted zoom to the
+          // status bar (the live site showed "Zoom —%" forever:
+          // the editor saved the view but never told the status
+          // bar). The crosshair starts at the viewport centre,
+          // so the X/Y readout shows that real centre point until
+          // the mouse moves over the plan.
+          onViewChange: function (v) {
+            wbSavePlanView(project, state.floor, v);
+            if (v && isFinite(v.ratio)) wbSetZoom(v.ratio * 100);
+            if (v && isFinite(v.cx) && isFinite(v.cy) && !wbState.cursor) wbSetCursor(v.cx, v.cy);
+          },
           // Stage F — Room Loads (real imposed loads per room) and
           // Moment Curves (the selected beam's real support +
           // midspan moments) are plan layers, fed from the live
@@ -8787,6 +8994,23 @@
       // open the same workspace on that view, same storey).
       wbBindViewportTabs(rootEl, project, 'plan', ctx, state.floor);
       bindWorkbench(rootEl, project, 'editor', ctx);
+      // Stage 3 — the first paint reports the view before the
+      // status elements are bound, so refresh the live readouts
+      // from the fitted plan now (Zoom % + the viewport centre as
+      // the crosshair start — never blanks on first load).
+      if (planHandle && planHandle.zoomPct) {
+        var zp3 = planHandle.zoomPct();
+        if (isFinite(zp3)) wbSetZoom(zp3);
+      }
+      // Stage 3 — the status elements are fresh in this render,
+      // so re-assert the cursor readout into them: the saved value
+      // (or the viewport centre when there is none yet). Without
+      // this a re-render keeps the span's empty initial text.
+      if (wbState.cursor) wbSetCursor(wbState.cursor.x, wbState.cursor.y);
+      else {
+        var pv3 = wbGetPlanView(project, state.floor);
+        if (pv3 && isFinite(pv3.cx) && isFinite(pv3.cy)) wbSetCursor(pv3.cx, pv3.cy);
+      }
     }
 
     function nextColumnId() {
@@ -8900,14 +9124,15 @@
       // a white sheet centred below. No toolbar row, no zoom
       // controls, nothing floating over the drawing — except the 3D
       // navigation widget, the one floating control allowed, and
-      // only in this view.
-      '<div class="a2s-ws cad-grid-bg">' +
-      '<div class="a2s-ws-head">' +
-      '<h1>' + esc(project.name) + ' — Frame view</h1>' +
-      warningsBanner(project.prefs) +
-      (loadError ? '<div class="a2s-error">' + esc(loadError) + '</div>' : '') +
-      '<p class="a2s-muted">Drag the frame to rotate it. Top shows the whole layout from above; Wireframe shows every member at once without rotating; Slabs hides the floor plates that cover the floors below. Select a column or a beam to inspect it in the properties panel; new columns can be verified against the beam below. Failing members draw red.</p>' +
-      '</div>' +
+      // only in this view. Stage 3 — no title block and no help
+      // paragraph above the frame either: the rotate help lives in
+      // the Shortcuts sheet and the ribbon View tab.
+      '<div class="a2s-ws cad-grid-bg' + (wbState.wsTopHidden ? ' a2s-ws-top-hidden' : '') + '">' +
+      (function () {
+        var headHTML = warningsBanner(project.prefs) +
+          (loadError ? '<div class="a2s-error">' + esc(loadError) + '</div>' : '');
+        return headHTML ? '<div class="a2s-ws-head">' + headHTML + '</div>' : '';
+      })() +
       wbWorksheetTopRowHTML('frame', project, layouts, 0) +
       '<div class="a2s-ws-body">' +
       '<div class="a2s-ws-sheet"><div class="a2s-ws-sheet-card"><div data-frame></div></div></div>' +
@@ -12450,7 +12675,7 @@
         // grid-paper worksheet (top row, inset sheet, no controls
         // on the drawing); the summary, bearing inputs and list
         // below are page content that scrolls under it.
-        html += '<div class="a2s-ws a2s-ws-standalone cad-grid-bg">' +
+        html += '<div class="a2s-ws a2s-ws-standalone cad-grid-bg' + (wbState.wsTopHidden ? ' a2s-ws-top-hidden' : '') + '">' +
           wbWorksheetTopRowHTML('footings', project, run.layouts, 0) +
           '<div class="a2s-ws-body"><div class="a2s-ws-sheet"><div class="a2s-ws-sheet-card"><h2 style="margin-top:0">Footing plan</h2>' + wbFootingPlanSvg(project, run, run.layouts) + '</div></div></div>' +
           // Drawing tabs (31 Dec): the tab bar is the bottom edge
@@ -13732,7 +13957,7 @@
           // in the grid-paper worksheet (top row, inset sheet, no
           // controls on the drawing); the member list below is page
           // content that scrolls under it.
-          html += '<div class="a2s-ws a2s-ws-standalone cad-grid-bg">' +
+          html += '<div class="a2s-ws a2s-ws-standalone cad-grid-bg' + (wbState.wsTopHidden ? ' a2s-ws-top-hidden' : '') + '">' +
             wbWorksheetTopRowHTML('roof', project, run.layouts, project.storeys.length - 1) +
             '<div class="a2s-ws-body"><div class="a2s-ws-sheet"><div class="a2s-ws-sheet-card"><h2 style="margin-top:0">Truss ' + esc(pickedTruss) + ' — ' + esc(roof.trussType) + ' truss (one member set, ' + roof.trussCount + ' trusses)</h2>' +
             '<p class="a2s-muted" style="font-size:13px">One member set — all ' + roof.trussCount + ' trusses are identical, so the elevation below shows the selected truss with the same members and forces. Tap a member on the elevation to inspect it in the properties panel.</p>' +

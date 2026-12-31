@@ -1366,7 +1366,7 @@ console.log('\n== Frame view (Issue 3: Top, wireframe, fit, failing red) ==');
   // The frame route wires the design run's failing members in vermilion.
   const fr = renderRoute('app/project/:id/frame', 'p-filt');
   check('frame route: renders without throwing', fr.length > 1000);
-  check('frame route: Top/Wireframe hint present', fr.indexOf('Top shows the whole layout') !== -1 && fr.indexOf('Wireframe shows every member') !== -1);
+  check('frame route: no title or help paragraph above the 3D worksheet (help lives in the ribbon View tab + Shortcuts sheet)', fr.indexOf('Drag the frame to rotate it') === -1 && fr.indexOf('Frame view</h1>') === -1 && fr.indexOf('data-wb-act="frame-view:top"') !== -1 && fr.indexOf('data-wb-act="frame-view:iso"') !== -1);
   A2S.store.deleteProject('p-filt');
 }
 
@@ -2546,15 +2546,17 @@ console.log('\n== Stage E coverage (audit trail, Engineer/Checker role toggle) =
     check('stage1: plan grid is dashed #E4BEB9', pv2Svg.innerHTML.indexOf('stroke="#E4BEB9"') !== -1 && pv2Svg.innerHTML.indexOf('stroke-dasharray="0.12 0.12"') !== -1);
     check('stage1: plan beams draw cobalt #00497F', pvSvg.innerHTML.indexOf('#00497F') !== -1);
 
-    // --- mode banner: one line per mode, on every project route.
-    var bannersF = { editor: 'Model', loads: 'Loads', beams: 'Design', frame: 'Analysis', detailing: 'Detailing', issue: 'Check', export: 'Export' };
-    Object.keys(bannersF).forEach(function (r) {
+    // --- mode banner REMOVED (31 Dec, owner): it was a caption
+    // bar above every page, covering the worksheet. No route
+    // renders it any more; what it said lives in the ribbon, the
+    // panel Conditions section and the Shortcuts sheet.
+    ['editor', 'loads', 'beams', 'frame', 'detailing', 'issue', 'export'].forEach(function (r) {
       var rr = renderNavF('app/project/:id/' + r, 'p-stageF-flag');
-      check('stageF: mode banner on ' + r + ' says ' + bannersF[r], rr.html.indexOf('<strong>' + bannersF[r] + '</strong>') !== -1 && rr.html.indexOf('data-wb-mode-banner') !== -1);
+      check('stageF: mode banner is gone on ' + r, rr.html.indexOf('data-wb-mode-banner') === -1 && rr.html.indexOf('a2s-mode-banner') === -1);
     });
     // --- status bar carries the shortcut hint; layers; dimensions; grid; room loads.
     var ed0 = renderNavF('app/project/:id/editor', 'p-stageF-flag');
-    check('stageF: status bar shows the shortcut hint', ed0.html.indexOf('Keys: V select') !== -1 && ed0.html.indexOf('D dims') !== -1 && ed0.html.indexOf('Esc cancel') !== -1);
+    check('stageF: status bar has a Keys button (the list lives in the Shortcuts sheet, not a wrapping line)', ed0.html.indexOf('data-wb-act="shortcuts"') !== -1 && ed0.html.indexOf('Keys: V select') === -1 && ed0.html.indexOf('>Keys</button>') !== -1);
     check('stageF: plan toolbar has the four new layer toggles', ['dimensions', 'gridlabels', 'roomloads', 'momentcurves'].every(function (k) { return !!ed0.root.querySelector('[data-layer="' + k + '"]'); }));
     check('stageF: Moment Curves is off by default, Room Loads on', ed0.root.querySelector('[data-layer="momentcurves"]').getAttribute('aria-pressed') === 'false' && ed0.root.querySelector('[data-layer="roomloads"]').getAttribute('aria-pressed') === 'true');
     check('stageF: plan shows the overall dimensions from the model extents', planHTMLF(ed0.root).indexOf(fmt2F(extF.w) + ' m') !== -1 && planHTMLF(ed0.root).indexOf(fmt2F(extF.d) + ' m') !== -1, 'extents ' + extF.w + ' x ' + extF.d);
@@ -2703,10 +2705,10 @@ console.log('\n== Stage E coverage (audit trail, Engineer/Checker role toggle) =
     // --- 390px: the canvas patterns fit a phone width (CSS + renders).
     var styleTextF = '';
     (headEl.children || []).forEach(function (c) { if (c.tagName === 'STYLE') styleTextF += c.textContent || ''; });
-    check('stageF: mode banner is a slim strip (phone-friendly)', styleTextF.indexOf('.a2s-mode-banner{flex:none;background:#F4ECE8') !== -1);
+    check('stageF: mode banner CSS is gone (removed 31 Dec)', styleTextF.indexOf('.a2s-mode-banner') === -1 && styleTextF.indexOf('data-wb-mode-banner') === -1);
     check('stageF: draw-tool buttons are 44px tap targets', styleTextF.indexOf('.a2s-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px') !== -1);
     check('stageF: plan has no floating zoom controls (Stitch: zoom is keyboard/wheel/pinch only)', styleTextF.indexOf('a2s-plan-zoom-float') === -1 && styleTextF.indexOf('.a2s-legend{display:flex') !== -1);
-    check('stageF: status bar wraps (keys hint never forces horizontal overflow)', styleTextF.indexOf('.a2s-wb-status{flex:none;display:flex;flex-wrap:wrap') !== -1);
+    check('stageF: status bar is one line (nowrap + horizontal scroll, never wraps)', styleTextF.indexOf('.a2s-wb-status{flex:none;display:flex;flex-wrap:nowrap') !== -1 && styleTextF.indexOf('overflow-x:auto') !== -1);
     const narrowHost = makeEl('div');
     const narrowSvg = makeEl('svg');
     narrowSvg.clientWidth = 390;
@@ -2727,7 +2729,7 @@ console.log('\n== Stage E coverage (audit trail, Engineer/Checker role toggle) =
       c.analysis = { settings: st };
       A2S.store.saveProject(c);
       const se = renderNavF('app/project/:id/editor', c.id);
-      check('stageF: sample ' + sample.name + ' renders the canvas patterns', se.html.indexOf('data-wb-mode-banner') !== -1 && planHTMLF(se.root).indexOf('pv-rulers') !== -1 && planHTMLF(se.root).indexOf('pv-gridlabel') !== -1 && planHTMLF(se.root).indexOf('kN/m²') !== -1);
+      check('stageF: sample ' + sample.name + ' renders the canvas patterns', se.html.indexOf('data-wb-mode-banner') === -1 && planHTMLF(se.root).indexOf('pv-rulers') !== -1 && planHTMLF(se.root).indexOf('pv-gridlabel') !== -1 && planHTMLF(se.root).indexOf('kN/m²') !== -1);
       A2S.store.deleteProject(c.id);
     });
 
@@ -3829,7 +3831,7 @@ console.log('\n== Stage 1 (Stitch shell: tokens, top bar, ribbon, pipeline, rail
   check('stage1: primary buttons are vermilion #93000B', styleText1.indexOf('.a2s-btn-primary{background:#93000B') !== -1);
   check('stage1: zero drop shadows on the shell', styleText1.indexOf('box-shadow:0 4px 16px') === -1 && styleText1.indexOf('box-shadow:0 -4px 24px') === -1);
   check('stage1: rail buttons are 32px (Stitch w-8 h-8)', styleText1.indexOf('.a2s-tool-btn{width:32px;height:32px') !== -1);
-  check('stage1: top bar wraps on a phone', styleText1.indexOf('@media(max-width:900px){.a2s-topbar{flex-wrap:wrap') !== -1);
+  check('stage1: top bar is one compact row on a phone (never wrapped)', styleText1.indexOf('@media(max-width:900px){.a2s-topbar{flex-wrap:nowrap') !== -1 && styleText1.indexOf('.a2s-topbar-nav{display:none}') !== -1);
 
   // The flagship fixture still exists here (Stage F's deferred
   // check deletes it only at the tally): the top bar, ribbon line,
@@ -3897,6 +3899,207 @@ console.log('\n== Stage 1 (Stitch shell: tokens, top bar, ribbon, pipeline, rail
   check('stage1: new-project wizard renders', wiz1.html.length > 1000 && wiz1.html.indexOf('New project') !== -1);
 }
 
+
+console.log('\n== Stage 3 (worksheet visible on first load: collapsed chrome, compact density, icons, plan fit + Zoom) ==');
+{
+  function renderNav3(route, id) {
+    const root = fakeRoot();
+    const navs = [];
+    const toasts = [];
+    const ctx = { params: { id: id }, navigate: (r) => { navs.push(r); }, toast: (m) => { toasts.push(m); } };
+    A2S.routes[route](root, ctx);
+    return { root: root, html: root.innerHTML, ctx: ctx, navs: navs, toasts: toasts };
+  }
+  function key3(key, opts) {
+    var ev = { key: key, target: bodyEl };
+    if (opts) { if (opts.ctrlKey) ev.ctrlKey = true; if (opts.shiftKey) ev.shiftKey = true; if (opts.target) ev.target = opts.target; }
+    (globalThis.document._listeners.keydown || []).slice().forEach(function (fn) { fn(ev); });
+  }
+  function runCommand3(root, text) {
+    const input = root.querySelector('[data-wb-cmd-input]');
+    input.value = text;
+    (input._listeners.keydown || []).forEach(function (fn) { fn({ key: 'Enter', target: input, preventDefault: function () {} }); });
+  }
+  function closeSheets3() { for (var i = 0; i < 5 && openSheets().length; i++) closeTopSheet(); }
+  function planHTML3(root) { var s = root.querySelector('[data-plan]'); return s ? s.innerHTML : ''; }
+  function toolsHTML3(root) { var t = root.querySelector('[data-wb-tools]'); return t ? (t.innerHTML || '') : ''; }
+  function elText3(root, sel) { var el = root.querySelector(sel); return el ? (el.textContent || '') : ''; }
+  // The stub leaves a parsed element's innerHTML empty, so count
+  // the icon spans in the live tree instead of reading innerHTML.
+  function descIcons3(el) { return el ? el.querySelectorAll('.material-symbols-outlined').length : 0; }
+  function allIcons3(root, sel) {
+    var els = root.querySelectorAll(sel);
+    for (var i = 0; i < els.length; i++) if (descIcons3(els[i]) < 1) return false;
+    return els.length > 0;
+  }
+  function fabStyle3(html) {
+    if (html.indexOf('data-wb-panel-open style="display:none"') !== -1) return 'none';
+    if (html.indexOf('data-wb-panel-open style="display:inline-flex"') !== -1) return 'inline-flex';
+    return '?';
+  }
+  function firstLoad3(route, id) { key3('Escape'); return renderNav3(route, id); }
+
+  var styleText3 = '';
+  (headEl.children || []).forEach(function (c) { if (c.tagName === 'STYLE') styleText3 += c.textContent || ''; });
+
+  // --- CSS: collapsed-by-default + compact density + no floating buttons.
+  check('stage3: ribbon collapsed hides the tool groups', styleText3.indexOf('.a2s-ribbon-collapsed .a2s-ribbon-tools{display:none') !== -1);
+  check('stage3: ribbon collapsed hides the pipeline strip', styleText3.indexOf('.a2s-ribbon-collapsed .a2s-pipeline{display:none') !== -1);
+  check('stage3: ribbon collapsed hides the material line', styleText3.indexOf('.a2s-ribbon-collapsed .a2s-ribbon-settings{display:none') !== -1);
+  check('stage3: ribbon toggle button is styled', styleText3.indexOf('.a2s-ribbon-toggle{') !== -1);
+  check('stage3: ribbon tabs are 32px', styleText3.indexOf('.a2s-ribbon-tab{flex:0 0 auto;min-height:32px') !== -1);
+  check('stage3: ribbon tools are 32px', styleText3.indexOf('.a2s-ribbon-tool{display:inline-flex;align-items:center;gap:6px;min-height:32px') !== -1);
+  check('stage3: tool-rail buttons are 32px in a 48px rail (32px button + 8px padding each side)', styleText3.indexOf('.a2s-tool-btn{width:32px;height:32px') !== -1 && styleText3.indexOf('.a2s-tool-rail{display:flex;flex-direction:column;gap:4px;padding:8px') !== -1);
+  check('stage3: top bar is 48px', styleText3.indexOf('.a2s-topbar{display:flex;align-items:center;gap:16px;min-height:48px') !== -1);
+  check('stage3: status bar is one line (nowrap)', styleText3.indexOf('.a2s-wb-status{flex:none;display:flex;flex-wrap:nowrap') !== -1);
+  check('stage3: command input is 32px', styleText3.indexOf('.a2s-wb-cmd-row input{flex:1;min-width:0;min-height:32px') !== -1);
+  check('stage3: right panel is hidden by default', styleText3.indexOf('.a2s-wb-panel{display:none') !== -1 && styleText3.indexOf('.a2s-wb-panel.a2s-wb-panel-open{display:block') !== -1);
+  check('stage3: no floating tree/properties buttons (they live in the top bar)', styleText3.indexOf('position:fixed;left:12px;bottom:120px') === -1 && styleText3.indexOf('position:fixed;right:12px;bottom:120px') === -1);
+  check('stage3: worksheet top row tabs are 32px', styleText3.indexOf('.a2s-ws-top .a2s-vp-tab{min-height:32px') !== -1);
+  check('stage3: collapsed worksheet top row hides', styleText3.indexOf('.a2s-ws-top-hidden .a2s-ws-top{display:none') !== -1);
+  check('stage3: phone top bar is one row (no wrap)', styleText3.indexOf('@media(max-width:900px){.a2s-topbar{flex-wrap:nowrap') !== -1);
+
+  // --- First load (flagship, desktop): the worksheet is dominant.
+  var ed3 = firstLoad3('app/project/:id/editor', 'p-stageF-flag');
+  var rib3 = ed3.root.querySelector('.a2s-ribbon');
+  check('stage3: first load — ribbon is collapsed to the category tabs', !!rib3 && rib3.className.indexOf('a2s-ribbon-collapsed') !== -1);
+  var tog3 = ed3.root.querySelector('[data-wb-ribbon-toggle]');
+  check('stage3: first load — ribbon toggle reads collapsed', !!tog3 && tog3.getAttribute('aria-expanded') === 'false');
+  var pan3 = ed3.root.querySelector('.a2s-wb-panel');
+  check('stage3: first load — right panel is closed (hidden until a member is selected)', !!pan3 && pan3.className.indexOf('a2s-wb-panel-open') === -1);
+  var fab3 = ed3.root.querySelector('[data-wb-panel-open]');
+  check('stage3: first load — Properties button is in the top bar and visible', !!fab3 && fabStyle3(ed3.html) === 'inline-flex');
+  check('stage3: first load — no project title / Exported badge on the Editor', ed3.html.indexOf('<h1>') === -1 && ed3.html.indexOf('Exported') === -1);
+  check('stage3: first load — no mode banner, no keys line (Keys is a button)', ed3.html.indexOf('data-wb-mode-banner') === -1 && ed3.html.indexOf('Keys: V select') === -1 && ed3.html.indexOf('data-wb-act="shortcuts"') !== -1);
+  check('stage3: first load — tree drawer is closed', ed3.root.querySelector('[data-wb-tree]').className.indexOf('a2s-wb-tree-sheet-open') === -1);
+  check('stage3: first load — tree pill and Properties live in the top bar (before the ribbon)', ed3.html.indexOf('a2s-topbar') !== -1 && ed3.html.indexOf('data-wb-tree-pill') > ed3.html.indexOf('a2s-topbar') && ed3.html.indexOf('data-wb-tree-pill') < ed3.html.indexOf('a2s-ribbon') && ed3.html.indexOf('data-wb-panel-open') > ed3.html.indexOf('a2s-topbar') && ed3.html.indexOf('data-wb-panel-open') < ed3.html.indexOf('a2s-ribbon'));
+  var wsTop3 = ed3.root.querySelectorAll('.a2s-ws-top');
+  check('stage3: first load — one compact row atop the worksheet (view tabs + storeys)', wsTop3.length === 1 && ed3.html.indexOf('a2s-vp-tab') !== -1 && ed3.html.indexOf('data-floor=') !== -1);
+  var plan3 = planHTML3(ed3.root);
+  check('stage3: first load — the plan DRAWS (columns + loads in the SVG)', plan3.indexOf('pv-col') !== -1 && plan3.indexOf('kN/m²') !== -1 && plan3.length > 10000, 'len ' + plan3.length);
+  check('stage3: first load — Zoom shows a real value, never a blank', /^Zoom \d+%$/.test(elText3(ed3.root, '[data-wb-zoom]')), elText3(ed3.root, '[data-wb-zoom]'));
+  check('stage3: first load — X/Y show real values, never blanks', /^X \d+ mm · Y \d+ mm$/.test(elText3(ed3.root, '[data-wb-cursor]')), elText3(ed3.root, '[data-wb-cursor]'));
+
+  // --- Ribbon: click to open, click again to collapse; tools still work.
+  ed3.root.querySelector('[data-wb-tab="Model"]').click();
+  check('stage3: clicking the current category opens the ribbon', ed3.root.querySelector('.a2s-ribbon').className.indexOf('a2s-ribbon-collapsed') === -1 && ed3.root.querySelector('[data-wb-ribbon-toggle]').getAttribute('aria-expanded') === 'true');
+  check('stage3: open ribbon shows the Model tools', ed3.root.querySelectorAll('.a2s-ribbon-tool').length >= 5 && !!ed3.root.querySelector('[href="#/app/project/p-stageF-flag/columns"]'));
+  ed3.root.querySelector('[data-wb-tab="Model"]').click();
+  check('stage3: clicking the open category collapses the ribbon again', ed3.root.querySelector('.a2s-ribbon').className.indexOf('a2s-ribbon-collapsed') !== -1);
+  ed3.root.querySelector('[data-wb-tab="Design"]').click();
+  check('stage3: switching category opens the ribbon with that category tools', ed3.root.querySelector('.a2s-ribbon').className.indexOf('a2s-ribbon-collapsed') === -1 && toolsHTML3(ed3.root).indexOf('Run analysis') !== -1);
+  var condBtn3 = ed3.root.querySelector('[data-wb-act="design-conditions"]');
+  var sheetsBefore3 = openSheets().length;
+  if (condBtn3) condBtn3.click();
+  check('stage3: Design conditions still opens from the collapsed-by-default ribbon', !!condBtn3 && openSheets().length === sheetsBefore3 + 1 && sheetHTML().indexOf('Design conditions') !== -1);
+  closeTopSheet(); // close only this one — the lingering Failures sheet belongs to the Stage 2 deferred check
+  ed3.root.querySelector('[data-wb-ribbon-toggle]').click();
+  check('stage3: toggle button closes the ribbon', ed3.root.querySelector('.a2s-ribbon').className.indexOf('a2s-ribbon-collapsed') !== -1);
+  ed3.root.querySelector('[data-wb-ribbon-toggle]').click();
+  check('stage3: toggle button reopens the ribbon', ed3.root.querySelector('.a2s-ribbon').className.indexOf('a2s-ribbon-collapsed') === -1);
+
+  // --- Icons: no text-only tool button remains.
+  check('stage3: every ribbon tool has a Material Symbol icon', allIcons3(ed3.root, '.a2s-ribbon-tool'));
+  // Every rail button has an icon; the single-key tools carry
+  // their shortcut in the tooltip. The three popover / chrome
+  // controls (More tools, Storeys, Collapse rail) have no
+  // shortcut key, so they carry a name-only tooltip.
+  check('stage3: every rail button has an icon + a tooltip (shortcut where one exists)', (function () {
+    var els = ed3.root.querySelectorAll('.a2s-tool-btn');
+    var noShortcut = ['Collapse tool rail', 'More tools — grid, snap, zoom, layers', 'Storeys — heights and add storey'];
+    for (var i = 0; i < els.length; i++) {
+      if (descIcons3(els[i]) < 1) return false;
+      var t = els[i].getAttribute('title') || '';
+      if (!t) return false;
+      if (noShortcut.indexOf(t) === -1 && t.indexOf('(') === -1) return false;
+    }
+    return els.length > 0;
+  })());
+  check('stage3: every view tab has a small icon', allIcons3(ed3.root, '.a2s-vp-tab'));
+  check('stage3: every open-drawing tab has a small icon', allIcons3(ed3.root, '.a2s-ws-tab'));
+  check('stage3: the tree has an icon per node type', ed3.html.indexOf('crop_square') !== -1 && ed3.html.indexOf('horizontal_rule') !== -1 && ed3.html.indexOf('grid_on') !== -1 && ed3.html.indexOf('layers') !== -1 && ed3.html.indexOf('weight') !== -1);
+  check('stage3: Run button has the play icon', descIcons3(ed3.root.querySelector('[data-wb-cmd-run]')) >= 1 && (function () { var i = ed3.html.indexOf('data-wb-cmd-run'); return ed3.html.slice(i, ed3.html.indexOf('</button>', i)).indexOf('play_arrow') !== -1; })());
+  check('stage3: Keys button has the keyboard icon', descIcons3(ed3.root.querySelector('[data-wb-act="shortcuts"]')) >= 1 && (function () { var i = ed3.html.indexOf('data-wb-act="shortcuts"'); return ed3.html.slice(i, ed3.html.indexOf('</button>', i)).indexOf('keyboard') !== -1; })());
+
+  // --- Panel: selection opens it, Collapse hides it, the FAB reopens it.
+  runCommand3(ed3.root, 'B17');
+  var edS3 = renderNav3('app/project/:id/editor', 'p-stageF-flag');
+  check('stage3: selecting a member opens the panel and hides the FAB', edS3.root.querySelector('.a2s-wb-panel').className.indexOf('a2s-wb-panel-open') !== -1 && fabStyle3(edS3.html) === 'none');
+  edS3.root.querySelector('[data-wb-panel-collapse]').click();
+  var edS3b = renderNav3('app/project/:id/editor', 'p-stageF-flag');
+  check('stage3: Collapse hides the panel and shows the FAB (collapse sticks)', edS3b.root.querySelector('.a2s-wb-panel').className.indexOf('a2s-wb-panel-open') === -1 && fabStyle3(edS3b.html) === 'inline-flex');
+  edS3b.root.querySelector('[data-wb-panel-open]').click();
+  check('stage3: the Properties button reopens the panel', edS3b.root.querySelector('.a2s-wb-panel').className.indexOf('a2s-wb-panel-open') !== -1);
+  key3('Escape'); // clear the selection for the checks that follow
+
+  // --- Every chrome element has a collapse / hide control.
+  var edC3 = renderNav3('app/project/:id/editor', 'p-stageF-flag');
+  edC3.root.querySelector('[data-wb-topbar-collapse]').click();
+  check('stage3: header collapse hides the top bar', edC3.root.querySelector('.a2s-wb').className.indexOf('a2s-wb-topbar-hidden') !== -1);
+  edC3.root.querySelector('[data-wb-topbar-expand]').click();
+  check('stage3: the slim expand strip brings the top bar back', edC3.root.querySelector('.a2s-wb').className.indexOf('a2s-wb-topbar-hidden') === -1);
+  edC3.root.querySelector('[data-wb-cmd-collapse]').click();
+  check('stage3: command-line collapse hides it', edC3.root.querySelector('.a2s-wb').className.indexOf('a2s-wb-cmd-hidden') !== -1);
+  edC3.root.querySelector('[data-wb-cmd-expand]').click();
+  check('stage3: the status-bar button brings the command line back', edC3.root.querySelector('.a2s-wb').className.indexOf('a2s-wb-cmd-hidden') === -1);
+  edC3.root.querySelector('[data-wb-status-collapse]').click();
+  check('stage3: status-bar collapse hides it', edC3.root.querySelector('.a2s-wb').className.indexOf('a2s-wb-status-hidden') !== -1);
+  edC3.root.querySelector('[data-wb-status-expand]').click();
+  check('stage3: the expand strip brings the status bar back', edC3.root.querySelector('.a2s-wb').className.indexOf('a2s-wb-status-hidden') === -1);
+  edC3.root.querySelector('[data-ws-top-collapse]').click();
+  check('stage3: worksheet top-row collapse hides it', edC3.root.querySelector('.a2s-ws').className.indexOf('a2s-ws-top-hidden') !== -1);
+  edC3.root.querySelector('[data-ws-top-expand]').click();
+  check('stage3: the expand chip brings the top row back', edC3.root.querySelector('.a2s-ws').className.indexOf('a2s-ws-top-hidden') === -1);
+
+  // --- Frame route: no title, no help paragraph, 3D worksheet present.
+  var fr3 = firstLoad3('app/project/:id/frame', 'p-stageF-flag');
+  check('stage3: frame route has no title or help paragraph above the worksheet', fr3.html.indexOf('<h1>') === -1 && fr3.html.indexOf('Drag the frame to rotate it') === -1 && !!fr3.root.querySelector('[data-frame]'));
+
+  // --- Every sample, desktop and 390px: worksheet visible on first load.
+  A2S.data.EXAMPLES.forEach(function (sample, i) {
+    if (i === 0) return;
+    const c = JSON.parse(JSON.stringify(sample));
+    c.id = 'p-stage3-' + i; delete c.builtin;
+    const n = c.storeys.length;
+    const st = A2S.analysis.defaultSettings(n);
+    st.floorUses = c.storeys.map(function () { return 'dwelling'; });
+    st.stairUse = 'shared-stair';
+    st.roof = { deadBuildUp: 4.6, access: false };
+    c.analysis = { settings: st };
+    A2S.store.saveProject(c);
+    var se = firstLoad3('app/project/:id/editor', c.id);
+    check('stage3: sample ' + sample.name + ' first load — ribbon collapsed, panel closed, no title, plan draws, Zoom real',
+      se.root.querySelector('.a2s-ribbon').className.indexOf('a2s-ribbon-collapsed') !== -1 &&
+      se.root.querySelector('.a2s-wb-panel').className.indexOf('a2s-wb-panel-open') === -1 &&
+      se.html.indexOf('<h1>') === -1 &&
+      planHTML3(se.root).indexOf('pv-col') !== -1 &&
+      /^Zoom \d+%$/.test(elText3(se.root, '[data-wb-zoom]')));
+    globalThis.innerWidth = 390;
+    var seP = firstLoad3('app/project/:id/editor', c.id);
+    check('stage3: sample ' + sample.name + ' at 390px — same first-load rule (plan visible, chrome collapsed, tree closed)',
+      seP.root.querySelector('.a2s-ribbon').className.indexOf('a2s-ribbon-collapsed') !== -1 &&
+      seP.root.querySelector('.a2s-wb-panel').className.indexOf('a2s-wb-panel-open') === -1 &&
+      seP.html.indexOf('<h1>') === -1 &&
+      planHTML3(seP.root).indexOf('pv-col') !== -1 &&
+      /^Zoom \d+%$/.test(elText3(seP.root, '[data-wb-zoom]')) &&
+      seP.root.querySelector('[data-wb-tree]').className.indexOf('a2s-wb-tree-sheet-open') === -1);
+    delete globalThis.innerWidth;
+    A2S.store.deleteProject(c.id);
+  });
+
+  // --- Cleanup: leave the suite's shared state as it was (no
+  // selection, panel un-collapsed, ribbon collapsed). Do NOT touch
+  // the sheets — the lingering Failures sheet belongs to the
+  // Stage 2 deferred check, which runs after this block.
+  key3('Escape');
+  var edEnd = renderNav3('app/project/:id/editor', 'p-stageF-flag');
+  var fabEnd = edEnd.root.querySelector('[data-wb-panel-open]');
+  if (fabEnd) fabEnd.click(); // showPanel clears panelCollapsed
+  var ribEnd = edEnd.root.querySelector('.a2s-ribbon');
+  if (ribEnd && ribEnd.className.indexOf('a2s-ribbon-collapsed') === -1) edEnd.root.querySelector('[data-wb-ribbon-toggle]').click();
+  key3('Escape');
+}
+
 // The export download above runs on a timer — wait for it before
 // the final tally, or the anchor check would run after the summary.
 setTimeout(function () {
@@ -3904,6 +4107,7 @@ setTimeout(function () {
   // projects, whose audit entries would otherwise push Stage E's
   // checker decision out of the dashboard feed's newest 10.
   if (globalThis.__stage2Check) globalThis.__stage2Check();
+  if (globalThis.__stage3Check) globalThis.__stage3Check();
   if (globalThis.__stageGCheck) globalThis.__stageGCheck();
   if (globalThis.__stageDCheck) globalThis.__stageDCheck();
   if (globalThis.__stageECheck) globalThis.__stageECheck();
