@@ -29,10 +29,11 @@
     code: 'BS 8110',
     roomWeights: {
       'Sitting Room': 3, 'Dining': 3, 'Bedroom': 2, 'Kitchen': 1,
-      'Toilet': 1, 'Corridor': 1, 'Hall': 2, 'Unlabelled': 2
+      'Toilet': 1, 'Corridor': 1, 'Hall': 2, 'Stairwell': 1, 'Store': 1,
+      'Unlabelled': 2
     }
   };
-  var ROOM_TYPES = ['Sitting Room', 'Dining', 'Bedroom', 'Kitchen', 'Toilet', 'Corridor', 'Hall', 'Unlabelled'];
+  var ROOM_TYPES = ['Sitting Room', 'Dining', 'Bedroom', 'Kitchen', 'Toilet', 'Corridor', 'Hall', 'Stairwell', 'Store', 'Unlabelled'];
   var WEIGHT_LABEL = { 3: 'High', 2: 'Medium', 1: 'Low' };
   // No storey cap: the site accepts any number of storeys. Named floors
   // run to Ninth; anything beyond uses the generic fallback ('Floor N'),
@@ -153,6 +154,168 @@
     });
   }
 
+  /* ---------- room labelling: shared picker sheet + room list ----------
+   * One component serves both labelling contexts — the new-project step
+   * (labels live in state.labels, no project yet) and the editor
+   * (labels live on project.roomLabels). The sheet is a bottom sheet
+   * on the phone and a centred modal on desktop (ui-redesign-spec
+   * §3.4: canvas + sheet, never another page of lists). It only
+   * collects the choice and closes; the caller applies the label
+   * (onPick / onClear) and re-renders.
+   *
+   * The picker shows, for the selected use, the imposed load it will
+   * carry (BS 6399-1 Table 1, with clause) and the aesthetic weight
+   * it will set — read-only, before the label is saved. A typed name
+   * that is itself a use word ("Kitchen") selects that use as you
+   * type; any other typed name ("Mum's room") is only what the
+   * drawings show — the use still comes from the list.
+   */
+  function labelUseDetail(type, stairUse) {
+    var LB = A2S.labels;
+    var AN = A2S.analysis;
+    if (!LB) return '';
+    var info = LB.typeInfo(type);
+    var weight = LB.weightLabel(info.weight);
+    if (!info.use) return 'No use set — the room follows its floor\u2019s use · ' + weight + ' weight';
+    var useKey = LB.useKeyForType(type, stairUse);
+    var imp = AN && AN.IMPOSED && useKey ? AN.IMPOSED[useKey] : null;
+    var load = imp && imp.qk != null ? imp.qk + ' kN/m²' : 'no default — set on the Loads page';
+    var clause = imp ? imp.clause : 'BS 6399-1 Table 1';
+    var s = 'Imposed load ' + load + ' (' + clause + ') · ' + weight + ' weight';
+    if (type === 'Corridor') s += '. A shared corridor in a block of flats is 3.0 kN/m² — set it on the Loads page.';
+    if (type === 'Stairwell' && useKey === 'dwelling') s += '. Shared stairs in a block of flats are 3.0 kN/m² — set the stair use on the Loads page.';
+    return s;
+  }
+
+  function labelUseShort(type, stairUse) {
+    var LB = A2S.labels;
+    var AN = A2S.analysis;
+    if (!LB) return '';
+    var info = LB.typeInfo(type);
+    if (!info.use) return 'Unlabelled';
+    var useKey = LB.useKeyForType(type, stairUse);
+    var imp = AN && AN.IMPOSED && useKey ? AN.IMPOSED[useKey] : null;
+    return (imp && imp.qk != null ? imp.qk + ' kN/m²' : 'no default') + ' · ' + LB.weightLabel(info.weight);
+  }
+
+  function openLabelPicker(opts) {
+    if (typeof document === 'undefined') return;
+    var LB = A2S.labels;
+    if (!LB) return;
+    var room = opts.room || {};
+    var current = opts.current || null;
+    var stairUse = opts.stairUse || 'dwelling';
+    // Pre-select: the stored label, else the drawing's own type word
+    // (e.g. 'BEDROOM 1' → Bedroom), else nothing selected yet.
+    var selected = null;
+    if (current && current.type && current.type !== 'Unlabelled') selected = current.type;
+    else if (room.type && room.type !== 'Unlabelled') selected = room.type;
+    var customInit = (current && current.custom) ||
+      ((room.name && room.type && room.name !== room.type) ? room.name : '');
+
+    var host = document.getElementById('modal-root') || document.body;
+    var overlay = document.createElement('div');
+    overlay.className = 'a2s-sheet-overlay';
+    var types = LB.PICKER_ORDER.slice();
+    overlay.innerHTML = '<div class="a2s-sheet" role="dialog" aria-modal="true" aria-label="Label this room">' +
+      '<h2 style="margin-top:0">Label this room</h2>' +
+      '<p class="a2s-muted" style="font-size:13px;margin:0 0 12px">Room now: <strong>' + esc(room.name || 'Unlabelled') + '</strong>' +
+      (room.type && room.type !== 'Unlabelled' ? ' (' + esc(room.type) + ')' : ' (unlabelled)') +
+      '. Pick its use — the imposed load and weight it will set are shown before you save. Tap the room again later to change it.</p>' +
+      '<div class="a2s-field"><label for="a2s-label-custom">Name on the drawing (optional)</label>' +
+      '<input id="a2s-label-custom" type="text" value="' + esc(customInit) + '" placeholder="e.g. Mum\u2019s room" autocomplete="off">' +
+      '<p class="a2s-std">Leave blank to use the use as the name. A typed name is only what the drawings show — the use still comes from the list below. If the name is itself a use word (e.g. “Kitchen”), that use is picked.</p></div>' +
+      '<div role="group" aria-label="Room use">' +
+      types.map(function (t) {
+        var info = LB.typeInfo(t);
+        return '<button type="button" class="a2s-label-type" data-type="' + esc(t) + '" aria-pressed="' + (selected === t ? 'true' : 'false') + '">' +
+          esc(info.picker) + '<span class="a2s-muted">' + esc(LB.weightLabel(info.weight)) + ' weight</span></button>';
+      }).join('') + '</div>' +
+      '<p class="a2s-formula" data-detail aria-live="polite"></p>' +
+      '<div class="a2s-confirm-actions">' +
+      '<button type="button" class="a2s-btn" data-act="clear">Leave unlabelled</button>' +
+      '<button type="button" class="a2s-btn" data-act="cancel">Cancel</button>' +
+      '<button type="button" class="a2s-btn a2s-btn-primary" data-act="save">Save label</button>' +
+      '</div></div>';
+    function close() { if (overlay.parentNode) overlay.parentNode.removeChild(overlay); }
+    var detailEl = overlay.querySelector('[data-detail]');
+    var saveBtn = overlay.querySelector('[data-act="save"]');
+    var customInput = overlay.querySelector('#a2s-label-custom');
+    function refresh() {
+      overlay.querySelectorAll('[data-type]').forEach(function (b) {
+        b.setAttribute('aria-pressed', String(b.getAttribute('data-type') === selected));
+      });
+      detailEl.textContent = selected ? labelUseDetail(selected, stairUse) : 'Pick a use above to see the imposed load and weight it will set.';
+      saveBtn.disabled = !selected;
+    }
+    overlay.querySelectorAll('[data-type]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        selected = b.getAttribute('data-type');
+        refresh();
+      });
+    });
+    customInput.addEventListener('input', function () {
+      // A typed name that is a use word picks that use, live.
+      var derived = LB.typeFromName(customInput.value);
+      if (derived && derived !== 'Unlabelled') { selected = derived; refresh(); }
+    });
+    saveBtn.addEventListener('click', function () {
+      if (!selected) return;
+      var custom = customInput.value.trim();
+      // The typed name wins as the type when it is a use word.
+      var derived = LB.typeFromName(custom);
+      var finalType = (derived && derived !== 'Unlabelled') ? derived : selected;
+      close();
+      if (opts.onPick) opts.onPick(finalType, custom);
+    });
+    overlay.querySelector('[data-act="clear"]').addEventListener('click', function () {
+      close();
+      if (opts.onClear) opts.onClear();
+    });
+    overlay.querySelector('[data-act="cancel"]').addEventListener('click', close);
+    overlay.addEventListener('click', function (e) { if (e.target === overlay) close(); });
+    host.appendChild(overlay);
+    refresh();
+  }
+
+  // Room list modal: a way to FIND a room, not the labelling UI
+  // itself (ui-redesign-spec §3.4). Tapping a row closes the list
+  // and opens that room's picker.
+  function openRoomListModal(opts) {
+    if (typeof document === 'undefined') return;
+    var LB = A2S.labels;
+    if (!LB) return;
+    var rooms = opts.rooms || [];
+    var stairUse = opts.stairUse || 'dwelling';
+    var host = document.getElementById('modal-root') || document.body;
+    var overlay = document.createElement('div');
+    overlay.className = 'a2s-sheet-overlay';
+    var rows = rooms.map(function (r, i) {
+      var lab = opts.currentLabel ? opts.currentLabel(r.index) : null;
+      var type = (lab && lab.type) || r.type || 'Unlabelled';
+      var name = (lab && lab.custom) || r.name || ('Room ' + (r.index + 1));
+      var state = (lab && lab.type) ? ('Labelled — ' + esc(type) + ' · ' + esc(labelUseShort(type, stairUse))) : 'Unlabelled — no use set yet';
+      return '<button type="button" class="a2s-label-type" data-room="' + r.index + '" aria-label="Label ' + esc(name) + '">' +
+        esc(name) + '<span class="a2s-muted">' + state + '</span></button>';
+    }).join('');
+    overlay.innerHTML = '<div class="a2s-sheet" role="dialog" aria-modal="true" aria-label="Rooms on this floor">' +
+      '<h2 style="margin-top:0">' + esc(opts.title || 'Rooms on this floor') + '</h2>' +
+      (opts.note ? '<p class="a2s-muted" style="font-size:13px;margin:0 0 12px">' + esc(opts.note) + '</p>' : '') +
+      (rows || '<p class="a2s-muted">No closed rooms found on this floor yet.</p>') +
+      '<div class="a2s-confirm-actions"><button type="button" class="a2s-btn" data-act="close">Close</button></div></div>';
+    function close() { if (overlay.parentNode) overlay.parentNode.removeChild(overlay); }
+    overlay.querySelectorAll('[data-room]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var ri = Number(b.getAttribute('data-room'));
+        close();
+        if (opts.onSelect) opts.onSelect(ri);
+      });
+    });
+    overlay.querySelector('[data-act="close"]').addEventListener('click', close);
+    overlay.addEventListener('click', function (e) { if (e.target === overlay) close(); });
+    host.appendChild(overlay);
+  }
+
   function downloadFile(name, text, mime) {
     var blob = new Blob([text], { type: mime || 'text/plain;charset=utf-8' });
     var url = URL.createObjectURL(blob);
@@ -233,6 +396,19 @@
       '.a2s-confirm{background:#fff;border-radius:12px;padding:20px;max-width:440px;width:100%}' +
       '.a2s-confirm-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}' +
       '.a2s-room-row{display:flex;gap:8px;align-items:center;margin-bottom:8px}' +
+      // Room labelling sheet (bottom sheet on the phone, centred modal
+      // on desktop — ui-redesign-spec §3.4: the picker is a sheet, never
+      // another page of lists). Fixed overlay, never pushes content.
+      '.a2s-sheet-overlay{position:fixed;inset:0;background:rgba(15,23,42,.55);display:flex;align-items:flex-end;justify-content:center;z-index:9998}' +
+      '@media(min-width:900px){.a2s-sheet-overlay{align-items:center;padding:16px}}' +
+      '.a2s-sheet{background:#fff;border-radius:16px 16px 0 0;padding:20px;width:100%;max-width:560px;max-height:88vh;overflow:auto}' +
+      '@media(min-width:900px){.a2s-sheet{border-radius:12px}}' +
+      '.a2s-label-type{display:block;width:100%;min-height:48px;text-align:left;padding:10px 12px;border:1px solid #D1D5DB;border-radius:8px;background:#fff;font:inherit;cursor:pointer;margin-bottom:8px}' +
+      '.a2s-label-type[aria-pressed="true"]{background:#0F172A;color:#fff;border-color:#0F172A}' +
+      '.a2s-label-type .a2s-muted{display:block;font-size:13px;margin-top:2px}' +
+      '.a2s-label-type[aria-pressed="true"] .a2s-muted{color:#E5E7EB}' +
+      '.a2s-label-row{display:flex;gap:8px;align-items:center;padding:10px 4px;border-bottom:1px solid #F3F4F6;min-height:48px}' +
+      '.a2s-label-room{flex:1;min-width:0}' +
       '.a2s-layer-list{display:flex;flex-direction:column;gap:4px}' +
       '.a2s-layer-row{display:flex;gap:8px;align-items:flex-start;min-height:44px;padding:6px 0;cursor:pointer}' +
       '.a2s-layer-row input{width:20px;height:20px;flex:none;margin-top:2px}' +
@@ -508,6 +684,25 @@
           }
         }
       });
+      // Mid-room check (room labelling): a moved or added column
+      // sitting strictly inside a labelled High-weight room (living /
+      // dining) warns by name. Warn, never block — deviations are
+      // always allowed. generateLayout never proposes such a column
+      // (candidates sit on wall lines); only a user move/add can
+      // land one there, so only user-placed columns are checked.
+      try {
+        if (A2S.engine && A2S.engine.midRoomViolation) {
+          var addedHere = (ov.addedColumns && ov.addedColumns[floorIdx]) || [];
+          cols.forEach(function (c) {
+            var userPlaced = !!c.moved || addedHere.some(function (a) { return a.id === c.id; });
+            if (!userPlaced) return;
+            var v = A2S.engine.midRoomViolation(c, floor.rooms, normPrefs(project.prefs));
+            if (v && !lay.warnings.some(function (w) { return w.code === 'MID_ROOM_HIGH' && w.message.indexOf(c.id) !== -1; })) {
+              lay.warnings.push({ level: 'warn', code: 'MID_ROOM_HIGH', message: 'Column ' + c.id + ' sits in the middle of the ' + v.roomName + ' — move it onto a wall or a corner.' });
+            }
+          });
+        }
+      } catch (e) { /* the mid-room check is advisory only */ }
     }
     return lay;
   }
@@ -575,6 +770,12 @@
 
   function computeLayouts(project) {
     var prefs = normPrefs(project.prefs);
+    // Room labels: re-apply every stored label before any design
+    // runs, so a label stored on the project always shows on the
+    // rooms it names. Idempotent; never crashes, never invents.
+    try {
+      if (A2S.labels && A2S.labels.applyLabels) A2S.labels.applyLabels(project);
+    } catch (e) { /* labels stay as stored on the rooms */ }
     var AN = A2S.analysis;
     var ls = null;
     try { ls = loadsSettings(project); } catch (e) { ls = null; }
@@ -821,7 +1022,9 @@
     if (/bedroom|\bbed\b/.test(t)) return 'Bedroom';
     if (/kitchen/.test(t)) return 'Kitchen';
     if (/toilet|bathroom|\bbath\b|\bwc\b/.test(t)) return 'Toilet';
+    if (/\bstair/.test(t)) return 'Stairwell';
     if (/corridor|passage/.test(t)) return 'Corridor';
+    if (/\bstore\b/.test(t)) return 'Store';
     if (/hall/.test(t)) return 'Hall';
     return 'Unlabelled';
   }
@@ -902,9 +1105,14 @@
   // { stairs, cleanup } — the floor keeps the cleaned walls, the
   // stair flights and the cleanup report, so the editor, the 3D
   // frame and the exports all see the same confirmed plan.
+  // `extra.rooms` (optional) carries rooms already derived from the
+  // same walls + texts — the labelling step derives them once at
+  // upload time, and the built floor must use THOSE rooms (same
+  // indices) so a label picked on the preview lands on the same
+  // room in the project.
   function buildFloorFromWalls(walls, texts, idx, extra) {
     if (!walls.length) throw new Error('No walls found for ' + floorName(idx) + '. Pick the layers that hold the wall lines.');
-    var rooms = deriveRooms(walls, texts || []);
+    var rooms = (extra && Array.isArray(extra.rooms) && extra.rooms.length) ? extra.rooms : deriveRooms(walls, texts || []);
     var floor = { name: floorName(idx), level: idx, height: 3.0, walls: walls, rooms: rooms };
     if (extra) {
       if (extra.stairs) floor.stairs = extra.stairs;
@@ -1027,6 +1235,7 @@
       name: '', storeys: 1, // storeys ABOVE the ground; default 1 (Ground + First)
       floors: [], // { fileName, parsed, layer, error } — grows with floors (storeys + 1)
       reuse: [], // grows with floors (storeys + 1); see ensureFloorSlots
+      labels: {}, // { floorIndex: { roomIndex: { type, custom } } } — room labels picked on the cleaned plan, applied to the project in buildProject
       sampleId: null
     };
     var samples = getSamples();
@@ -1105,6 +1314,155 @@
       return html;
     }
 
+    // --- Room labelling (after cleanup, before Generate) -------------
+    // Rooms for the labelling step: derived once from the cleaned
+    // walls + texts, cached on the floor entry so the preview, the
+    // picker and buildProject all see the same rooms (same indices).
+    // Only the cleaned walls are used — a room that does not close
+    // on the cleaned plan has no room to label (that is the panel
+    // fix, not this step), and the UI says so plainly.
+    function labelRoomsFor(i) {
+      var f = state.floors[i];
+      if (!f) return [];
+      if (f.labelRooms) return f.labelRooms;
+      var walls = null, texts = [];
+      if (f.kind === 'dwg') {
+        if (!f.applied) return [];
+        walls = (f.cleanup && f.cleanup.walls) ? f.cleanup.walls : f.applied.walls;
+        texts = f.applied.texts || [];
+      } else {
+        if (!f.parsed) return [];
+        walls = (f.cleanup && f.cleanup.walls) ? f.cleanup.walls : null;
+        texts = f.parsed.texts || [];
+      }
+      if (!walls || !walls.length) return [];
+      try { f.labelRooms = deriveRooms(walls, texts); } catch (e) { f.labelRooms = []; }
+      return f.labelRooms;
+    }
+
+    // The labelling plan: the same cleaned walls + stairs as the
+    // cleanup preview, plus the room polygons (tappable) and their
+    // names. Labelled rooms draw solid with their name; unlabelled
+    // rooms draw dashed with the word "Unlabelled" — never colour
+    // alone. The room name text never intercepts the tap.
+    function labelPlanSVG(i) {
+      var f = state.floors[i];
+      var c = f && f.cleanup;
+      if (!c || !c.walls || !c.walls.length) return '';
+      var rooms = labelRoomsFor(i);
+      var labs = state.labels[i] || {};
+      var walls = c.walls, stairs = c.stairs || [];
+      var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      walls.forEach(function (w) {
+        minX = Math.min(minX, w.x1, w.x2); maxX = Math.max(maxX, w.x1, w.x2);
+        minY = Math.min(minY, w.y1, w.y2); maxY = Math.max(maxY, w.y1, w.y2);
+      });
+      rooms.forEach(function (r) {
+        (r.polygon || []).forEach(function (p) {
+          minX = Math.min(minX, p[0]); maxX = Math.max(maxX, p[0]);
+          minY = Math.min(minY, p[1]); maxY = Math.max(maxY, p[1]);
+        });
+      });
+      if (!isFinite(minX)) return '';
+      var pad = Math.max(1, (maxX - minX) * 0.05, (maxY - minY) * 0.05);
+      var vbW = (maxX - minX) + pad * 2, vbH = (maxY - minY) + pad * 2;
+      var sw = Math.max(0.05, (maxX - minX) * 0.004);
+      var wallLines = walls.map(function (w) {
+        return '<line x1="' + w.x1.toFixed(2) + '" y1="' + w.y1.toFixed(2) + '" x2="' + w.x2.toFixed(2) + '" y2="' + w.y2.toFixed(2) + '" stroke="#1a1a1a" stroke-width="' + sw.toFixed(3) + '" stroke-linecap="round"/>';
+      }).join('');
+      var stairLines = '';
+      stairs.forEach(function (fl) {
+        (fl.lines || []).forEach(function (l) {
+          stairLines += '<line x1="' + l.x1.toFixed(2) + '" y1="' + l.y1.toFixed(2) + '" x2="' + l.x2.toFixed(2) + '" y2="' + l.y2.toFixed(2) + '" stroke="#2563eb" stroke-width="' + sw.toFixed(3) + '" stroke-linecap="round"/>';
+        });
+      });
+      var roomPolys = rooms.map(function (r, ri) {
+        var lab = labs[String(ri)];
+        var poly = (r.polygon || []).map(function (p) { return p[0].toFixed(2) + ',' + p[1].toFixed(2); }).join(' ');
+        if (!poly) return '';
+        var dash = lab ? '' : ' stroke-dasharray="' + (sw * 4).toFixed(3) + ' ' + (sw * 3).toFixed(3) + '"';
+        return '<polygon points="' + poly + '" fill="#EEF2FF" fill-opacity="0.55" stroke="#2563EB" stroke-width="' + sw.toFixed(3) + '"' + dash + ' data-label-room="' + ri + '" data-i="' + i + '" style="cursor:pointer"><title>' + esc((lab ? (lab.custom || lab.type) : 'Unlabelled') + ' — tap to label') + '</title></polygon>';
+      }).join('');
+      var labels = '';
+      stairs.forEach(function (fl) {
+        var lx, ly;
+        if (fl.orientation === 'h') {
+          lx = (fl.x0 + fl.x1) / 2;
+          ly = fl.direction === '-y' ? fl.y0 : fl.y1;
+        } else {
+          lx = fl.direction === '-x' ? fl.x0 : fl.x1;
+          ly = (fl.y0 + fl.y1) / 2;
+        }
+        labels += '<text x="' + lx.toFixed(2) + '" y="' + (minY + maxY - ly).toFixed(2) + '" font-size="' + (sw * 4).toFixed(2) + '" fill="#2563eb" text-anchor="middle" pointer-events="none">UP</text>';
+      });
+      rooms.forEach(function (r, ri) {
+        var lab = labs[String(ri)];
+        var label = lab ? (lab.custom || lab.type) : 'Unlabelled';
+        if (!r.labelAt) return;
+        labels += '<text x="' + r.labelAt[0].toFixed(2) + '" y="' + (minY + maxY - r.labelAt[1]).toFixed(2) + '" font-size="' + (sw * 4).toFixed(2) + '" fill="#334155" text-anchor="middle" pointer-events="none">' + esc(label) + '</text>';
+      });
+      return '<svg viewBox="' + (minX - pad).toFixed(2) + ' ' + (minY - pad).toFixed(2) + ' ' + vbW.toFixed(2) + ' ' + vbH.toFixed(2) + '" style="width:100%;height:auto;display:block;background:#fff;border:1px solid #ddd;border-radius:6px" role="img" aria-label="Label rooms on the cleaned plan">' +
+        '<g transform="translate(0,' + (2 * (minY - pad) + vbH).toFixed(2) + ') scale(1,-1)">' + wallLines + stairLines + roomPolys + '</g>' + labels + '</svg>';
+    }
+
+    function labelStepHTML(i, f) {
+      var rooms = labelRoomsFor(i);
+      var labs = state.labels[i] || {};
+      var labelled = Object.keys(labs).length;
+      var html = '<div class="a2s-card" data-label-card="' + i + '" style="margin-top:8px"><h2 style="margin-top:0;font-size:16px">Label rooms — ' + esc(floorName(i)) + '</h2>';
+      if (!rooms.length) {
+        html += '<p class="a2s-muted">No closed rooms found on this floor yet — areas that don\u2019t form a closed room (like the open parking band) can\u2019t be labelled. You can label rooms later in the editor, after the panel fix.</p></div>';
+        return html;
+      }
+      html += labelPlanSVG(i);
+      html += '<p class="a2s-std" style="margin:8px 0 4px"><strong>Labelled ' + labelled + ' of ' + rooms.length + ' rooms.</strong> Tap a room on the plan to label it — tap it again to change it. Labelling is optional: an unlabelled room follows this floor\u2019s use, and you can label it later in the editor.</p>';
+      html += '<p class="a2s-std" style="margin:0 0 8px">Only closed rooms can be labelled. An area with no closed room yet (like the open parking band) has no room to tap — that comes with the panel fix, not here. A label sets the room\u2019s imposed load, its column weight, and its name on the drawings.</p>';
+      html += '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="a2s-btn" data-act="label-list" data-i="' + i + '">See all rooms</button></div>';
+      html += '</div>';
+      return html;
+    }
+
+    // Open the picker sheet for one room on one floor of the new
+    // project. No Loads settings exist yet, so the stair use is the
+    // dwelling value and the sheet states the shared-stair note.
+    function openLabelFor(fi, ri) {
+      var rooms = labelRoomsFor(fi);
+      var room = rooms[ri];
+      if (!room) return;
+      var labs = state.labels[fi] || {};
+      openLabelPicker({
+        room: room,
+        current: labs[String(ri)] || null,
+        stairUse: 'dwelling',
+        onPick: function (type, custom) {
+          state.labels[fi] = state.labels[fi] || {};
+          state.labels[fi][String(ri)] = { type: type, custom: custom || '' };
+          render();
+          toast(ctx, 'Room labelled ' + (custom || type) + ' on ' + floorName(fi) + '.');
+        },
+        onClear: function () {
+          if (state.labels[fi]) delete state.labels[fi][String(ri)];
+          render();
+          toast(ctx, 'Room label removed on ' + floorName(fi) + '.');
+        }
+      });
+    }
+
+    function openRoomListFor(fi) {
+      var rooms = labelRoomsFor(fi);
+      openRoomListModal({
+        title: 'Rooms — ' + floorName(fi),
+        note: 'Tap a room to label it. Only closed rooms are listed — an area with no closed room yet can\u2019t be labelled.',
+        rooms: rooms.map(function (r, ri) { return { index: ri, name: r.name, type: r.type }; }),
+        stairUse: 'dwelling',
+        currentLabel: function (ri) {
+          var labs = state.labels[fi] || {};
+          return labs[String(ri)] || null;
+        },
+        onSelect: function (ri) { openLabelFor(fi, ri); }
+      });
+    }
+
     function render() {
       ensureFloorSlots(state);
       var html = '<div class="a2s-wrap"><h1>New project</h1>' +
@@ -1148,6 +1506,10 @@
               '<p class="a2s-std">Default: the layer with the most wall length. Pick the layer that holds the wall lines.</p></div>';
           }
           if (f && f.cleanup) html += cleanupPreviewHTML(i, f);
+          // Labelling step: only after this floor's cleaned plan is
+          // confirmed. Optional — Generate is never blocked by
+          // unlabelled rooms; they follow the floor's use.
+          if (f && f.cleanup && f.cleanup.confirmed) html += labelStepHTML(i, f);
         }
         html += '</div>';
       }
@@ -1206,8 +1568,11 @@
           if (state.floors[i]) {
             state.floors[i].layer = sel.value;
             // A different wall layer is a different drawing: re-clean
-            // and ask for confirmation again.
+            // and ask for confirmation again. The rooms may differ,
+            // so that floor's labels and derived rooms are cleared.
             runCleanupForFloor(i);
+            delete state.labels[i];
+            state.floors[i].labelRooms = null;
             render();
           }
         });
@@ -1224,6 +1589,18 @@
           }
         });
       });
+      // Labelling: tap a room on the plan to open its picker sheet;
+      // "See all rooms" opens the room list for that floor.
+      rootEl.querySelectorAll('[data-label-room]').forEach(function (el) {
+        el.addEventListener('click', function () {
+          openLabelFor(Number(el.getAttribute('data-i')), Number(el.getAttribute('data-label-room')));
+        });
+      });
+      rootEl.querySelectorAll('[data-act="label-list"]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          openRoomListFor(Number(btn.getAttribute('data-i')));
+        });
+      });
       // DWG picker wiring (state updates live; Apply re-renders).
       rootEl.querySelectorAll('[data-dwg-view]').forEach(function (sel) {
         sel.addEventListener('change', function () {
@@ -1234,6 +1611,10 @@
           var view = dwgSelectedView(f);
           f.selectedLayers = view ? A2S.dwg.defaultLayersForView(view) : [];
           f.applied = null;
+          // A different view is a different drawing: labels for the
+          // old view no longer name the right rooms.
+          delete state.labels[i];
+          f.labelRooms = null;
           render();
         });
       });
@@ -1262,7 +1643,10 @@
               f.error = (f.applied.warnings || []).join(' ');
               // The trimmed DXF is this floor's drawing: clean it now
               // (same path as a .dxf upload) and show the preview.
+              // New trimmed walls mean new rooms: clear the labels.
               runCleanupForFloor(i);
+              delete state.labels[i];
+              f.labelRooms = null;
               render();
               toast(ctx, 'DWG trimmed — ' + f.applied.walls.length + ' walls for ' + floorName(i) + '.');
             } catch (err) {
@@ -1290,6 +1674,8 @@
           var f = state.floors[i];
           if (!f) return;
           f.applied = null;
+          delete state.labels[i];
+          f.labelRooms = null;
           render();
         });
       });
@@ -1316,6 +1702,9 @@
     }
 
     function handleFile(file, idx) {
+      // A new file is a new drawing: that floor's labels are cleared
+      // (the rooms they named may not exist in the new file).
+      delete state.labels[idx];
       if (/\.dwg$/i.test(file.name || '')) { handleDwgFile(file, idx); return; }
       // .dxf path — untouched behaviour, plus the 50 MB limit, and
       // upload-time cleanup: the cleaned plan + removal report are
@@ -1427,12 +1816,19 @@
         return createUserCopy(s, name === 'Untitled project' ? s.name : name);
       }
       var floors = [];
+      // builtWithLabels[i]: this floor was built from the rooms the
+      // labelling step derived (cleaned walls + labelRooms), so the
+      // labels picked on the preview name the same rooms here. The
+      // sample path and the no-cleanup fallback have no labelRooms,
+      // so their rooms stay as the drawing left them.
+      var builtWithLabels = [];
       for (var i = 0; i < floorCountForStoreys(state.storeys); i++) {
         if (i > 0 && state.reuse[i]) {
           var copy = clone(floors[0]);
           copy.name = floorName(i);
           copy.level = i;
           floors.push(copy);
+          builtWithLabels.push(builtWithLabels[0]);
           continue;
         }
         var f = state.floors[i];
@@ -1443,23 +1839,44 @@
           // clean twice. (If cleanup never ran, fall back to the raw
           // trimmed walls; the Generate gate normally blocks that.)
           if (f.cleanup && f.cleanup.walls) {
-            floors.push(buildFloorFromWalls(f.cleanup.walls, f.applied.texts, i, { stairs: f.cleanup.stairs, cleanup: f.cleanup.report }));
+            floors.push(buildFloorFromWalls(f.cleanup.walls, f.applied.texts, i, { stairs: f.cleanup.stairs, cleanup: f.cleanup.report, rooms: f.labelRooms }));
+            builtWithLabels.push(!!(f.labelRooms && f.labelRooms.length));
           } else {
             floors.push(buildFloorFromWalls(f.applied.walls, f.applied.texts, i));
+            builtWithLabels.push(false);
           }
           continue;
         }
         // DXF: prefer the already-cleaned walls for the current layer.
         if (f.cleanup && f.cleanup.layer === f.layer && f.cleanup.walls) {
-          floors.push(buildFloorFromWalls(f.cleanup.walls, f.parsed.texts, i, { stairs: f.cleanup.stairs, cleanup: f.cleanup.report }));
+          floors.push(buildFloorFromWalls(f.cleanup.walls, f.parsed.texts, i, { stairs: f.cleanup.stairs, cleanup: f.cleanup.report, rooms: f.labelRooms }));
+          builtWithLabels.push(!!(f.labelRooms && f.labelRooms.length));
         } else {
           floors.push(buildFloorFromParsed(f.parsed, f.layer, i));
+          builtWithLabels.push(false);
         }
       }
-      return {
+      var project = {
         id: uid(), name: name, createdAt: nowISO(), updatedAt: nowISO(), status: 'Draft',
         storeys: floors, prefs: getSavedPrefs(), overrides: {}
       };
+      // Apply the room labels picked on the cleaned plans. A reuse
+      // floor copies floor 0's labels (same plan, same rooms, same
+      // uses — changeable per floor later in the editor). Labels are
+      // stored on project.roomLabels, so they persist with the
+      // project and never leak into another project or an example.
+      if (A2S.labels) {
+        floors.forEach(function (floor, fi) {
+          if (!builtWithLabels[fi]) return;
+          var byFloor = (fi > 0 && state.reuse[fi]) ? (state.labels[0] || {}) : (state.labels[fi] || {});
+          Object.keys(byFloor).forEach(function (ri) {
+            var lab = byFloor[ri];
+            if (!lab || !lab.type) return;
+            A2S.labels.setLabel(project, fi, Number(ri), lab.type, lab.custom || '');
+          });
+        });
+      }
+      return project;
     }
 
     function onGenerate(e) {
@@ -1526,6 +1943,53 @@
 
     function currentLayout() { return state.layouts[state.floor]; }
     function currentFloor() { return project.storeys[state.floor]; }
+
+    // Room labelling in the editor: tap a room on the plan to open
+    // its picker sheet. A changed label re-runs the design —
+    // placement now (the label sets the room's weight), loads when
+    // the Loads page computes — and the loads confirmation goes stale
+    // through the fingerprint, which carries the room types.
+    function openLabelForEditor(ri) {
+      var floor = currentFloor();
+      var room = (floor.rooms || [])[ri];
+      if (!room || !A2S.labels) return;
+      var ls = null;
+      try { ls = loadsSettings(project); } catch (e) { ls = null; }
+      openLabelPicker({
+        room: room,
+        current: A2S.labels.getLabel(project, state.floor, ri),
+        stairUse: (ls && ls.stairUse) || 'dwelling',
+        onPick: function (type, custom) {
+          A2S.labels.setLabel(project, state.floor, ri, type, custom);
+          saveProject(project);
+          try { state.layouts = computeLayouts(project); } catch (e) { /* keep the old layout */ }
+          toast(ctx, 'Room labelled ' + (custom || type) + ' — layout and loads re-run with the new use.');
+          render();
+        },
+        onClear: function () {
+          A2S.labels.clearLabel(project, state.floor, ri);
+          saveProject(project);
+          try { state.layouts = computeLayouts(project); } catch (e) { /* keep the old layout */ }
+          toast(ctx, 'Room label removed — layout and loads re-run.');
+          render();
+        }
+      });
+    }
+
+    // Mid-room warning for a user-moved / user-added column (room
+    // labelling): the message takes precedence over the off-wall
+    // toast — a column in the middle of the living room is the
+    // worse problem. The move/add is still recorded; the warning
+    // is the record, never a block.
+    function midRoomToast(colId, x, y) {
+      try {
+        if (A2S.engine && A2S.engine.midRoomViolation) {
+          var v = A2S.engine.midRoomViolation({ x: x, y: y }, currentFloor().rooms, normPrefs(project.prefs));
+          if (v) return 'Column ' + colId + ' is in the middle of the ' + v.roomName + ' — move it onto a wall or a corner.';
+        }
+      } catch (e) { /* advisory only */ }
+      return null;
+    }
 
     function settingsHTML() {
       var p = state.draftPrefs;
@@ -1622,6 +2086,11 @@
       var lay = currentLayout();
       var stats = lay.stats || computeStats(lay.columns, lay.beams);
       var warnCount = (lay.warnings || []).length;
+      // Room labels on this floor, for the counter under the plan.
+      var labelCount = { labelled: 0, total: 0 };
+      try {
+        if (A2S.labels && A2S.labels.labelledCount) labelCount = A2S.labels.labelledCount(project, state.floor);
+      } catch (e) { /* counts stay 0 */ }
       var html = '<div class="a2s-wrap">' +
         projectTabs(project, 'editor') +
         '<h1>' + esc(project.name) + ' <span class="a2s-badge a2s-badge-' + esc(project.status || 'Draft') + '">' + esc(project.status || 'Draft') + '</span></h1>' +
@@ -1635,6 +2104,9 @@
         }).join('') + '</div>' +
         '<div data-plan-controls></div>' +
         '<svg data-plan height="520" aria-label="Structural plan"></svg>' +
+        '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px">' +
+        '<button type="button" class="a2s-btn" data-act="rooms-list">Rooms — ' + labelCount.labelled + ' of ' + labelCount.total + ' labelled</button>' +
+        '<span class="a2s-muted" style="font-size:13px">Tap a room on the plan to label it. Unlabelled rooms are dashed.</span></div>' +
         '</div>' +
         continuityHTML() +
         '</div>' +
@@ -1642,7 +2114,7 @@
         inspectorHTML() +
         '<div class="a2s-card"><h2 style="margin-top:0">Layout settings</h2>' + settingsHTML() + '</div>' +
         '<div class="a2s-card"><h2 style="margin-top:0">Rooms — importance</h2>' + roomsHTML() +
-        '<p class="a2s-muted" style="font-size:13px">Changing importance and pressing Regenerate re-runs the proposal. Standard weights: Sitting Room / Dining High (3), Bedroom / Hall Medium (2), Kitchen / Toilet / Corridor Low (1).</p></div>' +
+        '<p class="a2s-muted" style="font-size:13px">Changing importance and pressing Regenerate re-runs the proposal. Standard weights: Sitting Room / Dining High (3), Bedroom / Hall Medium (2), Kitchen / Toilet / Corridor / Stairwell / Store Low (1). A room\u2019s weight follows its label — tap a room on the plan to label it.</p></div>' +
         '<div class="a2s-card"><h2 style="margin-top:0">Summary — ' + esc(currentFloor().name) + '</h2>' +
         '<p style="margin:0"><strong>' + stats.columns + '</strong> columns · <strong>' + stats.beams + '</strong> beams · longest span <strong>' + fmtNum(stats.longestSpan) + ' m</strong> · <strong>' + warnCount + '</strong> warning' + (warnCount === 1 ? '' : 's') + '</p>' +
         (lay.warnings || []).map(function (w) {
@@ -1667,13 +2139,17 @@
           controlsEl: controlsEl,
           selectedId: state.selected ? state.selected.id : null,
           addMode: state.addMode,
+          labelMode: true,
+          onRoomClick: function (ri) { openLabelForEditor(ri); },
           onColumnClick: function (col) { state.selected = col; render(); },
           onColumnDragEnd: function (col, x, y, offWall) {
             project.overrides = project.overrides || {};
             project.overrides.movedColumns = project.overrides.movedColumns || {};
             project.overrides.movedColumns[col.id] = { x: x, y: y };
             saveProject(project);
-            if (offWall) toast(ctx, 'Column ' + col.id + ' moved off the wall — move it back onto a wall or an intersection.');
+            var midMsg = midRoomToast(col.id, x, y);
+            if (midMsg) toast(ctx, midMsg);
+            else if (offWall) toast(ctx, 'Column ' + col.id + ' moved off the wall — move it back onto a wall or an intersection.');
             else toast(ctx, 'Column ' + col.id + ' moved to ' + fmtNum(x, 2) + ' m, ' + fmtNum(y, 2) + ' m.');
             state.layouts = computeLayouts(project);
             state.selected = null;
@@ -1693,7 +2169,9 @@
             saveProject(project);
             state.layouts = computeLayouts(project);
             state.addMode = false;
-            toast(ctx, 'Column ' + id + ' added at ' + fmtNum(x, 2) + ' m, ' + fmtNum(y, 2) + ' m.');
+            var midMsg = midRoomToast(id, x, y);
+            if (midMsg) toast(ctx, midMsg);
+            else toast(ctx, 'Column ' + id + ' added at ' + fmtNum(x, 2) + ' m, ' + fmtNum(y, 2) + ' m.');
             render();
           },
           onBackgroundClick: function () { if (state.selected) { state.selected = null; render(); } }
@@ -1717,6 +2195,23 @@
       if (activeTab && activeTab.scrollIntoView) {
         try { activeTab.scrollIntoView({ inline: 'center', block: 'nearest' }); } catch (e) { /* older browsers */ }
       }
+
+      // Rooms list (labelling): opens the room list modal for this
+      // floor — tap a row to open that room's picker sheet.
+      var roomsListBtn = rootEl.querySelector('[data-act="rooms-list"]');
+      if (roomsListBtn) roomsListBtn.addEventListener('click', function () {
+        var floor = currentFloor();
+        var ls = null;
+        try { ls = loadsSettings(project); } catch (e) { ls = null; }
+        openRoomListModal({
+          title: 'Rooms — ' + floor.name,
+          note: 'Tap a room to label it. Only closed rooms are listed.',
+          rooms: (floor.rooms || []).map(function (r, ri) { return { index: ri, name: r.name, type: r.type }; }),
+          stairUse: (ls && ls.stairUse) || 'dwelling',
+          currentLabel: function (ri) { return A2S.labels ? A2S.labels.getLabel(project, state.floor, ri) : null; },
+          onSelect: function (ri) { openLabelForEditor(ri); }
+        });
+      });
 
       // Settings inputs -> draft prefs (applied on Regenerate)
       rootEl.querySelectorAll('[data-pref]').forEach(function (input) {
@@ -2378,7 +2873,7 @@
 
         // ---- floor uses ----
         html += '<div class="a2s-card"><h2 style="margin-top:0">Floor uses</h2>' +
-          '<p class="a2s-muted" style="font-size:13px">Set the use of every floor — the imposed load follows it. Rooms are Unlabelled in the plan, so set a room use below where a room differs from its floor.</p>' +
+          '<p class="a2s-muted" style="font-size:13px">Set the use of every floor — the imposed load follows it. A labelled room already follows its label\u2019s use (shown below) — change it here only to override it. An unlabelled room follows its floor\u2019s use.</p>' +
           project.storeys.map(function (f, i) {
             var u = s.floorUses[i] || 'dwelling';
             var custom = (s.customQk && s.customQk[String(i)] != null) ? s.customQk[String(i)] : '';
@@ -2398,9 +2893,19 @@
               out += '<details class="a2s-details"><summary>Room uses on this floor (' + rooms.length + ' rooms)</summary>' +
                 rooms.map(function (room, ri) {
                   var ru = (s.roomUses && s.roomUses[String(i)] && s.roomUses[String(i)][String(ri)]) || '';
+                  // The blank option shows what the room follows now:
+                  // its label's use when labelled, else the floor use.
+                  var blankLabel = 'Floor use (' + AN.IMPOSED[u].label + ')';
+                  if (A2S.labels && room.type && room.type !== 'Unlabelled') {
+                    var lk = A2S.labels.useKeyForType(room.type, s.stairUse);
+                    if (lk && AN.IMPOSED[lk]) {
+                      blankLabel = 'Label: ' + room.type + ' — ' + AN.IMPOSED[lk].label +
+                        ' (' + (AN.IMPOSED[lk].qk != null ? AN.IMPOSED[lk].qk + ' kN/m²' : 'no default') + ')';
+                    }
+                  }
                   return '<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><span style="flex:1">' + esc(room.name || ('Room ' + (ri + 1))) + '</span>' +
                     '<select data-room-use="' + i + ':' + ri + '" style="min-height:44px;border:1px solid #D1D5DB;border-radius:8px;padding:6px;font:inherit">' +
-                    '<option value="">Floor use (' + esc(AN.IMPOSED[u].label) + ')</option>' +
+                    '<option value="">' + esc(blankLabel) + '</option>' +
                     useOptions().map(function (o) {
                       return '<option value="' + esc(o[0]) + '"' + (o[0] === ru ? ' selected' : '') + '>' + esc(o[1]) + '</option>';
                     }).join('') + '</select></div>';

@@ -518,11 +518,106 @@ areas), beams (lines), grid toggle, zoom + pan + fit-to-width, column click
 nearest wall line/intersection; moving off a wall warns). Add column (click
 "Add column" then click a wall intersection). Delete column (confirm dialog).
 Room list with importance selector (High/Medium/Low) — changing it and
-Regenerate re-runs the proposal. Regenerate: loading state, then updates
+Regenerate re-runs the proposal. Tap a room on the plan to label it (see
+Room labelling below) — the plan shows the label, and a "Rooms — N of M
+labelled" button opens the room list. Regenerate: loading state, then updates
 plan + summary + report + frame + export. NEVER invents a column: if the
 governing span cannot be shortened, it warns plainly and adds nothing.
 Storey tabs switch floors; continuity strip shows new/discontinued status
 per floor. Summary: columns, beams, longest span, warnings count.
+
+## Room labelling (js/labels.js — pure, zero dependencies)
+
+A room label is the engineer's answer to "what is this room for?" — picked
+by tapping the room, never guessed from size, shape, position or the DXF
+(the owner's drawing carries no room-name labels: all 95 parsed texts are
+UP, RAMP UP and grid bubbles — there is nothing to harvest). Unknown stays
+'Unlabelled'. The labelling step sits after cleanup confirmation ("Go
+ahead") and before Generate in New Project, and labels stay editable in
+the editor by tapping a room on the plan. Labelling is optional — Generate
+is never blocked by unlabelled rooms; they follow the floor's use.
+
+UI (ui-redesign-spec §3.4 — canvas + sheet, never a page of lists): the
+cleaned plan fills the card, each closed room tappable; unlabelled rooms
+draw dashed with the word "Unlabelled", labelled rooms show their name.
+Tapping a room opens a picker sheet (bottom sheet on the phone, centred
+modal on desktop; fixed overlay, never pushes content) with the use list
+(bedroom, living, kitchen, toilet, corridor, stairwell, store), a typed-name
+field, the imposed load + aesthetic weight the use will set (read-only,
+shown BEFORE saving, with its BS 6399-1 clause), and an explicit "Leave
+unlabelled". A typed name that is itself a use word ("Kitchen") picks that
+use as you type; any other typed name ("Mum's room") is only what the
+drawings show. A "Rooms — N of M labelled" counter and a room-list modal
+(tap a row to jump to that room's picker) are the way to find a room.
+Rooms that don't close into panels can't be labelled yet — the UI says so
+plainly ("this area has no closed room yet"); that is the panel-closure
+item, not this one.
+
+Storage: `project.roomLabels = { [floor]: { [room]: { type, custom, prev } } }`
+— `custom` is '' for a standard label (the name IS the type); `prev` is
+the room's drawing-derived type + name, saved on first write only, so
+clearing a label restores what the drawing said. Labels live on the
+project object, so persistence + per-project isolation come free from
+store.js (never leak into another project or an example). Room indices
+are stable for a project's life (buildRooms runs once at upload, largest
+first). A changed drawing invalidates that floor's labels (new file,
+layer change, DWG view/apply/change). Reuse floors copy floor 0's labels
+(same plan, same rooms, same uses). `applyLabels(project)` re-applies
+stored labels idempotently wherever a project is loaded for design.
+
+Mapping (one table in js/labels.js — the single source of truth):
+
+| Type | Weight | BS 6399-1 Table 1 use | Qk |
+| --- | --- | --- | --- |
+| Sitting Room, Dining | High (3) | dwelling (Cat A) | 1.5 kN/m² |
+| Bedroom, Hall | Medium (2) | dwelling / dwelling-corridor (Cat A) | 1.5 |
+| Kitchen, Toilet, Store | Low (1) | dwelling (Cat A) | 1.5 |
+| Corridor | Low (1) | dwelling-corridor (Cat A) | 1.5 |
+| Stairwell | Low (1) | stairUse: shared-stair (Cat C3) 3.0, else dwelling 1.5 | 3.0 / 1.5 |
+| Unlabelled | Medium (2) | none — the floor use applies | — |
+
+Rationale (fact-check record: `analysis-factcheck.md`): every room within
+a self-contained dwelling is category A, 1.5 kN/m² — sitting, dining,
+bedroom, kitchen, toilet and a store room inside the dwelling are all part
+of the dwelling unit. A corridor/hall WITHIN a dwelling is the same
+category A value; a SHARED corridor in a block of flats is C3, 3.0 — a
+label never assumes shared (the picker says so; the Loads-page room-use
+override is the correction path). A stairwell follows the project's
+stair-use setting (shared-stair 3.0 for the flagship's shared stairs, else
+dwelling 1.5 for a stair within one dwelling). No label maps to
+'parking-G' or 'other': those have no verified default and must never be
+guessed. Stairwell and Store are Low weight like Corridor — circulation
+and small service rooms.
+
+Precedence in `analysis.js useAt` (the single extension point): explicit
+per-room use on the Loads page > a floor use with NO verified load
+('other' / 'parking-G' — the load stays missing, a label never silently
+supplies what the engineer marked undetermined) > the label > the floor
+use. The Loads page shows a labelled room's derived use in the blank
+option ("Label: Bedroom — … (1.5 kN/m²)") — change it there only to
+override.
+
+Placement: labelling moves NO column. Rule D2 proposes candidates on wall
+lines only, so the engine's columns are identical labelled or not
+(verified: flagship 22/26/26 + 27/32/32 unchanged with every room labelled
+'Sitting Room', and the same on all six samples). The label's bite is on
+the two paths where a column CAN land mid-room: a user-moved or user-added
+column. `engine.midRoomViolation(col, rooms, prefs)` returns the High-weight
+room a point sits strictly inside (a point ON a wall is 'boundary', never
+a violation); the editor toasts it and `applyOverrides` records a
+MID_ROOM_HIGH warning — warn, never block. The Loads fingerprint carries
+the room types, so relabelling a room after confirming the loads marks
+the confirmation stale.
+
+Drawings: the plan view shows the room's name; the drawing DXF ROOMS layer
+writes "name — Type" when they differ ("Mum's room — Bedroom"), the type
+name for a standard label, 'Unlabelled' otherwise.
+
+Tests: `test/verify-labelling.mjs` (128 checks) — type words, mapping,
+set/clear/persistence, loads feed (Stairwell 3.0, Store 1.5, explicit-use
+and 'other' precedence), placement feed (mid-room cases + flagship/sample
+invariance), DXF feed, relabel re-runs design + stales the confirmation,
+unlabelled stays unlabelled. Full suite re-run green with it.
 
 ## Store (js/store.js)
 

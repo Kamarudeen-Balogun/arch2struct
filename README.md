@@ -21,6 +21,7 @@ python3 -m http.server 8000
 ```sh
 node test/verify-figures.mjs   # sample figures + invariants, must exit 0
 node test/verify-cleanup.mjs   # wall-cleanup rules on synthetic cases, must exit 0
+node test/verify-labelling.mjs # room labelling: mapping, loads/placement/drawings feeds, must exit 0
 node test/dwg-smoke.mjs         # DWG conversion on the owner's real file, must exit 0
 ```
 
@@ -50,6 +51,13 @@ entered on the Loads page when set).
 - Eelish-style placement: columns at wall intersections/corners, BS 8110
   span limits (max 6.0 m, min 2.5 m), room-weight aesthetics
   (Sitting/Dining High, Bedrooms Medium, Kitchen/Toilet Low).
+- Room labelling: after the cleaned plan is confirmed, tap a room on the
+  plan and pick its use (bedroom, living, kitchen, toilet, corridor,
+  stairwell, store) or type a name — or leave it unlabelled. The label
+  sets the room's imposed load (BS 6399-1 Table 1), its column weight,
+  and its name on the plan and the drawing DXF. Unknown stays unlabelled,
+  never guessed. Labels stay editable in the editor; changing one re-runs
+  the design and stales the Loads confirmation.
 - Continuity check: an upper-floor column with no column below is a new
   column starting there — valid only if a beam below supports it. Never
   "fixed" by adding a column in the room below.

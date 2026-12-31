@@ -32,6 +32,8 @@
       'Toilet': 1,
       'Corridor': 1,
       'Hall': 2,
+      'Stairwell': 1,
+      'Store': 1,
       'Unlabelled': 2
     }
   };

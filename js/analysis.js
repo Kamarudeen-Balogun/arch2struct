@@ -82,6 +82,18 @@
   root.A2S = root.A2S || {};
   var A2S = root.A2S;
 
+  // Room labels (js/labels.js): a labelled room's imposed load comes
+  // from its label's BS 6399-1 Table 1 use key. Resolved lazily like
+  // design.js does for analysis.js — a missing labels module is a
+  // silent fall back to the floor use (the pre-labelling behaviour),
+  // never a crash, because the load must never be blocked by the
+  // labelling UI.
+  var LB = null;
+  if (typeof require !== 'undefined') {
+    try { LB = require('./labels.js'); } catch (e) { LB = null; }
+  }
+  if (!LB && root.A2S && root.A2S.labels) LB = root.A2S.labels;
+
   /* ---------- small pure helpers ---------- */
   function r3(v) { return Math.round(v * 1000) / 1000; }
   function r2(v) { return Math.round(v * 100) / 100; }
@@ -939,10 +951,28 @@
       if (settings.finishesByUse && isNum(settings.finishesByUse[useKey])) return settings.finishesByUse[useKey];
       return finishesAt(fi);
     }
+    // Room use precedence (room labelling): an explicit per-room use
+    // set on the Loads page beats everything; a floor use with NO
+    // verified load ('other' or 'parking-G' — "the engineer enters
+    // the value") beats a label, so a label can never silently supply
+    // a load the engineer marked undetermined; otherwise a labelled
+    // room follows its label, and an unlabelled room (or a label
+    // with no use key) follows the floor use.
     function useAt(fi, roomIdx) {
       var ru = settings.roomUses && settings.roomUses[String(fi)];
       if (ru && ru[String(roomIdx)] && IMPOSED[ru[String(roomIdx)]]) return ru[String(roomIdx)];
-      return settings.floorUses[fi] || 'dwelling';
+      var floorUse = settings.floorUses[fi] || 'dwelling';
+      var floorDef = IMPOSED[floorUse];
+      if (floorDef && floorDef.qk == null) return floorUse;
+      if (LB && LB.useKeyForType) {
+        var fl = floors[fi];
+        var room = fl && fl.rooms && fl.rooms[roomIdx];
+        if (room && room.type) {
+          var lk = LB.useKeyForType(room.type, settings.stairUse);
+          if (lk && IMPOSED[lk]) return lk;
+        }
+      }
+      return floorUse;
     }
 
     var perFloor = [];
@@ -1640,6 +1670,11 @@
         walls: (f.walls || []).length,
         wallLen: r2((f.walls || []).reduce(function (s, w) { return s + Math.hypot(w.x2 - w.x1, w.y2 - w.y1); }, 0)),
         rooms: (f.rooms || []).length,
+        // Room types feed the imposed load (a relabel changes the
+        // takedown), so they are part of the fingerprint: relabelling
+        // a room after confirming the loads marks the confirmation
+        // stale, like any other load change.
+        roomTypes: (f.rooms || []).map(function (r) { return r.type || ''; }).join(','),
         stairs: ((f.stairs || []).map(function (s) { return s.treads || 0; })).join(','),
         columns: (lay.columns || []).map(function (c) { return c.id + '@' + c.x.toFixed(2) + ',' + c.y.toFixed(2); }).join(';'),
         beams: (lay.beams || []).map(function (b) { return b.id + ':' + b.x1.toFixed(2) + ',' + b.y1.toFixed(2) + '-' + b.x2.toFixed(2) + ',' + b.y2.toFixed(2); }).join(';')

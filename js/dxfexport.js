@@ -39,6 +39,18 @@
     return String(Math.round(v * p) / p);
   }
 
+  // Room text for the drawing DXF (room labelling): the room's name
+  // plus its use when they differ — e.g. "Mum's room — Bedroom" for
+  // a typed name, "Bedroom" when the label IS the use, 'Unlabelled'
+  // when the room has no label. The plan view shows the same name.
+  function roomLabelText(r) {
+    var name = (r && r.name) || '';
+    var type = (r && r.type) || '';
+    if (!name) return type || '';
+    if (type && type !== 'Unlabelled' && name !== type) return name + ' — ' + type;
+    return name || type;
+  }
+
   function normLayouts(layoutsByFloor) {
     if (!layoutsByFloor) return [];
     if (Array.isArray(layoutsByFloor)) return layoutsByFloor;
@@ -232,9 +244,9 @@
         else { upX = (f.direction === '+x' ? f.x1 : f.x0); upY = (f.y0 + f.y1) / 2; }
         d.text('STAIRS', upX, upY + dy, 0.35, 'UP');
       });
-      // Room names
+      // Room names (label + use — see roomLabelText)
       (floor.rooms || []).forEach(function (r) {
-        if (r.labelAt) d.text('ROOMS', r.labelAt[0], r.labelAt[1] + dy, 0.35, r.name || r.type || '');
+        if (r.labelAt) d.text('ROOMS', r.labelAt[0], r.labelAt[1] + dy, 0.35, roomLabelText(r));
       });
       // Storey label
       d.text('LABELS', 0, (floor.walls && floor.walls.length ? Math.min.apply(null, floor.walls.map(function (w) { return Math.min(w.y1, w.y2); })) : 0) - 1.2, 0.4, floor.name || ('Floor ' + (fi + 1)));

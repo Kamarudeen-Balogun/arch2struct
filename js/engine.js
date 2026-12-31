@@ -8,6 +8,10 @@
  *   checkContinuity(layoutsByFloor) -> layouts with column status
  *     (continuing / new / discontinued) and per-floor ghosts.
  *   roomTypeFromLabel(text) -> room type string.
+ *   roomWeight(room, prefs) -> aesthetic weight 1/2/3 for a room.
+ *   midRoomViolation(col, rooms, prefs) -> the High-weight room a
+ *     column sits strictly inside, or null (editor moved/added
+ *     columns only — generateLayout never proposes a mid-room column).
  *   buildRooms(walls, texts) -> rooms from closed wall loops + labels.
  * UMD-style: window.A2S.engine in the browser, module.exports in Node.
  */
@@ -34,7 +38,8 @@
     code: 'BS 8110',
     roomWeights: {
       'Sitting Room': 3, 'Dining': 3, 'Bedroom': 2, 'Kitchen': 1,
-      'Toilet': 1, 'Corridor': 1, 'Hall': 2, 'Unlabelled': 2
+      'Toilet': 1, 'Corridor': 1, 'Hall': 2, 'Stairwell': 1, 'Store': 1,
+      'Unlabelled': 2
     }
   };
 
@@ -49,7 +54,8 @@
       code: STANDARDS.code,
       roomWeights: {
         'Sitting Room': 3, 'Dining': 3, 'Bedroom': 2, 'Kitchen': 1,
-        'Toilet': 1, 'Corridor': 1, 'Hall': 2, 'Unlabelled': 2
+        'Toilet': 1, 'Corridor': 1, 'Hall': 2, 'Stairwell': 1, 'Store': 1,
+        'Unlabelled': 2
       }
     };
   }
@@ -61,6 +67,34 @@
     return typeof std === 'number' ? std : 2;
   }
 
+  // Mid-room check (room labelling): a column strictly INSIDE a
+  // High-weight room (weight >= 3 — a labelled living/dining room)
+  // violates the aesthetics rule — columns belong in walls, corners
+  // and party walls, never mid-room. A point ON a wall is 'boundary',
+  // never a violation; Medium/Low rooms never violate. Returns
+  // { room, roomIndex, weight, roomName } or null.
+  // NOTE: the placement engine only ever proposes candidates on wall
+  // lines (see findCandidates), so generateLayout can never produce
+  // a mid-room column under rule D2 — this check exists for the two
+  // paths where a column CAN land mid-room: a user-moved column and
+  // a user-added column in the editor. Those paths warn, never block
+  // (deviations warn by name but are always allowed).
+  function midRoomViolation(col, rooms, prefs) {
+    if (!col || !rooms || !rooms.length) return null;
+    var p = prefs || defaultPrefs();
+    for (var i = 0; i < rooms.length; i++) {
+      var r = rooms[i];
+      if (!r || !r.polygon || r.polygon.length < 3) continue;
+      var w = roomWeight(r, p);
+      if (w < 3) continue;
+      var where = geometry.pointInPolygon({ x: col.x, y: col.y }, r.polygon);
+      if (where === 'inside') {
+        return { room: r, roomIndex: i, weight: w, roomName: r.name || r.type || ('Room ' + (i + 1)) };
+      }
+    }
+    return null;
+  }
+
   /** Room type from a label's words (DXF TEXT or a typed name). */
   function roomTypeFromLabel(text) {
     var t = String(text || '').toLowerCase();
@@ -69,7 +103,9 @@
     if (/(bedroom|\bbed\b|bed\s*\d)/.test(t)) return 'Bedroom';
     if (/kitchen/.test(t)) return 'Kitchen';
     if (/(toilet|bath|wc|restroom)/.test(t)) return 'Toilet';
+    if (/\bstair/.test(t)) return 'Stairwell';
     if (/(corridor|passage|hallway|lobby)/.test(t)) return 'Corridor';
+    if (/\bstore\b/.test(t)) return 'Store';
     if (/\bhall\b/.test(t)) return 'Hall';
     return 'Unlabelled';
   }
@@ -1043,6 +1079,8 @@
     STANDARDS: STANDARDS,
     defaultPrefs: defaultPrefs,
     roomTypeFromLabel: roomTypeFromLabel,
+    roomWeight: roomWeight,
+    midRoomViolation: midRoomViolation,
     buildRooms: buildRooms,
     findFaces: findFaces,
     findCandidates: findCandidates,

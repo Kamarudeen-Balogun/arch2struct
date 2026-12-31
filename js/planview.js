@@ -15,6 +15,12 @@
  *     onColumnDragEnd(col, x, y, offWall)   — x,y snapped metres; offWall bool
  *     onAddClick(x, y)                       — snapped metres
  *     onBackgroundClick()
+ *     onRoomClick(roomIndex)                 — tap on a room polygon
+ *       (only when set; a tap in addMode still adds a column, and a
+ *       column tap still selects the column — rooms never steal those)
+ *     labelMode (default false) — room labelling: unlabelled rooms
+ *       draw with a dashed outline so they read as "not labelled yet";
+ *       labelled rooms show their name, as always.
  *   }
  * Returns a handle: { setLayout, setSelected, setAddMode, zoomIn, zoomOut,
  *   reset, fit, destroy }.
@@ -153,6 +159,7 @@
       '.a2s-legend i{display:inline-block;width:14px;height:14px;border-radius:3px;flex:none}' +
       '.a2s-plan-svg{display:block;width:100%;background:#F3F4F6;border:1px solid #E5E7EB;border-radius:12px;touch-action:none}' +
       '.a2s-plan-svg .pv-col{cursor:pointer}' +
+      '.a2s-plan-svg .pv-room{cursor:pointer}' +
       '.a2s-plan-svg .pv-col text{pointer-events:none}';
     document.head.appendChild(s);
   }
@@ -187,7 +194,7 @@
       showGrid: opts.showGrid !== false,
       selectedId: opts.selectedId || null,
       addMode: !!opts.addMode,
-      drag: null, pan: null,
+      drag: null, pan: null, roomTap: null,
       listeners: [], toolbarEl: null, legendEl: null
     };
     svgEl._a2sPlan = state;
@@ -258,11 +265,18 @@
         }
         s += '</g>';
       }
-      (state.floor.rooms || []).forEach(function (r) {
+      (state.floor.rooms || []).forEach(function (r, ri) {
         var poly = (r.polygon || []).map(function (p) { return fmt(p[0], 2) + ',' + fmt(p[1], 2); }).join(' ');
-        if (poly) s += '<polygon points="' + poly + '" fill="#EEF2FF" stroke="#C7D2FE" stroke-width="0.02"/>';
+        // Tappable rooms (room labelling): the polygon carries the
+        // room index only when a room-click handler is set. In label
+        // mode an unlabelled room draws dashed — "not labelled yet",
+        // never colour alone. The name text never intercepts the tap
+        // (pointer-events none), so tapping the name taps the room.
+        var roomAttrs = opts.onRoomClick ? ' data-room-idx="' + ri + '" class="pv-room"' : '';
+        var roomDash = (opts.labelMode && (!r.type || r.type === 'Unlabelled')) ? ' stroke-dasharray="0.18 0.12"' : '';
+        if (poly) s += '<polygon points="' + poly + '" fill="#EEF2FF" stroke="#C7D2FE" stroke-width="0.02"' + roomDash + roomAttrs + '/>';
         if (r.labelAt) {
-          s += '<text x="' + fmt(r.labelAt[0], 2) + '" y="' + fmt(r.labelAt[1], 2) + '" font-size="0.34" font-weight="600" fill="#334155" text-anchor="middle">' + esc(r.name || r.type || '') + '</text>';
+          s += '<text x="' + fmt(r.labelAt[0], 2) + '" y="' + fmt(r.labelAt[1], 2) + '" font-size="0.34" font-weight="600" fill="#334155" text-anchor="middle" pointer-events="none">' + esc(r.name || r.type || '') + '</text>';
         }
       });
       (state.floor.walls || []).forEach(function (w) {
@@ -384,6 +398,16 @@
         }
         var ghostEl = e.target.closest ? e.target.closest('[data-ghost-id]') : null;
         if (ghostEl) return; // ghosts are not draggable / selectable
+        // Room tap (labelling): record the room under the pointer.
+        // The pan still starts — a drag pans as usual and the tap
+        // only fires when the pointer never moved (see pointerup).
+        // A column tap above already returned, so a room tap can
+        // never steal a column selection or drag.
+        state.roomTap = null;
+        if (opts.onRoomClick) {
+          var roomEl = e.target.closest ? e.target.closest('[data-room-idx]') : null;
+          if (roomEl) state.roomTap = { idx: Number(roomEl.getAttribute('data-room-idx')) };
+        }
         state.pan = { x: e.clientX, y: e.clientY, tx: state.tx, ty: state.ty, moved: false };
         try { svgEl.setPointerCapture(e.pointerId); } catch (err) { /* older browsers */ }
       });
@@ -427,14 +451,19 @@
             if (state.addMode && opts.onAddClick) {
               var snap = snapPoint(state.floor, m.x, m.y);
               opts.onAddClick(snap.x, snap.y);
+            } else if (state.roomTap && opts.onRoomClick) {
+              var rt = state.roomTap;
+              state.roomTap = null;
+              opts.onRoomClick(rt.idx);
             } else if (opts.onBackgroundClick) {
               opts.onBackgroundClick();
             }
           }
+          state.roomTap = null;
         }
       });
 
-      on(svgEl, 'pointercancel', function () { state.drag = null; state.pan = null; });
+      on(svgEl, 'pointercancel', function () { state.drag = null; state.pan = null; state.roomTap = null; });
     }
 
     function destroy() {
