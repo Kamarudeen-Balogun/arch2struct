@@ -403,21 +403,33 @@
     var sections = {};
     var cs = rowsOf('StructuralCrossSection');
     if (cs.data.length) {
-      var ih = colIdx(cs.header, 'Height'), iw = colIdx(cs.header, 'Width'), im = colIdx(cs.header, 'Material');
+      // Parameters [mm] is 'H;B' for a parametric rectangle (SAF 2.1.0);
+      // Height/Width columns are the old Arch2Struct layout, kept as fallback.
+      var ip = colIdx(cs.header, 'Parameters'), ih = colIdx(cs.header, 'Height'), iw = colIdx(cs.header, 'Width'), im = colIdx(cs.header, 'Material');
       cs.data.forEach(function (r) {
+        var hMm = 0, wMm = 0;
+        if (ip >= 0 && String(r[ip] || '').indexOf(';') !== -1) {
+          var parts = String(r[ip]).split(';');
+          hMm = parseFloat(parts[0]) || 0; wMm = parseFloat(parts[1]) || 0;
+        }
+        if ((!hMm || !wMm) && ih >= 0) hMm = parseFloat(r[ih]) || hMm;
+        if ((!hMm || !wMm) && iw >= 0) wMm = parseFloat(r[iw]) || wMm;
         sections[String(r[0] || '')] = {
-          hMm: ih >= 0 ? (parseFloat(r[ih]) || 0) : 0,
-          wMm: iw >= 0 ? (parseFloat(r[iw]) || 0) : 0,
+          hMm: hMm,
+          wMm: wMm,
           material: im >= 0 ? String(r[im] || '') : ''
         };
       });
     }
     var cm = rowsOf('StructuralCurveMember');
+    // Nodes by header name (index 4 in the 30-column layout, 3 in the old
+    // 13-column layout); the split trims, so 'N1;N2' and 'N1; N2' both read.
+    var cmNodes = colIdx(cm.header, 'Nodes');
     cm.data.forEach(function (r) {
       var name = String(r[0] || '');
       var type = String(r[1] || '');
       var secName = String(r[2] || '');
-      var nodeList = String(r[3] || '').split(';').map(function (s) { return s.trim(); }).filter(Boolean);
+      var nodeList = String(cmNodes >= 0 ? r[cmNodes] : r[3] || '').split(';').map(function (s) { return s.trim(); }).filter(Boolean);
       if (nodeList.length < 2 || !nodes[nodeList[0]] || !nodes[nodeList[nodeList.length - 1]]) {
         model.unmapped.push({ type: 'StructuralCurveMember', id: name, reason: 'Its end nodes are not in StructuralPointConnection — the member cannot be placed.' });
         return;
@@ -434,21 +446,28 @@
       }
     });
     var sm = rowsOf('StructuralSurfaceMember');
+    var smNodes = colIdx(sm.header, 'Nodes'), smThk = colIdx(sm.header, 'Thickness [mm]');
     sm.data.forEach(function (r) {
       var name = String(r[0] || '');
-      var nodeList = String(r[6] || '').split(';').map(function (s) { return s.trim(); }).filter(Boolean);
+      var nodeList = String(smNodes >= 0 ? r[smNodes] : r[6] || '').split(';').map(function (s) { return s.trim(); }).filter(Boolean);
       var corners = nodeList.map(function (n) { return nodes[n]; }).filter(Boolean);
       if (corners.length < 3) {
         model.unmapped.push({ type: 'StructuralSurfaceMember', id: name, reason: 'Fewer than three of its nodes are in StructuralPointConnection — the slab outline cannot be read.' });
         return;
       }
       model.slabs.push({ id: name, corners: corners.map(function (c) { return [r3(c[0]), r3(c[1]), r3(c[2])]; }),
-        thicknessMm: parseFloat(r[4]) || 150, storey: 0 });
+        thicknessMm: parseFloat(smThk >= 0 ? r[smThk] : r[4]) || 150, storey: 0 });
     });
     var sp = rowsOf('StructuralPointSupport');
+    // Standard layout: Name / Type / Node / ux / uy / uz / fix / fiy / fiz …
+    // read by header name; the old Arch2Struct layout (Node at index 1,
+    // constraints at 2–4) is the positional fallback.
+    var spNode = colIdx(sp.header, 'Node'), spUx = colIdx(sp.header, 'ux'), spUy = colIdx(sp.header, 'uy'), spUz = colIdx(sp.header, 'uz');
     sp.data.forEach(function (r) {
-      var nodeName = String(r[1] || '');
-      if (nodes[nodeName]) model.supports.push({ node: nodes[nodeName], constraints: { x: String(r[2] || ''), y: String(r[3] || ''), z: String(r[4] || '') } });
+      var nodeName = String((spNode >= 0 ? r[spNode] : r[1]) || '');
+      if (nodes[nodeName]) model.supports.push({ node: nodes[nodeName], constraints: {
+        x: String((spUx >= 0 ? r[spUx] : r[2]) || ''), y: String((spUy >= 0 ? r[spUy] : r[3]) || ''), z: String((spUz >= 0 ? r[spUz] : r[4]) || '')
+      } });
     });
     // Storeys from the node elevations: one storey per distinct
     // base elevation (ground = lowest).

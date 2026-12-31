@@ -34,14 +34,15 @@
  * inputs as verify-roof.mjs.
  *
  * FACT-CHECK (Phase G, 2026-12-31 — see analysis-factcheck.md):
- *   - SAF 2.1.0 is an Excel-based format (saf.guide); the
- *     StructuralPointConnection, StructuralCurveMember and
- *     StructuralSurfaceMember column lists used here were read
- *     from saf.guide 2.1.0 in this pass. The StructuralMaterial /
- *     StructuralCrossSection / StructuralPointSupport headers, the
- *     concrete E = 20 + 0.2·fcu GPa and Poisson 0.2 were NOT
- *     verified against the saf.guide text — they are flagged
- *     must-verify in the file, the UI and the report.
+ *   - SAF 2.1.0 is an Excel-based format (saf.guide); EVERY sheet
+ *     header emitted here was read from the official SAF example
+ *     house file (SAF_example_HOUSE_metric_ZYX_210.xlsx) and the
+ *     saf.guide 2.1.0 spec in this pass — the 31 Dec 2026 blank
+ *     ProtaStructure import was caused by wrong/missing required
+ *     columns (curve members lacked System line, the four Analysis
+ *     eccentricities and Behaviour in analysis, and used
+ *     'Beginning node' for 'Begin node'). Only the concrete
+ *     E = 20 + 0.2·fcu GPa is still must-verify.
  *   - IFC2x3 entities IfcStair, IfcStairFlight (NumberOfRisers /
  *     NumberOfTreads), IfcFooting, IfcSlab (.FLOOR) and IfcMember
  *     were verified against the buildingSMART entity lists.
@@ -138,28 +139,59 @@ console.log('\n== flagship: SAF .xlsx ==');
 const flagSaf = saf.buildSAF(flag.project, flag.layouts, flag.loads, flag.design, { prefs: prefs });
 check(flagSaf.bytes instanceof Uint8Array && flagSaf.bytes.length > 1000, 'flagship SAF: non-trivial .xlsx bytes produced');
 const flagXlsx = xlsx.parseWorkbook(flagSaf.bytes, inflateRawSync);
-['Model', 'StructuralMaterial', 'StructuralCrossSection', 'StructuralPointConnection', 'StructuralCurveMember', 'StructuralSurfaceMember', 'StructuralPointSupport'].forEach(function (s) {
+['Project', 'Model', 'StructuralMaterial', 'StructuralCrossSection', 'StructuralPointConnection', 'StructuralCurveMember', 'StructuralSurfaceMember', 'StructuralStorey', 'StructuralPointSupport'].forEach(function (s) {
   check(Array.isArray(flagXlsx.sheets[s]) && flagXlsx.sheets[s].length > 0, 'flagship SAF: sheet "' + s + '" present with rows');
 });
-eq(Object.keys(flagXlsx.sheets).length, 7, 'flagship SAF: exactly the 7 SAF sheets, no extra sheet (ProtaStructure reads every sheet — a non-SAF sheet broke its import on 31 Dec 2026 with "Cannot find column 1")');
+eq(Object.keys(flagXlsx.sheets).length, 9, 'flagship SAF: exactly the 9 SAF sheets, no extra sheet (ProtaStructure reads every sheet — a non-SAF sheet broke its import on 31 Dec 2026 with "Cannot find column 1")');
 check(!flagXlsx.sheets['A2S Notes'], 'flagship SAF: no A2S Notes sheet in the file (notes live on the Export page and in the report)');
 Object.keys(flagXlsx.sheets).forEach(function (s) {
   var headerCols = flagXlsx.sheets[s][0].length;
   check(headerCols >= 2 && flagXlsx.sheets[s].every(function (r) { return r.length === headerCols; }), 'flagship SAF: sheet "' + s + '" every row carries the header column count (' + headerCols + ')');
 });
-eq(flagXlsx.sheets['Model'][0][1], '2.1.0', 'flagship SAF: Model sheet says SAF Version 2.1.0');
-eq(flagXlsx.sheets['Model'].length, 5, 'flagship SAF: Model sheet has 5 rows (SAF 2.0.0-required LCS of cross-section + National code)');
+// Headers pinned verbatim to the official SAF example house file
+// (SAF_example_HOUSE_metric_ZYX_210.xlsx) — the 31 Dec 2026 blank
+// ProtaStructure import was caused by wrong/missing required columns.
+eq(flagXlsx.sheets['StructuralMaterial'][0].join('|'), 'Name|Type|Subtype|Quality|Unit mass [kg/m3]|E modulus [MPa]|G modulus [MPa]|Poisson coefficient|Thermal expansion [1/K]|Design properties|Id', 'flagship SAF: material header is the official example header (11 cols)');
+eq(flagXlsx.sheets['StructuralCrossSection'][0].join('|'), 'Name|Material|Cross-section Type|Shape|Parameters [mm]|Profile|Form code|Description ID of the profile|A [m2]|Iy [m4]|Iz [m4]|It [m4]|Iw [m6]|Wply [m3]|Wplz [m3]|Id', 'flagship SAF: cross-section header is the official example header (16 cols)');
+eq(flagXlsx.sheets['StructuralPointConnection'][0].join('|'), 'Name|Coordinate X [m]|Coordinate Y [m]|Coordinate Z [m]|Id', 'flagship SAF: node sheet header is the official example header (5 cols)');
+eq(flagXlsx.sheets['StructuralCurveMember'][0].join('|'), 'Name|Type|Cross section|Arbitrary definition|Nodes|Segments|Begin node|End node|Internal nodes|Length [m]|Geometrical shape|LCS|LCS Rotation [deg]|Coordinate X [m]|Coordinate Y [m]|Coordinate Z [m]|System line|Structural Y Eccentricity of Beg Node [mm]|Structural Y Eccentricity of End Node [mm]|Structural Z Eccentricity of Beg Node [mm]|Structural Z Eccentricity of End Node [mm]|Analysis Y Eccentricity of Beg Node [mm]|Analysis Y Eccentricity of End Node [mm]|Analysis Z Eccentricity of Beg Node [mm]|Analysis Z Eccentricity of End Node [mm]|Layer|Behaviour in analysis|Color|Parent ID|Id', 'flagship SAF: curve member header is the official example header (30 cols, incl. the 6 required columns the old 13-col header lacked)');
+eq(flagXlsx.sheets['StructuralSurfaceMember'][0].join('|'), 'Name|Type|Material|Thickness type|Thickness [mm]|System plane at|Nodes|Internal nodes|Edges|Area [m2]|Layer|LCS Type|Coordinate X [m]|Coordinate Y [m]|Coordinate Z [m]|LCS Rotation [deg]|Structural Z Eccentricity [mm]|Analysis Z Eccentricity [mm]|Shape|Behavior in analysis|Color|Parent ID|Id', 'flagship SAF: surface member header is the official example header (23 cols)');
+eq(flagXlsx.sheets['StructuralPointSupport'][0].join('|'), 'Name|Type|Node|ux|uy|uz|fix|fiy|fiz|Stiffness X [MN/m]|Stiffness Y [MN/m]|Stiffness Z [MN/m]|Stiffness Fix [MNm/rad]|Stiffness Fiy [MNm/rad]|Stiffness Fiz [MNm/rad]|Id', 'flagship SAF: support header is the official example header (16 cols)');
+eq(flagXlsx.sheets['StructuralStorey'][0].join('|'), 'Name|Height level [m]|Id', 'flagship SAF: storey sheet header is the official example header');
+// Project + Model rows.
+eq(flagXlsx.sheets['Project'].length, 9, 'flagship SAF: Project sheet has 9 rows');
+check(flagXlsx.sheets['Project'].some(function (r) { return r[0] === 'Name' && r[1] === flag.project.name; }), 'flagship SAF: Project Name is the project name');
+eq(flagXlsx.sheets['Model'].length, 15, 'flagship SAF: Model sheet has 15 rows');
+eq(flagXlsx.sheets['Model'].filter(function (r) { return r[0] === 'SAF Version'; })[0][1], '2.1.0', 'flagship SAF: Model sheet says SAF Version 2.1.0');
 check(flagXlsx.sheets['Model'].some(function (r) { return r[0] === 'LCS of cross-section' && r[1] === 'ZYX'; }), 'flagship SAF: Model sheet LCS of cross-section is ZYX');
 check(flagXlsx.sheets['Model'].some(function (r) { return r[0] === 'National code' && r[1] === 'EC-BS-EN'; }), 'flagship SAF: Model sheet National code is EC-BS-EN');
+check(flagXlsx.sheets['Model'].some(function (r) { return r[0] === 'Source application' && r[1] === 'Arch2Struct'; }), 'flagship SAF: Model sheet Source application is Arch2Struct');
+// Required columns present on every curve member (the blank-import cause).
+check(flagXlsx.sheets['StructuralCurveMember'].slice(1).every(function (r) { return r[16] === 'Centre' && (r[26] === 'Standard' || r[26] === 'Axial force only'); }), 'flagship SAF: every curve member has System line Centre and Behaviour Standard (frame) or Axial force only (truss)');
+check(flagXlsx.sheets['StructuralCurveMember'].slice(1).every(function (r) { var ns = r[4].split(';'); return r[6] === ns[0] && r[7] === ns[ns.length - 1]; }), 'flagship SAF: every curve member Begin node = first node, End node = last node');
+check(flagXlsx.sheets['StructuralCurveMember'].slice(1).every(function (r) { return r[4].indexOf(' ') === -1; }), 'flagship SAF: curve member node lists use ";" with no space (official example format)');
+check(flagXlsx.sheets['StructuralSurfaceMember'].slice(1).every(function (r) { return r[6].indexOf(' ') === -1 && r[8].indexOf(' ') === -1; }), 'flagship SAF: surface member node/edge lists use ";" with no space');
+check(flagXlsx.sheets['StructuralSurfaceMember'].slice(1).every(function (r) { return r[11] === 'X by vector' && r[18] === 'Flat' && r[19] === 'Isotropic'; }), 'flagship SAF: every surface member is LCS Type X by vector, Shape Flat, Behavior Isotropic');
+// Cross-section rows: Parameters 'H;B', A/Iy/Iz empty (official example).
+check(flagXlsx.sheets['StructuralCrossSection'].slice(1).every(function (r) { return /^\d+;\d+$/.test(String(r[4])) && r[8] === '' && r[9] === '' && r[10] === ''; }), 'flagship SAF: every cross-section has Parameters H;B and empty A/Iy/Iz');
+// Id column: every row of every object sheet carries a deterministic v4 UUID.
+['StructuralMaterial', 'StructuralCrossSection', 'StructuralPointConnection', 'StructuralCurveMember', 'StructuralSurfaceMember', 'StructuralStorey', 'StructuralPointSupport'].forEach(function (s) {
+  check(flagXlsx.sheets[s].slice(1).every(function (r) { return /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(String(r[r.length - 1])); }), 'flagship SAF: every row of ' + s + ' carries a deterministic v4 UUID Id');
+});
+check(flagXlsx.sheets['Model'].some(function (r) { return r[0] === 'Id' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(String(r[1])); }), 'flagship SAF: Model sheet Id is a deterministic v4 UUID');
+check(flagXlsx.sheets['Project'].some(function (r) { return r[0] === 'Id' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(String(r[1])); }), 'flagship SAF: Project sheet Id is a deterministic v4 UUID');
+// Storey sheet: one row per floor, ground at 0.
+eq(flagXlsx.sheets['StructuralStorey'].length, 4, 'flagship SAF: StructuralStorey has header + 3 floors');
+eq(flagXlsx.sheets['StructuralStorey'].slice(1).map(function (r) { return r[0] + '@' + r[1]; }).join(','), 'Ground floor@0,First floor@3,Second floor@6', 'flagship SAF: storey names and height levels are Ground/First/Second floor at 0/3/6 m');
+// Counts unchanged by the format fix.
 eq(flagXlsx.sheets['StructuralCurveMember'].length, 1 + 74 + 91 + 624, 'flagship SAF: StructuralCurveMember has header + 789 members');
-eq(flagXlsx.sheets['StructuralCurveMember'][0].join('|'), 'Name|Type|Cross section|Nodes|Beginning node|End node|Segments|LCS|LCS Rotation [deg]|Coordinate X [m]|Coordinate Y [m]|Coordinate Z [m]|Length [m]', 'flagship SAF: curve member header carries Beginning node / End node (SAF 2.0.0-required, ProtaStructure import came in blank without them)');
-check(flagXlsx.sheets['StructuralCurveMember'].slice(1).every(function (r) { var ns = r[3].split('; '); return r[4] === ns[0] && r[5] === ns[ns.length - 1]; }), 'flagship SAF: every curve member Beginning node = first node, End node = last node');
 eq(flagXlsx.sheets['StructuralSurfaceMember'].length, 1 + 14, 'flagship SAF: StructuralSurfaceMember has header + 14 slabs');
 eq(flagXlsx.sheets['StructuralPointSupport'].length, 1 + 22, 'flagship SAF: StructuralPointSupport has header + 22 supports');
-eq(flagXlsx.sheets['StructuralPointConnection'][0].join('|'), 'Name|Coordinate X [m]|Coordinate Y [m]|Coordinate Z [m]', 'flagship SAF: node sheet headers are the saf.guide 2.1.0 headers');
+eq(flagXlsx.sheets['StructuralPointSupport'].slice(1).filter(function (r) { return r[3] === 'Rigid' && r[4] === 'Rigid' && r[5] === 'Rigid'; }).length, 22, 'flagship SAF: all 22 supports are Rigid in ux/uy/uz');
 check(flagSaf.omitted.join(' ').indexOf('RelConnectsStructuralMember') !== -1, 'flagship SAF: RelConnectsStructuralMember omission is stated');
 check(flagSaf.omitted.join(' ').indexOf('Loads') !== -1, 'flagship SAF: loads omission is stated');
-check(flagSaf.mustVerify.length >= 3, 'flagship SAF: must-verify list is non-empty (material/cross-section/support headers, concrete E, Poisson)');
+eq(flagSaf.mustVerify.length, 1, 'flagship SAF: must-verify list is now only the concrete E value (headers verified against the official example)');
+check(flagSaf.mustVerify[0].indexOf('Concrete modulus E') === 0, 'flagship SAF: the remaining must-verify item is the concrete E value');
 
 console.log('\n== flagship: SAF round-trip (import) ==');
 const flagSafBack = modelimport.parseSAF(flagSaf.bytes, inflateRawSync, 'flagship.saf.xlsx');

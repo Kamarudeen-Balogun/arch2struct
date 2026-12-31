@@ -411,22 +411,37 @@ necessity rule in js/engine.js. Test: `node test/dwg-smoke.mjs`.
   stating the file is a proposal, not a design.
 - SAF (`js/saf.js`, `buildSAF(project, layouts, loads, design, {prefs, floorIndex})` → `{bytes, sheets, counts, omitted, mustVerify}`):
   Structural Analysis Format 2.1.0 (saf.guide) as a real `.xlsx` file —
-  sheets Model (SAF Version 2.1.0, Metric, Z vertical, LCS of cross-section
-  ZYX, National code EC-BS-EN), StructuralMaterial
-  (CONC-C30, TIMBER-C16/C24/TR26), StructuralCrossSection (Rectangle, A/Iy/Iz
-  computed), StructuralPointConnection (nodes), StructuralCurveMember
-  (Column/Beam/TrussChord/TrussDiagonal, Beginning node / End node,
-  LCS `y by vector` for columns, `z by vector` for beams/truss),
-  StructuralSurfaceMember (Plate, Constant
-  thickness, System plane Top), StructuralPointSupport (Fixed ×6 at footing
-  bases). SAF 2.0.0 compatibility (ProtaStructure's importer is 2.0.0):
-  'Beginning node' / 'End node' are kept on every curve member (2.1.0
-  renamed them 'Begin node' / 'End node' and made them optional; 2.0.0
-  required them, and without them ProtaStructure's import came in blank
-  on 31 Dec 2026 — the dialog closed instantly, no members, no new
-  storeys, no error), and the Model sheet carries the 2.0.0-required
-  'LCS of cross-section' and 'National code' rows (EC-BS-EN is the closest
-  valid SAF enum for a British-code project; the design is BS 8110).
+  9 sheets, headers copied verbatim from the official SAF example house
+  file (SAF_example_HOUSE_metric_ZYX_210.xlsx) and the saf.guide 2.1.0
+  spec: Project; Model (Name, Description, Discipline, Level of detail,
+  Source type, Source application Arch2Struct, SAF Version 2.1.0, Global
+  coordinate system Z vertical, LCS of cross-section ZYX, System of units
+  Metric, National code EC-BS-EN — the closest valid SAF enum for a
+  British-code project; the design is BS 8110); StructuralMaterial
+  (CONC-C30, TIMBER-C16/C24/TR26; E modulus / G modulus / Poisson
+  coefficient / Thermal expansion 1e-05); StructuralCrossSection
+  (Parametric Rectangle, Parameters 'H;B', A/Iy/Iz empty as in the
+  example — the reader derives them); StructuralPointConnection (nodes);
+  StructuralCurveMember (30 cols: Column/Beam/TrussChord/TrussDiagonal,
+  Begin node / End node, System line Centre, Behaviour Standard for
+  frame members / Axial force only for truss, LCS `y by vector` for
+  columns, `z by vector` for beams/truss); StructuralSurfaceMember
+  (23 cols: Plate, Constant thickness, System plane Top, Behaviour
+  Isotropic, LCS Type X by vector, Shape Flat); StructuralStorey (one row
+  per exported floor); StructuralPointSupport (Fixed, ux/uy/uz/fix/fiy/fiz
+  Rigid at footing bases). Every sheet carries a deterministic-UUID Id
+  column; node/edge lists use ';' with no space. Root cause, 31 Dec 2026:
+  the first export's headers were taken from SAF-using tools' summaries,
+  not saf.guide or the example — the curve sheet lacked six REQUIRED
+  columns (System line, four Analysis eccentricities, Behaviour in
+  analysis) and used 'Beginning node' for 'Begin node', the Material /
+  Cross-section / Surface / Support headers were wrong the same way, and
+  the Project and StructuralStorey sheets were missing — so
+  ProtaStructure's name-based reader found no valid required columns and
+  the import closed with no error and no members. The 2.0.0 and 2.1.0
+  example files carry identical headers for every sheet emitted here, so
+  the file is valid for both readers. Only the concrete E value
+  (20 + 0.2·fcu GPa, BS 8110-2) remains must-verify.
   No extra sheet rides in the file: an earlier build added an
   `A2S Notes` sheet (not a SAF sheet) listing counts, must-verify items
   and omissions — ProtaStructure's SAF reader reads every sheet in the

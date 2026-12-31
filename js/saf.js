@@ -3,25 +3,78 @@
  * SAF = Structural Analysis Format, the Excel-based open format from
  * the Nemetschek initiative (https://www.saf.guide, version 2.1.0).
  * The site writes a real .xlsx (via js/xlsx.js, a hand-built stored
- * ZIP — no CDN dependency) with these sheets:
+ * ZIP — no CDN dependency) with these sheets, in this order, headers
+ * copied verbatim from the official SAF example house file
+ * (https://examples.saf.guide, SAF_example_HOUSE_metric_ZYX_210.xlsx)
+ * and the saf.guide 2.1.0 spec — including the columns our model
+ * does not use, which ride as empty cells so a name-based reader
+ * finds every required column:
  *
- *   Model                       rows: SAF Version 2.1.0, System of units
- *                               Metric, Global coordinate system Z vertical,
- *                               LCS of cross-section ZYX, National code
- *                               EC-BS-EN (property name col A, value col B).
- *   StructuralMaterial          Name / Type / Quality / E [MPa] / G [MPa] /
- *                               Unit mass [kg/m3] / Poisson ratio.
- *   StructuralCrossSection      Name / Material / Shape / Height [mm] /
- *                               Width [mm] / Area [mm2] / Iy [mm4] / Iz [mm4].
- *   StructuralPointConnection   Name / Coordinate X [m] / Y [m] / Z [m].
- *   StructuralCurveMember       Name / Type / Cross section / Nodes /
- *                               Beginning node / End node / Segments /
- *                               LCS / LCS Rotation [deg] /
- *                               Coordinate X/Y/Z [m] / Length [m].
- *   StructuralSurfaceMember     Name / Type / Material / Thickness type /
- *                               Thickness [mm] / System plane at / Nodes / Edges.
- *   StructuralPointSupport      Name / Node / Constraint X/Y/Z /
- *                               Rotation X/Y/Z.
+ *   Project                   Name / Description / Project nr /
+ *                             Project type / Project kind /
+ *                             Building type / Status / Location / Id.
+ *   Model                     Name / Description / Discipline /
+ *                             Level of detail / Source type /
+ *                             Source application / SAF Version /
+ *                             Source company / Global coordinate system /
+ *                             LCS of cross-section / System of units /
+ *                             National code / Ignored objects /
+ *                             Ignored groups / Id (property name col A,
+ *                             value col B). Declares SAF Version 2.1.0,
+ *                             System of units Metric, Global coordinate
+ *                             system Z vertical, LCS of cross-section ZYX,
+ *                             National code EC-BS-EN (the closest valid
+ *                             SAF enum for a British-code project; the
+ *                             design itself is BS 8110, stated on the
+ *                             Export page and in the report, not in
+ *                             this enum).
+ *   StructuralMaterial        Name / Type / Subtype / Quality /
+ *                             Unit mass [kg/m3] / E modulus [MPa] /
+ *                             G modulus [MPa] / Poisson coefficient /
+ *                             Thermal expansion [1/K] /
+ *                             Design properties / Id.
+ *   StructuralCrossSection    Name / Material / Cross-section Type /
+ *                             Shape / Parameters [mm] / Profile /
+ *                             Form code / Description ID of the profile /
+ *                             A [m2] / Iy [m4] / Iz [m4] / It [m4] /
+ *                             Iw [m6] / Wply [m3] / Wplz [m3] / Id.
+ *                             Parametric rectangles: Parameters is
+ *                             'H;B' (height;width, mm); A/Iy/Iz are
+ *                             left empty, as in the official example —
+ *                             the reader derives them from Parameters.
+ *   StructuralPointConnection Name / Coordinate X [m] / Y [m] / Z [m] / Id.
+ *   StructuralCurveMember     Name / Type / Cross section /
+ *                             Arbitrary definition / Nodes / Segments /
+ *                             Begin node / End node / Internal nodes /
+ *                             Length [m] / Geometrical shape / LCS /
+ *                             LCS Rotation [deg] / Coordinate X/Y/Z [m] /
+ *                             System line / Structural Y/Z Eccentricity
+ *                             of Beg/End Node [mm] / Analysis Y/Z
+ *                             Eccentricity of Beg/End Node [mm] / Layer /
+ *                             Behaviour in analysis / Color / Parent ID / Id.
+ *   StructuralSurfaceMember   Name / Type / Material / Thickness type /
+ *                             Thickness [mm] / System plane at / Nodes /
+ *                             Internal nodes / Edges / Area [m2] / Layer /
+ *                             LCS Type / Coordinate X/Y/Z [m] /
+ *                             LCS Rotation [deg] / Structural Z
+ *                             Eccentricity [mm] / Analysis Z Eccentricity
+ *                             [mm] / Shape / Behavior in analysis /
+ *                             Color / Parent ID / Id.
+ *   StructuralStorey          Name / Height level [m] / Id.
+ *   StructuralPointSupport    Name / Type / Node / ux / uy / uz / fix /
+ *                             fiy / fiz / Stiffness X/Y/Z [MN/m] /
+ *                             Stiffness Fix/Fiy/Fiz [MNm/rad] / Id.
+ *
+ * Every sheet carries an Id column: deterministic UUIDs derived
+ * from 'Sheet|Name' (stable across exports of the same project —
+ * the file stays byte-stable like the rest of the xlsx writer's
+ * fixed-date output). Node and edge lists use ';' with NO space
+ * ('N1;N2', 'Line;Line'), matching the official example. System
+ * line is 'Centre' for every member (the site models centroidal
+ * members); Behaviour in analysis is 'Standard' for columns/beams
+ * and 'Axial force only' for truss members; surface Behavior is
+ * 'Isotropic' (reinforced-concrete slabs), LCS Type 'X by vector'
+ * (1,0,0), Shape 'Flat'.
  *
  * No extra sheet rides in the file. An earlier build added an
  * `A2S Notes` sheet (not a SAF sheet) listing counts, omissions and
@@ -31,40 +84,43 @@
  * first row had a single column). The notes now live only in the
  * export result (shown on the Export page and in the report), never
  * inside the .xlsx. Regression test in verify-phase-g.mjs: the
- * workbook holds exactly the seven SAF sheets above, and every row
+ * workbook holds exactly the nine SAF sheets above, and every row
  * in every sheet carries the header's column count.
  *
- * SAF 2.0.0 compatibility (ProtaStructure's importer is 2.0.0):
- * the file declares 2.1.0, but the two things 2.0.0 required that
- * 2.1.0 dropped are kept — 'Beginning node' / 'End node' on every
- * curve member (2.1.0 renamed them 'Begin node' / 'End node' and
- * made them optional; 2.0.0 required them, and without them
- * ProtaStructure's import came in blank on 31 Dec 2026: the dialog
- * closed instantly, no members, no new storeys, no error), and the
- * Model sheet's required rows 'LCS of cross-section' (ZYX) and
- * 'National code' (EC-BS-EN — the closest valid SAF enum for a
- * British-code project; the design itself is BS 8110, stated on the
- * Export page and in the report, not in this enum).
+ * Why the headers above are the way they are (root cause, 31 Dec
+ * 2026): the first SAF export used column names taken from the
+ * SAF-using tools' published summaries, not from saf.guide or the
+ * official example — and several were wrong. The worst: the curve
+ * member sheet was missing six REQUIRED columns (System line, the
+ * four Analysis eccentricities, Behaviour in analysis) and used
+ * 'Beginning node' where the spec says 'Begin node' (the 2.1.0
+ * release notes' "Beginning node" wording was descriptive, not the
+ * literal header). The Material, Cross-section, Surface-member and
+ * Support headers were wrong the same way, and the Project and
+ * StructuralStorey sheets were missing entirely. ProtaStructure's
+ * name-based reader found no valid required columns, so the import
+ * closed with no error and no members — a blank model. The fix
+ * (this build) aligns every header and required column with the
+ * official example and the saf.guide 2.1.0 spec; the 2.0.0 and
+ * 2.1.0 example files carry identical headers for every sheet
+ * emitted here, so the file is valid for both readers.
  *
- * Verified against saf.guide 2.1.0 in this pass (see
- * analysis-factcheck.md, Phase G): the StructuralPointConnection,
- * StructuralCurveMember and StructuralSurfaceMember column lists
- * above, the Type enum for curve members (General/Beam/Column/
- * Rafter/Purlin/TrussChord/TrussDiagonal/…), the "N2; N3" node
- * format, "Line" segments, and the Model sheet's row layout.
- * NOT verified against the saf.guide 2.1.0 text in this pass, so
- * flagged must-verify in the export result, on the export page and in
- * the report: the StructuralMaterial / StructuralCrossSection /
- * StructuralPointSupport column headers (taken from the SAF-using
- * tools' published summaries), the concrete E value (20 + 0.2·fcu
- * GPa — the BS 8110-2 short-term modulus, not re-checked here),
- * and Poisson's ratio 0.2. Check the file on import into
- * ProtaStructure before relying on those three sheets.
+ * Verified against the official SAF example house file and
+ * saf.guide 2.1.0 in this pass (see analysis-factcheck.md, Phase
+ * G): every sheet header above, the required-column sets, the
+ * Type / System line / Behaviour / Behavior / LCS / LCS Type /
+ * Shape / System plane at enums, the 'N1;N2' node format, 'Line'
+ * segments/edges, the 'H;B' rectangle Parameters, and the Model
+ * and Project row layouts. NOT verified in this pass, so flagged
+ * must-verify in the export result, on the export page and in the
+ * report: the concrete E value (20 + 0.2·fcu GPa — the BS 8110-2
+ * short-term modulus, not re-checked here). Check the file on
+ * import into ProtaStructure before relying on it.
  *
  * OMITTED, stated in the export result (shown on the Export page
  * and in the report):
  *   - RelConnectsStructuralMember — connectivity is carried by
- *     shared node names; the sheet's columns were not verified.
+ *     shared node names.
  *   - Loads (StructuralLoadCase / StructuralPointAction / …) —
  *     load cases were not verified in this pass; carry the report
  *     JSON alongside the SAF file. The column reactions from above
@@ -97,6 +153,26 @@
   function r3(v) { return Math.round(v * 1000) / 1000; }
   function r2(v) { return Math.round(v * 100) / 100; }
 
+  /* Deterministic UUID from a string: four 32-bit FNV-1a lanes, each
+   * seeded differently and each hashing the whole string, so any
+   * character change moves all lanes (128-bit diffusion). Formatted
+   * v4 (version nibble 4, variant nibble 8). Ids must be unique
+   * within the whole model; 'Sheet|Name' is unique per row, and
+   * determinism keeps the file byte-stable across exports of the
+   * same project. */
+  function uuidFor(s) {
+    var seeds = [0x811c9dc5, 0x9e3779b9, 0xdeadbeef, 0x41c64e6d];
+    var h = seeds.slice();
+    var i, j;
+    for (i = 0; i < s.length; i++) {
+      for (j = 0; j < 4; j++) h[j] = Math.imul(h[j] ^ s.charCodeAt(i), 0x01000193) >>> 0;
+    }
+    var hex = '';
+    for (j = 0; j < 4; j++) hex += ('0000000' + h[j].toString(16)).slice(-8);
+    return hex.slice(0, 8) + '-' + hex.slice(8, 12) + '-4' + hex.slice(13, 16) + '-' +
+      '8' + hex.slice(17, 20) + '-' + hex.slice(20, 32);
+  }
+
   function normLayouts(layoutsByFloor) {
     if (!layoutsByFloor) return [];
     if (Array.isArray(layoutsByFloor)) return layoutsByFloor;
@@ -120,15 +196,13 @@
     var fy = settings.fy || 460;
 
     var omitted = [
-      'RelConnectsStructuralMember — omitted: connectivity is carried by shared node names; the sheet columns were not verified against saf.guide 2.1.0 in this pass.',
+      'RelConnectsStructuralMember — omitted: connectivity is carried by shared node names.',
       'Loads (load cases and actions) — omitted: not verified in this pass. Carry the report JSON alongside this file; no loads are invented.',
       'Stairs — omitted: no stair entity in the verified SAF subset.',
       'Footings as members — omitted: pads are not curve/surface members. Their bases are the fixed support nodes; pad sizes are in the report JSON.'
     ];
     var mustVerify = [
-      'StructuralMaterial / StructuralCrossSection / StructuralPointSupport column headers — not verified against the saf.guide 2.1.0 text in this pass; check on import into ProtaStructure before relying on them.',
-      'Concrete modulus E = 20 + 0.2·fcu GPa (C30 → 26,000 MPa) — the BS 8110-2 short-term modulus, not re-checked in this pass.',
-      "Poisson's ratio 0.2 for concrete — not verified in this pass."
+      'Concrete modulus E = 20 + 0.2·fcu GPa (C30 → 26,000 MPa) — the BS 8110-2 short-term modulus, not re-checked in this pass. The sheet headers are now verified against the official SAF example and saf.guide 2.1.0; only the E value remains must-verify.'
     ];
 
     /* ---- elevations (cumulative) ---- */
@@ -170,13 +244,25 @@
       var rec = { name: name, material: material, shape: 'Rectangle', wMm: wMm, hMm: hMm,
         area: wMm * hMm, iy: Math.round(wMm * Math.pow(hMm, 3) / 12), iz: Math.round(hMm * Math.pow(wMm, 3) / 12) };
       sections[key] = rec;
-      sectionRows.push([name, material, 'Rectangle', hMm, wMm, rec.area, rec.iy, rec.iz]);
+      // SAF 2.1.0 StructuralCrossSection: Parametric rectangle, Parameters
+      // 'H;B' (height;width, mm). A/Iy/Iz ride empty, as in the official
+      // example — the reader derives them from Parameters; the writer's
+      // 4-decimal rounding would corrupt the small SI values (m2/m4).
+      sectionRows.push([name, material, 'Parametric', 'Rectangle', hMm + ';' + wMm, '', '', '', '', '', '', '', '', '', '', uuidFor('StructuralCrossSection|' + name)]);
       return rec;
     }
 
     var materials = [];
     function addMaterial(name, type, quality, e, g, mass, poisson) {
-      materials.push([name, type, quality, e, g, mass, poisson]);
+      if (materials.some(function (m) { return m[0] === name; })) return;
+      // SAF 2.1.0 StructuralMaterial: Name / Type / Subtype / Quality /
+      // Unit mass [kg/m3] / E modulus [MPa] / G modulus [MPa] /
+      // Poisson coefficient / Thermal expansion [1/K] / Design properties / Id.
+      // Thermal expansion is the string '1e-05' — the official example's
+      // value for concrete and timber (a number would round to 0 in the
+      // writer's 4-decimal numStr). Timber G rides empty: the example's
+      // timber G (690) is for EN grades C22/D30/GL30c, not our grades.
+      materials.push([name, type, '', quality, mass, e, g, poisson, '1e-05', '', uuidFor('StructuralMaterial|' + name)]);
     }
     // Concrete E: 20 + 0.2·fcu GPa (BS 8110-2 short-term modulus) —
     // MUST-VERIFY, flagged above and in the Notes sheet.
@@ -193,7 +279,7 @@
       };
       var k = known[gradeKey] || { e: '', mass: '' };
       var name = 'TIMBER-' + gradeKey;
-      addMaterial(name, 'Timber', gradeKey, k.e, '', k.mass, '');
+      addMaterial(name, 'Timber', gradeKey, k.e, '', k.mass, 0); // Poisson 0: the official example's timber value.
       timberGrades[gradeKey] = name;
       return name;
     }
@@ -203,6 +289,26 @@
     var surfaceMembers = [];
     var supports = [];
     var counts = { nodes: 0, columns: 0, beams: 0, slabs: 0, trussMembers: 0, supports: 0, proposalColumns: 0 };
+
+    /* One curve-member row in the official 30-column layout. System line
+     * 'Centre' (the site models centroidal members); Behaviour 'Standard'
+     * for frame members, 'Axial force only' for truss members; all
+     * eccentricities 0; unused columns empty. Node lists use ';' with no
+     * space, matching the official example. */
+    function curveRow(name, type, secName, n0, n1, lcs, cx, cy, cz, len, behaviour) {
+      return [name, type, secName, '', n0.name + ';' + n1.name, 'Line', n0.name, n1.name, '', r3(len),
+        'Line', lcs, 0, cx, cy, cz, 'Centre', 0, 0, 0, 0, 0, 0, 0, 0, '', behaviour, '', '', uuidFor('StructuralCurveMember|' + name)];
+    }
+    /* Panel area (m2) from corner coordinates, if the panel record
+     * does not already carry one. */
+    function polyArea2(corners) {
+      var a = 0;
+      for (var i = 0; i < corners.length; i++) {
+        var c = corners[i], d = corners[(i + 1) % corners.length];
+        a += c[0] * d[1] - d[0] * c[1];
+      }
+      return Math.abs(a) / 2;
+    }
 
     var floorsToDo = floorIndex == null
       ? layouts.map(function (l, i) { return i; })
@@ -241,8 +347,7 @@
         var s = colSection(fi, col);
         var sec = sectionFor('CONC-C' + fcu, s[0], s[1]);
         var n0 = nodeAt(col.x, col.y, elev), n1 = nodeAt(col.x, col.y, elev + h);
-        curveMembers.push([col.id + '-F' + (fi + 1), 'Column', sec.name, n0.name + '; ' + n1.name, n0.name, n1.name, 'Line',
-          'y by vector', 0, 0, 1, 0, r3(h)]);
+        curveMembers.push(curveRow(col.id + '-F' + (fi + 1), 'Column', sec.name, n0, n1, 'y by vector', 0, 1, 0, h, 'Standard'));
         counts.columns++;
       });
       (lay.beams || []).forEach(function (bm) {
@@ -252,8 +357,7 @@
         var sec = sectionFor('CONC-C' + fcu, s[0], s[1]);
         var z = elev + h - s[1] / 1000;
         var n0 = nodeAt(bm.x1, bm.y1, z), n1 = nodeAt(bm.x2, bm.y2, z);
-        curveMembers.push([bm.id + '-F' + (fi + 1), 'Beam', sec.name, n0.name + '; ' + n1.name, n0.name, n1.name, 'Line',
-          'z by vector', 0, 0, 0, 1, r3(len)]);
+        curveMembers.push(curveRow(bm.id + '-F' + (fi + 1), 'Beam', sec.name, n0, n1, 'z by vector', 0, 0, 1, len, 'Standard'));
         counts.beams++;
       });
     });
@@ -270,9 +374,14 @@
           var elev = elevOf(fi), h = heightOf(fi);
           var z = elev + h; // slab top
           var ns = corners.map(function (c) { return nodeAt(c[0], c[1], z).name; });
-          var edges = corners.map(function () { return 'Line'; }).join('; ');
-          surfaceMembers.push([panel.id + '-F' + (fi + 1), 'Plate', 'CONC-C' + fcu, 'Constant', slabThk, 'Top',
-            ns.join('; '), edges]);
+          var edges = corners.map(function () { return 'Line'; }).join(';');
+          var panelArea = (typeof panel.area === 'number') ? panel.area : r2(polyArea2(corners));
+          var surfName = panel.id + '-F' + (fi + 1);
+          // SAF 2.1.0 StructuralSurfaceMember (23 cols): Behaviour
+          // 'Isotropic' (reinforced-concrete slab), LCS Type 'X by vector'
+          // (1,0,0), Shape 'Flat', System plane at 'Top' (nodes at slab top).
+          surfaceMembers.push([surfName, 'Plate', 'CONC-C' + fcu, 'Constant', slabThk, 'Top',
+            ns.join(';'), '', edges, panelArea, '', 'X by vector', 1, 0, 0, 0, 0, 0, 'Flat', 'Isotropic', '', '', uuidFor('StructuralSurfaceMember|' + surfName)]);
           counts.slabs++;
         });
       });
@@ -285,7 +394,7 @@
         var depthM = (f.h || 600) / 1000;
         footingDepth = Math.max(footingDepth, depthM);
         var n = nodeAt(f.x, f.y, -depthM);
-        supports.push(['SUP-' + f.id, n.name, 'Fixed', 'Fixed', 'Fixed', 'Fixed', 'Fixed', 'Fixed']);
+        supports.push(['SUP-' + f.id, 'Fixed', n.name, 'Rigid', 'Rigid', 'Rigid', 'Rigid', 'Rigid', 'Rigid', '', '', '', '', '', '', uuidFor('StructuralPointSupport|SUP-' + f.id)]);
         counts.supports++;
         // Column base node at z=0 must exist for the ground column:
         nodeAt(f.x, f.y, 0);
@@ -301,13 +410,12 @@
         var sec = sectionFor('CONC-C' + fcu, b, hh);
         var h0 = heightOf(0);
         var n0 = nodeAt(p.x, p.y, 0), n1 = nodeAt(p.x, p.y, h0);
-        curveMembers.push([p.colId + '-F1', 'Column', sec.name, n0.name + '; ' + n1.name, n0.name, n1.name, 'Line',
-          'y by vector', 0, 0, 1, 0, r3(h0)]);
+        curveMembers.push(curveRow(p.colId + '-F1', 'Column', sec.name, n0, n1, 'y by vector', 0, 1, 0, h0, 'Standard'));
         counts.columns++; counts.proposalColumns++;
         if (p.footing) {
           var depthM = (p.footing.h || 600) / 1000;
           var n = nodeAt(p.x, p.y, -depthM);
-          supports.push(['SUP-' + p.footing.id, n.name, 'Fixed', 'Fixed', 'Fixed', 'Fixed', 'Fixed', 'Fixed']);
+          supports.push(['SUP-' + p.footing.id, 'Fixed', n.name, 'Rigid', 'Rigid', 'Rigid', 'Rigid', 'Rigid', 'Rigid', '', '', '', '', '', '', uuidFor('StructuralPointSupport|SUP-' + p.footing.id)]);
           counts.supports++;
         }
       });
@@ -357,9 +465,7 @@
           var sec = memberSec[m.id] || sectionFor(gradeMat, 50, 100);
           var type = m.role === 'top' ? 'TrussChord' : (m.role === 'bottom' ? 'TrussChord' : 'TrussDiagonal');
           var len = Math.hypot(b.x - a.x, b.y - a.y);
-          curveMembers.push(['T' + (ti + 1) + '-' + m.id, type, sec.name,
-            nodeFor[m.from].name + '; ' + nodeFor[m.to].name, nodeFor[m.from].name, nodeFor[m.to].name, 'Line',
-            'z by vector', 0, 0, 0, 1, r3(len)]);
+          curveMembers.push(curveRow('T' + (ti + 1) + '-' + m.id, type, sec.name, nodeFor[m.from], nodeFor[m.to], 'z by vector', 0, 0, 1, len, 'Axial force only'));
           counts.trussMembers++;
         });
       }
@@ -372,32 +478,63 @@
 
     counts.nodes = nodes.length;
 
-    /* ---- sheets ---- */
+    /* ---- sheets (order mirrors the official example) ---- */
+    var projName = (project && project.name) || 'Arch2Struct model';
+    function storeyName(fi) {
+      var names = ['Ground floor', 'First floor', 'Second floor', 'Third floor', 'Fourth floor', 'Fifth floor', 'Sixth floor'];
+      return names[fi] || ('Floor ' + (fi + 1));
+    }
     var sheets = [
+      { name: 'Project', rows: [
+        ['Name', projName],
+        ['Description', 'Arch2Struct SAF export — proposal, not a design'],
+        ['Project nr', ''],
+        ['Project type', 'Building construction'],
+        ['Project kind', 'New building'],
+        ['Building type', 'Residential'],
+        ['Status', ''],
+        ['Location', ''],
+        ['Id', uuidFor('Project|' + projName)]
+      ] },
       { name: 'Model', rows: [
+        ['Name', projName],
+        ['Description', 'Arch2Struct SAF export — proposal, not a design'],
+        ['Discipline', 'Load-bearing structure'],
+        ['Level of detail', 'Detailed'],
+        ['Source type', 'Software'],
+        ['Source application', 'Arch2Struct'],
         ['SAF Version', '2.1.0'],
-        ['System of units', 'Metric'],
+        ['Source company', ''],
         ['Global coordinate system', 'Z vertical'],
         ['LCS of cross-section', 'ZYX'],
-        ['National code', 'EC-BS-EN']
+        ['System of units', 'Metric'],
+        ['National code', 'EC-BS-EN'],
+        ['Ignored objects', ''],
+        ['Ignored groups', ''],
+        ['Id', uuidFor('Model|' + projName)]
       ] },
       { name: 'StructuralMaterial', rows: [
-        ['Name', 'Type', 'Quality', 'E [MPa]', 'G [MPa]', 'Unit mass [kg/m3]', 'Poisson ratio']
+        ['Name', 'Type', 'Subtype', 'Quality', 'Unit mass [kg/m3]', 'E modulus [MPa]', 'G modulus [MPa]', 'Poisson coefficient', 'Thermal expansion [1/K]', 'Design properties', 'Id']
       ].concat(materials) },
       { name: 'StructuralCrossSection', rows: [
-        ['Name', 'Material', 'Shape', 'Height [mm]', 'Width [mm]', 'Area [mm2]', 'Iy [mm4]', 'Iz [mm4]']
+        ['Name', 'Material', 'Cross-section Type', 'Shape', 'Parameters [mm]', 'Profile', 'Form code', 'Description ID of the profile', 'A [m2]', 'Iy [m4]', 'Iz [m4]', 'It [m4]', 'Iw [m6]', 'Wply [m3]', 'Wplz [m3]', 'Id']
       ].concat(sectionRows) },
       { name: 'StructuralPointConnection', rows: [
-        ['Name', 'Coordinate X [m]', 'Coordinate Y [m]', 'Coordinate Z [m]']
-      ].concat(nodes.map(function (n) { return [n.name, n.x, n.y, n.z]; })) },
+        ['Name', 'Coordinate X [m]', 'Coordinate Y [m]', 'Coordinate Z [m]', 'Id']
+      ].concat(nodes.map(function (n) { return [n.name, n.x, n.y, n.z, uuidFor('StructuralPointConnection|' + n.name)]; })) },
       { name: 'StructuralCurveMember', rows: [
-        ['Name', 'Type', 'Cross section', 'Nodes', 'Beginning node', 'End node', 'Segments', 'LCS', 'LCS Rotation [deg]', 'Coordinate X [m]', 'Coordinate Y [m]', 'Coordinate Z [m]', 'Length [m]']
+        ['Name', 'Type', 'Cross section', 'Arbitrary definition', 'Nodes', 'Segments', 'Begin node', 'End node', 'Internal nodes', 'Length [m]', 'Geometrical shape', 'LCS', 'LCS Rotation [deg]', 'Coordinate X [m]', 'Coordinate Y [m]', 'Coordinate Z [m]', 'System line', 'Structural Y Eccentricity of Beg Node [mm]', 'Structural Y Eccentricity of End Node [mm]', 'Structural Z Eccentricity of Beg Node [mm]', 'Structural Z Eccentricity of End Node [mm]', 'Analysis Y Eccentricity of Beg Node [mm]', 'Analysis Y Eccentricity of End Node [mm]', 'Analysis Z Eccentricity of Beg Node [mm]', 'Analysis Z Eccentricity of End Node [mm]', 'Layer', 'Behaviour in analysis', 'Color', 'Parent ID', 'Id']
       ].concat(curveMembers) },
       { name: 'StructuralSurfaceMember', rows: [
-        ['Name', 'Type', 'Material', 'Thickness type', 'Thickness [mm]', 'System plane at', 'Nodes', 'Edges']
+        ['Name', 'Type', 'Material', 'Thickness type', 'Thickness [mm]', 'System plane at', 'Nodes', 'Internal nodes', 'Edges', 'Area [m2]', 'Layer', 'LCS Type', 'Coordinate X [m]', 'Coordinate Y [m]', 'Coordinate Z [m]', 'LCS Rotation [deg]', 'Structural Z Eccentricity [mm]', 'Analysis Z Eccentricity [mm]', 'Shape', 'Behavior in analysis', 'Color', 'Parent ID', 'Id']
       ].concat(surfaceMembers) },
+      { name: 'StructuralStorey', rows: [
+        ['Name', 'Height level [m]', 'Id']
+      ].concat(floorsToDo.map(function (fi) {
+        return [storeyName(fi), r3(elevOf(fi)), uuidFor('StructuralStorey|' + storeyName(fi))];
+      })) },
       { name: 'StructuralPointSupport', rows: [
-        ['Name', 'Node', 'Constraint X', 'Constraint Y', 'Constraint Z', 'Rotation X', 'Rotation Y', 'Rotation Z']
+        ['Name', 'Type', 'Node', 'ux', 'uy', 'uz', 'fix', 'fiy', 'fiz', 'Stiffness X [MN/m]', 'Stiffness Y [MN/m]', 'Stiffness Z [MN/m]', 'Stiffness Fix [MNm/rad]', 'Stiffness Fiy [MNm/rad]', 'Stiffness Fiz [MNm/rad]', 'Id']
       ].concat(supports) }
     ];
 
