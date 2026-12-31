@@ -27,11 +27,10 @@
  *                             for both). System of units Metric,
  *                             Global coordinate system Z vertical,
  *                             LCS of cross-section ZYX,
- *                             National code EC-BS-EN (the closest valid
- *                             SAF enum for a British-code project; the
- *                             design itself is BS 8110, stated on the
- *                             Export page and in the report, not in
- *                             this enum).
+ *                             National code EC-Standard-EN (the official
+ *                             example's value; the design itself is
+ *                             BS 8110, stated on the Export page and
+ *                             in the report, not in this enum).
  *   StructuralMaterial        Name / Type / Subtype / Quality /
  *                             Unit mass [kg/m3] / E modulus [MPa] /
  *                             G modulus [MPa] / Poisson coefficient /
@@ -262,11 +261,12 @@
       // SAF 2.1.0 StructuralMaterial: Name / Type / Subtype / Quality /
       // Unit mass [kg/m3] / E modulus [MPa] / G modulus [MPa] /
       // Poisson coefficient / Thermal expansion [1/K] / Design properties / Id.
-      // Thermal expansion is the string '1e-05' — the official example's
-      // value for concrete and timber (a number would round to 0 in the
-      // writer's 4-decimal numStr). Timber G rides empty: the example's
-      // timber G (690) is for EN grades C22/D30/GL30c, not our grades.
-      materials.push([name, type, '', quality, mass, e, g, poisson, '1e-05', '', uuidFor('StructuralMaterial|' + name)]);
+      // Thermal expansion is the NUMBER 1e-05 (0.00001) for concrete and
+      // timber, as in the official example — a string here is a type
+      // deviation ProtaStructure's typed reader can reject, and the
+      // writer's numStr now preserves small non-zero values instead of
+      // rounding them to 0.
+      materials.push([name, type, '', quality, mass, e, g, poisson, 0.00001, '', uuidFor('StructuralMaterial|' + name)]);
     }
     // Concrete E: 20 + 0.2·fcu GPa (BS 8110-2 short-term modulus) —
     // MUST-VERIFY, flagged above and in the Notes sheet.
@@ -278,12 +278,14 @@
       if (timberGrades[gradeKey]) return timberGrades[gradeKey];
       var g = (design && design.roof && design.roof.gradeKey === gradeKey) ? null : null;
       // Grade stresses / Emean verified in Phase F (factcheck):
+      // G is the EN 338 Gmean: C16 540, C24 690, TR26 690 (the official
+      // example's timber grades C22/D30/GL30c all carry G 690 the same way).
       var known = {
-        C16: { e: 8800, mass: 370 }, C24: { e: 10800, mass: 420 }, TR26: { e: 11000, mass: 450 }
+        C16: { e: 8800, g: 540, mass: 370 }, C24: { e: 10800, g: 690, mass: 420 }, TR26: { e: 11000, g: 690, mass: 450 }
       };
-      var k = known[gradeKey] || { e: '', mass: '' };
+      var k = known[gradeKey] || { e: '', g: '', mass: '' };
       var name = 'TIMBER-' + gradeKey;
-      addMaterial(name, 'Timber', gradeKey, k.e, '', k.mass, 0); // Poisson 0: the official example's timber value.
+      addMaterial(name, 'Timber', gradeKey, k.e, k.g, k.mass, 0); // Poisson 0: the official example's timber value.
       timberGrades[gradeKey] = name;
       return name;
     }
@@ -351,7 +353,7 @@
         var s = colSection(fi, col);
         var sec = sectionFor('CONC-C' + fcu, s[0], s[1]);
         var n0 = nodeAt(col.x, col.y, elev), n1 = nodeAt(col.x, col.y, elev + h);
-        curveMembers.push(curveRow(col.id + '-F' + (fi + 1), 'Column', sec.name, n0, n1, 'y by vector', 0, 1, 0, h, 'Standard'));
+        curveMembers.push(curveRow(col.id + '-F' + (fi + 1), 'Column', sec.name, n0, n1, 'Y by vector', 0, 1, 0, h, 'Standard'));
         counts.columns++;
       });
       (lay.beams || []).forEach(function (bm) {
@@ -361,7 +363,7 @@
         var sec = sectionFor('CONC-C' + fcu, s[0], s[1]);
         var z = elev + h - s[1] / 1000;
         var n0 = nodeAt(bm.x1, bm.y1, z), n1 = nodeAt(bm.x2, bm.y2, z);
-        curveMembers.push(curveRow(bm.id + '-F' + (fi + 1), 'Beam', sec.name, n0, n1, 'z by vector', 0, 0, 1, len, 'Standard'));
+        curveMembers.push(curveRow(bm.id + '-F' + (fi + 1), 'Beam', sec.name, n0, n1, 'Z by vector', 0, 0, 1, len, 'Standard'));
         counts.beams++;
       });
     });
@@ -414,7 +416,7 @@
         var sec = sectionFor('CONC-C' + fcu, b, hh);
         var h0 = heightOf(0);
         var n0 = nodeAt(p.x, p.y, 0), n1 = nodeAt(p.x, p.y, h0);
-        curveMembers.push(curveRow(p.colId + '-F1', 'Column', sec.name, n0, n1, 'y by vector', 0, 1, 0, h0, 'Standard'));
+        curveMembers.push(curveRow(p.colId + '-F1', 'Column', sec.name, n0, n1, 'Y by vector', 0, 1, 0, h0, 'Standard'));
         counts.columns++; counts.proposalColumns++;
         if (p.footing) {
           var depthM = (p.footing.h || 600) / 1000;
@@ -469,7 +471,7 @@
           var sec = memberSec[m.id] || sectionFor(gradeMat, 50, 100);
           var type = m.role === 'top' ? 'TrussChord' : (m.role === 'bottom' ? 'TrussChord' : 'TrussDiagonal');
           var len = Math.hypot(b.x - a.x, b.y - a.y);
-          curveMembers.push(curveRow('T' + (ti + 1) + '-' + m.id, type, sec.name, nodeFor[m.from], nodeFor[m.to], 'z by vector', 0, 0, 1, len, 'Axial force only'));
+          curveMembers.push(curveRow('T' + (ti + 1) + '-' + m.id, type, sec.name, nodeFor[m.from], nodeFor[m.to], 'Z by vector', 0, 0, 1, len, 'Axial force only'));
           counts.trussMembers++;
         });
       }
@@ -493,6 +495,8 @@
         ['Name', projName],
         ['Description', 'Arch2Struct SAF export — proposal, not a design'],
         ['Project nr', ''],
+        ['Created', ''],
+        ['Last update', ''],
         ['Project type', 'Building construction'],
         ['Project kind', 'New building'],
         ['Building type', 'Residential'],
@@ -505,6 +509,11 @@
         ['Description', 'Arch2Struct SAF export — proposal, not a design'],
         ['Discipline', 'Load-bearing structure'],
         ['Level of detail', 'Detailed'],
+        ['Status', ''],
+        ['Owner', ''],
+        ['Revision number', ''],
+        ['Created', ''],
+        ['Last update', ''],
         ['Source type', 'Software'],
         ['Source application', 'Arch2Struct'],
         ['SAF Version', '2.0.0'],
@@ -512,7 +521,7 @@
         ['Global coordinate system', 'Z vertical'],
         ['LCS of cross-section', 'ZYX'],
         ['System of units', 'Metric'],
-        ['National code', 'EC-BS-EN'],
+        ['National code', 'EC-Standard-EN'],
         ['Ignored objects', ''],
         ['Ignored groups', ''],
         ['Id', uuidFor('Model|' + projName)]

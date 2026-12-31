@@ -413,22 +413,26 @@ necessity rule in js/engine.js. Test: `node test/dwg-smoke.mjs`.
   Structural Analysis Format (saf.guide) as a real `.xlsx` file —
   9 sheets, headers copied verbatim from the official SAF example house
   files (2.0.0 and 2.1.0) and the saf.guide 2.1.0
-  spec: Project; Model (Name, Description, Discipline, Level of detail,
-  Source type, Source application Arch2Struct, SAF Version 2.0.0
+  spec: Project and Model rows match the official example's rows in the
+  example's order (Project 11 rows incl. Created/Last update; Model 20
+  rows incl. Status/Owner/Revision number/Created/Last update; Source
+  application Arch2Struct, SAF Version 2.0.0
   (declared 2.0.0 because ProtaStructure's importer is labelled 2.0.0;
   the 2.0.0/2.1.0 examples carry identical headers, so the file is valid
-  for both readers), Global coordinate system Z vertical, LCS of
-  cross-section ZYX, System of units Metric, National code EC-BS-EN —
-  the closest valid SAF enum for a British-code project; the design is
-  BS 8110); StructuralMaterial
-  (CONC-C30, TIMBER-C16/C24/TR26; E modulus / G modulus / Poisson
-  coefficient / Thermal expansion 1e-05); StructuralCrossSection
+  for both readers), Source company, Global coordinate system Z vertical,
+  LCS of cross-section ZYX, System of units Metric, National code
+  EC-Standard-EN — the official example's value; the design is BS 8110,
+  stated on the Export page and in the report, not in this enum);
+  StructuralMaterial
+  (CONC-C30, TIMBER-C16/C24/TR26; E modulus / G modulus filled — timber
+  G is the EN 338 Gmean (C16 540, C24 690, TR26 690) / Poisson
+  coefficient / Thermal expansion 1e-05 as a NUMBER); StructuralCrossSection
   (Parametric Rectangle, Parameters 'H;B', A/Iy/Iz empty as in the
   example — the reader derives them); StructuralPointConnection (nodes);
   StructuralCurveMember (30 cols: Column/Beam/TrussChord/TrussDiagonal,
   Begin node / End node, System line Centre, Behaviour Standard for
-  frame members / Axial force only for truss, LCS `y by vector` for
-  columns, `z by vector` for beams/truss); StructuralSurfaceMember
+  frame members / Axial force only for truss, LCS `Y by vector` for
+  columns, `Z by vector` for beams/truss); StructuralSurfaceMember
   (23 cols: Plate, Constant thickness, System plane Top, Behaviour
   Isotropic, LCS Type X by vector, Shape Flat); StructuralStorey (one row
   per exported floor); StructuralPointSupport (Fixed, ux/uy/uz/fix/fiy/fiz
@@ -445,6 +449,17 @@ necessity rule in js/engine.js. Test: `node test/dwg-smoke.mjs`.
   example files carry identical headers for every sheet emitted here, so
   the file is valid for both readers. Only the concrete E value
   (20 + 0.2·fcu GPa, BS 8110-2) remains must-verify.
+  Second round, 31 Dec 2026: the 2.0.0 declaration went live but Chief
+  imported a stale 2.1.0 download, so it is still untested; diffing our
+  file against the official example with a shared-string-aware parser
+  then found four more deviations, all fixed in the same pass —
+  National code was EC-BS-EN (not a valid SAF enum; now EC-Standard-EN),
+  thermal expansion was the string '1e-05' (now the number 1e-05; the
+  xlsx writer's numStr preserves small non-zero values instead of
+  rounding them to 0), curve-member LCS was lowercase 'y/z by vector'
+  (the spec enum is capital 'Y/Z by vector'), timber G was empty (now
+  the EN 338 Gmean), and the Model/Project sheets lacked the example's
+  Status/Owner/Revision/Created/Last update rows (now present, empty).
   No extra sheet rides in the file: an earlier build added an
   `A2S Notes` sheet (not a SAF sheet) listing counts, must-verify items
   and omissions — ProtaStructure's SAF reader reads every sheet in the

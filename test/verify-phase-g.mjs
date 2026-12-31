@@ -159,13 +159,23 @@ eq(flagXlsx.sheets['StructuralSurfaceMember'][0].join('|'), 'Name|Type|Material|
 eq(flagXlsx.sheets['StructuralPointSupport'][0].join('|'), 'Name|Type|Node|ux|uy|uz|fix|fiy|fiz|Stiffness X [MN/m]|Stiffness Y [MN/m]|Stiffness Z [MN/m]|Stiffness Fix [MNm/rad]|Stiffness Fiy [MNm/rad]|Stiffness Fiz [MNm/rad]|Id', 'flagship SAF: support header is the official example header (16 cols)');
 eq(flagXlsx.sheets['StructuralStorey'][0].join('|'), 'Name|Height level [m]|Id', 'flagship SAF: storey sheet header is the official example header');
 // Project + Model rows.
-eq(flagXlsx.sheets['Project'].length, 9, 'flagship SAF: Project sheet has 9 rows');
+eq(flagXlsx.sheets['Project'].length, 11, 'flagship SAF: Project sheet has 11 rows');
 check(flagXlsx.sheets['Project'].some(function (r) { return r[0] === 'Name' && r[1] === flag.project.name; }), 'flagship SAF: Project Name is the project name');
-eq(flagXlsx.sheets['Model'].length, 15, 'flagship SAF: Model sheet has 15 rows');
+eq(flagXlsx.sheets['Model'].length, 20, 'flagship SAF: Model sheet has 20 rows');
 eq(flagXlsx.sheets['Model'].filter(function (r) { return r[0] === 'SAF Version'; })[0][1], '2.0.0', 'flagship SAF: Model sheet says SAF Version 2.0.0 (ProtaStructure importer is labelled 2.0.0; headers identical in 2.0.0/2.1.0)');
 check(flagXlsx.sheets['Model'].some(function (r) { return r[0] === 'LCS of cross-section' && r[1] === 'ZYX'; }), 'flagship SAF: Model sheet LCS of cross-section is ZYX');
-check(flagXlsx.sheets['Model'].some(function (r) { return r[0] === 'National code' && r[1] === 'EC-BS-EN'; }), 'flagship SAF: Model sheet National code is EC-BS-EN');
+check(flagXlsx.sheets['Model'].some(function (r) { return r[0] === 'National code' && r[1] === 'EC-Standard-EN'; }), 'flagship SAF: Model sheet National code is EC-Standard-EN (official example value)');
 check(flagXlsx.sheets['Model'].some(function (r) { return r[0] === 'Source application' && r[1] === 'Arch2Struct'; }), 'flagship SAF: Model sheet Source application is Arch2Struct');
+// Project + Model rows are the official example rows in the example order.
+eq(flagXlsx.sheets['Project'].map(function (r) { return r[0]; }).join('|'), 'Name|Description|Project nr|Created|Last update|Project type|Project kind|Building type|Status|Location|Id', 'flagship SAF: Project rows are the official example rows in the example order (incl. Created/Last update)');
+eq(flagXlsx.sheets['Model'].map(function (r) { return r[0]; }).join('|'), 'Name|Description|Discipline|Level of detail|Status|Owner|Revision number|Created|Last update|Source type|Source application|SAF Version|Source company|Global coordinate system|LCS of cross-section|System of units|National code|Ignored objects|Ignored groups|Id', 'flagship SAF: Model rows are the official example rows in the example order (incl. Status/Owner/Revision/Created/Last update)');
+// Curve LCS capitalisation matches the spec enum (official example), not lowercase.
+check(flagXlsx.sheets['StructuralCurveMember'].slice(1).every(function (r) { return (r[1] === 'Column' && r[11] === 'Y by vector') || ((r[1] === 'Beam' || r[1] === 'TrussChord' || r[1] === 'TrussDiagonal') && r[11] === 'Z by vector'); }), 'flagship SAF: curve member LCS is Y by vector (columns) / Z by vector (beams, truss)');
+// Material value types match the official example: thermal expansion is a
+// number, G modulus is filled (timber G is the EN 338 Gmean).
+check(flagXlsx.sheets['StructuralMaterial'].slice(1).every(function (r) { return typeof r[8] === 'number' && r[8] === 0.00001; }), 'flagship SAF: every material thermal expansion is the number 1e-05 (official example type), not the string "1e-05"');
+check(flagXlsx.sheets['StructuralMaterial'].slice(1).every(function (r) { return typeof r[6] === 'number' && r[6] > 0; }), 'flagship SAF: every material G modulus is a filled number (timber G is the EN 338 Gmean, not empty)');
+check(flagXlsx.sheets['StructuralMaterial'].some(function (r) { return r[0] === 'TIMBER-TR26' && r[6] === 690; }), 'flagship SAF: TIMBER-TR26 G modulus is 690 (EN 338 Gmean)');
 // Required columns present on every curve member (the blank-import cause).
 check(flagXlsx.sheets['StructuralCurveMember'].slice(1).every(function (r) { return r[16] === 'Centre' && (r[26] === 'Standard' || r[26] === 'Axial force only'); }), 'flagship SAF: every curve member has System line Centre and Behaviour Standard (frame) or Axial force only (truss)');
 check(flagXlsx.sheets['StructuralCurveMember'].slice(1).every(function (r) { var ns = r[4].split(';'); return r[6] === ns[0] && r[7] === ns[ns.length - 1]; }), 'flagship SAF: every curve member Begin node = first node, End node = last node');

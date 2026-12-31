@@ -90,8 +90,11 @@
 
   function numStr(v) {
     if (!isFinite(v)) return '0';
-    var s = String(Math.round(v * 10000) / 10000);
-    return s;
+    var r = Math.round(v * 10000) / 10000;
+    // A small non-zero value (e.g. thermal expansion 1e-05) would round
+    // to 0 at 4 decimals — keep its full precision instead.
+    if (r === 0 && v !== 0) return String(v);
+    return String(r);
   }
 
   /* ---------- writer ---------- */
