@@ -73,6 +73,12 @@ function fixSelectValues(node) {
       var chosen = sel || opts[0];
       if (chosen) c.value = chosen.getAttribute('value') !== null ? chosen.getAttribute('value') : optionText(chosen);
     }
+    // Stage G: a real browser reports a textarea's value as its
+    // text content (the check dock's pre-filled checker comments);
+    // the stub must too, or every pre-filled comment reads as ''.
+    if (c.tagName === 'TEXTAREA') {
+      c.value = (c.children || []).map(function (t) { return t.textContent || ''; }).join('');
+    }
     fixSelectValues(c);
   });
 }
@@ -81,6 +87,10 @@ function matchOne(el, sel) {
   var rest = sel.trim();
   var tm = /^([A-Za-z][\w-]*|\*)/.exec(rest);
   if (tm) { if (tm[1] !== '*' && el.tagName !== tm[1].toUpperCase()) return false; rest = rest.slice(tm[0].length); }
+  // Stage G: the wizard binds by id (#np-name, #np-storeys) — the
+  // stub must match #id selectors like a browser does.
+  var im = /^#([\w-]+)/.exec(rest);
+  if (im) { if (el.getAttribute('id') !== im[1]) return false; rest = rest.slice(im[0].length); }
   var cm = /^\.([\w-]+)/.exec(rest);
   if (cm) { var classes = (el.className || '').split(/\s+/); if (classes.indexOf(cm[1]) === -1) return false; rest = rest.slice(cm[0].length); }
   var am = /^\[([\w-]+)(?:="([^"]*)")?\]/.exec(rest);
@@ -178,6 +188,10 @@ require('/home/hatch/workspace/arch2struct/mvp/js/views-public.js');
 const A2S0 = globalThis.A2S;
 A2S0.bbs = require('/home/hatch/workspace/arch2struct/mvp/js/bbs.js');
 A2S0.detailing = require('/home/hatch/workspace/arch2struct/mvp/js/detailing.js');
+// Cleanup module (UMD, same pattern): without it the wizard's
+// runCleanupForFloor returns early and the DXF Generate gate blocks
+// (Stage G import flow).
+A2S0.cleanup = require('/home/hatch/workspace/arch2struct/mvp/js/cleanup.js');
 // Phase H3 module (UMD, same pattern as bbs/detailing above).
 A2S0.lateral = require('/home/hatch/workspace/arch2struct/mvp/js/lateral.js');
 // Export writers (UMD, same pattern): without these, the export
@@ -229,7 +243,10 @@ function openSheets() {
 }
 function sheetEl() {
   const s = openSheets();
-  return s.length ? s[0].children[0] : null;
+  // The topmost sheet is the last appended — Stage G can have two
+  // open at once (a progress modal lingering through the synchronous
+  // pass plus the sheet under test), so the first is not the top.
+  return s.length ? s[s.length - 1].children[0] : null;
 }
 function sheetHTML() {
   const s = sheetEl();
@@ -2753,9 +2770,503 @@ console.log('\n== Stage E coverage (audit trail, Engineer/Checker role toggle) =
   }
 }
 
+console.log('\n== Stage G coverage (page patterns: import steps + report, load-path chain, shared/activity, BBS chips, slab trial, export progress + stamp, check dock, storey stack) ==');
+{
+  function renderNavG(route, id) {
+    const root = fakeRoot();
+    const navs = [];
+    const toasts = [];
+    const ctx = { params: { id: id }, navigate: (r) => { navs.push(r); }, toast: (m) => { toasts.push(m); } };
+    A2S.routes[route](root, ctx);
+    return { root: root, html: root.innerHTML, ctx: ctx, navs: navs, toasts: toasts };
+  }
+  function fireChange(el, value) {
+    el.value = value;
+    (el._listeners.change || []).slice().forEach(function (fn) { fn({ currentTarget: el, target: el }); });
+  }
+  function fireEvent(el, type) {
+    (el._listeners[type] || []).slice().forEach(function (fn) { fn({ currentTarget: el, target: el }); });
+  }
+  function mkFlagG(id) {
+    const c = JSON.parse(JSON.stringify(A2S.data.EXAMPLES[0]));
+    c.id = id; delete c.builtin;
+    const st = A2S.analysis.defaultSettings(3);
+    st.floorUses = ['parking-F', 'dwelling', 'dwelling'];
+    st.stairUse = 'shared-stair';
+    st.roof = { deadBuildUp: 4.6, access: false };
+    c.analysis = { settings: st };
+    c.analysis.designSettings = { bearingPressure: 150, bearingSource: 'soil-report', bearingSourceNote: 'TEST INPUT', pitchDeg: 30, engineerName: 'B. K. Ayomide' };
+    A2S.store.saveProject(c);
+    return c;
+  }
+  // Independent design run, same pattern as verify-bbs.mjs
+  // runDesign/bbsContext (generateLayout + continuity + loads +
+  // design), so the chips and the trial verdict are checked against
+  // the real engine, not the route's own numbers.
+  function runDesignG(project) {
+    // The app reads the project's own prefs (falling back to the
+    // defaults), so the independent run does the same — otherwise a
+    // prefs difference would look like an engine difference.
+    var prefsG = project.prefs || A2S.data.defaultPrefs();
+    var lays = project.storeys.map(function (f) { return A2S.engine.generateLayout(f, prefsG); });
+    var cont = A2S.engine.checkContinuity(lays);
+    var loads = A2S.analysis.computeLoads(project, cont, project.analysis.settings, prefsG);
+    var res = A2S.design.computeDesign(loads, lays, project, null);
+    return { layouts: lays, loads: loads, design: res };
+  }
+  function bbsContextG(run) {
+    var heights = run.layouts.map(function (l) { var h = (typeof l.height === 'number' && isFinite(l.height)) ? l.height : A2S.analysis.STANDARDS.storeyHeight; return h * 1000; });
+    return { storeyHeightMm: heights, fcu: run.design.settings.fcu, fy: run.design.settings.fy, coverMm: run.design.coverMm };
+  }
+  function closeSheetsG() { for (var i = 0; i < 5 && openSheets().length; i++) closeTopSheet(); }
+  closeSheetsG();
+
+  // ---------- G3 dashboard: Shared with you + Recent activity ----------
+  var dashG = renderNavG('app', 'x');
+  check('stageG: dashboard has a Shared with you section', dashG.html.indexOf('Shared with you') !== -1);
+  check('stageG: Shared with you shows an honest empty state when nothing is shared', dashG.html.indexOf('No projects have been shared with you yet') !== -1);
+  check('stageG: dashboard keeps the Recent activity feed', dashG.html.indexOf('Recent activity') !== -1);
+  var sharedG = mkFlagG('p-stageG-shared');
+  sharedG.sharedWithMe = true; sharedG.sharedBy = 'A. Tester';
+  A2S.store.saveProject(sharedG);
+  var dashG2 = renderNavG('app', 'x');
+  check('stageG: a project shared with the user is listed under Shared with you', dashG2.html.indexOf('Shared by A. Tester') !== -1);
+  A2S.store.deleteProject('p-stageG-shared');
+
+  // ---------- G1 wizard: the five import steps render, pending ----------
+  var wiz0 = renderNavG('app/new', 'x');
+  check('stageG: wizard shows the five import steps', ['Reading file', 'Parsing entities', 'Placing storeys', 'Cleaning geometry', 'Detecting rooms / columns / stairs'].every(function (l) { return wiz0.html.indexOf(l) !== -1; }));
+  check('stageG: wizard steps start pending', wiz0.root.querySelectorAll('[data-step-state="pending"]').length >= 5, 'got ' + wiz0.root.querySelectorAll('[data-step-state="pending"]').length);
+
+  // ---------- G1 sample Generate (no file, so no import report) ----------
+  var wizS = renderNavG('app/new', 'x');
+  var sampleBtnG = wizS.root.querySelector('[data-act="sample"]');
+  check('stageG: wizard offers the sample bungalow', !!sampleBtnG);
+  if (sampleBtnG) {
+    sampleBtnG.click();
+    check('stageG: sample button marks the sample plan in use', wizS.root.innerHTML.indexOf('Using the sample bungalow plan') !== -1);
+    var genS = wizS.root.querySelector('[data-act="generate"]');
+    check('stageG: sample Generate is enabled', !!genS && !genS.disabled);
+    if (genS) genS.click();
+    check('stageG: sample Generate opens the progress modal naming the stage', openSheets().length >= 1 && sheetHTML().indexOf('Placing storeys') !== -1);
+  }
+
+  // ---------- G1 DXF import: real parse + cleanup + Generate ----------
+  // The wizard reads DXF as text, so a synchronous FileReader stub
+  // delivering the fixture is the real path, not a shortcut.
+  // The DXF import fixture (test/sample-walls.dxf): a 5×4 m room
+  // drawn the way real drawings draw walls — face pairs 0.22 m
+  // apart — so the real cleanup keeps centrelines (the single-line
+  // sample.dxf is all dropped as isolated lines). One INSERT is
+  // skipped, two room labels are kept.
+  var dxfTextG = require('fs').readFileSync('/home/hatch/workspace/arch2struct/mvp/test/sample-walls.dxf', 'utf8');
+  globalThis.FileReader = function () {};
+  globalThis.FileReader.prototype.readAsText = function (file) { this.result = file.__text || ''; if (this.onload) this.onload(); };
+  globalThis.FileReader.prototype.readAsArrayBuffer = function (file) { this.result = new Uint8Array(0); if (this.onload) this.onload(); };
+  // Independent expectations from the real parse + cleanup, so the
+  // report is checked against the import, not the route's numbers.
+  var parsedG = A2S.dxf.parseDXF(dxfTextG);
+  var byLayerG = {};
+  (parsedG.walls || []).forEach(function (w) { var len = Math.hypot(w.x2 - w.x1, w.y2 - w.y1); byLayerG[w.layer || ''] = (byLayerG[w.layer || ''] || 0) + len; });
+  var layerG = '', bestG = -1;
+  Object.keys(byLayerG).forEach(function (l) { if (byLayerG[l] > bestG) { bestG = byLayerG[l]; layerG = l; } });
+  var wallsG = parsedG.walls.filter(function (w) { return (w.layer || '') === layerG; }).map(function (w) { return { x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2 }; });
+  var cleanG = A2S.cleanup.cleanupWalls(wallsG, parsedG.texts || []);
+  var remG = A2S.cleanup.removalReport(parsedG, cleanG);
+  // The DXF flow runs synchronously here, right after the sample
+  // flow: both Generate timers (60 ms) fire after this synchronous
+  // pass, sample first, before the 300 ms tally. (An earlier
+  // version ran this flow in a 150 ms callback; the expired-timer
+  // backlog delayed that callback to ~270 ms, so its nested 60 ms
+  // Generate timer missed the tally.)
+  var wizD = renderNavG('app/new', 'x');
+  var wizDNavs = wizD.navs;
+  (function () {
+    var fiD = wizD.root.querySelector('[data-file="0"]');
+    check('stageG: DXF upload slot exists', !!fiD);
+    if (!fiD) return;
+    fiD.files = [{ name: 'sample-walls.dxf', size: dxfTextG.length, __text: dxfTextG }];
+    fireEvent(fiD, 'change');
+    check('stageG: DXF upload marks Reading + Parsing + Cleaning done', wizD.root.querySelectorAll('[data-step-state="done"]').length >= 3, 'done ' + wizD.root.querySelectorAll('[data-step-state="done"]').length);
+    var confBtnG = null;
+    wizD.root.querySelectorAll('[data-act="cleanup-confirm"]').forEach(function (b) { if (b.getAttribute('data-i') === '0') confBtnG = b; });
+    check('stageG: DXF cleanup preview offers Go ahead', !!confBtnG);
+    if (!confBtnG) return;
+    confBtnG.click();
+    check('stageG: DXF cleaned plan confirms', wizD.root.innerHTML.indexOf('Confirmed.') !== -1);
+    // The wizard defaults to one storey above ground (two floors),
+    // so the first floor reuses the ground plan — the real repeated-
+    // floors flow, and the report covers the reuse case.
+    var reuseG = wizD.root.querySelector('[data-act="reuse"]');
+    check('stageG: wizard offers Reuse the same plan for the first floor', !!reuseG);
+    if (reuseG) { reuseG.checked = true; fireEvent(reuseG, 'change'); }
+    check('stageG: first floor reuses the ground plan', wizD.root.innerHTML.indexOf('Reuse the same plan') !== -1 && wizD.root.querySelectorAll('[data-file="1"]').length === 0);
+    var genD = wizD.root.querySelector('[data-act="generate"]');
+    check('stageG: DXF Generate is enabled after confirming', !!genD && !genD.disabled);
+    if (!genD) return;
+    genD.click();
+    check('stageG: DXF Generate opens the progress modal', openSheets().length >= 1 && sheetHTML().indexOf('Placing storeys') !== -1);
+  })();
+
+  // ---------- G2 takedown as a visual path chain ----------
+  var flagG = mkFlagG('p-stageG-flag');
+  var loadsG = renderNavG('app/project/:id/loads', 'p-stageG-flag');
+  var takeTabG = loadsG.root.querySelector('[data-loads-view="takedown"]');
+  check('stageG: Loads page offers the Takedown view', !!takeTabG);
+  if (takeTabG) takeTabG.click();
+  check('stageG: takedown shows the load-path chain card', loadsG.root.innerHTML.indexOf('Load path — slab → beam → column → footing') !== -1);
+  check('stageG: takedown table stays as the detail below the chain', loadsG.root.innerHTML.indexOf('Slab panels &amp; takedown') !== -1);
+  var chainSelG = loadsG.root.querySelector('select[data-load-path]');
+  check('stageG: chain picker lists the ground-floor columns', !!chainSelG && chainSelG.children.length > 0, 'options ' + (chainSelG ? chainSelG.children.length : 0));
+  var chainStepsG = loadsG.root.querySelectorAll('[data-chain-step]');
+  check('stageG: chain has slab, beam, column and footing steps', chainStepsG.length === 4, 'got ' + chainStepsG.length);
+  // Independent takedown: worst ground-floor column by service load.
+  var laysG = flagG.storeys.map(function (f) { return A2S.engine.generateLayout(f, A2S.data.defaultPrefs()); });
+  laysG = A2S.engine.checkContinuity(laysG);
+  var loadsResG = A2S.analysis.computeLoads(flagG, laysG, flagG.analysis.settings, flagG.prefs);
+  var cols0G = ((loadsResG.perFloor || [])[0] || {}).columns || [];
+  var worstG = cols0G.slice().sort(function (a, b) { return (((b.serviceLoad || {}).value) || 0) - (((a.serviceLoad || {}).value) || 0); })[0];
+  check('stageG: chain picker defaults to the worst-service column', !!chainSelG && !!worstG && chainSelG.value === worstG.id, 'picker ' + (chainSelG ? chainSelG.value : '?') + ' vs worst ' + (worstG ? worstG.id : '?'));
+  if (worstG) {
+    check('stageG: chain column step carries the real service load', loadsG.root.innerHTML.indexOf(A2S.analysis.renderTraced(worstG.serviceLoad)) !== -1);
+    check('stageG: chain column step carries the real reduced ultimate', loadsG.root.innerHTML.indexOf(A2S.analysis.renderTraced(worstG.ultimateLoadReduced)) !== -1);
+    check('stageG: chain SLS/ULS build-up names the real beam reactions', loadsG.root.innerHTML.indexOf(A2S.analysis.renderTraced(worstG.beamReactionService)) !== -1);
+  }
+  // A chain step opens that member: the takedown modal for the column.
+  var colStepG = null;
+  loadsG.root.querySelectorAll('[data-chain-step]').forEach(function (b) { if ((b.getAttribute('data-chain-step') || '').indexOf('column:') === 0) colStepG = b; });
+  check('stageG: chain has a column step to tap', !!colStepG);
+  if (colStepG) {
+    colStepG.click();
+    check('stageG: chain column step navigates to the Loads page', loadsG.navs.some(function (n) { return n.indexOf('/loads') !== -1; }));
+    var loadsG2 = renderNavG('app/project/:id/loads', 'p-stageG-flag');
+    // Two sheets: the sample Generate progress modal (its 60 ms
+    // timer has not fired in this synchronous pass) plus the
+    // takedown modal on top.
+    check('stageG: chain step opens the takedown modal for the column', openSheets().length >= 2 && worstG && sheetHTML().indexOf(worstG.id) !== -1, 'sheets ' + openSheets().length);
+    closeSheetsG();
+  }
+
+  // ---------- G4 BBS totals by bar size as chips ----------
+  var detG = renderNavG('app/project/:id/detailing', 'p-stageG-flag');
+  check('stageG: BBS chips row is present', !!detG.root.querySelector('[data-bbs-chips]'));
+  check('stageG: BBS table stays below the chips', detG.html.indexOf('Bar size') !== -1);
+  var runG = runDesignG(flagG);
+  var bbsG = A2S.bbs.buildBBS(runG.design, bbsContextG(runG));
+  var chipW = {}, chipTotalG = null;
+  (detG.html.match(/data-bbs-chip="([^"]+)"><strong>[^<]*<\/strong>\s*([\d.]+) kg/g) || []).forEach(function (m) {
+    var mm = /data-bbs-chip="([^"]+)"><strong>[^<]*<\/strong>\s*([\d.]+) kg/.exec(m);
+    if (mm[1] === 'total') chipTotalG = parseFloat(mm[2]); else chipW[mm[1]] = parseFloat(mm[2]);
+  });
+  var chipSumG = Object.keys(chipW).reduce(function (a, k) { return a + chipW[k]; }, 0);
+  check('stageG: BBS chips exist for every bar size in the real BBS', bbsG.totalsBySize.length > 0 && bbsG.totalsBySize.every(function (t) { return chipW[t.label] !== undefined; }), 'chips ' + JSON.stringify(chipW));
+  check('stageG: BBS chip weights match the real BBS totals', bbsG.totalsBySize.every(function (t) { return Math.abs((chipW[t.label] || 0) - t.totalWeightKg) < 0.01; }), 'chips ' + JSON.stringify(chipW) + ' vs BBS ' + JSON.stringify(bbsG.totalsBySize.map(function (t) { return t.label + ':' + t.totalWeightKg; })));
+  check('stageG: BBS chips sum to the project total chip', chipTotalG !== null && Math.abs(chipSumG - chipTotalG) < 0.01, 'sum ' + chipSumG.toFixed(2) + ' vs total ' + chipTotalG);
+  check('stageG: BBS total chip matches the independent BBS total', chipTotalG !== null && Math.abs(chipTotalG - bbsG.totalWeightKg) < 0.01, 'chip ' + chipTotalG + ' vs BBS ' + bbsG.totalWeightKg);
+
+  // ---------- G5 slab thickness trial in the member modal ----------
+  function openSlabTrialG(id) {
+    var r = renderNavG('app/project/:id/slabs', id);
+    var worstRow = r.root.querySelector('.a2s-worst-row');
+    check('stageG: slabs page has a worst row to open (' + id + ')', !!worstRow);
+    if (!worstRow) return null;
+    var key = worstRow.getAttribute('data-member');
+    worstRow.click();
+    var openBtn = r.root.querySelector('[data-wb-open-member]');
+    // The row is a toggle: if a previous flow left this slab
+    // selected, the first click deselects it — click again.
+    if (!openBtn) { worstRow.click(); openBtn = r.root.querySelector('[data-wb-open-member]'); }
+    check('stageG: slab panel offers Open full calculation (' + id + ')', !!openBtn);
+    if (!openBtn) return null;
+    openBtn.click();
+    renderNavG('app/project/:id/slabs', id); // the modal opens on this render
+    // The trial select lives on the topmost sheet (the sample
+    // progress modal is still underneath in this synchronous pass).
+    var sh = sheetEl();
+    var sel = sh ? sh.querySelector('[data-trial-thickness]') : null;
+    return { key: key, sel: sel, sheet: sh };
+  }
+  // Copy A — the verdict: change to 200 mm, capture the verdict at
+  // 150 ms (after the 60 ms trial timer), close the modal.
+  var trialA = mkFlagG('p-stageG-trial');
+  var openedA = openSlabTrialG('p-stageG-trial');
+  check('stageG: slab modal opens with the thickness trial', !!openedA && !!openedA.sel, 'modal sheets ' + openSheets().length);
+  var trialVerdictG = '';
+  var trialSheetA = null;
+  if (openedA && openedA.sel) {
+    check('stageG: trial selector offers 125/150/175/200', openedA.sel.children.length === 4, 'got ' + openedA.sel.children.length);
+    check('stageG: trial selector starts at the current 150 mm', openedA.sel.value === '150', 'got ' + openedA.sel.value);
+    fireChange(openedA.sel, '200');
+    // The verdict fills on the 60 ms trial timer after this
+    // synchronous pass; it is read in the deferred check from the
+    // stored sheet reference (no intermediate callback — the
+    // expired-timer backlog made those land too late).
+    trialSheetA = openedA.sheet;
+  }
+  // Copy B — Apply: change to 200 mm and apply; the modal closes
+  // and the saved thickness becomes 200 mm with an audit entry.
+  var trialB = mkFlagG('p-stageG-apply');
+  var openedB = openSlabTrialG('p-stageG-apply');
+  if (openedB && openedB.sel) {
+    fireChange(openedB.sel, '200');
+    var applyBtnG = sheetEl().querySelector('[data-trial-apply]');
+    check('stageG: trial has an Apply button', !!applyBtnG);
+    if (applyBtnG) applyBtnG.click();
+  }
+
+  // ---------- G6 export cards: progress bar + stamp line ----------
+  var expG = mkFlagG('p-stageG-export');
+  var todayG = new Date().toISOString().slice(0, 10);
+  var exG = renderNavG('app/project/:id/export', 'p-stageG-export');
+  check('stageG: export cards carry the stamp line (project · date · code · engineer)', exG.html.indexOf('Stamp: ' + expG.name + ' · ' + todayG + ' · BS 8110 · B. K. Ayomide') !== -1, 'stamp not found for ' + expG.name);
+  check('stageG: export progress areas start hidden', !!exG.root.querySelector('[data-export-progress="ifc"]') && exG.root.querySelector('[data-export-progress="ifc"]').hasAttribute('hidden'));
+  var dlBtnG = exG.root.querySelector('[data-export-open="ifc"]');
+  check('stageG: export Download… opens the scope modal', !!dlBtnG);
+  if (dlBtnG) {
+    dlBtnG.click();
+    // The scope modal is the topmost sheet (the sample progress
+    // modal and the slab/storey sheets sit underneath in this pass).
+    check('stageG: IFC scope modal opens', openSheets().length >= 1 && sheetHTML().indexOf('Whole project') !== -1);
+    var scopeG = sheetEl().querySelector('[data-export-scope="whole"]');
+    check('stageG: scope modal offers Whole project', !!scopeG);
+    if (scopeG) {
+      scopeG.click();
+      var progG = exG.root.querySelector('[data-export-progress="ifc"]');
+      check('stageG: export shows the progress bar on the card while it prepares', !!progG && progG.innerHTML.indexOf('<progress') !== -1);
+      check('stageG: export progress names the step and never fakes a percentage', !!progG && progG.innerHTML.indexOf('Preparing IFC') !== -1 && progG.innerHTML.indexOf('%') === -1, progG ? progG.innerHTML : '?');
+    }
+  }
+
+  // ---------- G7 check dock: per-item status dropdown ----------
+  var chkT = mkFlagG('p-stageG-check-t');
+  var issT = renderNavG('app/project/:id/issue', 'p-stageG-check-t');
+  var tRowsG = issT.root.querySelectorAll('[data-check-row]');
+  check('stageG: check dock lists the transfer items', tRowsG.length >= 19, 'got ' + tRowsG.length);
+  var tRowG = null;
+  tRowsG.forEach(function (r) { if (!tRowG && r.getAttribute('data-check-kind') === 'transfer') tRowG = r; });
+  check('stageG: check dock has a transfer row with a status dropdown', !!tRowG && !!tRowG.querySelector('[data-check-status]'));
+  check('stageG: transfer row has a Respond & fix button', !!tRowG && !!tRowG.querySelector('[data-check-respond]'));
+  var tIdG = tRowG ? tRowG.getAttribute('data-check-id') : null;
+  var tSelG = tRowG ? tRowG.querySelector('[data-check-status]') : null;
+  if (tSelG) {
+    check('stageG: check dropdown has the placeholder + four statuses', tSelG.children.length === 5, 'got ' + tSelG.children.length);
+    check('stageG: check dropdown keeps text labels (Accepted / Under review / Waitlisted / Rejected)', issT.root.innerHTML.indexOf('>Accepted<') !== -1 && issT.root.innerHTML.indexOf('>Under review<') !== -1 && issT.root.innerHTML.indexOf('>Waitlisted<') !== -1 && issT.root.innerHTML.indexOf('>Rejected<') !== -1);
+    fireChange(tSelG, 'waitlisted'); // writes on the 60 ms timer
+  }
+  // Member rows: B17 accepted with an EMPTY comment (rejecting it
+  // must be refused) and B3 accepted WITH a comment (rejecting it
+  // must write). Both dropdowns change here; both 60 ms timers land
+  // after this pass, so no intermediate callback is needed.
+  var chkM = mkFlagG('p-stageG-check-m');
+  chkM.analysis.checkerReviews = {
+    'beam:0:B17': { status: 'accepted', by: 'B. K. Ayomide', at: '2026-12-31', comment: '' },
+    'beam:0:B3': { status: 'accepted', by: 'B. K. Ayomide', at: '2026-12-31', comment: 'Width governs — see the beam.' }
+  };
+  A2S.store.saveProject(chkM);
+  var issM = renderNavG('app/project/:id/issue', 'p-stageG-check-m');
+  var mSel17 = null, mSel3 = null;
+  issM.root.querySelectorAll('[data-check-row]').forEach(function (r) {
+    if (r.getAttribute('data-check-kind') !== 'member') return;
+    if (r.getAttribute('data-check-id') === 'beam:0:B17') mSel17 = r.querySelector('[data-check-status]');
+    if (r.getAttribute('data-check-id') === 'beam:0:B3') mSel3 = r.querySelector('[data-check-status]');
+  });
+  check('stageG: check dock has member review rows for B17 and B3', !!mSel17 && !!mSel3);
+  if (mSel17) fireChange(mSel17, 'rejected'); // no comment — must be refused
+  if (mSel3) fireChange(mSel3, 'rejected'); // comment pre-filled — must write
+
+  // ---------- G8 storey stack dock ----------
+  var stoG = mkFlagG('p-stageG-storey');
+  var edG = renderNavG('app/project/:id/editor', 'p-stageG-storey');
+  var stackBtnG = edG.root.querySelector('[data-wb-storey-stack]');
+  check('stageG: editor tree offers the Storey stack', !!stackBtnG);
+  var storeySheetG = null;
+  if (stackBtnG) {
+    stackBtnG.click();
+    // The topmost sheet is the storey dock (the sample progress
+    // modal and the slab modals sit underneath in this pass).
+    storeySheetG = sheetEl();
+    check('stageG: storey stack dock opens', !!storeySheetG && storeySheetG.innerHTML.indexOf('Storey stack') !== -1);
+    var rowsG = storeySheetG ? storeySheetG.querySelectorAll('[data-storey-row]') : [];
+    check('stageG: storey stack lists the three floors', rowsG.length === 3, 'got ' + rowsG.length);
+    var hInputG = storeySheetG ? storeySheetG.querySelector('[data-storey-height="1"]') : null;
+    check('stageG: first-floor height shows the resolved 3 m', !!hInputG && hInputG.getAttribute('value') === '3', 'got ' + (hInputG ? hInputG.getAttribute('value') : '?'));
+    check('stageG: storey stack offers Add storey above', !!storeySheetG && !!storeySheetG.querySelector('[data-storey-add]'));
+    if (hInputG) fireChange(hInputG, '3.2'); // saves on the 60 ms timer
+    // Add straight away: the height timer (scheduled first) lands
+    // first, the Add timer reads the saved height through
+    // wbFreshProject — no intermediate callback needed.
+    var addBtnG = storeySheetG ? storeySheetG.querySelector('[data-storey-add]') : null;
+    if (addBtnG) addBtnG.click();
+  }
+
+  // ---------- 390px: Stage G CSS rules + renders ----------
+  var styleTextG = '';
+  (headEl.children || []).forEach(function (c) { if (c.tagName === 'STYLE') styleTextG += c.textContent || ''; });
+  check('stageG: import report boxes stack to one column at phone width', styleTextG.indexOf('@media(max-width:760px){.a2s-import-boxes{grid-template-columns:1fr}') !== -1);
+  check('stageG: chain steps go full-width and the arrow turns down at phone width', styleTextG.indexOf('.a2s-chain-step{flex:1 1 100%}.a2s-chain-arrow{transform:rotate(90deg)}') !== -1);
+  check('stageG: trial selector and check dropdown are 44px targets', styleTextG.indexOf('.a2s-trial-select,.a2s-check-select{min-height:44px') !== -1);
+  check('stageG: storey height inputs are 44px targets', styleTextG.indexOf('.a2s-storey-row input[type="number"]{min-height:44px') !== -1);
+  check('stageG: chain wraps instead of scrolling sideways', styleTextG.indexOf('.a2s-chain{display:flex;flex-wrap:wrap') !== -1);
+  check('stageG: BBS chips wrap', styleTextG.indexOf('.a2s-bbs-chips{display:flex;flex-wrap:wrap') !== -1);
+
+  // ---------- Flagship + all six samples: Stage G surfaces render ----------
+  A2S.data.EXAMPLES.forEach(function (sample, i) {
+    if (i === 0) return;
+    const c = JSON.parse(JSON.stringify(sample));
+    c.id = 'p-stageG-' + i; delete c.builtin;
+    const n = c.storeys.length;
+    const st = A2S.analysis.defaultSettings(n);
+    st.floorUses = c.storeys.map(function () { return 'dwelling'; });
+    st.stairUse = 'shared-stair';
+    st.roof = { deadBuildUp: 4.6, access: false };
+    c.analysis = { settings: st };
+    c.analysis.designSettings = { bearingPressure: 150, bearingSource: 'soil-report', bearingSourceNote: 'TEST INPUT', pitchDeg: 30, engineerName: 'B. K. Ayomide' };
+    A2S.store.saveProject(c);
+    const se = renderNavG('app/project/:id/editor', c.id);
+    const sl = renderNavG('app/project/:id/loads', c.id);
+    const slTab = sl.root.querySelector('[data-loads-view="takedown"]');
+    if (slTab) slTab.click();
+    const sd = renderNavG('app/project/:id/detailing', c.id);
+    const sx = renderNavG('app/project/:id/export', c.id);
+    check('stageG: sample ' + sample.name + ' renders the Stage G surfaces', !!se.root.querySelector('[data-wb-storey-stack]') && sl.root.innerHTML.indexOf('Load path — slab') !== -1 && !!sd.root.querySelector('[data-bbs-chips]') && sx.html.indexOf('Stamp:') !== -1);
+    A2S.store.deleteProject(c.id);
+  });
+
+  // Leave the global selection where Stage F left it: the Beams
+  // page syncs its filter from the selection on first render, and
+  // the Stage D deferred check needs the passing B12 row listed.
+  // (The chain and slab flows above moved the selection to a column
+  // and a slab.)
+  var edSelG = renderNavG('app/project/:id/beams', 'p-stageF-flag');
+  var allFG = edSelG.root.querySelector('[data-filter="all"]');
+  if (allFG) allFG.click();
+  var passRowG = null;
+  edSelG.root.querySelectorAll('[data-member]').forEach(function (r) {
+    if (!passRowG && (r.getAttribute('data-member') || '') === 'beam:0:B12') passRowG = r;
+  });
+  if (passRowG) passRowG.click();
+  check('stageG: test leaves the selection on a passing beam (B12)', !!passRowG);
+
+  // Deferred: every 60 ms timer above lands before the tally.
+  globalThis.__stageGCheck = function () {
+    // G5 trial verdict: read it off the stored sheet before the
+    // sheets close (the 60 ms trial timer landed after the pass).
+    if (trialSheetA) {
+      var vEl = trialSheetA.querySelector('[data-trial-verdict]');
+      trialVerdictG = vEl ? vEl.innerHTML : '';
+    }
+    closeSheetsG();
+    // G1 sample Generate: project created, navigated, no report
+    // (no file was imported — the report is for imports only).
+    var navS = (wizS.navs || [])[0] || '';
+    var idS = navS.split('/')[3] || '';
+    var projS = idS ? A2S.store.getProject(idS) : null;
+    check('stageG: sample Generate creates the project and navigates to its editor', !!projS && navS.indexOf('/editor') !== -1, 'nav ' + navS);
+    if (projS) {
+      check('stageG: sample project carries no import report (nothing was imported)', !projS.importReport);
+      var edS = renderNavG('app/project/:id/editor', idS);
+      check('stageG: sample editor shows no import report card', edS.html.indexOf('data-import-report') === -1);
+      A2S.store.deleteProject(idS);
+    }
+    // G1 DXF Generate: the report, against the real import.
+    var navD = (wizDNavs || [])[0] || '';
+    var idD = navD.split('/')[3] || '';
+    var projD = idD ? A2S.store.getProject(idD) : null;
+    var errD = wizD ? (function () { var e = wizD.root.querySelector('[data-error]'); return e ? (e.textContent || '') : ''; })() : '';
+    check('stageG: DXF Generate creates the project and navigates to its editor', !!projD && navD.indexOf('/editor') !== -1, 'nav ' + navD + ' err ' + errD);
+    if (projD) {
+      var repD = projD.importReport;
+      check('stageG: DXF import report is stored on the project', !!repD && !!(repD.floors || []).length);
+      if (repD && repD.floors.length) {
+        var flD = repD.floors[0];
+        check('stageG: report Found walls match the imported storey', flD.found.walls === (projD.storeys[0].walls || []).length, 'report ' + flD.found.walls + ' vs storey ' + (projD.storeys[0].walls || []).length);
+        check('stageG: report Found rooms match the imported storey', flD.found.rooms === (projD.storeys[0].rooms || []).length, 'report ' + flD.found.rooms + ' vs storey ' + (projD.storeys[0].rooms || []).length);
+        var laysD = projD.storeys.map(function (f) { return A2S.engine.generateLayout(f, A2S.data.defaultPrefs()); });
+        laysD = A2S.engine.checkContinuity(laysD);
+        check('stageG: report Found columns/beams match the real layout', flD.found.columns === ((laysD[0].stats || {}).columns || 0) && flD.found.beams === ((laysD[0].stats || {}).beams || 0), 'report ' + flD.found.columns + '/' + flD.found.beams + ' vs layout ' + ((laysD[0].stats || {}).columns || 0) + '/' + ((laysD[0].stats || {}).beams || 0));
+        check('stageG: report Cleanup input/output match the real cleanup', !!flD.cleanup && flD.cleanup.inputWalls === cleanG.report.inputWalls && flD.cleanup.outputWalls === cleanG.report.outputWalls, 'report ' + (flD.cleanup ? flD.cleanup.inputWalls + '→' + flD.cleanup.outputWalls : '?') + ' vs cleanup ' + cleanG.report.inputWalls + '→' + cleanG.report.outputWalls);
+        check('stageG: report Cleanup merged/bridged match the real cleanup', !!flD.cleanup && flD.cleanup.mergedPairs === cleanG.report.mergedPairs && flD.cleanup.bridgedGaps === cleanG.report.bridgedGaps, 'report ' + (flD.cleanup ? flD.cleanup.mergedPairs + '/' + flD.cleanup.bridgedGaps : '?') + ' vs cleanup ' + cleanG.report.mergedPairs + '/' + cleanG.report.bridgedGaps);
+        check('stageG: report Cleanup removed blocks match the real removal report', !!flD.cleanup && !!flD.cleanup.removed && flD.cleanup.removed.blocks === ((remG.categories || {}).blocks || 0), 'report ' + (flD.cleanup && flD.cleanup.removed ? flD.cleanup.removed.blocks : '?') + ' vs removal ' + ((remG.categories || {}).blocks || 0));
+        var insG = (flD.unread || []).filter(function (u) { return u.type === 'INSERT'; })[0];
+        check('stageG: report Could-not-read names the skipped INSERT with its reason', !!insG && insG.count === (parsedG.skipped.INSERT || 0) && insG.reason.indexOf('Blocks') !== -1, JSON.stringify(insG) + ' vs skipped ' + JSON.stringify(parsedG.skipped));
+      }
+      var edD = renderNavG('app/project/:id/editor', idD);
+      check('stageG: editor shows the three import report boxes', edD.html.indexOf('data-import-box="found"') !== -1 && edD.html.indexOf('data-import-box="cleanup"') !== -1 && edD.html.indexOf('data-import-box="unread"') !== -1);
+      check('stageG: editor report names the imported file', edD.html.indexOf('sample-walls.dxf') !== -1);
+      var disBtn = edD.root.querySelector('[data-import-report-dismiss]');
+      check('stageG: import report has a Dismiss button', !!disBtn);
+      if (disBtn) {
+        disBtn.click();
+        var edD2 = renderNavG('app/project/:id/editor', idD);
+        check('stageG: dismissing the import report hides it', edD2.html.indexOf('data-import-report') === -1);
+      }
+      A2S.store.deleteProject(idD);
+    }
+    // G5 trial verdict at 200 mm, against an independent engine run.
+    if (trialVerdictG) {
+      var trialProj = JSON.parse(JSON.stringify(trialA));
+      trialProj.analysis.settings.slabThicknessMm = 200;
+      var run200 = runDesignG(trialProj);
+      var keyParts = (openedA ? openedA.key : 'slab:0:S2').split(':');
+      var slab200 = null;
+      (run200.design.slabs || []).forEach(function (m) { if (m.floorIndex === parseInt(keyParts[1], 10) && m.id === keyParts[2]) slab200 = m; });
+      check('stageG: trial verdict at 200 mm matches an independent engine run', !!slab200 && trialVerdictG.indexOf('200 mm thick') !== -1 && trialVerdictG.indexOf(slab200.design.worstRatio.toFixed(2)) !== -1, 'verdict ' + trialVerdictG.slice(0, 200) + ' vs ratio ' + (slab200 ? slab200.design.worstRatio.toFixed(2) : '?'));
+    } else {
+      check('stageG: trial verdict at 200 mm matches an independent engine run', false, 'no verdict captured');
+    }
+    // G5 Apply: the saved thickness is 200 mm, with an audit entry.
+    var savedB = A2S.store.getProject('p-stageG-apply');
+    check('stageG: trial Apply saves the 200 mm thickness', !!savedB && ((savedB.analysis || {}).settings || {}).slabThicknessMm === 200, 'got ' + (savedB ? JSON.stringify(((savedB.analysis || {}).settings || {}).slabThicknessMm) : '?'));
+    check('stageG: trial Apply is recorded in the audit trail', !!savedB && (savedB.audit || []).some(function (e) { return e.kind === 'settings' && e.text.indexOf('Slab thickness set to 200 mm') !== -1; }));
+    // G6 export: the card shows the download after the modal closes.
+    // (Read the progress element itself: the route root's innerHTML
+    // is the static render string and never reflects child updates.)
+    var progElG = exG.root.querySelector('[data-export-progress="ifc"]');
+    check('stageG: export card shows the downloaded file after the modal closes', !!progElG && progElG.innerHTML.indexOf('Downloaded') !== -1 && progElG.innerHTML.indexOf('-whole.ifc') !== -1, progElG ? progElG.innerHTML : '?');
+    var savedX = A2S.store.getProject('p-stageG-export');
+    check('stageG: export is recorded in the audit trail', !!savedX && (savedX.audit || []).some(function (e) { return e.kind === 'export' && e.text.indexOf('Exported IFC') !== -1; }));
+    // G7 transfer waitlist: stored as a review, gate still blocks.
+    var savedT = A2S.store.getProject('p-stageG-check-t');
+    var decT = savedT && savedT.analysis && savedT.analysis.transferProposal && savedT.analysis.transferProposal.decisions;
+    check('stageG: transfer waitlist is stored on the proposal decision', !!(decT && decT[tIdG] && decT[tIdG].reviewStatus === 'waitlisted'), JSON.stringify(decT && decT[tIdG]));
+    var issT2 = renderNavG('app/project/:id/issue', 'p-stageG-check-t');
+    check('stageG: waitlisted transfer still blocks the issue stamp (same gate)', issT2.html.indexOf('checker item(s) still open') !== -1 && !!issT2.root.querySelector('[data-wb-issue-stamp]') && issT2.root.querySelector('[data-wb-issue-stamp]').hasAttribute('disabled'));
+    check('stageG: waitlisted transfer shows the WAITLISTED badge', issT2.html.indexOf('WAITLISTED') !== -1);
+    // G7 member reject: B17 without a comment is refused (review
+    // unchanged, refusal toast names the missing reason); B3 with
+    // its pre-filled comment is stored as rejected.
+    var savedM = A2S.store.getProject('p-stageG-check-m');
+    var revM17 = savedM && (((savedM.analysis || {}).checkerReviews || {})['beam:0:B17']);
+    var revM3 = savedM && (((savedM.analysis || {}).checkerReviews || {})['beam:0:B3']);
+    check('stageG: member reject without a comment is refused', !!(revM17 && revM17.status === 'accepted') && issM.toasts.some(function (t) { return t.indexOf('reason') !== -1; }), 'review ' + JSON.stringify(revM17) + ' toasts ' + JSON.stringify(issM.toasts));
+    check('stageG: member reject with a comment is stored', !!(revM3 && revM3.status === 'rejected' && revM3.comment.indexOf('Width governs') !== -1), JSON.stringify(revM3));
+    check('stageG: member reject is recorded in the audit trail', !!savedM && (savedM.audit || []).some(function (e) { return e.kind === 'checker' && e.text.indexOf('rejected Beam B3') !== -1; }));
+    var issM2 = renderNavG('app/project/:id/issue', 'p-stageG-check-m');
+    check('stageG: rejected member blocks the issue stamp (same gate)', issM2.html.indexOf('checker item(s) still open') !== -1 && !!issM2.root.querySelector('[data-wb-issue-stamp]') && issM2.root.querySelector('[data-wb-issue-stamp]').hasAttribute('disabled'));
+    // G8 storey stack: the height edit and the added storey.
+    var savedS = A2S.store.getProject('p-stageG-storey');
+    var shbfG = savedS && ((savedS.analysis || {}).settings || {}).storeyHeightByFloor;
+    check('stageG: storey height edit saves the per-floor override', !!savedS && (shbfG || [])[1] === 3.2, 'got ' + JSON.stringify(shbfG));
+    check('stageG: storey height edit is recorded in the audit trail', !!savedS && (savedS.audit || []).some(function (e) { return e.kind === 'settings' && e.text.indexOf('set to 3.2 m') !== -1; }));
+    check('stageG: Add storey above adds a fourth floor', !!savedS && (savedS.storeys || []).length === 4, 'got ' + (savedS ? (savedS.storeys || []).length : '?'));
+    var newFloorG = savedS && (savedS.storeys || [])[3];
+    check('stageG: the added floor starts empty at the default height', !!newFloorG && (newFloorG.walls || []).length === 0 && (newFloorG.rooms || []).length === 0 && newFloorG.height === 3.0, JSON.stringify(newFloorG && { walls: (newFloorG.walls || []).length, rooms: (newFloorG.rooms || []).length, height: newFloorG.height }));
+    check('stageG: added storey is recorded in the audit trail', !!savedS && (savedS.audit || []).some(function (e) { return e.kind === 'model' && e.text.indexOf('Added storey') !== -1; }));
+    if (savedS) {
+      var edS2 = renderNavG('app/project/:id/editor', 'p-stageG-storey');
+      check('stageG: editor shows four floor tabs after adding a storey', edS2.root.querySelectorAll('button.a2s-tab[data-floor]').length === 4, 'got ' + edS2.root.querySelectorAll('button.a2s-tab[data-floor]').length);
+    }
+    ['p-stageG-flag', 'p-stageG-trial', 'p-stageG-apply', 'p-stageG-export', 'p-stageG-check-t', 'p-stageG-check-m', 'p-stageG-storey'].forEach(function (id) { A2S.store.deleteProject(id); });
+  };
+}
+
 // The export download above runs on a timer — wait for it before
 // the final tally, or the anchor check would run after the summary.
 setTimeout(function () {
+  // Stage G first: its deferred check deletes the Stage G test
+  // projects, whose audit entries would otherwise push Stage E's
+  // checker decision out of the dashboard feed's newest 10.
+  if (globalThis.__stageGCheck) globalThis.__stageGCheck();
   if (globalThis.__stageDCheck) globalThis.__stageDCheck();
   if (globalThis.__stageECheck) globalThis.__stageECheck();
   if (globalThis.__stageFCheck) globalThis.__stageFCheck();

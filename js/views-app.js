@@ -966,6 +966,44 @@
       // Stage D: the viewport tab row scrolls edge-to-edge on a phone.
       '.a2s-vp-tabs{margin-left:-16px;margin-right:-16px;padding-left:16px;padding-right:16px}' +
       '}' +
+      // Stage G — import steps + 3-box report, takedown chain, BBS
+      // chips, slab trial, export progress + stamp, check dock,
+      // storey stack. Every control is a 44px target; the report
+      // boxes stack and the chain wraps at phone width, and nothing
+      // here scrolls the page sideways.
+      '.a2s-import-steps{list-style:none;margin:8px 0;padding:0}' +
+      '.a2s-import-steps li{display:flex;gap:8px;align-items:baseline;padding:4px 0;font-size:13px}' +
+      '.a2s-import-steps li .a2s-step-mark{flex:0 0 20px;font-weight:700}' +
+      '.a2s-import-steps li[data-step-state="done"] .a2s-step-mark{color:#166534}' +
+      '.a2s-import-steps li[data-step-state="active"]{font-weight:700}' +
+      '.a2s-import-steps li[data-step-state="active"] .a2s-step-mark{color:#2563EB}' +
+      '.a2s-import-steps li[data-step-state="pending"]{color:#6B7280}' +
+      '.a2s-import-boxes{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}' +
+      '.a2s-import-box{border:1px solid #E5E7EB;border-radius:8px;padding:12px}' +
+      '.a2s-import-box h3{margin:0 0 8px;font-size:14px}' +
+      '.a2s-import-box ul{margin:0;padding-left:18px;font-size:13px}' +
+      '.a2s-chain{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch;margin:8px 0}' +
+      '.a2s-chain-step{flex:1 1 160px;min-height:44px;padding:10px 12px;border:1px solid #D1D5DB;border-radius:8px;background:#fff;color:#0F172A;font:inherit;font-size:13px;cursor:pointer;text-align:left}' +
+      '.a2s-chain-step:hover{border-color:#2563EB}' +
+      '.a2s-chain-step strong{display:block;font-size:13px}' +
+      '.a2s-chain-arrow{align-self:center;color:#6B7280;font-weight:700}' +
+      '.a2s-bbs-chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0}' +
+      '.a2s-chip{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:8px 14px;border:1px solid #D1D5DB;border-radius:999px;background:#F9FAFB;font-size:13px;white-space:nowrap}' +
+      '.a2s-chip strong{font-size:14px}' +
+      '.a2s-chip-total{background:#0F172A;color:#fff;border-color:#0F172A}' +
+      '.a2s-trial-select,.a2s-check-select{min-height:44px;padding:8px 10px;border:1px solid #D1D5DB;border-radius:8px;font:inherit;box-sizing:border-box}' +
+      '.a2s-trial-select{width:100%;max-width:320px}' +
+      '.a2s-check-select{width:100%}' +
+      '.a2s-check-comment{width:100%;min-height:44px;font:inherit;padding:8px;border:1px solid #D1D5DB;border-radius:8px;box-sizing:border-box}' +
+      '.a2s-check-row{display:block;padding:12px 0;border-top:1px solid #F3F4F6}' +
+      '.a2s-check-row:first-of-type{border-top:none}' +
+      '.a2s-export-progress{margin:8px 0 0}' +
+      '.a2s-export-progress progress{width:100%;height:8px}' +
+      '.a2s-stamp{font-size:13px;color:#475569;margin:8px 0 0}' +
+      '.a2s-storey-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 0;border-top:1px solid #F3F4F6}' +
+      '.a2s-storey-row:first-of-type{border-top:none}' +
+      '.a2s-storey-row input[type="number"]{min-height:44px;padding:8px 10px;border:1px solid #D1D5DB;border-radius:8px;font:inherit;box-sizing:border-box;width:110px}' +
+      '@media(max-width:760px){.a2s-import-boxes{grid-template-columns:1fr}.a2s-chain-step{flex:1 1 100%}.a2s-chain-arrow{transform:rotate(90deg)}}' +
       '@media print{.a2s-ribbon,.a2s-wb-tree,.a2s-wb-panel,.a2s-wb-cmd,.a2s-wb-status,.a2s-tree-pill,.a2s-wb-panel-fab,.a2s-wb-stepper,.a2s-vp-tabs{display:none!important}.a2s-wb-body{display:block}.a2s-wb-centre .a2s-wrap{max-width:none;padding:0}}';
     document.head.appendChild(s);
   }
@@ -1561,7 +1599,8 @@
     ];
     if (tab === 'Model') return [
       { label: 'Members', tools: [nav('Columns', P + 'columns'), nav('Beams', P + 'beams'), nav('Walls', P + 'editor'), nav('Slabs', P + 'slabs'), nav('Stairs', P + 'stairs')] },
-      { label: 'Drawing', tools: [nav('Grids', P + 'editor'), nav('Layers', P + 'editor')] }
+      // Stage G — the storey stack dock (heights + Add storey above).
+      { label: 'Drawing', tools: [nav('Grids', P + 'editor'), nav('Layers', P + 'editor'), act('Storey stack', 'storey-stack')] }
     ];
     if (tab === 'Loads') return [
       { label: 'BS 6399-1', tools: [act('Imposed', 'loads-inputs'), act('Finishes', 'loads-inputs'), act('Wall load', 'loads-inputs')] },
@@ -1671,6 +1710,8 @@
     (project.storeys || []).forEach(function (f, i) {
       html += '<button type="button" class="a2s-wb-tree-child" data-wb-floor="' + i + '"><span>' + esc(f.name || floorName(i)) + '</span><span class="a2s-wb-tree-count">' + esc(floorCount(i)) + '</span></button>';
     });
+    // Stage G — the storey stack dock: heights + Add storey above.
+    html += '<button type="button" class="a2s-wb-tree-child" data-wb-storey-stack><span>Storey stack…</span><span class="a2s-wb-tree-count">' + (project.storeys || []).length + ' floors</span></button>';
     html += childLink('Roof', P + 'roof', 'roof', '') + '</div>';
     // Model
     html += groupBtn('▣', 'Model', P + 'editor', 'model');
@@ -2493,9 +2534,7 @@
     var r = wbCheckerReviews(project)[key] || null;
     var h = '<div class="a2s-review" data-wb-review><h3 style="margin:12px 0 8px">Checker review</h3>';
     if (r) {
-      h += '<p>' + (r.status === 'accepted'
-        ? '<span class="a2s-verdict a2s-verdict-pass">✓ ACCEPTED</span>'
-        : '<span class="a2s-verdict a2s-verdict-fail">✗ REJECTED</span>') +
+      h += '<p>' + wbCheckStatusBadge(r.status) +
         ' by ' + esc(r.by || 'checker') + ' · ' + esc(wbAuditWhen(r.at)) +
         (r.comment ? ' — ' + esc(r.comment) : '') + '</p>';
     }
@@ -2534,15 +2573,11 @@
     if (btn) setBusy(btn, true, 'Saving…');
     setTimeout(function () {
       try {
-        project = wbFreshProject(project);
         var key = wbMemberKey(sel);
-        var reviews = wbCheckerReviews(project);
-        reviews[key] = { status: status, by: name, at: nowISO(), comment: comment };
-        project.analysis = project.analysis || {};
-        project.analysis.checkerReviews = reviews;
+        // Stage G — the panel and the check dock share one writer.
+        var err = wbWriteMemberReview(project, key, status, comment, name);
+        if (err) { toast(ctx, err); return; }
         var label = wbMemberLabel(key);
-        wbRecordAudit(project, 'checker', 'Checker ' + (status === 'accepted' ? 'accepted ' : 'rejected ') + label + (comment ? ' — ' + comment : ''));
-        saveProject(project);
         toast(ctx, 'Checker ' + status + ' ' + label + ' — recorded.');
         if (isFinite(sel.floorIndex)) wbState.pendingFloor = sel.floorIndex;
         var route = wbRouteFor(active);
@@ -2577,6 +2612,467 @@
       h += '<li data-audit-feed-item><strong>' + esc(wbAuditWhen(it.e.at)) + '</strong> — <a href="#/app/project/' + esc(it.project.id) + '/audit">' + esc(it.project.name) + '</a> — ' + esc(it.e.text || '') + ' <span class="a2s-muted">(' + esc(it.e.by || 'engineer') + ')</span></li>';
     });
     return h + '</ul></div>';
+  }
+
+  // ---- Stage G — check-dock writers + badges (shared by the
+  // properties panel and the Issue Report check dock) ----
+  // One checker decision on one member, written the same way from
+  // both places: the engineer-name gate, a rejection needs a
+  // comment, the decision is stored with the project and recorded
+  // in the audit trail. Statuses: accepted / under-review /
+  // waitlisted / rejected. Anything but accepted blocks the issue
+  // stamp through the SAME Stage D gate (checkerOpen counts every
+  // non-accepted status) — there is no parallel gate.
+  var WB_CHECK_STATUSES = ['accepted', 'under-review', 'waitlisted', 'rejected'];
+  var WB_CHECK_STATUS_WORDS = { accepted: 'Accepted', 'under-review': 'Under review', waitlisted: 'Waitlisted', rejected: 'Rejected' };
+  function wbCheckStatusBadge(status) {
+    if (status === 'accepted') return '<span class="a2s-verdict a2s-verdict-pass">✓ ACCEPTED</span>';
+    if (status === 'rejected') return '<span class="a2s-verdict a2s-verdict-fail">✗ REJECTED</span>';
+    if (status === 'under-review') return '<span class="a2s-verdict a2s-verdict-nogeo">UNDER REVIEW</span>';
+    if (status === 'waitlisted') return '<span class="a2s-verdict a2s-verdict-nogeo">WAITLISTED</span>';
+    return '<span class="a2s-verdict a2s-verdict-nogeo">AWAITING DECISION</span>';
+  }
+  // The core member-review write. Returns '' on success or the
+  // reason it refused (the caller shows it as a toast).
+  function wbWriteMemberReview(project, key, status, comment, name) {
+    if (!name) return 'Enter your name in Design settings first — every checker decision is recorded with your name.';
+    if (WB_CHECK_STATUSES.indexOf(status) === -1) return 'Unknown review status.';
+    if (status === 'rejected' && !(comment || '').trim()) return 'Give a reason for rejecting — the member stays blocked until it is fixed and accepted.';
+    project = wbFreshProject(project);
+    var reviews = wbCheckerReviews(project);
+    reviews[key] = { status: status, by: name, at: nowISO(), comment: (comment || '').trim() };
+    project.analysis = project.analysis || {};
+    project.analysis.checkerReviews = reviews;
+    wbRecordAudit(project, 'checker', 'Checker ' + (status === 'accepted' ? 'accepted ' : status === 'rejected' ? 'rejected ' : 'marked ' + status + ' ') + wbMemberLabel(key) + (comment ? ' — ' + comment : ''));
+    saveProject(project);
+    return '';
+  }
+  // The core transfer-point review write. The proposal itself only
+  // knows accepted / rejected / proposed (the engine rebuilds the
+  // points from the stored decisions), so Under review / Waitlisted
+  // keep the point proposed (awaiting decision) and record the
+  // checker's working status + comment on the stored decision — the
+  // gate reads it back, so the point still blocks exactly like any
+  // other unaccepted item. A rejection stores the comment as the
+  // reject reason, exactly like the proposal modal.
+  function wbWriteTransferReview(project, pointId, status, comment, name) {
+    if (!name) return 'Enter your name in Design settings first — every checker decision is recorded with your name.';
+    if (WB_CHECK_STATUSES.indexOf(status) === -1) return 'Unknown review status.';
+    if (status === 'rejected' && !(comment || '').trim()) return 'Give a reason for rejecting — the point stays blocked until it is fixed and accepted.';
+    project = wbFreshProject(project);
+    var tp = wbGetTransferProposal(project);
+    tp.decisions = tp.decisions || {};
+    var dec = tp.decisions[pointId] || {};
+    if (status === 'accepted') { dec.status = 'accepted'; delete dec.reviewStatus; dec.reason = ''; }
+    else if (status === 'rejected') { dec.status = 'rejected'; dec.reason = (comment || '').trim(); delete dec.reviewStatus; }
+    else { dec.status = 'proposed'; dec.reviewStatus = status; }
+    dec.by = name;
+    if (comment != null) dec.reviewComment = (comment || '').trim();
+    tp.decisions[pointId] = dec;
+    wbSaveTransferProposal(project, tp);
+    wbRecordAudit(project, 'checker', 'Checker ' + (status === 'accepted' ? 'accepted transfer point ' : status === 'rejected' ? 'rejected transfer point ' : 'marked transfer point ') + pointId + ' ' + status + (comment ? ' — ' + comment : ''));
+    saveProject(project);
+    return '';
+  }
+  // The display status of a transfer point on the checklist: the
+  // checker's working status when the point is still proposed, else
+  // the proposal's own status.
+  function wbTransferDisplayStatus(project, p) {
+    var dec = null;
+    try { dec = ((project.analysis || {}).transferProposal || {}).decisions || {}; dec = dec[p.id] || null; } catch (e) { dec = null; }
+    if (p.status === 'proposed' && dec && dec.reviewStatus) return dec.reviewStatus;
+    return p.status;
+  }
+  function wbTransferDisplayComment(project, p) {
+    var dec = null;
+    try { dec = ((project.analysis || {}).transferProposal || {}).decisions || {}; dec = dec[p.id] || null; } catch (e) { dec = null; }
+    if (p.status === 'rejected') return p.rejectReason || '';
+    if (dec && dec.reviewComment) return dec.reviewComment;
+    return '';
+  }
+
+  // ---- Stage G — Dashboard: "Shared with you" ----
+  // Projects shared with the user. There is no sharing mechanism
+  // in this version, so the section is an honest empty state unless
+  // a stored project actually carries sharedWithMe — never a fake
+  // project.
+  function wbSharedWithYouHTML(projects) {
+    var shared = (projects || []).filter(function (p) { return !!p.sharedWithMe; });
+    var h = '<h2 style="margin-top:24px">Shared with you</h2>';
+    if (!shared.length) return h + '<p class="a2s-muted">No projects have been shared with you yet. Sharing is not available in this version — projects you open live under My projects above.</p>';
+    h += '<div class="a2s-project-grid" style="margin-top:16px">';
+    shared.forEach(function (p) {
+      h += '<article class="a2s-card"><h2 style="margin:12px 0 4px;font-size:18px">' + esc(p.name) + '</h2>' +
+        '<p class="a2s-muted" style="margin:0 0 8px">' + esc(p.sharedBy ? ('Shared by ' + p.sharedBy) : 'Shared with you') + ' · ' + esc(storeyLabel(p)) + '</p>' +
+        '<div style="display:flex;flex-wrap:wrap;gap:8px"><a class="a2s-btn a2s-btn-primary" href="#/app/project/' + esc(p.id) + '/editor">Open editor</a></div></article>';
+    });
+    return h + '</div>';
+  }
+
+  // ---- Stage G — import progress steps + 3-box report ----
+  var WB_IMPORT_STEPS = ['Reading file', 'Parsing entities', 'Placing storeys', 'Cleaning geometry', 'Detecting rooms / columns / stairs'];
+  function wbSetImportStep(f, i, state) {
+    if (!f) return;
+    f.importSteps = f.importSteps || WB_IMPORT_STEPS.map(function () { return 'pending'; });
+    f.importSteps[i] = state;
+  }
+  function wbImportStepsHTML(f, idx) {
+    var steps = (f && f.importSteps) || WB_IMPORT_STEPS.map(function () { return 'pending'; });
+    var h = '<ol class="a2s-import-steps" data-import-steps="' + (idx == null ? '' : idx) + '" aria-label="Import progress">';
+    WB_IMPORT_STEPS.forEach(function (label, i) {
+      var st = steps[i] || 'pending';
+      var mark = st === 'done' ? '✓' : st === 'active' ? '…' : '·';
+      h += '<li data-step-state="' + st + '"><span class="a2s-step-mark" aria-hidden="true">' + mark + '</span><span>' + esc(label) + (st === 'active' ? ' — in progress' : st === 'pending' ? ' — waiting' : '') + '</span></li>';
+    });
+    return h + '</ol>';
+  }
+  // The reason a skipped entity type could not be read — the parser
+  // counts skipped entities by type, and these are the real reasons
+  // from the parser's own warnings, never invented per file.
+  function wbSkippedReason(type) {
+    if (type === 'INSERT') return 'Blocks / furniture / sanitary are not wall lines — not imported in v1';
+    if (type === 'DIMENSION') return 'Dimensions are annotations, not walls';
+    if (type === 'HATCH') return 'Hatches are fill, not walls';
+    if (type === 'ARC' || type === 'CIRCLE' || type === 'SPLINE' || type === 'ELLIPSE') return 'Curved entities are not wall lines in v1';
+    return 'Entity type not imported in v1';
+  }
+  // The 3-box import report, built from the real import/cleanup at
+  // Generate time: what the drawing held, what cleanup changed, and
+  // what could not be read — with the parser's own counts and
+  // reasons. Returns null for the sample path (no file was imported).
+  function wbBuildImportReport(floors, reuse, sampleId, project, layouts) {
+    if (sampleId) return null;
+    var out = { at: nowISO(), floors: [] };
+    (project.storeys || []).forEach(function (fl, i) {
+      var f = (floors || [])[i] || null;
+      var src = f;
+      if (i > 0 && reuse && reuse[i]) src = (floors || [])[0] || null;
+      if (!src || (!src.parsed && !src.applied)) return;
+      var rep = (src.cleanup && src.cleanup.report) || null;
+      var rem = (src.cleanup && src.cleanup.removal) || null;
+      var cat = rem ? rem.categories : null;
+      var parsed = src.parsed || null;
+      var skipped = (parsed && parsed.skipped) || {};
+      var unread = [];
+      Object.keys(skipped).forEach(function (k) {
+        if (skipped[k] > 0) unread.push({ type: k, count: skipped[k], reason: wbSkippedReason(k) });
+      });
+      // Malformed entities carry their own warning text (a LINE with
+      // no endpoints, a one-vertex polyline) — the per-type skip
+      // warnings are already counted above, so they are excluded
+      // here rather than double-counted.
+      var seenWarn = {};
+      (parsed && parsed.warnings || []).forEach(function (w) {
+        if (String(w).indexOf('Entity type "') === 0) return;
+        if (seenWarn[w]) return;
+        seenWarn[w] = true;
+        unread.push({ type: 'Malformed entity', count: 1, reason: String(w) });
+      });
+      var lay = (layouts || [])[i] || {};
+      var stats = lay.stats || { columns: 0, beams: 0 };
+      out.floors.push({
+        name: fl.name || floorName(i),
+        fileName: src.fileName || '',
+        reused: !!(i > 0 && reuse && reuse[i]),
+        found: {
+          walls: (fl.walls || []).length, rooms: (fl.rooms || []).length,
+          stairFlights: rep ? (rep.stairsKept || 0) : 0, stairTreads: rep ? (rep.stairTreads || 0) : 0,
+          roomLabels: rem ? (rem.keptRoomLabels || 0) : 0,
+          columns: stats.columns || 0, beams: stats.beams || 0
+        },
+        cleanup: rep ? {
+          inputWalls: rep.inputWalls || 0, outputWalls: rep.outputWalls || 0,
+          mergedPairs: rep.mergedPairs || 0, bridgedGaps: rep.bridgedGaps || 0,
+          removed: cat ? {
+            blocks: cat.blocks || 0, dimensions: cat.dimensions || 0, hatches: cat.hatches || 0,
+            curves: cat.curves || 0, otherEntities: cat.otherEntities || 0, annotations: cat.annotations || 0,
+            nonWallLines: cat.nonWallLines || 0
+          } : null
+        } : null,
+        unread: unread
+      });
+    });
+    return out.floors.length ? out : null;
+  }
+  // One floor's three boxes: Found on drawing / Cleanup — what
+  // changed / Could not read. Counts are the report's own — this
+  // renderer never computes a number.
+  function wbImportReportHTML(report) {
+    if (!report || !report.floors || !report.floors.length) return '';
+    var h = '<div class="a2s-card" data-import-report><h2 style="margin-top:0">Import report</h2>' +
+      '<p class="a2s-muted" style="font-size:13px">From the drawing file' + (report.at ? ' · ' + esc(String(report.at).slice(0, 10)) : '') + ' — every count below comes from the import and cleanup that just ran.</p>';
+    report.floors.forEach(function (fl) {
+      var f = fl.found, c = fl.cleanup;
+      var removedTotal = 0;
+      if (c && c.removed) Object.keys(c.removed).forEach(function (k) { removedTotal += c.removed[k] || 0; });
+      h += '<h3 style="margin:16px 0 8px">' + esc(fl.name) + (fl.fileName ? ' · ' + esc(fl.fileName) : '') + (fl.reused ? ' (same plan reused)' : '') + '</h3>' +
+        '<div class="a2s-import-boxes">' +
+        '<div class="a2s-import-box" data-import-box="found"><h3>Found on drawing</h3><ul>' +
+        '<li>' + f.walls + ' wall segments</li>' +
+        '<li>' + f.rooms + ' rooms</li>' +
+        '<li>' + f.stairFlights + ' stair flight(s) · ' + f.stairTreads + ' treads</li>' +
+        '<li>' + f.roomLabels + ' room label(s) kept</li>' +
+        '<li>' + f.columns + ' columns · ' + f.beams + ' beams placed</li>' +
+        '</ul></div>' +
+        '<div class="a2s-import-box" data-import-box="cleanup"><h3>Cleanup — what changed</h3>' +
+        (c
+          ? '<ul><li>' + c.inputWalls + ' wall segments in → ' + c.outputWalls + ' walls out</li>' +
+            '<li>' + c.mergedPairs + ' face pair(s) merged</li>' +
+            '<li>' + c.bridgedGaps + ' gap(s) bridged</li>' +
+            '<li>' + removedTotal + ' entit' + (removedCount(removedTotal)) + ' removed (blocks ' + c.removed.blocks + ' · dimensions ' + c.removed.dimensions + ' · hatches ' + c.removed.hatches + ' · curves ' + c.removed.curves + ' · other ' + c.removed.otherEntities + ' · annotations ' + c.removed.annotations + ' · non-wall lines ' + c.removed.nonWallLines + ')</li></ul>'
+          : '<p class="a2s-muted">No cleanup ran for this floor.</p>') +
+        '</div>' +
+        '<div class="a2s-import-box" data-import-box="unread"><h3>Could not read</h3>' +
+        (fl.unread.length
+          ? '<ul>' + fl.unread.map(function (u) { return '<li><strong>' + esc(u.type) + '</strong> × ' + u.count + ' — ' + esc(u.reason) + '</li>'; }).join('') + '</ul>'
+          : '<p class="a2s-muted">Nothing — every entity in the file was read.</p>') +
+        '</div></div>';
+    });
+    return h + '<p style="margin:12px 0 0"><button type="button" class="a2s-btn" data-import-report-dismiss>Dismiss this report</button></p></div>';
+    function removedCount(n) { return n === 1 ? 'y' : 'ies'; }
+  }
+
+  // ---- Stage G — takedown as a visual path chain ----
+  // One load path (slab → beam → column → footing) for one
+  // ground-floor column stack, from the real takedown data. The
+  // linkage is the engine's own: beams whose end lands within
+  // 0.06 m of the column (the engine's match tolerance), panels
+  // whose edges name those beams, the column's own accumulated
+  // takedown row, and the footing designed for that column. Every
+  // value is a traced takedown/design value — nothing is summed
+  // from a different source than the row that carries it.
+  function wbLoadPathChain(result, designRun, colId) {
+    if (!result || !result.perFloor || !result.perFloor.length) return null;
+    var ground = (result.perFloor[0] && result.perFloor[0].columns) || [];
+    if (!ground.length) return null;
+    var cols = ground.slice().sort(function (a, b) { return ((b.serviceLoad && b.serviceLoad.value) || 0) - ((a.serviceLoad && a.serviceLoad.value) || 0); });
+    var sel = null;
+    cols.forEach(function (c) { if (c.id === colId) sel = c; });
+    if (!sel) sel = cols[0];
+    function near(x1, y1, x2, y2) { return Math.hypot(x1 - x2, y1 - y2) <= 0.06; }
+    var panels = [], beams = [], slabArea = 0, slabService = 0, beamReaction = 0;
+    result.perFloor.forEach(function (fl, fi) {
+      var row = null;
+      (fl.columns || []).forEach(function (c) { if (near(c.x, c.y, sel.x, sel.y)) row = c; });
+      if (!row) return;
+      slabArea += (row.slabArea && row.slabArea.value) || 0;
+      var frame = [];
+      (fl.beams || []).forEach(function (b) {
+        var end = null;
+        if (near(b.x1, b.y1, row.x, row.y)) end = 'L';
+        else if (near(b.x2, b.y2, row.x, row.y)) end = 'R';
+        if (!end) return;
+        frame.push({ beam: b, end: end });
+        beamReaction += ((end === 'L' ? b.reactionLeft.service : b.reactionRight.service) || {}).value || 0;
+      });
+      var frameIds = {};
+      frame.forEach(function (fr) { frameIds[fr.beam.id] = true; beams.push({ floorIndex: fi, beam: fr.beam, end: fr.end }); });
+      (fl.panels || []).forEach(function (p) {
+        var feeds = (p.edges || []).some(function (e) { return e.beamId && frameIds[e.beamId]; });
+        if (!feeds) return;
+        panels.push({ floorIndex: fi, panel: p });
+        slabService += (p.loadService && p.loadService.value) || 0;
+      });
+    });
+    var footing = null, footingBlocked = '';
+    // The loads route passes the direct computeDesign result
+    // (footings at the top level); other callers pass the wrapped
+    // { design } run — read both forms, never invent a footing.
+    var footSrc = designRun && (designRun.footings || (designRun.design && designRun.design.footings));
+    if (footSrc && !footSrc.blocked) {
+      (footSrc.footings || []).forEach(function (f) { if (f.id === sel.id) footing = f; });
+    } else if (footSrc && footSrc.blocked) {
+      footingBlocked = footSrc.blockedReason || 'footing design is blocked';
+    }
+    return {
+      cols: cols, sel: sel, panels: panels, beams: beams,
+      slabArea: Math.round(slabArea * 100) / 100, slabService: Math.round(slabService * 100) / 100,
+      beamReaction: Math.round(beamReaction * 100) / 100,
+      footing: footing, footingBlocked: footingBlocked
+    };
+  }
+  function wbLoadPathChainHTML(result, designRun, colId, AN) {
+    var chain = wbLoadPathChain(result, designRun, colId);
+    if (!chain) return '';
+    var sel = chain.sel;
+    function stepBtn(kind, fi, id, title, lines) {
+      return '<button type="button" class="a2s-chain-step" data-chain-step="' + kind + ':' + fi + ':' + esc(id) + '"><strong>' + esc(title) + '</strong>' + lines.map(function (l) { return '<span>' + esc(l) + '</span>'; }).join('<br>') + '<br><span class="a2s-muted">Tap for the member →</span></button>';
+    }
+    function stepPlain(title, lines) {
+      return '<span class="a2s-chain-step" aria-disabled="true"><strong>' + esc(title) + '</strong>' + lines.map(function (l) { return '<span>' + esc(l) + '</span>'; }).join('<br>') + '</span>';
+    }
+    var h = '<div class="a2s-card" data-load-path><h2 style="margin-top:0">Load path — slab → beam → column → footing</h2>' +
+      '<p class="a2s-muted" style="font-size:13px">One column stack, read top to bottom. Pick a ground-floor column — worst service load first — and the chain shows what actually carries its load. Tap any step to open that member.</p>' +
+      '<p style="margin:8px 0"><label>Column stack <select class="a2s-trial-select" data-load-path>' +
+      chain.cols.map(function (c) {
+        return '<option value="' + esc(c.id) + '"' + (c.id === sel.id ? ' selected' : '') + '>' + esc(c.id) + ' — service ' + fmtNum((c.serviceLoad && c.serviceLoad.value) || 0, 1) + ' kN</option>';
+      }).join('') + '</select></label></p>' +
+      '<div class="a2s-chain">';
+    // Slab step — the panels feeding this stack's beams.
+    if (chain.panels.length) {
+      var firstP = chain.panels[0];
+      h += stepBtn('panel', firstP.floorIndex, firstP.panel.id, 'Slab — ' + chain.panels.length + ' panel(s)', [fmtNum(chain.slabArea, 2) + ' m² carried', fmtNum(chain.slabService, 1) + ' kN service into the beams']);
+    } else {
+      h += stepPlain('Slab — no panels', ['No slab panel feeds this column', 'load arrives as wall / self-weight only']);
+    }
+    h += '<span class="a2s-chain-arrow" aria-hidden="true">→</span>';
+    // Beam step — the beams framing into this stack.
+    if (chain.beams.length) {
+      var firstB = chain.beams[0];
+      h += stepBtn('beam', firstB.floorIndex, firstB.beam.id, 'Beam — ' + chain.beams.length + ' beam(s) into the stack', [chain.beams.map(function (b) { return b.beam.id; }).slice(0, 4).join(', ') + (chain.beams.length > 4 ? '…' : ''), fmtNum(chain.beamReaction, 1) + ' kN end reactions (service)']);
+    } else {
+      h += stepPlain('Beam — none', ['No beam frames into this column']);
+    }
+    h += '<span class="a2s-chain-arrow" aria-hidden="true">→</span>';
+    // Column step — the stack's own accumulated row.
+    h += stepBtn('column', 0, sel.id, 'Column ' + sel.id, ['service ' + AN.renderTraced(sel.serviceLoad), 'ultimate (reduced) ' + AN.renderTraced(sel.ultimateLoadReduced)]);
+    h += '<span class="a2s-chain-arrow" aria-hidden="true">→</span>';
+    // Footing step — the pad designed for this column.
+    if (chain.footing) {
+      var f = chain.footing;
+      h += stepBtn('footing', 0, f.id, 'Footing ' + f.id, [f.L + ' × ' + f.B + ' × ' + f.h + ' mm pad', 'bearing ' + fmtNum(f.bearingMax, 1) + ' / ' + fmtNum(f.bearingAllowable, 1) + ' kN/m²' + (f.pass ? ' · passes' : ' · FAILS')]);
+    } else {
+      h += stepPlain('Footing — not designed', [chain.footingBlocked ? chain.footingBlocked : 'No footing designed for this column yet']);
+    }
+    h += '</div>';
+    // SLS + ULS build-up beside the chain, from the same row.
+    h += '<dl class="a2s-kv">' +
+      '<div><dt>SLS — service load</dt><dd>' + esc(AN.renderTraced(sel.serviceLoad)) + '</dd></div>' +
+      '<div><dt>ULS — ultimate (reduced)</dt><dd>' + esc(AN.renderTraced(sel.ultimateLoadReduced)) + '</dd></div>' +
+      '<div><dt>Build-up</dt><dd>beam reactions ' + esc(AN.renderTraced(sel.beamReactionService)) + ' + wall ' + esc(AN.renderTraced(sel.wallLoad)) + ' + self-weight ' + esc(AN.renderTraced(sel.selfWeight)) + '</dd></div>' +
+      '</dl>' +
+      '<p class="a2s-formula">' + esc(AN.traceLine(sel.serviceLoad)) + '</p>' +
+      '<p class="a2s-formula">' + esc(AN.traceLine(sel.ultimateLoadReduced)) + '</p></div>';
+    return h;
+  }
+
+  // ---- Stage G — export stamp line ----
+  // The provenance every export carries: project · date · code ·
+  // engineer. The date is the export date (today), the code is the
+  // design code in force, the engineer is the name in Design
+  // settings — "not named yet" when it is missing, never invented.
+  function wbExportStampLine(project) {
+    var prefs = null;
+    try { prefs = normPrefs(project.prefs); } catch (e) { prefs = {}; }
+    var name = wbEngineerName(project);
+    return 'Stamp: ' + project.name + ' · ' + new Date().toISOString().slice(0, 10) + ' · ' + (prefs.code || 'BS 8110') + ' · ' + (name || 'engineer not named yet');
+  }
+
+  // ---- Stage G — storey stack dock ----
+  // The storey stack: every floor with its resolved height (and
+  // where that height came from), inline height editing, and "Add
+  // storey above". Editing a height writes the same Loads-page
+  // per-floor override (storeyHeightByFloor) and re-runs the model
+  // the same way — no silent bypass, no invented geometry. Adding
+  // a storey creates an empty floor above at the project's default
+  // height; the engineer chooses what to copy (walls + rooms from
+  // one floor, or nothing) — members are never copied silently.
+  // An imported (Phase G) model cannot gain a storey this way: its
+  // layouts are the imported members, so Add is refused plainly.
+  function openStoreyStackModal(project, ctx, active) {
+    var AN = A2S.analysis;
+    var layouts = null;
+    try { layouts = computeLayouts(project); } catch (e) { layouts = []; }
+    function bodyHTML() {
+      var s = loadsSettings(project);
+      var imported = !!(project.importedLayouts && project.importedLayouts.length);
+      var h = '<p class="a2s-muted" style="font-size:13px">Floors from the ground up. A height is the resolved height — per-floor entry beats the project height, which beats the floor\u2019s own height, with the 3.0 m standard as the fallback. Editing a height re-runs the model exactly like the Loads page.</p>';
+      (project.storeys || []).forEach(function (f, i) {
+        var info = (AN && AN.storeyHeightInfo) ? AN.storeyHeightInfo(s, f, i) : { height: (typeof f.height === 'number' ? f.height : 3.0), source: 'floor' };
+        var lay = (layouts || [])[i] || {};
+        var st = lay.stats || { columns: 0, beams: 0 };
+        var srcWord = info.source === 'per-floor' ? 'entered for this floor' : info.source === 'project' ? 'project height' : info.source === 'floor' ? 'floor\u2019s own height' : '3.0 m standard';
+        h += '<div class="a2s-storey-row" data-storey-row="' + i + '"><span style="flex:1;min-width:140px"><strong>' + esc(f.name || floorName(i)) + '</strong><br><span class="a2s-muted">' + (st.columns || 0) + ' columns · ' + (st.beams || 0) + ' beams · ' + ((f.rooms || []).length) + ' rooms · ' + srcWord + '</span></span>' +
+          '<label>Height (m) <input type="number" data-storey-height="' + i + '" value="' + info.height + '" step="0.1" min="0.5" inputmode="decimal" aria-label="Height of ' + esc(f.name || floorName(i)) + ' in metres"></label></div>';
+      });
+      h += '<p class="a2s-muted" data-storey-status style="font-size:13px"></p>';
+      if (imported) {
+        h += '<p class="a2s-warn">This project was imported as a model (Phase G) — its layouts are the imported members, so a storey cannot be added here. Import the extra floor instead.</p>';
+      } else {
+        h += '<div class="a2s-fix-row"><label>Copy from <select class="a2s-trial-select" data-storey-copy style="max-width:220px"><option value="">Empty floor — copy nothing</option>' +
+          (project.storeys || []).map(function (f, i) { return '<option value="' + i + '">Walls + rooms from ' + esc(f.name || floorName(i)) + '</option>'; }).join('') + '</select></label>' +
+          '<button type="button" class="a2s-btn a2s-btn-primary" data-storey-add>Add storey above</button></div>';
+      }
+      return h;
+    }
+    function refreshBehind() {
+      var route = wbRouteFor(active);
+      go(ctx, '#/app/project/' + project.id + '/' + route);
+    }
+    openA2sModal({
+      title: 'Storey stack — ' + project.name,
+      wide: true,
+      bodyHTML: '<div data-storey-body>' + bodyHTML() + '</div>',
+      actions: [{ label: 'Close', kind: 'primary' }],
+      onOpen: function (sheet, close) {
+        function paint() {
+          var host = sheet.querySelector('[data-storey-body]');
+          if (!host) return;
+          host.innerHTML = bodyHTML();
+          bindBody(host);
+        }
+        function bindBody(scope) {
+          (scope.querySelectorAll ? scope.querySelectorAll('[data-storey-height]') : []).forEach(function (el) {
+            el.addEventListener('change', function () {
+              if (wbCheckerBlocksEdit(ctx)) { paint(); return; }
+              var i = parseInt(el.getAttribute('data-storey-height'), 10);
+              var v = parseFloat(el.value);
+              if (!isFinite(v) || v <= 0) { toast(ctx, 'Enter a height above 0 m.'); paint(); return; }
+              var statusEl = sheet.querySelector('[data-storey-status]');
+              if (statusEl) statusEl.textContent = 'Saving the new height and re-running…';
+              setTimeout(function () {
+                try {
+                  project = wbFreshProject(project);
+                  var s2 = loadsSettings(project);
+                  var arr = (s2.storeyHeightByFloor || []).slice();
+                  while (arr.length < project.storeys.length) arr.push(null);
+                  arr[i] = v;
+                  s2.storeyHeightByFloor = arr;
+                  saveLoadsSettings(project, s2);
+                  wbRecordAudit(project, 'settings', 'Storey height of ' + (project.storeys[i].name || floorName(i)) + ' set to ' + v + ' m');
+                  saveProject(project);
+                  toast(ctx, 'Height saved — the model re-ran at ' + v + ' m.');
+                  paint();
+                  refreshBehind();
+                } catch (e) { toast(ctx, 'Could not save the height: ' + e.message); paint(); }
+              }, 60);
+            });
+          });
+          var addBtn = scope.querySelector ? scope.querySelector('[data-storey-add]') : null;
+          if (addBtn) addBtn.addEventListener('click', function () {
+            if (wbCheckerBlocksEdit(ctx)) return;
+            var copySel = scope.querySelector('[data-storey-copy]');
+            var copyIdx = copySel && copySel.value !== '' ? parseInt(copySel.value, 10) : null;
+            setBusy(addBtn, true, 'Adding…');
+            setTimeout(function () {
+              try {
+                project = wbFreshProject(project);
+                var s3 = loadsSettings(project);
+                var defH = (s3 && s3.storeyHeightM) || 3.0;
+                var n = project.storeys.length;
+                var nf = { name: floorName(n), level: n, height: defH, walls: [], rooms: [], stairs: [] };
+                var note = 'empty';
+                if (copyIdx != null && project.storeys[copyIdx]) {
+                  var srcF = project.storeys[copyIdx];
+                  nf.walls = clone(srcF.walls || []);
+                  nf.rooms = clone(srcF.rooms || []);
+                  note = 'walls + rooms copied from ' + (srcF.name || floorName(copyIdx));
+                }
+                project.storeys.push(nf);
+                wbRecordAudit(project, 'model', 'Added storey ' + nf.name + ' above (' + note + ') at ' + defH + ' m');
+                saveProject(project);
+                toast(ctx, 'Storey ' + nf.name + ' added (' + note + ').');
+                paint();
+                refreshBehind();
+              } catch (e) { toast(ctx, 'Could not add the storey: ' + e.message); }
+              setBusy(addBtn, false);
+            }, 60);
+          });
+        }
+        var host = sheet.querySelector('[data-storey-body]');
+        if (host) bindBody(host);
+      }
+    });
   }
 
   // ---- Stage D — pre-submission gate ("Issue Report") ----
@@ -2710,9 +3206,15 @@
     // a decision, or rejected (the load stays unresolved).
     if (tp && tp.points) {
       tp.points.forEach(function (p) {
+        // Stage G — the checker's working status (under review /
+        // waitlisted) and comment live on the stored decision; the
+        // gate reads them back so the point still blocks exactly
+        // like any other unaccepted item.
+        var dispStatus = wbTransferDisplayStatus(project, p);
+        var dispReason = wbTransferDisplayComment(project, p);
         gate.checker.push({
           id: p.id, kind: 'transfer', label: 'Transfer point ' + p.id + ' — new column ' + p.colId + ' under ' + (p.sourceColId || p.source || '') + ' · service ' + fmtNum(p.serviceN, 1) + ' kN',
-          status: p.status, by: p.decidedBy || '', reason: p.rejectReason || ''
+          status: dispStatus, by: p.decidedBy || '', reason: dispReason
         });
       });
     }
@@ -3532,6 +4034,9 @@
           go(ctx, '#/app/project/' + project.id + '/loads');
         } else if (act === 'design-conditions') {
           openConditionsModal(project, ctx, active);
+        } else if (act === 'storey-stack') {
+          // Stage G — the storey stack dock (heights + Add storey).
+          openStoreyStackModal(project, ctx, active);
         } else if (act === 'paper-light') {
           wbToggleLightPaper(project, active, ctx, b);
         } else if (act && act.indexOf('frame-view:') === 0) {
@@ -3690,6 +4195,12 @@
         b.textContent = !open ? '▾' : '▸';
         var kids = rootEl.querySelector('[data-wb-tree-children="' + key + '"]');
         if (kids) { if (!open) kids.removeAttribute('hidden'); else kids.setAttribute('hidden', ''); }
+      });
+    });
+    rootEl.querySelectorAll('[data-wb-storey-stack]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        // Stage G — the storey stack dock, from the tree.
+        openStoreyStackModal(project, ctx, active);
       });
     });
     rootEl.querySelectorAll('[data-wb-floor]').forEach(function (b) {
@@ -3986,6 +4497,10 @@
     html += '<div class="a2s-project-grid" style="margin-top:16px">';
     userProjects.forEach(function (p) { html += projectCardHTML(p); });
     html += '</div>' +
+      // Stage G — "Shared with you": projects shared with the user
+      // (none in this version — the section says so plainly rather
+      // than inventing a project).
+      wbSharedWithYouHTML(projects) +
       // Stage E — Recent activity: the newest real events across
       // the user's own projects, each linking to that project's
       // audit trail.
@@ -4294,6 +4809,8 @@
       var f = state.floors[idx];
       if (!f) return;
       if (!A2S.cleanup || !A2S.cleanup.cleanupWalls) { f.cleanup = null; return; }
+      // Stage G — Cleaning geometry is step 4 of the import flow.
+      wbSetImportStep(f, 3, 'active');
       try {
         var walls, texts, parsedForReport;
         if (f.kind === 'dwg') {
@@ -4319,8 +4836,10 @@
           walls: result.walls, stairs: result.stairs, roomLabels: result.roomLabels || [],
           report: result.report, removal: removal, confirmed: false, layer: f.layer || null
         };
+        wbSetImportStep(f, 3, 'done');
       } catch (e) {
         f.cleanup = null;
+        wbSetImportStep(f, 3, 'pending');
         f.error = 'Cleanup failed for ' + floorName(idx) + ': ' + e.message;
       }
     }
@@ -4376,7 +4895,12 @@
         texts = f.parsed.texts || [];
       }
       if (!walls || !walls.length) return [];
-      try { f.labelRooms = deriveRooms(walls, texts); } catch (e) { f.labelRooms = []; }
+      try {
+        f.labelRooms = deriveRooms(walls, texts);
+        // Stage G — rooms are detected: step 5 of the import flow
+        // is under way (columns and stairs finish at Generate).
+        wbSetImportStep(f, 4, 'active');
+      } catch (e) { f.labelRooms = []; }
       return f.labelRooms;
     }
 
@@ -4534,7 +5058,14 @@
             (f ? '<strong>' + esc(f.fileName) + '</strong><br><span class="a2s-muted">' + (f.kind === 'dwg' ? 'DWG — converted in your browser' : ((f.parsed && f.parsed.walls) ? f.parsed.walls.length : 0) + ' wall segments found') + '</span>'
               : 'Drop a .dxf or .dwg file here, or click to choose one') +
             '</div><input type="file" accept=".dxf,.dwg" data-file="' + i + '" hidden>' +
-            '<p class="a2s-std">Your file never leaves this device — .dwg files are converted in your browser, nothing is uploaded. 50 MB limit.</p>';
+            '<p class="a2s-std">Your file never leaves this device — .dwg files are converted in your browser, nothing is uploaded. 50 MB limit.</p>' +
+            // Stage G — the import flow as progress steps: Reading
+            // file → Parsing entities → Placing storeys → Cleaning
+            // geometry → Detecting rooms / columns / stairs. The
+            // steps are real stages of this floor's import, not a
+            // decoration — each one flips to done when its work
+            // actually runs (steps 3 and 5 finish at Generate).
+            wbImportStepsHTML(f || null, i);
           if (f && f.converting) html += '<div class="a2s-info" data-dwg-progress="' + i + '" role="status">' + esc(f.progress || 'Converting…') + '</div>';
           if (f && f.error) html += '<div class="a2s-warn">' + esc(f.error) + '</div>';
           if (f && f.kind === 'dwg' && f.session && !f.applied) html += dwgPickerHTML(i, f);
@@ -4767,17 +5298,28 @@
         }
       }
       var reader = new FileReader();
+      // Stage G — import step 1 (Reading file) starts now; the
+      // entry exists before the read so the steps list can show it.
+      state.floors[idx] = { fileName: file.name, parsed: null, layer: '' };
+      wbSetImportStep(state.floors[idx], 0, 'active');
+      render();
       reader.onload = function () {
         try {
           if (!A2S.dxf || !A2S.dxf.parseDXF) throw new Error('The DXF parser is not loaded.');
+          // Stage G — import steps 1 and 2: the file was read, the
+          // entities are being parsed now.
+          var entry = state.floors[idx] || { fileName: file.name };
+          wbSetImportStep(entry, 0, 'done');
+          wbSetImportStep(entry, 1, 'active');
           var parsed = A2S.dxf.parseDXF(String(reader.result));
           var warns = (parsed.warnings || []).join(' ');
           state.floors[idx] = {
             fileName: file.name, parsed: parsed,
             layer: defaultWallLayer(parsed),
-            error: warns
+            error: warns, importSteps: entry.importSteps
           };
           state.sampleId = null;
+          wbSetImportStep(state.floors[idx], 1, 'done');
           runCleanupForFloor(idx);
         } catch (e) {
           state.floors[idx] = { fileName: file.name, parsed: null, layer: '', error: 'Could not parse ' + file.name + ': ' + e.message };
@@ -4807,11 +5349,17 @@
       }
       freeDwgSession(state.floors[idx]);
       state.floors[idx] = { fileName: file.name, kind: 'dwg', converting: true, progress: 'Loading the converter…' };
+      // Stage G — import step 1 (Reading file) is done once the
+      // bytes are read; step 2 (Parsing entities) runs while the
+      // converter works.
+      wbSetImportStep(state.floors[idx], 0, 'active');
       state.sampleId = null;
       render();
       var reader = new FileReader();
       reader.onload = function () {
         var bytes = new Uint8Array(reader.result);
+        wbSetImportStep(state.floors[idx], 0, 'done');
+        wbSetImportStep(state.floors[idx], 1, 'active');
         A2S.dwg.convertDwgBytes(bytes, function (stage, detail) {
           var f = state.floors[idx];
           if (f) {
@@ -4836,6 +5384,10 @@
             parsed: session.parsed,
             error: (session.warnings || []).join(' ')
           };
+          // Stage G — the conversion is step 2 (Parsing entities):
+          // the steps survive the entry being replaced.
+          wbSetImportStep(state.floors[idx], 0, 'done');
+          wbSetImportStep(state.floors[idx], 1, 'done');
           render();
           toast(ctx, 'DWG converted — pick the wall layers and the view for ' + floorName(idx) + '.');
         }).catch(function (err) {
@@ -4952,6 +5504,12 @@
       errEl.hidden = true;
       btn.disabled = true;
       btn.textContent = 'Generating…';
+      // Stage G — Generate runs behind a progress modal that names
+      // each real stage (Placing storeys → Detecting rooms /
+      // columns / stairs), and the import report (Found / Cleanup /
+      // Could not read) is built from the real import and stored on
+      // the project, so the Editor can show it.
+      var prog = openProgressModal({ title: 'Generating layout', status: 'Placing storeys…' });
       setTimeout(function () {
         try {
           for (var i = 0; i < floorCountForStoreys(state.storeys); i++) {
@@ -4975,8 +5533,18 @@
             }
           }
           var project = buildProject();
+          // Import step 3 (Placing storeys) is done: the floors
+          // exist now.
+          (state.floors || []).forEach(function (f) { wbSetImportStep(f, 2, 'done'); });
+          prog.setStatus('Detecting rooms, columns and stairs…');
           // Run the engine once now so a broken plan fails here, next to the problem.
           var lays0 = computeLayouts(project);
+          // Import step 5 (Detecting rooms / columns / stairs) is
+          // done: the layout holds the real columns and beams.
+          (state.floors || []).forEach(function (f) { wbSetImportStep(f, 4, 'done'); });
+          prog.setStatus('Writing the import report…');
+          var report = wbBuildImportReport(state.floors, state.reuse, state.sampleId, project, lays0);
+          if (report) project.importReport = report;
           // Stage E — the audit trail starts here, with the real
           // events: the import (what file, what was found) and the
           // frame generation (real column/beam counts). Never
@@ -5001,9 +5569,11 @@
           })();
           storeAPI().saveProject(project);
           for (var j = 0; j < state.floors.length; j++) freeDwgSession(state.floors[j]);
+          prog.close();
           toast(ctx, 'Project created — layout generated.');
           go(ctx, '#/app/project/' + project.id + '/editor');
         } catch (err) {
+          prog.close();
           btn.disabled = false;
           btn.textContent = 'Generate layout';
           errEl.textContent = err.message;
@@ -5401,6 +5971,10 @@
         '<h1>' + esc(project.name) + ' <span class="a2s-badge a2s-badge-' + esc(project.status || 'Draft') + '">' + esc(project.status || 'Draft') + '</span></h1>' +
         warningsBanner(project.prefs) +
         (state.loadError ? '<div class="a2s-error">' + esc(state.loadError) + '</div>' : '') +
+        // Stage G — the import report (Found / Cleanup / Could not
+        // read) from the import that created this project, shown
+        // once until dismissed.
+        (project.importReport && !project.importReportDismissed ? wbImportReportHTML(project.importReport) : '') +
         // Stage D — viewport tabs: 2D Plan / 3D Frame / Footings /
         // Roof Truss in the same workspace. The plan below is the
         // 2D Plan tab; the other tabs open the same workspace on
@@ -5505,6 +6079,15 @@
           wbState.selection = null;
           state.highlightNew = false;
           wbState.drawTool = 'select';
+          render();
+        });
+      });
+      // Stage G — dismiss the import report (stored, so it stays
+      // dismissed on reload).
+      rootEl.querySelectorAll('[data-import-report-dismiss]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          project.importReportDismissed = true;
+          try { storeAPI().saveProject(project); } catch (e) { /* dismissal is best-effort */ }
           render();
         });
       });
@@ -6153,21 +6736,37 @@
     });
     html += '</div>';
 
-    // Reviewer checklist — the transfer proposal's per-point statuses.
-    html += '<div class="a2s-card"><h2 style="margin-top:0">Reviewer checklist (' + gate.checker.length + ')</h2>';
+    // Reviewer checklist — the transfer proposal's per-point statuses
+    // plus the per-member checker reviews. Stage G — the check dock:
+    // every item carries its own status dropdown (Accepted / Under
+    // review / Waitlisted / Rejected), the checker comment, and a
+    // "Respond & fix" button that jumps to the member. The dropdown
+    // writes the real checker review through the same writer the
+    // properties panel uses (member reviews) or the transfer
+    // proposal's own decisions (transfer points) — and a rejected
+    // item blocks the stamp through the SAME Stage D gate.
+    html += '<div class="a2s-card"><h2 style="margin-top:0">Reviewer checklist (' + gate.checker.length + ')</h2>' +
+      '<p class="a2s-muted" style="font-size:13px">Set each item\u2019s status — a rejection needs a comment, and anything but Accepted blocks the issue stamp. The status is recorded with your name from Design settings.</p>';
     if (!gate.checker.length) html += '<p>No items awaiting review — there is no transfer proposal on this project, so every transfer load already has a path to the footings.</p>';
     gate.checker.forEach(function (c) {
-      var st = c.status === 'accepted' ? '<span class="a2s-verdict a2s-verdict-pass">✓ ACCEPTED</span>'
-        : c.status === 'rejected' ? '<span class="a2s-verdict a2s-verdict-fail">✗ REJECTED</span>'
-        : '<span class="a2s-verdict a2s-verdict-nogeo">AWAITING DECISION</span>';
-      html += '<div class="a2s-issue-row"><span class="a2s-issue-id">' + esc(c.id) + '</span>' +
-        '<span class="a2s-issue-why">' + esc(c.label) + '</span>' + st +
+      var cur = WB_CHECK_STATUSES.indexOf(c.status) !== -1 ? c.status : '';
+      var opts = '<option value=""' + (cur === '' ? ' selected' : '') + '>Choose status…</option>' +
+        WB_CHECK_STATUSES.map(function (s) {
+          return '<option value="' + s + '"' + (s === cur ? ' selected' : '') + '>' + WB_CHECK_STATUS_WORDS[s] + '</option>';
+        }).join('');
+      html += '<div class="a2s-check-row" data-check-row data-check-kind="' + esc(c.kind) + '" data-check-id="' + esc(c.id) + '">' +
+        '<div class="a2s-issue-row"><span class="a2s-issue-id">' + esc(c.id) + '</span>' +
+        '<span class="a2s-issue-why">' + esc(c.label) + '</span>' + wbCheckStatusBadge(c.status) +
         (c.by ? '<span class="a2s-muted">by ' + esc(c.by) + '</span>' : '') +
-        (c.reason ? '<span class="a2s-muted">— ' + esc(c.reason) + '</span>' : '') +
-        // Stage E — a member review opens that member (same
-        // data-issue-open path as a critical row).
-        (c.memberKey ? '<button type="button" class="a2s-btn" data-issue-open="' + esc(c.route + '|' + c.memberKey) + '">Open →</button>' : '') +
-        '</div>';
+        (c.reason ? '<span class="a2s-muted">— ' + esc(c.reason) + '</span>' : '') + '</div>' +
+        '<p style="margin:8px 0"><label>Status<br><select class="a2s-check-select" data-check-status aria-label="Review status for ' + esc(c.id) + '">' + opts + '</select></label></p>' +
+        '<p style="margin:8px 0"><label>Checker comment<br><textarea class="a2s-check-comment" data-check-comment rows="2" placeholder="What did you check? A rejection needs a reason.">' + esc(c.reason || '') + '</textarea></label></p>' +
+        '<p style="margin:8px 0;display:flex;flex-wrap:wrap;gap:8px">' +
+        (c.memberKey
+          ? '<button type="button" class="a2s-btn a2s-btn-primary" data-issue-open="' + esc(c.route + '|' + c.memberKey) + '">Respond &amp; fix →</button>'
+          : '<button type="button" class="a2s-btn a2s-btn-primary" data-check-respond="' + esc(c.id) + '">Respond &amp; fix →</button>') +
+        '</p>' +
+        '<p class="a2s-muted" data-check-status-line style="font-size:13px"></p></div>';
     });
     // Stage E — the transfer-proposal button only when a transfer
     // item is actually on the checklist (a member-only checklist
@@ -6194,6 +6793,68 @@
           wbState.selection = { kind: mp[0], floorIndex: parseInt(mp[1], 10) || 0, id: mp.slice(2).join(':') };
         }
         go(ctx, '#/app/project/' + project.id + '/' + route);
+      });
+    });
+    // Stage G — the check dock: the dropdown writes the real
+    // checker review (same writers as the properties panel), the
+    // comment saves with the current status, and "Respond & fix"
+    // on a transfer point opens the proposal on the Footings page.
+    function checkRowOf(el) {
+      var n = el;
+      while (n && !(n.getAttribute && n.getAttribute('data-check-row') !== null)) n = n.parentNode;
+      return n;
+    }
+    function writeCheckRow(row, status, btn) {
+      if (!row) return;
+      var kind = row.getAttribute('data-check-kind');
+      var id = row.getAttribute('data-check-id');
+      var commentEl = row.querySelector('[data-check-comment]');
+      var comment = commentEl ? (commentEl.value || '') : '';
+      var lineEl = row.querySelector('[data-check-status-line]');
+      var name = wbEngineerName(project);
+      var sel = row.querySelector('[data-check-status]');
+      var prev = sel ? sel.getAttribute('data-prev') : '';
+      if (lineEl) lineEl.textContent = 'Saving the review…';
+      // The select is disabled directly — setBusy would replace
+      // its options with a spinner label.
+      if (sel) sel.disabled = true;
+      setTimeout(function () {
+        var err = '';
+        try {
+          if (kind === 'transfer') err = wbWriteTransferReview(project, id, status, comment, name);
+          else err = wbWriteMemberReview(project, id, status, comment, name);
+        } catch (e) { err = e.message; }
+        if (err) {
+          toast(ctx, err);
+          if (lineEl) lineEl.textContent = err;
+          if (sel) { sel.value = prev || ''; sel.disabled = false; }
+          if (btn) setBusy(btn, false);
+          return;
+        }
+        toast(ctx, 'Checker review saved for ' + id + ' — ' + WB_CHECK_STATUS_WORDS[status] + '.');
+        go(ctx, '#/app/project/' + project.id + '/issue');
+      }, 60);
+    }
+    rootEl.querySelectorAll('[data-check-status]').forEach(function (sel) {
+      sel.setAttribute('data-prev', sel.value || '');
+      sel.addEventListener('change', function () {
+        var row = checkRowOf(sel);
+        if (!sel.value) { sel.setAttribute('data-prev', ''); return; }
+        writeCheckRow(row, sel.value, sel);
+      });
+    });
+    rootEl.querySelectorAll('[data-check-comment]').forEach(function (ta) {
+      ta.addEventListener('change', function () {
+        var row = checkRowOf(ta);
+        var sel = row ? row.querySelector('[data-check-status]') : null;
+        if (!sel || !sel.value) { toast(ctx, 'Choose a status first — the comment is saved with the review.'); return; }
+        writeCheckRow(row, sel.value, null);
+      });
+    });
+    rootEl.querySelectorAll('[data-check-respond]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        wbState.pendingProposalModal = true;
+        go(ctx, '#/app/project/' + project.id + '/footings');
       });
     });
     rootEl.querySelectorAll('[data-issue-proposal]').forEach(function (b) {
@@ -6290,7 +6951,7 @@
         '<p><a class="a2s-btn" href="#/app">← Back to My projects</a></p></div>';
       return;
     }
-    var state = { floor: 0, view: 'inputs', takedownFilter: 'all' };
+    var state = { floor: 0, view: 'inputs', takedownFilter: 'all', pathCol: wbState.loadPathCol || null };
     // Workbench pending navigation (ribbon Loads tab / command
     // line): which of the two views to show on first render.
     if (wbState.pendingLoadsView) {
@@ -6850,6 +7511,26 @@
             '<p class="a2s-muted" style="font-size:13px">Balance residual should be ~0 kN: introduced load minus the load routed to the footings and the unresolved transfers. The footing totals exclude the unresolved transfer load — see the warning on the Inputs view.</p>' +
             '<p><button type="button" class="a2s-btn" data-act="download-loads">Download loads JSON</button></p></div>';
 
+          // ---- transfer beams (Phase B) — the design run, hoisted
+          // here so the load-path chain below can use its footings.
+          // A second, fresh loads run feeds the design:
+          // resolveTransferLoads mutates column rows, so the
+          // takedown above must never see it — the fresh loads are a
+          // separate object, so hoisting changes nothing the table
+          // reads.
+          var designRun = null, designErr = '';
+          if (A2S.design) {
+            try {
+              var freshLoads = AN.computeLoads(wbEffectiveProject(project), layouts, getSettings(), project.prefs);
+              designRun = A2S.design.computeDesign(freshLoads, layouts, project, null);
+            } catch (e) { designErr = e.message; }
+          }
+
+          // Stage G — the load path as a chain (slab → beam →
+          // column → footing) for one column stack, from the real
+          // takedown data. The table below stays the detail.
+          html += wbLoadPathChainHTML(result, designRun, state.pathCol || wbState.loadPathCol || null, AN);
+
           // Filterable table — one row per column / beam / panel.
           // Tap a row for that member's full traced breakdown.
           var unresCount = unresolvedCount(result);
@@ -6904,15 +7585,10 @@
           html += '</div>';
 
           // ---- transfer beams (Phase B) ----
-          // A second, fresh loads run feeds the design: resolveTransferLoads
-          // mutates column rows, so the takedown above must never see it.
-          var designRun = null, designErr = '';
-          if (A2S.design) {
-            try {
-              var freshLoads = AN.computeLoads(wbEffectiveProject(project), layouts, getSettings(), project.prefs);
-              designRun = A2S.design.computeDesign(freshLoads, layouts, project, null);
-            } catch (e) { designErr = e.message; }
-          }
+          // (The design run is computed above the takedown table so
+          // the load-path chain can use its footings; the fresh
+          // loads are a separate object, so the table above never
+          // sees the mutated rows.)
           if (designRun) {
             var res = designRun.resolution;
             html += '<div class="a2s-card"><h2 style="margin-top:0">Transfer beams — Phase B</h2>' +
@@ -7062,6 +7738,31 @@
           // tap further, from the panel's "Open full calculation").
           var parts = b.getAttribute('data-take').split(':');
           wbToggleMember(rootEl, project, 'loads', ctx, 'load-' + parts[0], parseInt(parts[1], 10), parts.slice(2).join(':'));
+        });
+      });
+      // Stage G — the load-path chain: the picker switches the
+      // stack; a chain step opens that member (properties panel,
+      // plus the takedown modal on this page — the footing has no
+      // takedown row, so it opens in the panel only).
+      rootEl.querySelectorAll('[data-load-path]').forEach(function (sel) {
+        sel.addEventListener('change', function () {
+          state.pathCol = sel.value || null;
+          wbState.loadPathCol = state.pathCol;
+          render();
+        });
+      });
+      rootEl.querySelectorAll('[data-chain-step]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          var parts = (b.getAttribute('data-chain-step') || '').split(':');
+          var kind = parts[0], fi = parseInt(parts[1], 10), id = parts.slice(2).join(':');
+          if (kind === 'footing') {
+            wbState.selection = { kind: 'footing', floorIndex: 0, id: id };
+          } else {
+            wbState.selection = { kind: kind === 'panel' ? 'slab' : kind, floorIndex: fi, id: id };
+            wbState.pendingMemberModal = kind + ':' + fi + ':' + id;
+          }
+          wbState.pendingLoadsView = 'takedown';
+          go(ctx, '#/app/project/' + project.id + '/loads');
         });
       });
       rootEl.querySelectorAll('[data-unresolved]').forEach(function (b) {
@@ -7533,6 +8234,23 @@
     var cap = '1 m strip · ' + (isX ? 'short' : 'long') + ' span ' + fmtNum(span, 2) + ' m · bottom ' + slabBarsLabel(mid && mid.bars) +
       (mid ? ' (' + fmtNum(mid.AsProv, 0) + ' mm²/m)' : '') + ' · top ' + slabBarsLabel(sup && sup.bars) + ' · ' + d.h + ' mm thick';
     return '<div class="a2s-section">' + svg + '<div class="a2s-section-cap">' + esc(cap) + '</div></div>';
+  }
+
+  // Stage G — the slab-thickness trial verdict: the verdict of a
+  // trial design run at another thickness, from the real engine.
+  // Utilisation, steel, deflection — the same figures the card
+  // shows, for the trial member.
+  function wbSlabTrialVerdictHTML(m) {
+    if (!m || m.groundBearing) return '<p class="a2s-muted">Ground-bearing panel — no suspended design at any thickness.</p>';
+    if (m.undesigned || !m.design) return '<p class="a2s-warn"><strong>Not designed:</strong> ' + esc(m.reason || 'No design.') + '</p>';
+    var d = m.design;
+    var defl = null;
+    (d.checks || []).forEach(function (c) { if (c.label && c.label.indexOf('Deflection') === 0) defl = c; });
+    var h = '<p>' + verdictBadge(m) + ' <span class="a2s-muted">worst ratio ' + (d.worstRatio >= 99 ? '—' : fmtNum(d.worstRatio, 2)) + ' · ' + d.h + ' mm thick</span></p>' +
+      '<p class="a2s-formula">Short-span bottom: ' + esc(slabBarsLabel(d.positions.xMid && d.positions.xMid.bars)) + ' · Long-span bottom: ' + esc(slabBarsLabel(d.positions.yMid && d.positions.yMid.bars)) + '</p>';
+    if (defl) h += '<p class="a2s-formula">Deflection (' + esc(defl.clause) + '): ratio ' + (defl.ratio >= 99 ? '—' : fmtNum(defl.ratio, 2)) + ' — ' + (defl.result === 'pass' ? '✓ PASS' : '✗ FAIL') + '</p>';
+    h += '<p class="a2s-formula">Midspan M ' + fmtNum(d.moments.mxMid, 1) + ' kNm/m' + (d.moments.mxSup != null ? ' · support M ' + fmtNum(d.moments.mxSup, 1) + ' kNm/m' : '') + '</p>';
+    return h;
   }
 
   function slabCard(member, DS, AN, settings) {
@@ -8134,10 +8852,26 @@
       var member = findSlab(key);
       if (!member) { toast(ctx, 'That slab is no longer in the design.'); return; }
       var s = designSettingsFor(project);
+      // Stage G — the thickness trial: a preview that re-runs the
+      // real slab design at 125 / 150 / 175 / 200 mm. Applying it
+      // goes through the existing edit path (engineer-name gate,
+      // audit entry); closing without applying changes nothing.
+      var trialHTML = '';
+      if (member.design && !member.groundBearing && !member.undesigned) {
+        var curH = member.design.h;
+        trialHTML = '<div class="a2s-card" data-slab-trial><h3 style="margin-top:0">Try another thickness</h3>' +
+          '<p class="a2s-muted" style="font-size:13px">Preview only — nothing is saved until you apply it. The trial re-runs the real slab design at that thickness (the loads re-run too, because the self-weight changes).</p>' +
+          '<p><label>Thickness <select class="a2s-trial-select" data-trial-thickness aria-label="Trial slab thickness">' +
+          [125, 150, 175, 200].map(function (t) {
+            return '<option value="' + t + '"' + (t === curH ? ' selected' : '') + '>' + t + ' mm</option>';
+          }).join('') + '</select></label></p>' +
+          '<div data-trial-verdict>' + wbSlabTrialVerdictHTML(member) + '</div>' +
+          '<p><button type="button" class="a2s-btn a2s-btn-primary" data-trial-apply>Apply this thickness</button> <span class="a2s-muted" data-trial-status></span></p></div>';
+      }
       openA2sModal({
         title: member.id + ' — Slab' + (member.roomName ? ' · ' + member.roomName : ''),
         wide: true,
-        bodyHTML: slabCard(member, DS, AN, s),
+        bodyHTML: slabCard(member, DS, AN, s) + trialHTML,
         actions: [{ label: 'Close', kind: 'primary' }],
         onOpen: function (sheet, close) {
           sheet.querySelectorAll('[data-fix]').forEach(function (b) {
@@ -8145,6 +8879,64 @@
           });
           sheet.querySelectorAll('[data-apply-edit]').forEach(function (b) {
             b.addEventListener('click', function (ev) { onApplyEdit(ev, { container: sheet, closeModal: close, reopenKey: key }); });
+          });
+          // Stage G — trial wiring: every change re-runs the real
+          // design (60 ms timer, spinner + status line, selector
+          // left enabled but the Apply button disabled while the
+          // run is in flight).
+          var sel = sheet.querySelector('[data-trial-thickness]');
+          if (!sel) return;
+          var applyBtn = sheet.querySelector('[data-trial-apply]');
+          var statusEl = sheet.querySelector('[data-trial-status]');
+          var verdictEl = sheet.querySelector('[data-trial-verdict]');
+          sel.addEventListener('change', function () {
+            var t = parseInt(sel.value, 10);
+            if (!t) return;
+            if (applyBtn) applyBtn.disabled = true;
+            if (statusEl) statusEl.textContent = 'Re-running the slab design at ' + t + ' mm…';
+            if (verdictEl) verdictEl.innerHTML = '<p class="a2s-muted"><span class="a2s-spinner" aria-hidden="true"></span> Running the design at ' + t + ' mm…</p>';
+            setTimeout(function () {
+              try {
+                var fresh = wbFreshProject(project);
+                var ls2 = clone(loadsSettings(fresh));
+                ls2.slabThicknessMm = t;
+                var lays2 = computeLayouts(fresh);
+                var loads2 = AN.computeLoads(wbEffectiveProject(fresh), lays2, ls2, fresh.prefs);
+                var design2 = DS.computeDesign(loads2, lays2, fresh, null);
+                var trial = null;
+                (design2.slabs || []).forEach(function (m) { if (m.floorIndex === member.floorIndex && m.id === member.id) trial = m; });
+                if (verdictEl) verdictEl.innerHTML = trial ? wbSlabTrialVerdictHTML(trial) : '<p class="a2s-warn">The slab is not in the trial design.</p>';
+                if (statusEl) statusEl.textContent = trial ? 'Trial at ' + t + ' mm — preview only, nothing saved.' : '';
+              } catch (e) {
+                if (verdictEl) verdictEl.innerHTML = '<p class="a2s-warn">Trial could not run: ' + esc(e.message) + '</p>';
+                if (statusEl) statusEl.textContent = '';
+              } finally {
+                if (applyBtn) applyBtn.disabled = false;
+              }
+            }, 60);
+          });
+          if (applyBtn) applyBtn.addEventListener('click', function () {
+            if (wbCheckerBlocksEdit(ctx)) return;
+            var name = engineerName();
+            if (!name) { toast(ctx, 'Enter your name in Design settings first — every change is recorded with the engineer\u2019s name.'); return; }
+            var t = parseInt(sel.value, 10);
+            if (!t) return;
+            if (statusEl) statusEl.textContent = 'Applying ' + t + ' mm…';
+            setBusy(applyBtn, true, 'Applying…');
+            setTimeout(function () {
+              try {
+                project = wbFreshProject(project);
+                var ls = loadsSettings(project);
+                ls.slabThicknessMm = t;
+                wbRecordAudit(project, 'settings', 'Slab thickness set to ' + t + ' mm (trialled on slab ' + member.id + ') by ' + name);
+                saveLoadsSettings(project, ls);
+                toast(ctx, 'Slab thickness ' + t + ' mm applied — the loads re-run; confirm the loads again on the Loads page.');
+                close(); render();
+              } catch (e) {
+                toast(ctx, 'Could not apply the thickness: ' + e.message);
+                if (statusEl) statusEl.textContent = '';
+              } finally { setBusy(applyBtn, false); }
+            }, 60);
           });
         }
       });
@@ -10759,6 +11551,14 @@
             return '<tr><td>' + esc(t.label) + '</td><td>' + t.barCount + '</td><td>' + t.totalLengthM + ' m</td><td>' + t.totalWeightKg + ' kg</td></tr>';
           }).join('') +
           '</tbody></table>' +
+          // Stage G — totals by bar size as chips: the same
+          // totalsBySize the table above shows, plus the project
+          // total — computed from the real BBS, never typed.
+          '<div class="a2s-bbs-chips" data-bbs-chips aria-label="Steel totals by bar size">' +
+          scoped.totalsBySize.map(function (t) {
+            return '<span class="a2s-chip" data-bbs-chip="' + esc(t.label) + '"><strong>' + esc(t.label) + '</strong> ' + t.totalWeightKg + ' kg</span>';
+          }).join('') +
+          '<span class="a2s-chip a2s-chip-total" data-bbs-chip="total"><strong>Total</strong> ' + scoped.totalWeightKg + ' kg</span></div>' +
           '<p style="margin:8px 0 0"><a class="a2s-btn" href="#/app/project/' + project.id + '/export">Download the BBS as CSV (whole project or one floor) →</a></p></div>';
         // ---- notes ----
         html += '<div class="a2s-card"><h2 style="margin-top:0">Notes — read before cutting steel</h2><ul>' +
@@ -10853,7 +11653,13 @@
       return '<article class="a2s-card"><h2 style="margin-top:0">' + esc(title) + '</h2>' +
         '<p>' + esc(desc) + '</p>' +
         '<p class="a2s-muted">Files: ' + filesLine + '</p>' +
-        '<div class="a2s-fix-row"><button type="button" class="a2s-btn a2s-btn-primary" data-export-open="' + kind + '">Download…</button> <button type="button" class="a2s-btn" data-export-info="' + kind + '" aria-label="About the ' + esc(title) + ' export">ⓘ</button></div></article>';
+        '<div class="a2s-fix-row"><button type="button" class="a2s-btn a2s-btn-primary" data-export-open="' + kind + '">Download…</button> <button type="button" class="a2s-btn" data-export-info="' + kind + '" aria-label="About the ' + esc(title) + ' export">ⓘ</button></div>' +
+        // Stage G — a progress area (shown while this export
+        // prepares; an indeterminate bar + status line, never a
+        // faked percentage) and the stamp line: what the file
+        // carries (project · date · code · engineer).
+        '<div class="a2s-export-progress" data-export-progress="' + kind + '" hidden></div>' +
+        '<p class="a2s-stamp" data-export-stamp="' + kind + '">' + esc(wbExportStampLine(project)) + '</p></article>';
     }
     // The Contains / Does NOT contain paragraphs, verbatim from
     // the old cards — now behind the ⓘ button. The run-dependent
@@ -10912,6 +11718,14 @@
       var label = kind === 'ifc' ? 'IFC' : kind === 'saf' ? 'SAF' : kind === 'prota' ? 'Prota DXF' : kind === 'drawing' ? 'drawing DXF' : kind === 'report-json' ? 'report JSON' : 'BBS CSV';
       if (statusEl) statusEl.textContent = 'Preparing ' + label + '…';
       if (btn) setBusy(btn, true, 'Preparing…');
+      // Stage G — the card shows the same preparation on the page
+      // behind the modal (indeterminate bar + status line; the
+      // modal stays open on failure, so the card keeps the error).
+      var cardProg = rootEl.querySelector('[data-export-progress="' + kind + '"]');
+      if (cardProg) {
+        cardProg.hidden = false;
+        cardProg.innerHTML = '<progress aria-label="Preparing ' + esc(label) + ' export"></progress><p class="a2s-muted" style="margin:4px 0 0">Preparing ' + esc(label) + '…</p>';
+      }
       setTimeout(function () {
         try {
           project = wbFreshProject(project);
@@ -10973,10 +11787,12 @@
           saveProject(project);
           if (kind !== 'saf') toast(ctx, 'Downloaded ' + name + '.');
           if (statusEl) statusEl.textContent = 'Downloaded ' + name + '.';
+          if (cardProg) cardProg.innerHTML = '<p class="a2s-muted" style="margin:0">✓ Downloaded ' + esc(name) + '.</p>';
           if (opts.close) opts.close();
         } catch (e) {
           toast(ctx, 'Export failed: ' + e.message);
           if (statusEl) statusEl.textContent = 'Export failed: ' + e.message;
+          if (cardProg) cardProg.innerHTML = '<p class="a2s-warn" style="margin:0">Export failed: ' + esc(e.message) + '</p>';
         }
         if (btn) setBusy(btn, false);
       }, 60);
