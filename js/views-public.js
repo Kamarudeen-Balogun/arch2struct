@@ -1,5 +1,5 @@
 /* Arch2Struct v1 — js/views-public.js
-   Public routes: landing, how it works, examples, FAQ, sign in, sign up.
+   Public routes: landing, how it works, examples, FAQ. No sign-in: the app is open.
    Every figure shown comes from A2S.engine output — never hand-typed.
    If the engine or data module failed to load, figures are shown as
    unavailable instead of invented. */
@@ -267,7 +267,7 @@
           '<a class="btn btn-primary" href="#/app/new">Upload a DXF plan</a>' +
           '<a class="btn btn-secondary" href="#/examples">See examples</a>' +
         '</div>' +
-        '<p class="hint">Demo — sign in with any email to try it. No real account is created.</p>' +
+        '<p class="hint">No account or sign-in — open the app and start.</p>' +
       '</section>' +
 
       flagshipSectionHtml(flagship) +
@@ -467,8 +467,8 @@
       'All sizes are preliminary until the analysis runs: the site designs and checks every member to BS 8110 and shows pass/fail per member. Run the analysis from the project\'s Loads page.</p></details>' +
 
       '<details class="faq"><summary>Do I need an account?</summary>' +
-      '<p>No real account exists yet. Sign in is a local demo: any email and a password of at least 6 characters creates a session stored only in your browser. ' +
-      'Your projects are stored in your browser too (localStorage). Nothing is sent to a server, because there is no server.</p></details>' +
+      '<p>No. There is no account and no sign-in. Open the app and start a project — ' +
+      'your projects are stored in your browser (localStorage). Nothing is sent to a server, because there is no server.</p></details>' +
 
       '<details class="faq"><summary>Can I use it on my phone?</summary>' +
       '<p>Yes. The site is built mobile-first: tap targets are at least 44 px, there is no sideways scroll at 390 px wide, ' +
@@ -477,71 +477,7 @@
       boundariesBlock();
   };
 
-  /* ---------------- Demo auth ---------------- */
-  function authForm(rootEl, ctx, mode) {
-    var isSignup = mode === 'signup';
-    var session = ctx.store ? ctx.store.getSession() : null;
-    if (session) {
-      rootEl.innerHTML =
-        '<h1>' + (isSignup ? 'Create account' : 'Sign in') + '</h1>' +
-        '<div class="form-note">You are already signed in as <strong>' + esc(session.email) + '</strong> (demo session, stored only in this browser).</div>' +
-        '<p><a class="btn btn-primary" href="#/app">Go to Dashboard</a> ' +
-        '<button type="button" class="btn btn-secondary" id="auth-signout">Sign out</button></p>';
-      var so = rootEl.querySelector('#auth-signout');
-      if (so) so.addEventListener('click', function () {
-        ctx.store.clearSession();
-        ctx.toast('Signed out.');
-        ctx.navigate('#/');
-      });
-      return;
-    }
-
-    rootEl.innerHTML =
-      '<h1>' + (isSignup ? 'Create account' : 'Sign in') + '</h1>' +
-      '<div class="form-note"><strong>Demo — no real account yet.</strong> Any email and a password of at least 6 characters ' +
-      'creates a local demo session stored only in this browser. Nothing is sent to a server.</div>' +
-      '<form id="auth-form" class="form-narrow" novalidate>' +
-        '<div class="form-error" id="auth-error" hidden></div>' +
-        '<div class="field">' +
-          '<label for="auth-email">Email</label>' +
-          '<input type="email" id="auth-email" name="email" autocomplete="email" required>' +
-        '</div>' +
-        '<div class="field">' +
-          '<label for="auth-password">Password</label>' +
-          '<input type="password" id="auth-password" name="password" autocomplete="' + (isSignup ? 'new-password' : 'current-password') + '" required>' +
-          '<p class="hint">At least 6 characters. Demo only — do not reuse a real password.</p>' +
-        '</div>' +
-        (isSignup ?
-          '<div class="field"><label for="auth-password2">Confirm password</label>' +
-          '<input type="password" id="auth-password2" name="password2" autocomplete="new-password" required></div>' : '') +
-        '<button type="submit" class="btn btn-primary btn-block">' + (isSignup ? 'Create demo account' : 'Sign in') + '</button>' +
-      '</form>' +
-      '<p>' + (isSignup
-        ? 'Already have a demo session? <a href="#/signin">Sign in</a>'
-        : 'No demo session yet? <a href="#/signup">Create account</a>') + '</p>';
-
-    var form = rootEl.querySelector('#auth-form');
-    var errBox = rootEl.querySelector('#auth-error');
-    form.addEventListener('submit', function (ev) {
-      ev.preventDefault();
-      var email = form.querySelector('#auth-email').value.trim();
-      var pw = form.querySelector('#auth-password').value;
-      var err = '';
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) err = 'Enter a valid email address.';
-      else if (pw.length < 6) err = 'Password must be at least 6 characters.';
-      else if (isSignup && pw !== form.querySelector('#auth-password2').value) err = 'Passwords do not match.';
-      if (err) {
-        errBox.textContent = err;
-        errBox.hidden = false;
-        return;
-      }
-      if (!ctx.store) { ctx.toast('The store module did not load.', 'error'); return; }
-      ctx.store.setSession({ email: email, createdAt: new Date().toISOString() });
-      ctx.toast(isSignup ? 'Demo account created.' : 'Signed in (demo).');
-      ctx.navigate('#/app');
-    });
-  }
-
-  A2S.routes['signin'] = function (rootEl, ctx) { authForm(rootEl, ctx, 'signin'); };
-  A2S.routes['signup'] = function (rootEl, ctx) { authForm(rootEl, ctx, 'signup'); };
+  // No sign-in: old signin/signup links go straight to the app.
+  A2S.routes['signin'] = function (rootEl, ctx) { ctx.navigate('#/app'); };
+  A2S.routes['signup'] = function (rootEl, ctx) { ctx.navigate('#/app'); };
 })();

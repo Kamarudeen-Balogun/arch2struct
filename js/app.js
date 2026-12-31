@@ -1,7 +1,8 @@
 /* Arch2Struct v1 — js/app.js
    Hash router + shell wiring + boot. Owns: A2S.navigate, A2S.toast,
    A2S.confirm (in-app modal, never window.confirm), nav active states,
-   sign-out, scroll-to-top on route change.
+   scroll-to-top on route change.
+   No sign-in: the app is open. Anyone with the link can open a project.
    Guard: if a view module failed to load, the view shows a plain error
    naming the missing module. */
 (function () {
@@ -16,7 +17,6 @@
   var navToggle = null;
   var topnav = null;
   var signinLink = null;
-  var signoutBtn = null;
 
   /* ---------------- navigation ---------------- */
   function navigate(hash) {
@@ -190,7 +190,6 @@
     var parsed = parseHash();
     var segments = parsed.segments;
     var path = parsed.path;
-    var isInternal = segments[0] === 'app';
 
     // Store must exist for any route that needs a session or projects.
     if (!A2S.store) {
@@ -201,14 +200,8 @@
       return;
     }
 
-    var session = A2S.store.getSession();
-    updateShell(path, !!session);
-
-    // Internal routes require a session.
-    if (isInternal && !session) {
-      navigate('#/signin');
-      return;
-    }
+    // No sign-in: the app is open. Anyone with the link can open a project.
+    updateShell(path);
 
     var match = matchRoute(segments);
     if (!match) {
@@ -250,20 +243,14 @@
     });
   }
 
-  function updateShell(path, signedIn) {
+  function updateShell(path) {
     var isInternal = path === 'app' || path.indexOf('app/') === 0;
-    document.body.classList.toggle('signed-in', !!signedIn);
+    document.body.classList.add('signed-in');
     document.body.classList.toggle('internal', isInternal);
     if (signinLink) {
-      if (signedIn) {
-        signinLink.textContent = 'Dashboard';
-        signinLink.setAttribute('href', '#/app');
-        signinLink.setAttribute('data-route', 'app');
-      } else {
-        signinLink.textContent = 'Sign in';
-        signinLink.setAttribute('href', '#/signin');
-        signinLink.setAttribute('data-route', 'signin');
-      }
+      signinLink.textContent = 'Dashboard';
+      signinLink.setAttribute('href', '#/app');
+      signinLink.setAttribute('data-route', 'app');
     }
     setActiveLinks(topnav, path);
     setActiveLinks(document.getElementById('sidebar'), path);
@@ -275,12 +262,6 @@
     if (navToggle) navToggle.setAttribute('aria-expanded', 'false');
   }
 
-  function signOut() {
-    if (A2S.store) A2S.store.clearSession();
-    toast('Signed out.');
-    navigate('#/');
-  }
-
   function boot() {
     viewEl = document.getElementById('view');
     toastsEl = document.getElementById('toasts');
@@ -288,7 +269,6 @@
     navToggle = document.getElementById('nav-toggle');
     topnav = document.getElementById('topnav');
     signinLink = document.getElementById('signin-link');
-    signoutBtn = document.getElementById('signout-btn');
 
     if (navToggle && topnav) {
       navToggle.addEventListener('click', function () {
@@ -299,8 +279,6 @@
         if (ev.target && ev.target.tagName === 'A') closeMobileNav();
       });
     }
-    if (signoutBtn) signoutBtn.addEventListener('click', signOut);
-
     window.addEventListener('hashchange', route);
     route();
   }
