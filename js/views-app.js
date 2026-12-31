@@ -856,7 +856,20 @@
       '.a2s-ribbon-group-tools{display:flex;flex-wrap:wrap;gap:4px}' +
       '.a2s-ribbon-tool{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:6px 10px;border:1px solid #334155;border-radius:8px;background:#0F172A;color:#E5E7EB;font:inherit;font-size:13px;cursor:pointer;text-decoration:none;white-space:nowrap}' +
       '.a2s-ribbon-tool:hover{border-color:#64748B}' +
+      '.a2s-ribbon-tool[aria-pressed="true"]{background:#2563EB;border-color:#2563EB;color:#fff}' +
       '.a2s-ribbon-tool:disabled{opacity:.45;cursor:default}' +
+      // Stage F — mode banner (one line per mode, at the top of the
+      // viewport) and the keyboard-shortcut hint in the status bar.
+      // The banner is a slim strip, never a card — it explains the
+      // mode, it is not another panel to manage.
+      '.a2s-mode-banner{flex:none;background:#EFF6FF;border-left:4px solid #2563EB;border-radius:0 8px 8px 0;color:#1E3A8A;font-size:13px;padding:8px 12px;margin:0 0 12px}' +
+      '.a2s-mode-banner strong{font-weight:700}' +
+      '.a2s-wb-status-keys{color:#93C5FD}' +
+      '@media(max-width:760px){.a2s-mode-banner{font-size:12px;padding:6px 10px}}' +
+      // Stage F — the active draw tool reads as pressed on the
+      // editor toolbar (same navy-on-white pressed state as the
+      // plan toolbar's own toggles).
+      '.a2s-editor-toolbar [aria-pressed="true"]{background:#0F172A;color:#fff;border-color:#0F172A}' +
       // Stage E — Engineer / Checker role toggle (ribbon) and the
       // checker review box (properties panel). 44px targets, text
       // labels kept on both role buttons.
@@ -1164,9 +1177,15 @@
     added.forEach(function (c) {
       if (!cols.some(function (x) { return x.id === c.id; })) { cols.push(clone(c)); changed = true; }
     });
+    // Stage F — a hand-drawn wall re-runs the beam rebuild too
+    // (the same path an edited member takes, no silent bypass):
+    // rebuildBeams runs on the EFFECTIVE floor, so a wall between
+    // two existing columns creates the beam between them, and the
+    // wall's load flows through the takedown below.
+    if (wbAddedWalls(project, floorIdx).length) changed = true;
     lay.columns = cols;
     if (changed) {
-      var floor = project.storeys[floorIdx];
+      var floor = wbEffectiveFloor(project, floorIdx);
       lay.beams = rebuildBeams(floor, cols, project.prefs || {});
       lay.stats = computeStats(cols, lay.beams);
       lay.warnings = lay.warnings || [];
@@ -1397,7 +1416,12 @@
     // Stage D — viewport tabs: the plan layer toggles and the picked
     // roof truss survive a tab switch (the same workspace, not a new
     // page), so switching tabs never loses the working context.
-    planLayers: null, roofTruss: null
+    planLayers: null, roofTruss: null,
+    // Stage F — canvas patterns, all per-session (never stored on
+    // the project): the active draw tool, the light-paper canvas,
+    // the live plan handle (registered by the editor render), and
+    // the current route context for the keyboard shortcuts.
+    drawTool: 'select', lightPaper: false, planHandle: null, keyCtx: null
   };
   var wbCache = { key: '', run: null };
   var wbModalDepth = 0; // openA2sModal nesting, for the <=760px rule
@@ -1558,7 +1582,10 @@
     ];
     if (tab === 'View') return [
       { label: 'Projection', tools: [act('Top', 'frame-view:top'), act('Isometric', 'frame-view:iso'), act('Front', 'frame-view:front'), act('Side', 'frame-view:side')] },
-      { label: 'Display', tools: [act('Wireframe', 'frame-view:wireframe'), act('Fit', 'frame-view:fit'), act('Zoom', 'frame-view:zoom')] }
+      // Stage F — light drafting paper: the canvas (plan + frame)
+      // switches to a white paper background with dark lines; the
+      // dark workbench chrome stays. Per-session, never stored.
+      { label: 'Display', tools: [act('Wireframe', 'frame-view:wireframe'), act('Fit', 'frame-view:fit'), act('Zoom', 'frame-view:zoom'), { label: 'Light drafting paper', kind: 'act', target: 'paper-light', pressed: !!wbState.lightPaper }] }
     ];
     // Export
     return [
@@ -1572,7 +1599,7 @@
     return wbRibbonGroups(project, tab).map(function (g) {
       var tools = g.tools.map(function (t) {
         if (t.kind === 'nav') return '<a class="a2s-ribbon-tool" href="' + esc(t.target) + '">' + esc(t.label) + '</a>';
-        return '<button type="button" class="a2s-ribbon-tool" data-wb-act="' + esc(t.target) + '">' + esc(t.label) + '</button>';
+        return '<button type="button" class="a2s-ribbon-tool" data-wb-act="' + esc(t.target) + '"' + (t.pressed != null ? ' aria-pressed="' + (t.pressed ? 'true' : 'false') + '"' : '') + '>' + esc(t.label) + '</button>';
       }).join('');
       return '<div class="a2s-ribbon-group"><span class="a2s-ribbon-group-label">' + esc(g.label) + '</span><span class="a2s-ribbon-group-tools">' + tools + '</span></div>';
     }).join('');
@@ -2264,6 +2291,11 @@
       '<span>' + esc(counts) + '</span>' +
       (unres ? '<span>' + esc(unres) + '</span>' : '') +
       (approach ? '<span>' + esc(approach) + '</span>' : '') +
+      // Stage F — the keyboard shortcuts, discoverable where the
+      // engineer already looks (every shortcut has a visible
+      // on-screen equivalent: the toolbar, the layers, the tree).
+      '<span class="a2s-wb-status-keys" data-wb-keys>Keys: V select · H pan · W wall · C column · B beams · S slabs · T stairs · R room · D dims · G grid · Esc cancel · +/− zoom</span>' +
+      '<span data-wb-paper>' + (wbState.lightPaper ? 'Paper: Light' : '') + '</span>' +
       (next ? '<span class="a2s-wb-status-next"><a href="#/app/project/' + project.id + '/' + next.route + '">Continue to ' + esc(next.label) + ' →</a></span>' : '') +
       '</div>';
   }
@@ -3147,6 +3179,33 @@
   }
 
   // ---- shell open / close ----
+  // ---- Stage F — mode banner ----
+  // One line at the top of the viewport explaining the current mode
+  // in plain words — what this mode does, and where its numbers
+  // come from. The text is fixed per mode (never per member), so
+  // it cannot drift from the engine.
+  var WB_MODE_BANNERS = {
+    editor: '<strong>Model</strong> — walls, columns and beams from the drawing · every member carries its source',
+    loads: '<strong>Loads</strong> — imposed from room uses · every value carries its clause',
+    beams: '<strong>Design</strong> — BS 8110 checks with the formula, values and clause beside every number',
+    columns: '<strong>Design</strong> — BS 8110 checks with the formula, values and clause beside every number',
+    slabs: '<strong>Design</strong> — BS 8110 checks with the formula, values and clause beside every number',
+    footings: '<strong>Design</strong> — BS 8110 checks with the formula, values and clause beside every number',
+    lateral: '<strong>Design</strong> — BS 8110 checks with the formula, values and clause beside every number',
+    stairs: '<strong>Design</strong> — BS 8110 checks with the formula, values and clause beside every number',
+    roof: '<strong>Design</strong> — BS 8110 checks with the formula, values and clause beside every number',
+    frame: '<strong>Analysis</strong> — the frame the takedown was solved on · member forces live in the Loads takedown',
+    detailing: '<strong>Detailing</strong> — bar schedules from the designed members · nothing hand-typed',
+    report: '<strong>Check</strong> — every failing member, warning and checker decision in one place',
+    issue: '<strong>Check</strong> — every failing member, warning and checker decision in one place',
+    audit: '<strong>Check</strong> — every failing member, warning and checker decision in one place',
+    export: '<strong>Export</strong> — IFC, SAF and DXF from this exact model · nothing re-typed'
+  };
+  function wbModeBannerHTML(active) {
+    var text = WB_MODE_BANNERS[active];
+    if (!text) return '';
+    return '<div class="a2s-mode-banner" data-wb-mode-banner role="note">' + text + '</div>';
+  }
   function wbShellOpen(project, active, ctx, opts) {
     opts = opts || {};
     // The ribbon tab resets to the page default when the PAGE
@@ -3156,6 +3215,7 @@
       wbState.ribbonTab = wbDefaultTab(active);
     }
     wbState.frameHandle = null; // the frame route re-registers it
+    wbState.planHandle = null; // the editor route re-registers it
     var cached = wbDesignRun(project);
     var layouts = opts.layouts || (cached.run ? cached.run.layouts : null);
     var stepperCurrent = { loads: 'Loads', beams: 'Beams', columns: 'Columns', slabs: 'Slabs', footings: 'Footings', lateral: 'Lateral', stairs: 'Stairs', roof: 'Roof', detailing: 'Detailing', report: 'Report' }[active] || '';
@@ -3165,7 +3225,7 @@
       '<div class="a2s-ribbon">' + wbRibbonHTML(project, active) + '</div>' +
       '<div class="a2s-wb-body' + (wbState.treeOpen ? ' a2s-wb-tree-open' : '') + '">' +
       wbTreeHTML(project, active, cached, layouts) +
-      '<div class="a2s-wb-centre">' + stepper +
+      '<div class="a2s-wb-centre">' + stepper + wbModeBannerHTML(active) +
       '<div class="a2s-wrap">';
   }
   function wbShellClose(project, active, ctx, opts) {
@@ -3201,6 +3261,261 @@
     wbState.pendingFrameView = mode;
     go(ctx, '#/app/project/' + project.id + '/frame');
   }
+  // ---- Stage F — canvas patterns: hand-placed members, layers, light paper, shortcuts ----
+  // Hand-placed members (the draw tools) live in
+  // project.overrides.addedWalls / addedColumns, exactly like the
+  // existing hand-added columns: the engine's generateLayout never
+  // sees them — its C/B ids are assigned by selection order, so a
+  // new wall must not renumber the members the overrides are keyed
+  // by — but every downstream consumer does. The plan draws them
+  // (wbEffectiveFloor), rebuildBeams re-runs on them, the takedown
+  // carries their wall load (wbEffectiveProject), and the exports
+  // write them. A hand wall is 225 mm blockwork, the project's wall
+  // type (Loads settings, sandcrete-225 by default); a hand column
+  // is the project's column size, 225×225 mm by default.
+  function wbAddedWalls(project, floorIdx) {
+    return (project.overrides && project.overrides.addedWalls && project.overrides.addedWalls[floorIdx]) || [];
+  }
+  function wbEffectiveFloor(project, floorIdx) {
+    var floor = (project.storeys || [])[floorIdx] || {};
+    var walls = (floor.walls || []).slice();
+    wbAddedWalls(project, floorIdx).forEach(function (w) {
+      walls.push({ x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2, handPlaced: true, placedBy: w.placedBy || '', thicknessMm: w.thicknessMm || 225 });
+    });
+    var out = Object.assign({}, floor);
+    out.walls = walls;
+    return out;
+  }
+  function wbEffectiveProject(project) {
+    var out = Object.assign({}, project);
+    out.storeys = (project.storeys || []).map(function (f, i) { return wbEffectiveFloor(project, i); });
+    return out;
+  }
+  // Per-room imposed loads for the plan's Room Loads layer, from
+  // the REAL settings — the same resolution the Loads page uses: a
+  // per-room override, else the room label's use, else the floor's
+  // use. A use with no default (parking-G, other with no entered
+  // value) says so in words — never a made-up number.
+  function wbRoomLoads(project, floorIdx) {
+    var AN = A2S.analysis;
+    if (!AN || !AN.IMPOSED) return [];
+    var s = null;
+    try { s = loadsSettings(project); } catch (e) { s = null; }
+    if (!s) return [];
+    var floor = (project.storeys || [])[floorIdx] || {};
+    var out = [];
+    (floor.rooms || []).forEach(function (r, ri) {
+      if (!r || !r.labelAt) return;
+      var use = (s.roomUses && s.roomUses[String(floorIdx)] && s.roomUses[String(floorIdx)][String(ri)]) || '';
+      if (!use && A2S.labels && r.type && r.type !== 'Unlabelled') {
+        try { use = A2S.labels.useKeyForType(r.type, s.stairUse) || ''; } catch (e) { use = ''; }
+      }
+      if (!use) use = (s.floorUses || [])[floorIdx] || 'dwelling';
+      var d = AN.IMPOSED[use] || null;
+      var qk = d ? d.qk : null;
+      if (use === 'other' && s.customQk && s.customQk[String(floorIdx)] != null) qk = s.customQk[String(floorIdx)];
+      out.push({ x: r.labelAt[0], y: r.labelAt[1], text: qk == null ? 'imposed — to be determined' : fmtNum(qk, 2) + ' kN/m²' });
+    });
+    return out;
+  }
+  // Bending-moment anchors for the plan's Moment Curves layer: the
+  // selected beam's left-support, midspan and right-support moments
+  // (kNm) straight from the live design run. Null when the beam is
+  // not in the design (undesigned / transfer) — the layer then
+  // draws nothing, never a placeholder curve.
+  function wbMomentCurveFor(project, beam, floorIdx) {
+    if (!beam) return null;
+    var cached = null;
+    try { cached = wbDesignRun(project); } catch (e) { cached = null; }
+    var run = cached && cached.run;
+    if (!run || !run.design) return null;
+    var m = null;
+    (run.design.beams || []).forEach(function (b) {
+      if (b.floorIndex === floorIdx && b.id === beam.id) m = b;
+    });
+    if (!m || !m.design) return null;
+    var d = m.design;
+    if (!isFinite(d.leftMoment) || !isFinite(d.midMoment) || !isFinite(d.rightMoment)) return null;
+    return { x1: beam.x1, y1: beam.y1, x2: beam.x2, y2: beam.y2, left: d.leftMoment, mid: d.midMoment, right: d.rightMoment };
+  }
+  // Light drafting paper: the canvas (plan + frame) switches to a
+  // white paper background with dark lines; the dark workbench
+  // chrome stays. Per-session only. The live handles switch in
+  // place — no re-render, so the pan/zoom survives the switch.
+  function wbToggleLightPaper(project, active, ctx, btn) {
+    wbState.lightPaper = !wbState.lightPaper;
+    var on = wbState.lightPaper;
+    if (wbState.planHandle && wbState.planHandle.setLightPaper) {
+      try { wbState.planHandle.setLightPaper(on); } catch (e) { /* the next render picks it up */ }
+    }
+    if (wbState.frameHandle && wbState.frameHandle.setLightPaper) {
+      try { wbState.frameHandle.setLightPaper(on); } catch (e) { /* the next render picks it up */ }
+    }
+    if (btn) btn.setAttribute('aria-pressed', String(on));
+    var paperEl = wbState.statusEls && wbState.statusEls.paper;
+    if (paperEl) paperEl.textContent = on ? 'Paper: Light' : '';
+    toast(ctx, on ? 'Light drafting paper — white canvas, dark lines. The workbench chrome is unchanged.' : 'Standard canvas restored.');
+  }
+  // The active draw tool, shared by the toolbar buttons and the
+  // keyboard shortcuts: one writer (wbState.drawTool), so the two
+  // can never disagree. The plan handle (when the editor is live)
+  // and the toolbar buttons update in place — no re-render, so the
+  // pan/zoom the engineer is working in survives the switch.
+  function wbApplyDrawTool(tool, ctx) {
+    var t = (tool === 'pan' || tool === 'wall' || tool === 'column') ? tool : 'select';
+    if ((wbState.role || 'engineer') === 'checker' && (t === 'wall' || t === 'column')) {
+      if (ctx) toast(ctx, 'Checker is review-only — switch back to Engineer to draw members.');
+      return false;
+    }
+    wbState.drawTool = t;
+    if (wbState.planHandle && wbState.planHandle.setDrawTool) {
+      try { wbState.planHandle.setDrawTool(t); } catch (e) { /* the next render picks it up */ }
+    }
+    wbSyncDrawButtons();
+    if (ctx) {
+      if (t === 'wall') toast(ctx, 'Draw wall: tap the first end, then tap (or drag to) the second end. 225 mm blockwork.');
+      else if (t === 'column') toast(ctx, 'Add column: tap a wall intersection on the plan.');
+      else if (t === 'pan') toast(ctx, 'Pan: drag the plan to move it.');
+    }
+    return true;
+  }
+  function wbSyncDrawButtons() {
+    var root = wbState.wbRootEl;
+    if (!root || !root.querySelectorAll) return;
+    var t = wbState.drawTool || 'select';
+    var addBtn = root.querySelector('[data-act="add-col"]');
+    if (addBtn) {
+      addBtn.textContent = t === 'column' ? 'Click a wall intersection…' : 'Add column';
+      addBtn.setAttribute('aria-pressed', String(t === 'column'));
+    }
+    var wallBtn = root.querySelector('[data-act="draw-wall"]');
+    if (wallBtn) {
+      wallBtn.textContent = t === 'wall' ? 'Tap the second end…' : 'Draw wall';
+      wallBtn.setAttribute('aria-pressed', String(t === 'wall'));
+    }
+    var panBtn = root.querySelector('[data-act="pan-tool"]');
+    if (panBtn) panBtn.setAttribute('aria-pressed', String(t === 'pan'));
+  }
+  function wbDefaultPlanLayers() {
+    return { walls: true, columns: true, beams: true, rooms: true, stairs: true, ghosts: true, dimensions: true, gridlabels: true, roomloads: true, momentcurves: false };
+  }
+  function wbApplyPlanLayer(key, ctx) {
+    var layers = Object.assign({}, wbState.planLayers || wbDefaultPlanLayers());
+    layers[key] = !layers[key];
+    wbState.planLayers = layers;
+    if (wbState.planHandle && wbState.planHandle.setLayers) {
+      try { wbState.planHandle.setLayers(layers); } catch (e) { /* the next render picks it up */ }
+    }
+    if (ctx) {
+      var word = { dimensions: 'dimensions', gridlabels: 'grid labels', roomloads: 'room loads', momentcurves: 'moment curves', beams: 'beams', stairs: 'stairs', rooms: 'rooms', walls: 'walls', columns: 'columns', ghosts: 'ghosts' }[key] || key;
+      toast(ctx, (layers[key] ? 'Showing ' : 'Hiding ') + word + '.');
+    }
+    return layers[key];
+  }
+  // G toggles the grid as a whole: the 1 m background grid and the
+  // grid-label bubbles together. The plan's own Grid button feeds
+  // the same state back through onGridChange (wired in the editor),
+  // so the two can never disagree about which way G goes.
+  function wbApplyGrid(ctx) {
+    var on = !(wbState.gridOn === false);
+    wbState.gridOn = !on;
+    var layers = Object.assign({}, wbState.planLayers || wbDefaultPlanLayers());
+    layers.gridlabels = wbState.gridOn;
+    wbState.planLayers = layers;
+    if (wbState.planHandle) {
+      try {
+        if (wbState.planHandle.setGrid) wbState.planHandle.setGrid(wbState.gridOn);
+        if (wbState.planHandle.setLayers) wbState.planHandle.setLayers(layers);
+      } catch (e) { /* the next render picks it up */ }
+    }
+    if (ctx) toast(ctx, wbState.gridOn ? 'Grid on.' : 'Grid off.');
+    return wbState.gridOn;
+  }
+  function wbZoomStep(factor, kc) {
+    if (wbState.planHandle && wbState.planHandle.zoomIn && wbState.planHandle.zoomOut) {
+      try {
+        if (factor > 1) wbState.planHandle.zoomIn(); else wbState.planHandle.zoomOut();
+        if (wbState.planHandle.zoomPct) wbSetZoom(wbState.planHandle.zoomPct());
+      } catch (e) { /* the zoom buttons still work */ }
+      return;
+    }
+    if (wbState.frameHandle && wbState.frameHandle.zoomBy) {
+      try {
+        wbState.frameHandle.zoomBy(factor);
+        if (wbState.frameHandle.zoomPct) wbSetZoom(wbState.frameHandle.zoomPct());
+      } catch (e) { /* the zoom buttons still work */ }
+    }
+  }
+  // ---- Stage F — keyboard shortcuts ----
+  // V select · H pan · W wall · C column · B beams · S slabs ·
+  // T stairs · R room · D dimensions · G grid · Esc cancel ·
+  // +/− zoom. Bound once on document (a module guard — every route
+  // render calls bindWorkbench). Never fires while typing (input /
+  // select / textarea / contenteditable), while a modal sheet is
+  // open (its own Esc handling owns the keys), or with a modifier
+  // held. Every shortcut has a visible on-screen equivalent: the
+  // draw tools on the editor toolbar, the layers in the plan
+  // toolbar, the pages in the tree/stepper.
+  var wbKeysBound = false;
+  function wbHandleKey(e) {
+    if (!e || !e.key) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    var t = e.target;
+    if (t) {
+      var tag = (t.tagName || '').toUpperCase();
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || t.isContentEditable) return;
+    }
+    if (wbModalDepth > 0) return;
+    var kc = wbState.keyCtx;
+    if (!kc || !kc.project) return;
+    var k = String(e.key);
+    var lower = k.toLowerCase();
+    if (k === 'Escape') {
+      if ((wbState.drawTool || 'select') !== 'select') { wbApplyDrawTool('select', kc.ctx); return; }
+      if (wbState.selection) {
+        wbState.selection = null;
+        go(kc.ctx, '#/app/project/' + kc.project.id + '/' + wbRouteFor(kc.active));
+      }
+      return;
+    }
+    if (lower === 'v') { wbApplyDrawTool('select', kc.ctx); return; }
+    if (lower === 'h') { wbApplyDrawTool('pan', kc.ctx); return; }
+    if (lower === 'w' || lower === 'c') {
+      if ((wbState.role || 'engineer') === 'checker') {
+        if (kc.ctx) toast(kc.ctx, 'Checker is review-only — switch back to Engineer to draw members.');
+        return;
+      }
+      var tool = lower === 'w' ? 'wall' : 'column';
+      if (kc.active === 'editor') wbApplyDrawTool(tool, kc.ctx);
+      else { wbState.drawTool = tool; go(kc.ctx, '#/app/project/' + kc.project.id + '/editor'); }
+      return;
+    }
+    if (lower === 'b') { go(kc.ctx, '#/app/project/' + kc.project.id + '/beams'); return; }
+    if (lower === 's') { go(kc.ctx, '#/app/project/' + kc.project.id + '/slabs'); return; }
+    if (lower === 't') { go(kc.ctx, '#/app/project/' + kc.project.id + '/stairs'); return; }
+    if (lower === 'r') {
+      if (kc.active === 'editor') {
+        var layers = wbState.planLayers || {};
+        if (!layers.rooms) wbApplyPlanLayer('rooms', null);
+        if (kc.ctx) toast(kc.ctx, 'Tap a room on the plan to label it. Unlabelled rooms are dashed.');
+      } else {
+        go(kc.ctx, '#/app/project/' + kc.project.id + '/editor');
+      }
+      return;
+    }
+    if (lower === 'd') {
+      if (kc.active === 'editor') wbApplyPlanLayer('dimensions', kc.ctx);
+      else if (kc.ctx) toast(kc.ctx, 'Dimensions are a plan layer — open the 2D Plan tab first.');
+      return;
+    }
+    if (lower === 'g') {
+      if (kc.active === 'editor') wbApplyGrid(kc.ctx);
+      else if (kc.ctx) toast(kc.ctx, 'The grid is a plan layer — open the 2D Plan tab first.');
+      return;
+    }
+    if (k === '+' || k === '=') { wbZoomStep(1.25, kc); return; }
+    if (k === '-' || k === '_') { wbZoomStep(1 / 1.25, kc); return; }
+  }
   function wbBindRibbonActions(scopeEl, project, active, ctx) {
     if (!scopeEl || !scopeEl.querySelectorAll) return;
     scopeEl.querySelectorAll('[data-wb-act]').forEach(function (b) {
@@ -3217,6 +3532,8 @@
           go(ctx, '#/app/project/' + project.id + '/loads');
         } else if (act === 'design-conditions') {
           openConditionsModal(project, ctx, active);
+        } else if (act === 'paper-light') {
+          wbToggleLightPaper(project, active, ctx, b);
         } else if (act && act.indexOf('frame-view:') === 0) {
           wbApplyFrameView(project, active, ctx, act.slice('frame-view:'.length));
         }
@@ -3282,8 +3599,18 @@
     wbState.statusEls = {
       cursor: rootEl.querySelector('[data-wb-cursor]'),
       zoom: rootEl.querySelector('[data-wb-zoom]'),
-      cmdMsg: rootEl.querySelector('[data-wb-cmd-msg]')
+      cmdMsg: rootEl.querySelector('[data-wb-cmd-msg]'),
+      paper: rootEl.querySelector('[data-wb-paper]')
     };
+    // Stage F — the keyboard shortcuts read the current route from
+    // here (updated on every render); the document listener itself
+    // is bound once, so re-renders never stack handlers.
+    wbState.keyCtx = { project: project, active: active, ctx: ctx };
+    wbState.wbRootEl = rootEl;
+    if (!wbKeysBound && typeof document !== 'undefined' && document.addEventListener) {
+      wbKeysBound = true;
+      document.addEventListener('keydown', wbHandleKey);
+    }
     // Ribbon tabs: client-side only — swap the tool groups, never
     // re-render the page.
     rootEl.querySelectorAll('[data-wb-tab]').forEach(function (tabBtn) {
@@ -4694,10 +5021,12 @@
     var project = loadProjectOrError(rootEl, ctx, 'editor');
     if (!project) return;
     var state = {
-      floor: 0, selected: null, selectedBeam: null, addMode: false,
+      floor: 0, selected: null, selectedBeam: null,
       // Stage D: the layer toggles live in wbState, so a tab switch
       // (plan → frame → plan) never resets what the engineer hid.
-      layers: wbState.planLayers || { walls: true, columns: true, beams: true, rooms: true, stairs: true, ghosts: true },
+      // Stage F: the draw tool lives in wbState too, so the toolbar
+      // buttons and the keyboard shortcuts share one writer.
+      layers: Object.assign(wbDefaultPlanLayers(), wbState.planLayers || {}),
       highlightNew: false,
       layouts: null, draftPrefs: normPrefs(project.prefs),
       loadError: ''
@@ -4978,7 +5307,86 @@
       return html;
     }
 
+    // Stage F — hand-placed members. A placement runs the SAME
+    // path an edited member takes: the override is saved, the
+    // layout/design re-run (computeLayouts + the cached design run,
+    // which invalidates through the overrides in its key), the
+    // audit trail records who placed it, and the page re-renders on
+    // the same floor. The button goes busy with an honest status
+    // line while the re-run is in flight — no double-tap.
+    function placeColumn(x, y) {
+      if (wbCheckerBlocksEdit(ctx)) { wbApplyDrawTool('select', ctx); return; }
+      // A column already stands here — placing another on top of
+      // it would split a zero-length beam. Say so, stay in the tool.
+      var dup = (currentLayout().columns || []).some(function (c) { return Math.hypot(c.x - x, c.y - y) <= 0.15; });
+      if (dup) { toast(ctx, 'A column already stands there — tap an empty wall intersection.'); return; }
+      var btn = rootEl.querySelector('[data-act="add-col"]');
+      if (btn) setBusy(btn, true, 'Adding column…');
+      setTimeout(function () {
+        project = wbFreshProject(project);
+        var id = nextColumnId();
+        project.overrides = project.overrides || {};
+        project.overrides.addedColumns = project.overrides.addedColumns || {};
+        project.overrides.addedColumns[state.floor] = project.overrides.addedColumns[state.floor] || [];
+        var below = state.floor > 0 ? state.layouts[state.floor - 1] : null;
+        var name = wbEngineerName(project);
+        project.overrides.addedColumns[state.floor].push({
+          id: id, x: x, y: y, floor: state.floor, status: 'new',
+          size: (project.prefs && project.prefs.colSize) || [225, 225],
+          onBeamBelow: below ? beamUnderPoint(below, x, y) : false,
+          placedBy: name || 'engineer', placedAt: nowISO()
+        });
+        wbRecordAudit(project, 'model', 'Column ' + id + ' placed by ' + (name || 'engineer') + ' at ' + fmtNum(x, 2) + ' m, ' + fmtNum(y, 2) + ' m on ' + currentFloor().name);
+        saveProject(project);
+        try { state.layouts = computeLayouts(project); } catch (e) { /* keep the old layout */ }
+        wbState.drawTool = 'select';
+        var midMsg = midRoomToast(id, x, y);
+        if (midMsg) toast(ctx, midMsg);
+        else toast(ctx, 'Column ' + id + ' added at ' + fmtNum(x, 2) + ' m, ' + fmtNum(y, 2) + ' m — layout and loads re-run.');
+        if (btn) setBusy(btn, false);
+        render();
+      }, 60);
+    }
+    function placeWall(x1, y1, x2, y2) {
+      if (wbCheckerBlocksEdit(ctx)) { wbApplyDrawTool('select', ctx); return; }
+      var btn = rootEl.querySelector('[data-act="draw-wall"]');
+      if (btn) setBusy(btn, true, 'Adding wall…');
+      var len = Math.hypot(x2 - x1, y2 - y1);
+      setTimeout(function () {
+        project = wbFreshProject(project);
+        // The wall thickness follows the project's wall type
+        // (Loads settings): 150 mm only when the type is the 150 mm
+        // sandcrete wall; every other type is 225 mm blockwork.
+        var ls = null;
+        try { ls = loadsSettings(project); } catch (e) { ls = null; }
+        var thk = (ls && ls.wallType === 'sandcrete-150') ? 150 : 225;
+        var name = wbEngineerName(project);
+        project.overrides = project.overrides || {};
+        project.overrides.addedWalls = project.overrides.addedWalls || {};
+        project.overrides.addedWalls[state.floor] = project.overrides.addedWalls[state.floor] || [];
+        project.overrides.addedWalls[state.floor].push({
+          x1: x1, y1: y1, x2: x2, y2: y2, thicknessMm: thk,
+          placedBy: name || 'engineer', placedAt: nowISO()
+        });
+        wbRecordAudit(project, 'model', 'Wall placed by ' + (name || 'engineer') + ' — ' + fmtNum(x1, 2) + ' m, ' + fmtNum(y1, 2) + ' m → ' + fmtNum(x2, 2) + ' m, ' + fmtNum(y2, 2) + ' m (' + fmtNum(len, 2) + ' m, ' + thk + ' mm blockwork) on ' + currentFloor().name);
+        saveProject(project);
+        var before = 0;
+        try { before = (currentLayout().beams || []).length; } catch (e) { before = 0; }
+        try { state.layouts = computeLayouts(project); } catch (e) { /* keep the old layout */ }
+        var after = 0;
+        try { after = (currentLayout().beams || []).length; } catch (e) { after = 0; }
+        wbState.drawTool = 'select';
+        toast(ctx, 'Wall placed — ' + fmtNum(len, 2) + ' m, ' + thk + ' mm blockwork. Layout and loads re-run' + (after > before ? ' — ' + (after - before) + ' new beam' + (after - before === 1 ? '' : 's') + ' on this floor' : '') + '.');
+        if (btn) setBusy(btn, false);
+        render();
+      }, 60);
+    }
+
     function render() {
+      // Stage F — the layer toggles live in wbState (the keyboard
+      // shortcuts write them too), so re-sync on every render or a
+      // shortcut change would be wiped by the next re-render.
+      state.layers = Object.assign(wbDefaultPlanLayers(), wbState.planLayers || state.layers);
       var lay = currentLayout();
       // Room labels on this floor, for the counter under the plan.
       var labelCount = { labelled: 0, total: 0 };
@@ -5006,7 +5414,12 @@
         }).join('') + '</div>' +
         '<div class="a2s-editor-toolbar" role="toolbar" aria-label="Editor actions">' +
         '<button type="button" class="a2s-btn a2s-btn-primary" data-act="regenerate">Regenerate</button>' +
-        '<button type="button" class="a2s-btn" data-act="add-col" aria-pressed="' + state.addMode + '">' + (state.addMode ? 'Click a wall intersection…' : 'Add column') + '</button>' +
+        // Stage F — draw tools (keyboard: W wall, C column, H pan).
+        // The pressed state comes from wbState.drawTool, the one
+        // writer the toolbar buttons and the shortcuts share.
+        '<button type="button" class="a2s-btn" data-act="add-col" aria-pressed="' + ((wbState.drawTool || 'select') === 'column') + '">' + ((wbState.drawTool || 'select') === 'column' ? 'Click a wall intersection…' : 'Add column') + '</button>' +
+        '<button type="button" class="a2s-btn" data-act="draw-wall" aria-pressed="' + ((wbState.drawTool || 'select') === 'wall') + '">' + ((wbState.drawTool || 'select') === 'wall' ? 'Tap the second end…' : 'Draw wall') + '</button>' +
+        '<button type="button" class="a2s-btn" data-act="pan-tool" aria-pressed="' + ((wbState.drawTool || 'select') === 'pan') + '">Pan</button>' +
         '<button type="button" class="a2s-btn" data-act="layout-settings">Layout settings</button>' +
         '<button type="button" class="a2s-btn" data-act="rooms-drawer">Rooms</button>' +
         contHTML +
@@ -5026,14 +5439,22 @@
       var svg = rootEl.querySelector('[data-plan]');
       var controlsEl = rootEl.querySelector('[data-plan-controls]');
       try {
-        planHandle = A2S.planview.renderPlan(svg, currentFloor(), lay, {
+        planHandle = A2S.planview.renderPlan(svg, wbEffectiveFloor(project, state.floor), lay, {
           controlsEl: controlsEl,
           selectedId: state.selected ? state.selected.id : null,
           selectedBeamId: state.selectedBeam ? state.selectedBeam.id : null,
           highlightNew: state.highlightNew,
           layers: state.layers,
           onLayerChange: function (layers) { state.layers = layers; wbState.planLayers = layers; },
-          addMode: state.addMode,
+          onGridChange: function (on) { wbState.gridOn = !!on; },
+          drawTool: wbState.drawTool || 'select',
+          lightPaper: !!wbState.lightPaper,
+          // Stage F — Room Loads (real imposed loads per room) and
+          // Moment Curves (the selected beam's real support +
+          // midspan moments) are plan layers, fed from the live
+          // run — never hardcoded, never invented.
+          roomLoads: wbRoomLoads(project, state.floor),
+          momentCurve: state.selectedBeam ? wbMomentCurveFor(project, state.selectedBeam, state.floor) : null,
           labelMode: true,
           // Workbench status bar: live cursor X/Y + zoom %.
           onCursorMove: function (m) {
@@ -5058,27 +5479,19 @@
             wbState.selection = null;
             render();
           },
-          onAddClick: function (x, y) {
-            var id = nextColumnId();
-            project.overrides = project.overrides || {};
-            project.overrides.addedColumns = project.overrides.addedColumns || {};
-            project.overrides.addedColumns[state.floor] = project.overrides.addedColumns[state.floor] || [];
-            var below = state.floor > 0 ? state.layouts[state.floor - 1] : null;
-            project.overrides.addedColumns[state.floor].push({
-              id: id, x: x, y: y, floor: state.floor, status: 'new',
-              size: (project.prefs && project.prefs.colSize) || [225, 225],
-              onBeamBelow: below ? beamUnderPoint(below, x, y) : false
-            });
-            saveProject(project);
-            state.layouts = computeLayouts(project);
-            state.addMode = false;
-            var midMsg = midRoomToast(id, x, y);
-            if (midMsg) toast(ctx, midMsg);
-            else toast(ctx, 'Column ' + id + ' added at ' + fmtNum(x, 2) + ' m, ' + fmtNum(y, 2) + ' m.');
-            render();
+          onDrawColumn: function (x, y) { placeColumn(x, y); },
+          onDrawWall: function (x1, y1, x2, y2) { placeWall(x1, y1, x2, y2); },
+          onDrawStart: function (kind) {
+            if (kind === 'wall') toast(ctx, 'Wall: first end set — tap the second end (or drag to it).');
+          },
+          onDrawInvalid: function (reason) {
+            if (reason === 'wall-too-short') toast(ctx, 'Wall too short — tap two points at least 0.5 m apart.');
           },
           onBackgroundClick: function () { if (state.selected || state.selectedBeam) { state.selected = null; state.selectedBeam = null; wbState.selection = null; render(); } }
         });
+        // Stage F — the keyboard shortcuts and the ribbon talk to
+        // this handle (draw tool, layers, light paper, zoom).
+        if (planHandle) wbState.planHandle = planHandle;
       } catch (e) {
         svg.outerHTML = '<div class="a2s-error">Plan could not be drawn: ' + esc(e.message) + '</div>';
       }
@@ -5091,7 +5504,7 @@
           state.selectedBeam = null;
           wbState.selection = null;
           state.highlightNew = false;
-          state.addMode = false;
+          wbState.drawTool = 'select';
           render();
         });
       });
@@ -5155,15 +5568,19 @@
       if (regenBtn) regenBtn.addEventListener('click', function () { doRegenerate(regenBtn); });
       var addBtn = rootEl.querySelector('[data-act="add-col"]');
       if (addBtn) addBtn.addEventListener('click', function () {
-        state.addMode = !state.addMode;
-        if (planHandle) planHandle.setAddMode(state.addMode);
-        addBtn.textContent = state.addMode ? 'Click a wall intersection…' : 'Add column';
-        addBtn.setAttribute('aria-pressed', String(state.addMode));
-        if (state.addMode) toast(ctx, 'Add column: click a wall intersection on the plan.');
+        wbApplyDrawTool((wbState.drawTool || 'select') === 'column' ? 'select' : 'column', ctx);
+      });
+      var wallBtn = rootEl.querySelector('[data-act="draw-wall"]');
+      if (wallBtn) wallBtn.addEventListener('click', function () {
+        wbApplyDrawTool((wbState.drawTool || 'select') === 'wall' ? 'select' : 'wall', ctx);
+      });
+      var panBtn = rootEl.querySelector('[data-act="pan-tool"]');
+      if (panBtn) panBtn.addEventListener('click', function () {
+        wbApplyDrawTool((wbState.drawTool || 'select') === 'pan' ? 'select' : 'pan', ctx);
       });
       var resetBtn = rootEl.querySelector('[data-act="reset"]');
       if (resetBtn) resetBtn.addEventListener('click', function () {
-        confirmDlg(ctx, 'Reset the layout for ' + currentFloor().name + '? Your moved, added and deleted columns on this floor will be undone.', 'Reset layout').then(function (ok) {
+        confirmDlg(ctx, 'Reset the layout for ' + currentFloor().name + '? Your moved, added and deleted columns on this floor will be undone. Hand-drawn walls on this floor will be removed too.', 'Reset layout').then(function (ok) {
           if (!ok) return;
           resetFloorOverrides();
           state.layouts = computeLayouts(project);
@@ -5253,6 +5670,9 @@
         project.overrides.removedColumnIds = project.overrides.removedColumnIds.filter(function (id) { return !floorIds[id]; });
       }
       if (project.overrides.addedColumns) project.overrides.addedColumns[state.floor] = [];
+      // Stage F — a reset also removes the hand-drawn walls on
+      // this floor (there is no per-wall delete; reset is the path).
+      if (project.overrides.addedWalls) project.overrides.addedWalls[state.floor] = [];
       saveProject(project);
     }
 
@@ -5283,7 +5703,7 @@
     // the project heights, so pass a copy whose storeys carry the
     // resolved per-floor heights (per-floor override → project
     // height → own height → 3.0 m).
-    var frameProject = projectWithResolvedHeights(project);
+    var frameProject = projectWithResolvedHeights(wbEffectiveProject(project));
     // Failing members draw red in the frame (#DC2626) — the design
     // run is best-effort here: if the gated inputs are missing the
     // frame still draws, just without the red.
@@ -5313,6 +5733,7 @@
     }
     try {
       frameHandle = A2S.frame3d.renderFrame(host, frameProject, layouts, {
+        lightPaper: !!wbState.lightPaper,
         failBeamIds: failBeamIds,
         failColumnIds: failColumnIds,
         verifiedIds: verifiedIds(project),
@@ -5521,7 +5942,7 @@
         try {
           if (!A2S.analysis) return '';
           var ls = A2S.analysis.normalizeSettings((project.analysis && project.analysis.settings) || null, project.storeys.length);
-          var lr = A2S.analysis.computeLoads(project, layouts, ls, project.prefs);
+          var lr = A2S.analysis.computeLoads(wbEffectiveProject(project), layouts, ls, project.prefs);
           var lconf = (project.analysis && project.analysis.confirmation) || null;
           var lst = lconf ? A2S.analysis.isConfirmationStale(lr, lconf) : { confirmed: false, stale: false };
           var unresCount = lr.unresolved.transfers.length + lr.unresolved.walls.length + lr.unresolved.stairs.length + lr.unresolved.panels.length;
@@ -5895,7 +6316,7 @@
     function getSettings() { return loadsSettings(project); }
 
     function compute() {
-      try { return { result: AN.computeLoads(project, layouts, getSettings(), project.prefs), error: '' }; }
+      try { return { result: AN.computeLoads(wbEffectiveProject(project), layouts, getSettings(), project.prefs), error: '' }; }
       catch (e) { return { result: null, error: e.message }; }
     }
 
@@ -6488,7 +6909,7 @@
           var designRun = null, designErr = '';
           if (A2S.design) {
             try {
-              var freshLoads = AN.computeLoads(project, layouts, getSettings(), project.prefs);
+              var freshLoads = AN.computeLoads(wbEffectiveProject(project), layouts, getSettings(), project.prefs);
               designRun = A2S.design.computeDesign(freshLoads, layouts, project, null);
             } catch (e) { designErr = e.message; }
           }
@@ -6811,7 +7232,7 @@
     var AN = A2S.analysis, DS = A2S.design;
     var layouts = computeLayouts(project);
     var settings = loadsSettings(project);
-    var loads = AN.computeLoads(project, layouts, settings, project.prefs);
+    var loads = AN.computeLoads(wbEffectiveProject(project), layouts, settings, project.prefs);
     var design = DS.computeDesign(loads, layouts, project, null);
     return { layouts: layouts, loads: loads, design: design };
   }
@@ -8084,7 +8505,10 @@
   // columns and says plainly that no pad can be checked yet.
   function wbFootingPlanSvg(project, run, layouts) {
     var ground = (layouts && layouts[0]) || {};
-    var walls = ground.walls || [];
+    // Stage F — the footing plan draws the ground floor's walls
+    // (the layout never carried them, so this used to draw none);
+    // the effective floor includes hand-drawn walls too.
+    var walls = (wbEffectiveFloor(project, 0).walls || []);
     var cols = ground.columns || [];
     var d = run ? run.design : null;
     var fs = d ? d.footings : null;
@@ -10499,7 +10923,7 @@
             // pass a copy whose storeys carry the resolved
             // per-floor heights, so a taller ground floor exports
             // at its real elevation.
-            text = A2S.ifc.exportIFC(projectWithResolvedHeights(project), layouts, prefs, { design: run ? run.design : null, loads: run ? run.loads : null, floorIndex: floorIdx });
+            text = A2S.ifc.exportIFC(projectWithResolvedHeights(wbEffectiveProject(project)), layouts, prefs, { design: run ? run.design : null, loads: run ? run.loads : null, floorIndex: floorIdx });
             mime = 'application/octet-stream';
             downloadFile(name, text, mime);
           } else if (kind === 'saf') {
@@ -10507,19 +10931,19 @@
             if (!run) throw new Error('SAF needs the design to run first — open the Report page and check the design error.');
             name = base + '-' + floorPart + '.saf.xlsx';
             var safVersion = opts.safVersion || '2.0.0';
-            var saf = A2S.saf.buildSAF(project, layouts, run.loads, run.design, { prefs: prefs, floorIndex: floorIdx, safVersion: safVersion });
+            var saf = A2S.saf.buildSAF(wbEffectiveProject(project), layouts, run.loads, run.design, { prefs: prefs, floorIndex: floorIdx, safVersion: safVersion });
             downloadBytes(name, saf.bytes, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
             toast(ctx, 'Downloaded ' + name + ' (SAF ' + safVersion + ', ' + saf.counts.nodes + ' nodes, ' + (saf.counts.columns + saf.counts.beams + saf.counts.trussMembers) + ' curve members, ' + saf.counts.slabs + ' slabs). ' + saf.omitted.length + ' omission(s) listed on this page.');
           } else if (kind === 'prota') {
             if (!A2S.dxfexport || !A2S.dxfexport.exportProtaDXF) throw new Error('The DXF writer is not loaded.');
             name = base + '-' + floorPart + '-prota.dxf';
-            text = A2S.dxfexport.exportProtaDXF(project, layouts, prefs, { floorIndex: floorIdx });
+            text = A2S.dxfexport.exportProtaDXF(wbEffectiveProject(project), layouts, prefs, { floorIndex: floorIdx });
             mime = 'application/dxf';
             downloadFile(name, text, mime);
           } else if (kind === 'drawing') {
             if (!A2S.dxfexport || !A2S.dxfexport.exportDrawingDXF) throw new Error('The DXF writer is not loaded.');
             name = base + '-' + floorPart + '-drawing.dxf';
-            text = A2S.dxfexport.exportDrawingDXF(project, layouts, prefs, { design: run ? run.design : null, floorIndex: floorIdx });
+            text = A2S.dxfexport.exportDrawingDXF(wbEffectiveProject(project), layouts, prefs, { design: run ? run.design : null, floorIndex: floorIdx });
             mime = 'application/dxf';
             downloadFile(name, text, mime);
           } else if (kind === 'report-json') {

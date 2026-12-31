@@ -43,6 +43,11 @@ function makeEl(tag) {
     removeEventListener: function (t, fn) { var l = this._listeners[t] || []; var i = l.indexOf(fn); if (i !== -1) l.splice(i, 1); },
     click: function () { var ev = { currentTarget: this, target: this, preventDefault: function () {} }; (this._listeners.click || []).slice().forEach(function (fn) { fn(ev); }); },
     focus: function () {},
+    // Stage F: planview's pointer handling reads these (toMetres
+    // needs a rect; the tap logic walks up with closest), so the
+    // stub provides them like a browser does.
+    getBoundingClientRect: function () { return { left: 0, top: 0, width: this.clientWidth || 800, height: this.clientHeight || 520, right: this.clientWidth || 800, bottom: this.clientHeight || 520 }; },
+    closest: function (sel) { var n = this; while (n) { if (matchOne(n, sel)) return n; n = n.parentNode; } return null; },
     scrollIntoView: function () {},
     querySelector: function (sel) { var r = this.querySelectorAll(sel); return r.length ? r[0] : null; },
     querySelectorAll: function (sel) { return findAll(this, sel); }
@@ -137,6 +142,7 @@ globalThis.document = {
   // Like a browser: the style element, plus any element appended to
   // body (the persistent #a2s-print-area) — so a second print reuses
   // the same area instead of appending a duplicate.
+  _listeners: {},
   getElementById: (id) => {
     if (id === 'a2s-views-style' && styleInjected) return {};
     var found = null;
@@ -147,8 +153,11 @@ globalThis.document = {
   createElementNS: (ns, tag) => makeEl(tag),
   head: headEl,
   body: bodyEl,
-  addEventListener: () => {},
-  removeEventListener: () => {}
+  // Stage F: the workbench keyboard shortcuts bind once on
+  // document, and the modal binds its own Escape key — the stub
+  // records both, so tests can dispatch keydown like a browser.
+  addEventListener: function (t, fn) { (this._listeners[t] = this._listeners[t] || []).push(fn); },
+  removeEventListener: function (t, fn) { var l = this._listeners[t] || []; var i = l.indexOf(fn); if (i !== -1) l.splice(i, 1); }
 };
 
 require('/home/hatch/workspace/arch2struct/mvp/js/geometry.js');
@@ -2357,6 +2366,391 @@ console.log('\n== Stage E coverage (audit trail, Engineer/Checker role toggle) =
     A2S.store.deleteProject('p-stageE-flag');
     A2S.store.deleteProject('p-stageE-tp');
   };
+
+  console.log('\n== Stage F coverage (canvas patterns: rulers, shortcuts, draw tools, dimensions, grid labels, mode banner, light paper, Room Loads / Moment Curves) ==');
+  {
+    function renderNavF(route, id) {
+      const root = fakeRoot();
+      const navs = [];
+      const toasts = [];
+      const ctx = { params: { id: id }, navigate: (r) => { navs.push(r); }, toast: (m) => { toasts.push(m); } };
+      A2S.routes[route](root, ctx);
+      return { root: root, html: root.innerHTML, ctx: ctx, navs: navs, toasts: toasts };
+    }
+    // Pointer-event dispatch on a stub element (the stub only
+    // dispatches click); planview listens for pointerdown/move/up.
+    function ptr(el, type, x, y, target) {
+      var ev = { button: 0, pointerType: 'mouse', clientX: x, clientY: y, target: target || el, preventDefault: function () {} };
+      (el._listeners[type] || []).slice().forEach(function (fn) { fn(ev); });
+    }
+    function screenXY(svg, mx, my) {
+      var st = svg._a2sPlan;
+      return { x: st.tx + mx * st.k, y: st.ty + my * st.k };
+    }
+    function keyF(key, target) {
+      var ev = { key: key, target: target || bodyEl };
+      (globalThis.document._listeners.keydown || []).slice().forEach(function (fn) { fn(ev); });
+    }
+    function planSvgF(root) { return root.querySelector('[data-plan]'); }
+    function planHTMLF(root) { var s = planSvgF(root); return s ? s.innerHTML : ''; }
+    for (var fi = 0; fi < 5 && openSheets().length; fi++) closeTopSheet();
+
+    // Fresh flagship copy with the real test inputs + engineer name.
+    const ff = JSON.parse(JSON.stringify(A2S.data.EXAMPLES[0]));
+    ff.id = 'p-stageF-flag'; delete ff.builtin;
+    const fst = A2S.analysis.defaultSettings(3);
+    fst.floorUses = ['parking-F', 'dwelling', 'dwelling'];
+    fst.stairUse = 'shared-stair'; fst.roof = { deadBuildUp: 4.6, access: false };
+    ff.analysis = { settings: fst };
+    ff.analysis.designSettings = { bearingPressure: 150, bearingSource: 'soil-report', bearingSourceNote: 'TEST INPUT', pitchDeg: 30, engineerName: 'B. K. Ayomide' };
+    A2S.store.saveProject(ff);
+    const prefsF = JSON.parse(JSON.stringify(A2S.data.defaultPrefs()));
+    const floor0F = ff.storeys[0];
+    const lay0F = A2S.engine.generateLayout(floor0F, prefsF);
+    // Real extents of the ground floor, recomputed from the model
+    // the same way the canvas does (walls + room polygons + labels).
+    function extentsF(floor) {
+      var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      (floor.walls || []).forEach(function (w) { minX = Math.min(minX, w.x1, w.x2); maxX = Math.max(maxX, w.x1, w.x2); minY = Math.min(minY, w.y1, w.y2); maxY = Math.max(maxY, w.y1, w.y2); });
+      (floor.rooms || []).forEach(function (r) {
+        (r.polygon || []).forEach(function (p) { minX = Math.min(minX, p[0]); maxX = Math.max(maxX, p[0]); minY = Math.min(minY, p[1]); maxY = Math.max(maxY, p[1]); });
+        if (r.labelAt) { minX = Math.min(minX, r.labelAt[0]); maxX = Math.max(maxX, r.labelAt[0]); minY = Math.min(minY, r.labelAt[1]); maxY = Math.max(maxY, r.labelAt[1]); }
+      });
+      return { w: Math.round((maxX - minX) * 100) / 100, d: Math.round((maxY - minY) * 100) / 100 };
+    }
+    const extF = extentsF(floor0F);
+    const fmt2F = function (n) { return String(Math.round(n * 100) / 100); };
+
+    // --- planview level: rulers, snap, grid labels, dimensions, layers.
+    const pvHost = makeEl('div');
+    const pvSvg = makeEl('svg');
+    pvHost.appendChild(pvSvg);
+    const pv = A2S.planview.renderPlan(pvSvg, floor0F, lay0F, {
+      controlsEl: pvHost,
+      roomLoads: [{ x: 5, y: 5, text: '1.5 kN/m²' }],
+      momentCurve: { x1: 0, y1: 0, x2: 5, y2: 0, left: -42.1, mid: 297.4, right: -38.9 },
+      layers: { momentcurves: true }
+    });
+    const rulersHTML0 = pvSvg.querySelector('.pv-rulers').innerHTML;
+    const k0 = pv.getView().k;
+    // The label step follows the transform: the smallest step whose
+    // labels are at least 48 px apart (the canvas's own rule).
+    var labF = [1, 2, 5, 10, 20, 50].filter(function (s) { return s * k0 >= 48; })[0];
+    pv.zoomIn();
+    const k1 = pv.getView().k;
+    check('stageF: rulers render on the plan', rulersHTML0.indexOf('<text') !== -1 && rulersHTML0.indexOf('>' + labF + '<') !== -1, 'k ' + k0 + ' step ' + labF);
+    check('stageF: rulers track the view transform (zoom changes the scale)', k1 > k0 && pvSvg.querySelector('.pv-rulers').innerHTML !== rulersHTML0, 'k ' + k0 + ' -> ' + k1);
+    check('stageF: dimensions read the model extents', pvSvg.innerHTML.indexOf(fmt2F(extF.w) + ' m') !== -1 && pvSvg.innerHTML.indexOf(fmt2F(extF.d) + ' m') !== -1, 'extents ' + extF.w + ' x ' + extF.d);
+    check('stageF: grid labels letter the x-lines and number the y-lines', pvSvg.innerHTML.indexOf('pv-gridlabel') !== -1 && pvSvg.innerHTML.indexOf('>A<') !== -1 && pvSvg.innerHTML.indexOf('>1<') !== -1);
+    check('stageF: Room Loads layer draws the supplied load text', pvSvg.innerHTML.indexOf('1.5 kN/m²') !== -1);
+    check('stageF: Moment Curves layer draws the curve with real anchors', pvSvg.innerHTML.indexOf('pv-moment') !== -1 && pvSvg.innerHTML.indexOf('297.4') !== -1 && pvSvg.innerHTML.indexOf('kNm') !== -1);
+    // Moment Curves is off by default even when a curve is supplied.
+    const pvOffHost = makeEl('div');
+    const pvOffSvg = makeEl('svg');
+    pvOffHost.appendChild(pvOffSvg);
+    A2S.planview.renderPlan(pvOffSvg, floor0F, lay0F, { controlsEl: pvOffHost, momentCurve: { x1: 0, y1: 0, x2: 5, y2: 0, left: -42.1, mid: 297.4, right: -38.9 } });
+    check('stageF: Moment Curves stays off by default', pvOffSvg.innerHTML.indexOf('pv-moment') === -1);
+    // No columns, no grid labels — the grid is never invented.
+    const pvEmptyHost = makeEl('div');
+    const pvEmptySvg = makeEl('svg');
+    pvEmptyHost.appendChild(pvEmptySvg);
+    A2S.planview.renderPlan(pvEmptySvg, floor0F, { columns: [], beams: [], warnings: [] }, { controlsEl: pvEmptyHost });
+    check('stageF: no grid labels when the model has no columns', pvEmptySvg.innerHTML.indexOf('pv-gridlabel') === -1);
+    // Snap: 0.28 m to a wall endpoint, else 0.05 m grid.
+    const snapFloor = { walls: [{ x1: 2, y1: 3, x2: 8, y2: 3 }], rooms: [] };
+    const snapNear = A2S.planview.snapDrawPoint(snapFloor, 2.2, 3.0);
+    check('stageF: draw snap pulls a near point onto the wall endpoint (0.28 m)', snapNear.x === 2 && snapNear.y === 3, JSON.stringify(snapNear));
+    const snapFar = A2S.planview.snapDrawPoint(snapFloor, 5.03, 3.34);
+    check('stageF: draw snap rounds a far point to the 0.05 m grid', snapFar.x === 5.05 && snapFar.y === 3.35, JSON.stringify(snapFar));
+    check('stageF: grid letters run A..Z then AA', A2S.planview.gridLetter(0) === 'A' && A2S.planview.gridLetter(25) === 'Z' && A2S.planview.gridLetter(26) === 'AA');
+
+    // --- planview draw tools on the synthetic one-wall floor.
+    var colPlaced = null, wallPlaced = null, wallStarted = null, invalidReason = null;
+    const pv2Host = makeEl('div');
+    const pv2Svg = makeEl('svg');
+    pv2Host.appendChild(pv2Svg);
+    const pv2 = A2S.planview.renderPlan(pv2Svg, snapFloor, { columns: [], beams: [], warnings: [] }, {
+      controlsEl: pv2Host,
+      onDrawColumn: function (x, y) { colPlaced = [x, y]; },
+      onDrawWall: function (x1, y1, x2, y2) { wallPlaced = [x1, y1, x2, y2]; },
+      onDrawStart: function (k) { wallStarted = k; },
+      onDrawInvalid: function (r) { invalidReason = r; }
+    });
+    pv2.setDrawTool('column');
+    var cxy = screenXY(pv2Svg, 2.2, 3.0);
+    ptr(pv2Svg, 'pointerdown', cxy.x, cxy.y);
+    check('stageF: column tool places a snapped column on tap', !!colPlaced && colPlaced[0] === 2 && colPlaced[1] === 3, JSON.stringify(colPlaced));
+    pv2.setDrawTool('wall');
+    var wS = screenXY(pv2Svg, 2, 3);
+    var wE = screenXY(pv2Svg, 7, 3.1);
+    ptr(pv2Svg, 'pointerdown', wS.x, wS.y);
+    check('stageF: wall tool shows a ghost preview on the first tap', wallStarted === 'wall' && !!pv2Svg.querySelector('.pv-ghost'));
+    ptr(pv2Svg, 'pointermove', wE.x, wE.y);
+    ptr(pv2Svg, 'pointerup', wE.x, wE.y);
+    check('stageF: dragging a wall finishes it, axis-aligned', !!wallPlaced && wallPlaced[0] === 2 && wallPlaced[1] === 3 && wallPlaced[2] === 7 && wallPlaced[3] === 3, JSON.stringify(wallPlaced));
+    pv2.setDrawTool('wall');
+    var wS2 = screenXY(pv2Svg, 2, 3);
+    var wE2 = screenXY(pv2Svg, 8, 3);
+    ptr(pv2Svg, 'pointerdown', wS2.x, wS2.y);
+    ptr(pv2Svg, 'pointerup', wS2.x, wS2.y);
+    ptr(pv2Svg, 'pointerdown', wE2.x, wE2.y);
+    check('stageF: tap-tap also draws a wall', !!wallPlaced && wallPlaced[2] === 8 && wallPlaced[3] === 3, JSON.stringify(wallPlaced));
+    pv2.setDrawTool('wall');
+    var wT = screenXY(pv2Svg, 2, 3);
+    var wT2 = screenXY(pv2Svg, 2.2, 3);
+    ptr(pv2Svg, 'pointerdown', wT.x, wT.y);
+    ptr(pv2Svg, 'pointerup', wT.x, wT.y);
+    ptr(pv2Svg, 'pointerdown', wT2.x, wT2.y);
+    check('stageF: a wall under 0.5 m is refused, not drawn', invalidReason === 'wall-too-short' && wallPlaced[2] === 8, String(invalidReason));
+    // Pan tool drags the view, never a column.
+    pv2.setDrawTool('pan');
+    var rulersBefore = pv2Svg.querySelector('.pv-rulers').innerHTML;
+    var colG = pv2Svg.querySelector('[data-col-id]');
+    var panStart = screenXY(pv2Svg, 4, 3);
+    ptr(pv2Svg, 'pointerdown', panStart.x, panStart.y, colG || pv2Svg);
+    check('stageF: pan tool starts a view pan (no column drag)', !!pv2Svg._a2sPlan.pan);
+    ptr(pv2Svg, 'pointermove', panStart.x + 50, panStart.y);
+    check('stageF: panning moves the view and the rulers follow', pv2Svg._a2sPlan.tx !== panStart.x && pv2Svg.querySelector('.pv-rulers').innerHTML !== rulersBefore);
+    ptr(pv2Svg, 'pointerup', panStart.x + 50, panStart.y);
+    pv2.setLightPaper(true);
+    check('stageF: light paper switches the plan canvas', (pv2Svg.getAttribute('class') || '').indexOf('a2s-plan-light') !== -1);
+    pv2.setLightPaper(false);
+    check('stageF: light paper switches back off', (pv2Svg.getAttribute('class') || '').indexOf('a2s-plan-light') === -1);
+
+    // --- mode banner: one line per mode, on every project route.
+    var bannersF = { editor: 'Model', loads: 'Loads', beams: 'Design', frame: 'Analysis', detailing: 'Detailing', issue: 'Check', export: 'Export' };
+    Object.keys(bannersF).forEach(function (r) {
+      var rr = renderNavF('app/project/:id/' + r, 'p-stageF-flag');
+      check('stageF: mode banner on ' + r + ' says ' + bannersF[r], rr.html.indexOf('<strong>' + bannersF[r] + '</strong>') !== -1 && rr.html.indexOf('data-wb-mode-banner') !== -1);
+    });
+    // --- status bar carries the shortcut hint; layers; dimensions; grid; room loads.
+    var ed0 = renderNavF('app/project/:id/editor', 'p-stageF-flag');
+    check('stageF: status bar shows the shortcut hint', ed0.html.indexOf('Keys: V select') !== -1 && ed0.html.indexOf('D dims') !== -1 && ed0.html.indexOf('Esc cancel') !== -1);
+    check('stageF: plan toolbar has the four new layer toggles', ['dimensions', 'gridlabels', 'roomloads', 'momentcurves'].every(function (k) { return !!ed0.root.querySelector('[data-layer="' + k + '"]'); }));
+    check('stageF: Moment Curves is off by default, Room Loads on', ed0.root.querySelector('[data-layer="momentcurves"]').getAttribute('aria-pressed') === 'false' && ed0.root.querySelector('[data-layer="roomloads"]').getAttribute('aria-pressed') === 'true');
+    check('stageF: plan shows the overall dimensions from the model extents', planHTMLF(ed0.root).indexOf(fmt2F(extF.w) + ' m') !== -1 && planHTMLF(ed0.root).indexOf(fmt2F(extF.d) + ' m') !== -1, 'extents ' + extF.w + ' x ' + extF.d);
+    check('stageF: plan shows grid-label bubbles (letters + numbers)', planHTMLF(ed0.root).indexOf('pv-gridlabel') !== -1 && planHTMLF(ed0.root).indexOf('>A<') !== -1 && planHTMLF(ed0.root).indexOf('>1<') !== -1);
+    var rlCount = (planHTMLF(ed0.root).match(/pv-roomload/g) || []).length;
+    var roomsWithLabel = (floor0F.rooms || []).filter(function (r) { return r.labelAt; }).length;
+    check('stageF: one room-load label per room, from the real room uses', rlCount === roomsWithLabel && /[\d.]+ kN\/m²/.test(planHTMLF(ed0.root)), 'got ' + rlCount + ' want ' + roomsWithLabel);
+    ed0.root.querySelector('[data-layer="dimensions"]').click();
+    check('stageF: dimensions layer toggles off', planHTMLF(ed0.root).indexOf(fmt2F(extF.w) + ' m') === -1);
+
+    // --- keyboard shortcuts: arm tools, never fire in inputs, Esc cancels.
+    var ed1 = renderNavF('app/project/:id/editor', 'p-stageF-flag');
+    check('stageF: editor toolbar has Draw wall + Pan (visible equivalents for W / H)', !!ed1.root.querySelector('[data-act="draw-wall"]') && !!ed1.root.querySelector('[data-act="pan-tool"]'));
+    keyF('w');
+    check('stageF: W arms the wall tool', ed1.root.querySelector('[data-act="draw-wall"]').getAttribute('aria-pressed') === 'true' && ed1.toasts.some(function (m) { return m.indexOf('Draw wall') !== -1; }));
+    var inputEl = makeEl('input');
+    keyF('c', inputEl);
+    check('stageF: shortcuts never fire while typing in an input', ed1.root.querySelector('[data-act="draw-wall"]').getAttribute('aria-pressed') === 'true' && ed1.root.querySelector('[data-act="add-col"]').getAttribute('aria-pressed') === 'false');
+    keyF('c');
+    check('stageF: C arms the column tool', ed1.root.querySelector('[data-act="add-col"]').getAttribute('aria-pressed') === 'true');
+    keyF('Escape');
+    check('stageF: Esc cancels the draw tool', ed1.root.querySelector('[data-act="add-col"]').getAttribute('aria-pressed') === 'false' && ed1.root.querySelector('[data-act="draw-wall"]').getAttribute('aria-pressed') === 'false');
+    keyF('b');
+    check('stageF: B jumps to the Beams page', ed1.navs.some(function (r) { return r.indexOf('/beams') !== -1; }));
+    var zoomBefore = (ed1.root.querySelector('[data-wb-zoom]') || {}).textContent || '';
+    keyF('+');
+    var zoomAfter = (ed1.root.querySelector('[data-wb-zoom]') || {}).textContent || '';
+    check('stageF: + zooms the plan (status bar updates)', zoomBefore !== zoomAfter && zoomAfter.indexOf('125%') !== -1, zoomBefore + ' -> ' + zoomAfter);
+
+    // --- Moment Curves on the plan: B17's real design moments.
+    // Source of truth: the beam's own full calculation (the modal
+    // the panel opens on the Beams page), cross-checked against an
+    // independent engine design run in this test. The Beams-page
+    // read comes FIRST: tapping B17 on the plan below selects it,
+    // and a second tap on its row would toggle it off again.
+    var bmMom = renderNavF('app/project/:id/beams', 'p-stageF-flag');
+    bmMom.root.querySelector('[data-member="beam:0:B17"]').click();
+    if (!bmMom.root.querySelector('[data-wb-open-member]')) bmMom.root.querySelector('[data-member="beam:0:B17"]').click();
+    var openBtn = bmMom.root.querySelector('[data-wb-open-member]');
+    check('stageF: B17 row offers its full calculation', !!openBtn);
+    var midApp = null;
+    if (openBtn) {
+      openBtn.click(); // sets pendingMemberModal + records the navigate
+      // The modal opens only when the target route renders (the
+      // design route consumes pendingMemberModal on first paint),
+      // so render it here — leaving the pending modal set would
+      // make a later section's Beams render open it unexpectedly.
+      renderNavF('app/project/:id/beams', 'p-stageF-flag');
+      var sheetM = sheetEl();
+      var sheetText = sheetM ? sheetM.innerHTML : '';
+      var mm = /Midspan M = ([\d.\-]+) kNm/.exec(sheetText);
+      midApp = mm ? mm[1] : null;
+      if (openSheets().length) closeTopSheet();
+    }
+    check('stageF: the full calculation shows B17’s real midspan moment', !!midApp, 'no Midspan M in modal');
+    var erF = (function () {
+      var pF = JSON.parse(JSON.stringify(A2S.store.getProject('p-stageF-flag')));
+      var lays = pF.storeys.map(function (f) { return A2S.engine.generateLayout(f, prefsF); });
+      var cont = A2S.engine.checkContinuity(lays);
+      var loads = A2S.analysis.computeLoads(pF, cont, pF.analysis.settings, prefsF);
+      return A2S.design.computeDesign(loads, lays, pF, null);
+    })();
+    var b17d = null;
+    (erF.beams || []).forEach(function (m) { if (m.floorIndex === 0 && m.id === 'B17') b17d = m.design; });
+    var b17Mid = b17d ? String(Math.round(b17d.midMoment * 10) / 10) : null;
+    check('stageF: the shown moment agrees with the engine design run', !!midApp && midApp === b17Mid, 'app ' + midApp + ' engine ' + b17Mid);
+    // Now the plan: tap B17 to select it, enable the layer, and the
+    // curve must carry the same real midspan moment.
+    var edM = renderNavF('app/project/:id/editor', 'p-stageF-flag');
+    var svgM = planSvgF(edM.root);
+    var beamG = svgM.querySelector('[data-beam-id="B17"]');
+    check('stageF: plan draws B17 as a tappable beam', !!beamG);
+    if (beamG) {
+      check('stageF: Moment Curves is off before it is enabled', planHTMLF(edM.root).indexOf('pv-moment') === -1);
+      var bl = beamG.querySelector('line');
+      var bx1 = parseFloat(bl.getAttribute('x1')), by1 = parseFloat(bl.getAttribute('y1')), bx2 = parseFloat(bl.getAttribute('x2')), by2 = parseFloat(bl.getAttribute('y2'));
+      var sm = screenXY(svgM, (bx1 + bx2) / 2, (by1 + by2) / 2);
+      ptr(svgM, 'pointerdown', sm.x, sm.y, beamG);
+      ptr(svgM, 'pointerup', sm.x, sm.y, beamG);
+      if (midApp) {
+        edM.root.querySelector('[data-layer="momentcurves"]').click();
+        var svgM2 = planSvgF(edM.root);
+        check('stageF: Moment Curves draws B17’s real midspan moment', svgM2.innerHTML.indexOf('pv-moment') !== -1 && svgM2.innerHTML.indexOf(midApp) !== -1 && svgM2.innerHTML.indexOf('kNm') !== -1, 'mid ' + midApp);
+      }
+    }
+
+    // --- light drafting paper: ribbon View tab, plan + frame.
+    var edL = renderNavF('app/project/:id/editor', 'p-stageF-flag');
+    edL.root.querySelector('[data-wb-tab="View"]').click();
+    check('stageF: View tab offers Light drafting paper', !!edL.root.querySelector('[data-wb-act="paper-light"]'));
+    edL.root.querySelector('[data-wb-act="paper-light"]').click();
+    check('stageF: light paper switches the plan canvas only', (planSvgF(edL.root).getAttribute('class') || '').indexOf('a2s-plan-light') !== -1 && (edL.root.querySelector('[data-wb-paper]') || {}).textContent === 'Paper: Light');
+    var frL = renderNavF('app/project/:id/frame', 'p-stageF-flag');
+    var frSvg = frL.root.querySelector('.a2s-frame-svg');
+    check('stageF: light paper carries to the frame canvas', !!frSvg && (frSvg.getAttribute('class') || '').indexOf('a2s-frame-light') !== -1);
+    frL.root.querySelector('[data-wb-tab="View"]').click();
+    frL.root.querySelector('[data-wb-act="paper-light"]').click();
+    check('stageF: light paper switches back off', (planSvgF(renderNavF('app/project/:id/editor', 'p-stageF-flag').root).getAttribute('class') || '').indexOf('a2s-plan-light') === -1);
+
+    // --- hand-placed column: tap to place on a free wall point.
+    var ed2 = renderNavF('app/project/:id/editor', 'p-stageF-flag');
+    var layCols = lay0F.columns || [];
+    var freePt = null;
+    (floor0F.walls || []).forEach(function (w) {
+      if (freePt) return;
+      var mx = Math.round(((w.x1 + w.x2) / 2) * 20) / 20, my = Math.round(((w.y1 + w.y2) / 2) * 20) / 20;
+      var free = layCols.every(function (c) { return Math.hypot(c.x - mx, c.y - my) > 0.3; });
+      if (free) freePt = { x: mx, y: my };
+    });
+    check('stageF: test fixture has a free wall point for the column tap', !!freePt, 'none found');
+    if (freePt) {
+      ed2.root.querySelector('[data-act="add-col"]').click();
+      var svg2 = planSvgF(ed2.root);
+      var sxy = screenXY(svg2, freePt.x, freePt.y);
+      ptr(svg2, 'pointerdown', sxy.x, sxy.y);
+      check('stageF: column tap goes busy while the re-run is in flight', ed2.root.querySelector('[data-act="add-col"]').disabled === true);
+      globalThis.__stageFColumn = { x: freePt.x, y: freePt.y };
+    }
+
+    // --- hand-placed wall: ground floor, a 3 m run along an
+    // existing wall. Ground floor, not the first floor: a
+    // first-floor wall over a new column lands in the transfer
+    // bucket (no column below) and is rightly excluded from the
+    // footing total until the transfer is accepted — the ground
+    // floor's columns go straight to the footings, so the wall's
+    // load must show in the footing total.
+    var edW = renderNavF('app/project/:id/editor', 'p-stageF-flag');
+    var w1 = null;
+    (floor0F.walls || []).forEach(function (w) {
+      if (!w1 && Math.hypot(w.x2 - w.x1, w.y2 - w.y1) >= 3) w1 = w;
+    });
+    check('stageF: test fixture has a ≥3 m wall on the ground floor', !!w1);
+    if (w1) {
+      var horiz1 = Math.abs(w1.y1 - w1.y2) < 0.001;
+      var s1 = { x: w1.x1, y: w1.y1 };
+      var e1 = horiz1 ? { x: w1.x1 + 3 * Math.sign(w1.x2 - w1.x1), y: w1.y1 } : { x: w1.x1, y: w1.y1 + 3 * Math.sign(w1.y2 - w1.y1) };
+      edW.root.querySelector('[data-act="draw-wall"]').click();
+      var svgW = planSvgF(edW.root);
+      var sW = screenXY(svgW, s1.x, s1.y);
+      var eW = screenXY(svgW, e1.x, e1.y);
+      ptr(svgW, 'pointerdown', sW.x, sW.y);
+      check('stageF: first wall tap sets the ghost preview', !!svgW.querySelector('.pv-ghost'));
+      ptr(svgW, 'pointerup', sW.x, sW.y);
+      ptr(svgW, 'pointerdown', eW.x, eW.y);
+      globalThis.__stageFWall = { x1: s1.x, y1: s1.y, x2: e1.x, y2: e1.y };
+    }
+
+    // --- 390px: the canvas patterns fit a phone width (CSS + renders).
+    var styleTextF = '';
+    (headEl.children || []).forEach(function (c) { if (c.tagName === 'STYLE') styleTextF += c.textContent || ''; });
+    check('stageF: mode banner is a slim strip (phone-friendly)', styleTextF.indexOf('.a2s-mode-banner{flex:none;background:#EFF6FF') !== -1);
+    check('stageF: draw-tool buttons are 44px tap targets', styleTextF.indexOf('.a2s-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px') !== -1);
+    check('stageF: plan toolbar wraps its layer toggles', styleTextF.indexOf('.a2s-plan-toolbar{display:flex;flex-wrap:wrap') !== -1);
+    check('stageF: status bar wraps (keys hint never forces horizontal overflow)', styleTextF.indexOf('.a2s-wb-status{flex:none;display:flex;flex-wrap:wrap') !== -1);
+    const narrowHost = makeEl('div');
+    const narrowSvg = makeEl('svg');
+    narrowSvg.clientWidth = 390;
+    narrowHost.appendChild(narrowSvg);
+    A2S.planview.renderPlan(narrowSvg, floor0F, lay0F, { controlsEl: narrowHost });
+    var rulersNarrow = (narrowSvg.querySelector('.pv-rulers') || {}).innerHTML || '';
+    check('stageF: rulers adapt at 390px (labels every 5 m, not every metre)', rulersNarrow.indexOf('>5<') !== -1 && rulersNarrow.indexOf('>1<') === -1, rulersNarrow.slice(0, 120));
+    // Every sample renders the canvas patterns at the editor.
+    A2S.data.EXAMPLES.forEach(function (sample, i) {
+      if (i === 0) return;
+      const c = JSON.parse(JSON.stringify(sample));
+      c.id = 'p-stageF-' + i; delete c.builtin;
+      const n = c.storeys.length;
+      const st = A2S.analysis.defaultSettings(n);
+      st.floorUses = c.storeys.map(function () { return 'dwelling'; });
+      st.stairUse = 'shared-stair';
+      st.roof = { deadBuildUp: 4.6, access: false };
+      c.analysis = { settings: st };
+      A2S.store.saveProject(c);
+      const se = renderNavF('app/project/:id/editor', c.id);
+      check('stageF: sample ' + sample.name + ' renders the canvas patterns', se.html.indexOf('data-wb-mode-banner') !== -1 && planHTMLF(se.root).indexOf('pv-rulers') !== -1 && planHTMLF(se.root).indexOf('pv-gridlabel') !== -1 && planHTMLF(se.root).indexOf('kN/m²') !== -1);
+      A2S.store.deleteProject(c.id);
+    });
+
+    // Leave the global selection on a passing member. The Beams
+    // page syncs its filter from the selection on first render, so
+    // leaving a failing beam (B17, tapped above) selected would
+    // hide every passing member from the Stage D deferred check's
+    // fresh Beams render. B12 passes on the flagship.
+    var edSel = renderNavF('app/project/:id/beams', 'p-stageF-flag');
+    edSel.root.querySelector('[data-filter="all"]').click();
+    var passRowF = null;
+    edSel.root.querySelectorAll('[data-member]').forEach(function (r) {
+      if (!passRowF && (r.getAttribute('data-member') || '') === 'beam:0:B12') passRowF = r;
+    });
+    if (passRowF) passRowF.click();
+    check('stageF: test leaves the selection on a passing beam (B12)', !!passRowF);
+
+    // Deferred: the 60 ms placement timers land before the tally.
+    globalThis.__stageFCheck = function () {
+      var p = A2S.store.getProject('p-stageF-flag');
+      var added = (p.overrides && p.overrides.addedColumns && p.overrides.addedColumns[0]) || [];
+      check('stageF: hand-placed column is stored in the model (engineer-placed)', added.length === 1 && added[0].placedBy === 'B. K. Ayomide' && typeof added[0].placedAt === 'string', JSON.stringify(added));
+      check('stageF: hand-placed column is 225×225 mm', added.length === 1 && added[0].size && added[0].size[0] === 225 && added[0].size[1] === 225);
+      var ed3 = renderNavF('app/project/:id/editor', 'p-stageF-flag');
+      check('stageF: hand-placed column shows in the floor counts', ed3.html.indexOf('<strong>23</strong> columns') !== -1);
+      check('stageF: hand-placed column is recorded in the audit trail', (p.audit || []).some(function (e) { return e.kind === 'model' && e.text.indexOf('placed by B. K. Ayomide') !== -1; }));
+      // The wall: stored, 225 mm, axis-aligned, ~3 m, audit-recorded.
+      var addedW = (p.overrides && p.overrides.addedWalls && p.overrides.addedWalls[0]) || [];
+      check('stageF: hand-placed wall is stored in the model', addedW.length === 1 && addedW[0].thicknessMm === 225 && addedW[0].placedBy === 'B. K. Ayomide' && typeof addedW[0].placedAt === 'string', JSON.stringify(addedW));
+      check('stageF: hand-placed wall is axis-aligned and ~3 m', addedW.length === 1 && (addedW[0].x1 === addedW[0].x2 || addedW[0].y1 === addedW[0].y2) && Math.abs(Math.hypot(addedW[0].x2 - addedW[0].x1, addedW[0].y2 - addedW[0].y1) - 3) < 0.3, JSON.stringify(addedW));
+      check('stageF: hand-placed wall is recorded in the audit trail', (p.audit || []).some(function (e) { return e.kind === 'model' && e.text.indexOf('Wall placed by B. K. Ayomide') !== -1; }));
+      var edW2 = renderNavF('app/project/:id/editor', 'p-stageF-flag');
+      var legW = edW2.root.querySelector('.a2s-legend');
+      check('stageF: hand-placed wall draws blue on the ground-floor plan', planHTMLF(edW2.root).indexOf('stroke="#2563EB"') !== -1 && !!legW && (legW.innerHTML || '').indexOf('placed by the engineer') !== -1);
+      // The wall flows into loads: same project, wall removed, must
+      // total less — the ONLY difference between the two reports.
+      var pNoWall = JSON.parse(JSON.stringify(p));
+      pNoWall.id = 'p-stageF-nowall'; delete pNoWall.overrides.addedWalls;
+      A2S.store.saveProject(pNoWall);
+      var repWall = renderNavF('app/project/:id/report', 'p-stageF-flag');
+      var repNoWall = renderNavF('app/project/:id/report', 'p-stageF-nowall');
+      var mWall = /Footing service total <strong>([^<]+)<\/strong>/.exec(repWall.html);
+      var mNoWall = /Footing service total <strong>([^<]+)<\/strong>/.exec(repNoWall.html);
+      var totWall = mWall ? parseFloat(mWall[1].replace(/[^0-9.]/g, '')) : NaN;
+      var totNoWall = mNoWall ? parseFloat(mNoWall[1].replace(/[^0-9.]/g, '')) : NaN;
+      check('stageF: hand-placed wall flows into the loads (footing service total rises)', isFinite(totWall) && isFinite(totNoWall) && totWall > totNoWall, totWall + ' vs ' + totNoWall);
+      A2S.store.deleteProject('p-stageF-nowall');
+      A2S.store.deleteProject('p-stageF-flag');
+    };
+  }
 }
 
 // The export download above runs on a timer — wait for it before
@@ -2364,6 +2758,7 @@ console.log('\n== Stage E coverage (audit trail, Engineer/Checker role toggle) =
 setTimeout(function () {
   if (globalThis.__stageDCheck) globalThis.__stageDCheck();
   if (globalThis.__stageECheck) globalThis.__stageECheck();
+  if (globalThis.__stageFCheck) globalThis.__stageFCheck();
   if (globalThis.__stageCAnchorCheck) globalThis.__stageCAnchorCheck();
   console.log('\n' + passes + ' passed, ' + failures + ' failed.');
   if (failures) { console.log('UI SMOKE TEST FAILED'); process.exit(1); }

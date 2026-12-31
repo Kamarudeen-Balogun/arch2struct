@@ -21,10 +21,49 @@
  *     labelMode (default false) — room labelling: unlabelled rooms
  *       draw with a dashed outline so they read as "not labelled yet";
  *       labelled rooms show their name, as always.
- *     layers — { walls, columns, beams, rooms, stairs, ghosts } booleans
- *       (default all true). The toolbar carries one toggle per layer
+ *     layers — { walls, columns, beams, rooms, stairs, ghosts,
+ *       dimensions, gridlabels, roomloads, momentcurves } booleans
+ *       (defaults: all true except momentcurves, which is false).
+ *       The toolbar carries one toggle per layer
  *       (ui-redesign-spec §3.5); a layer off hides that element class.
  *     onLayerChange(layers) — called when a toolbar toggle flips.
+ *     dimensions — overall width/depth dimension lines, read from
+ *       the floor extents (never hardcoded). gridlabels — gridlines
+ *       through this floor's column centres (the same convention as
+ *       the Prota DXF AXES layer: x-lines lettered A, B, C…,
+ *       y-lines numbered 1, 2, 3…); with no columns there is no
+ *       grid to label, so nothing is drawn — never an invented grid.
+ *     roomLoads — [{x, y, text}] imposed-load labels per room,
+ *       supplied by the caller from the real room uses (never
+ *       computed here — the plan never invents a load).
+ *     momentCurve — {x1,y1,x2,y2,left,mid,right} (kNm) for the
+ *       selected beam: support + midspan moments from the real
+ *       design run. The curve between the three real anchor values
+ *       is the parabolic shape for a uniformly loaded span (stated
+ *       in the legend); with no curve supplied nothing is drawn.
+ *     rulers (default true with controls) — horizontal + vertical
+ *       metre rulers that track the current pan/zoom (they are
+ *       redrawn on every pan and zoom, never a fixed scale).
+ *     lightPaper (default false) — light drafting-paper canvas:
+ *       white background, darker grid; the workbench chrome is
+ *       untouched. setLightPaper(b) switches it live.
+ *     drawTool — 'select' | 'pan' | 'wall' | 'column' (default
+ *       'select'; addMode:true is the old spelling of 'column').
+ *       Wall: tap the first end, tap (or drag to) the second end —
+ *       ghost line preview while aiming; the ends snap with
+ *       snapDrawPoint and the wall is axis-aligned, at least 0.5 m
+ *       long. Column: tap to place, ghost column preview while
+ *       aiming. Placement calls onDrawColumn(x, y) /
+ *       onDrawWall(x1, y1, x2, y2) with snapped metres — the caller
+ *       owns the model (the plan never writes the model itself).
+ *       onDrawStart(kind) fires when a wall's first end is set, so
+ *       the caller can say "tap the second end". Pan: drag always
+ *       pans, never drags a column.
+ *   }
+ * Returns a handle: { setLayout, setSelected, setSelectedBeam,
+ *   setLayers, setHighlightNew, setAddMode, setDrawTool,
+ *   getDrawTool, setLightPaper, setGrid, getView, zoomIn, zoomOut,
+ *   zoomPct, reset, fit, destroy }.
  *     selectedBeamId — id of the beam to highlight (like selectedId
  *       for columns).
  *     onBeamClick(beam) — tap on a beam's hit stroke. Beams are
@@ -168,6 +207,49 @@
     return { x: Math.round(x * 20) / 20, y: Math.round(y * 20) / 20, onWall: false, offWall: off, snapped: false };
   }
 
+  // Snap a point for the DRAW tools (Stage F): to the nearest wall
+  // intersection / endpoint within 0.28 m, else to the 0.05 m grid.
+  // (The older snapPoint, used by column drag and the original
+  // Add-column tap, also snaps to a wall line within 0.30 m — the
+  // draw tools deliberately do not: a hand-placed member snaps to
+  // an intersection or to the grid, never onto a wall line it
+  // merely passes near.)
+  function snapDrawPoint(floor, x, y) {
+    var cands = snapCandidates(floor);
+    var best = null, bestD = 0.28;
+    cands.forEach(function (c) {
+      var d = Math.hypot(c[0] - x, c[1] - y);
+      if (d <= bestD) { bestD = d; best = c; }
+    });
+    if (best) return { x: Math.round(best[0] * 20) / 20, y: Math.round(best[1] * 20) / 20, snapped: true };
+    return { x: Math.round(x * 20) / 20, y: Math.round(y * 20) / 20, snapped: false };
+  }
+
+  // Grid letters, same convention as the Prota DXF AXES layer
+  // (dxfexport.js): A, B, C, …, Z, AA, AB, …
+  function gridLetter(i) {
+    var s = '';
+    var n = i;
+    do {
+      s = String.fromCharCode(65 + (n % 26)) + s;
+      n = Math.floor(n / 26) - 1;
+    } while (n >= 0);
+    return s;
+  }
+
+  // Distinct sorted values (0.01 m tolerance) — the column
+  // centre-lines for the grid labels.
+  function uniqueSorted(values) {
+    var seen = {};
+    var out = [];
+    values.forEach(function (v) {
+      var k = Math.round(v * 100) / 100;
+      if (!seen[k]) { seen[k] = true; out.push(k); }
+    });
+    out.sort(function (a, b) { return a - b; });
+    return out;
+  }
+
   /* ---------- small CSS (scoped, so the plan works before main.css lands) ---------- */
 
   function injectStyle() {
@@ -184,6 +266,8 @@
       '.a2s-legend span{display:inline-flex;align-items:center;gap:6px}' +
       '.a2s-legend i{display:inline-block;width:14px;height:14px;border-radius:3px;flex:none}' +
       '.a2s-plan-svg{display:block;width:100%;background:#F3F4F6;border:1px solid #E5E7EB;border-radius:12px;touch-action:none}' +
+      '.a2s-plan-svg.a2s-plan-light{background:#fff}' +
+      '.a2s-plan-svg .pv-rulers text{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}' +
       '.a2s-plan-svg .pv-col{cursor:pointer}' +
       '.a2s-plan-svg .pv-beam{cursor:pointer}' +
       '.a2s-plan-svg .pv-room{cursor:pointer}' +
@@ -201,13 +285,16 @@
       '</div>';
   }
 
-  // Layer visibility: every key defaults on; a partial object only
-  // overrides the keys it names, so older callers pass nothing.
-  var LAYER_KEYS = ['walls', 'columns', 'beams', 'rooms', 'stairs', 'ghosts'];
-  var LAYER_LABELS = { walls: 'Walls', columns: 'Columns', beams: 'Beams', rooms: 'Rooms', stairs: 'Stairs', ghosts: 'Ghosts' };
+  // Layer visibility: every key defaults on except momentcurves
+  // (a bending-moment diagram only ever belongs to the selected
+  // beam — off until the engineer asks for it). A partial object
+  // only overrides the keys it names, so older callers pass nothing.
+  var LAYER_KEYS = ['walls', 'columns', 'beams', 'rooms', 'stairs', 'ghosts', 'dimensions', 'gridlabels', 'roomloads', 'momentcurves'];
+  var LAYER_LABELS = { walls: 'Walls', columns: 'Columns', beams: 'Beams', rooms: 'Rooms', stairs: 'Stairs', ghosts: 'Ghosts', dimensions: 'Dimensions', gridlabels: 'Grid labels', roomloads: 'Room Loads', momentcurves: 'Moment Curves' };
+  var LAYER_DEFAULTS = { walls: true, columns: true, beams: true, rooms: true, stairs: true, ghosts: true, dimensions: true, gridlabels: true, roomloads: true, momentcurves: false };
   function layerState(layers) {
     var out = {};
-    LAYER_KEYS.forEach(function (k) { out[k] = true; });
+    LAYER_KEYS.forEach(function (k) { out[k] = LAYER_DEFAULTS[k]; });
     if (layers && typeof layers === 'object') {
       LAYER_KEYS.forEach(function (k) { if (layers[k] != null) out[k] = !!layers[k]; });
     }
@@ -232,6 +319,10 @@
       opts: opts,
       k: 40, fitK: 40, tx: 0, ty: 0,
       showGrid: opts.showGrid !== false,
+      showRulers: opts.rulers !== false,
+      lightPaper: !!opts.lightPaper,
+      drawTool: opts.drawTool || (opts.addMode ? 'column' : 'select'),
+      wallStart: null, wallDragged: false, ghost: null,
       selectedId: opts.selectedId || null,
       selectedBeamId: opts.selectedBeamId || null,
       highlightNew: !!opts.highlightNew,
@@ -242,7 +333,7 @@
     };
     svgEl._a2sPlan = state;
 
-    svgEl.setAttribute('class', 'a2s-plan-svg');
+    svgEl.setAttribute('class', 'a2s-plan-svg' + (state.lightPaper ? ' a2s-plan-light' : ''));
     svgEl.setAttribute('height', String(height));
     svgEl.setAttribute('role', 'img');
     svgEl.setAttribute('aria-label', 'Structural plan');
@@ -291,6 +382,7 @@
       on(gridBtn, 'click', function () {
         state.showGrid = !state.showGrid;
         gridBtn.setAttribute('aria-pressed', state.showGrid ? 'true' : 'false');
+        if (opts.onGridChange) opts.onGridChange(state.showGrid);
         render();
       });
       toolbar.querySelectorAll('[data-layer]').forEach(function (b) {
@@ -299,7 +391,12 @@
           state.layers[key] = !state.layers[key];
           b.setAttribute('aria-pressed', state.layers[key] ? 'true' : 'false');
           if (opts.onLayerChange) opts.onLayerChange(layerState(state.layers));
-          render();
+          // Dimensions and grid labels live OUTSIDE the fitted
+          // extents, so turning either on re-fits the view — the
+          // new lines are visible at once, never clipped below
+          // the fold. Other layers just re-render in place.
+          if (key === 'dimensions' || key === 'gridlabels') fit();
+          else render();
         });
       });
     }
@@ -311,7 +408,8 @@
       var s = '';
       s += '<g class="pv-viewport" transform="translate(' + fmt(state.tx, 1) + ',' + fmt(state.ty, 1) + ') scale(' + fmt(state.k, 3) + ')">';
       if (state.showGrid) {
-        s += '<g stroke="' + GRID + '" stroke-width="0.02">';
+        var gridStroke = state.lightPaper ? '#D1D5DB' : GRID;
+        s += '<g stroke="' + gridStroke + '" stroke-width="0.02">';
         for (var gx = Math.floor(b.minX); gx <= Math.ceil(b.maxX); gx++) {
           s += '<line x1="' + gx + '" y1="' + fmt(b.minY - 1, 2) + '" x2="' + gx + '" y2="' + fmt(b.maxY + 1, 2) + '"/>';
         }
@@ -319,6 +417,38 @@
           s += '<line x1="' + fmt(b.minX - 1, 2) + '" y1="' + gy + '" x2="' + fmt(b.maxX + 1, 2) + '" y2="' + gy + '"/>';
         }
         s += '</g>';
+      }
+      // Stage F — grid labels: gridlines through this floor's
+      // column centres (the Prota DXF AXES convention: x-lines
+      // lettered A, B, C…, y-lines numbered 1, 2, 3…), with a
+      // numbered/lettered bubble at each end. No columns means no
+      // gridlines and no labels — never an invented grid.
+      if (state.layers.gridlabels) {
+        var gxs = uniqueSorted((state.layout.columns || []).map(function (c) { return c.x; }));
+        var gys = uniqueSorted((state.layout.columns || []).map(function (c) { return c.y; }));
+        if (gxs.length || gys.length) {
+          var gExt = 0.6;
+          s += '<g class="pv-gridlines" stroke="#CBD5E1" stroke-width="0.015">';
+          gxs.forEach(function (x) {
+            s += '<line x1="' + fmt(x, 2) + '" y1="' + fmt(b.minY - gExt, 2) + '" x2="' + fmt(x, 2) + '" y2="' + fmt(b.maxY + gExt, 2) + '"/>';
+          });
+          gys.forEach(function (y) {
+            s += '<line x1="' + fmt(b.minX - gExt, 2) + '" y1="' + fmt(y, 2) + '" x2="' + fmt(b.maxX + gExt, 2) + '" y2="' + fmt(y, 2) + '"/>';
+          });
+          s += '</g>';
+          // Bubbles sit just outside the extents (the fit pads for
+          // them): letters along the top for the x-lines, numbers
+          // along the left for the y-lines.
+          var gbY = b.minY - 0.55, gbX = b.minX - 0.55;
+          gxs.forEach(function (x, i) {
+            s += '<g class="pv-gridlabel"><circle cx="' + fmt(x, 2) + '" cy="' + fmt(gbY, 2) + '" r="0.3" fill="#fff" stroke="' + NAVY + '" stroke-width="0.03"/>' +
+              '<text x="' + fmt(x, 2) + '" y="' + fmt(gbY + 0.1, 2) + '" font-size="0.3" font-weight="600" fill="' + NAVY + '" text-anchor="middle">' + gridLetter(i) + '</text></g>';
+          });
+          gys.forEach(function (y, i) {
+            s += '<g class="pv-gridlabel"><circle cx="' + fmt(gbX, 2) + '" cy="' + fmt(y, 2) + '" r="0.3" fill="#fff" stroke="' + NAVY + '" stroke-width="0.03"/>' +
+              '<text x="' + fmt(gbX, 2) + '" y="' + fmt(y + 0.1, 2) + '" font-size="0.3" font-weight="600" fill="' + NAVY + '" text-anchor="middle">' + (i + 1) + '</text></g>';
+          });
+        }
       }
       if (state.layers.rooms) (state.floor.rooms || []).forEach(function (r, ri) {
         var poly = (r.polygon || []).map(function (p) { return fmt(p[0], 2) + ',' + fmt(p[1], 2); }).join(' ');
@@ -335,7 +465,19 @@
         }
       });
       if (state.layers.walls) (state.floor.walls || []).forEach(function (w) {
-        s += '<line x1="' + fmt(w.x1, 2) + '" y1="' + fmt(w.y1, 2) + '" x2="' + fmt(w.x2, 2) + '" y2="' + fmt(w.y2, 2) + '" stroke="' + NAVY + '" stroke-width="0.07" stroke-linecap="square"/>';
+        // A hand-placed wall (Stage F draw tool) draws blue, so the
+        // engineer can tell it from a drawing wall at a glance —
+        // the legend says so in words, never colour alone.
+        var wStroke = w.handPlaced ? BLUE : NAVY;
+        s += '<line x1="' + fmt(w.x1, 2) + '" y1="' + fmt(w.y1, 2) + '" x2="' + fmt(w.x2, 2) + '" y2="' + fmt(w.y2, 2) + '" stroke="' + wStroke + '" stroke-width="0.07" stroke-linecap="square"/>';
+      });
+      // Stage F — Room Loads layer: the imposed load per room, as
+      // text under the room name. The values arrive in
+      // opts.roomLoads from the caller (real room uses); with none
+      // supplied nothing is drawn — the plan never invents a load.
+      if (state.layers.roomloads && opts.roomLoads) (opts.roomLoads || []).forEach(function (rl) {
+        if (rl == null || !isFinite(rl.x) || !isFinite(rl.y) || !rl.text) return;
+        s += '<text class="pv-roomload" x="' + fmt(rl.x, 2) + '" y="' + fmt(rl.y + 0.5, 2) + '" font-size="0.28" font-weight="600" fill="#1E40AF" text-anchor="middle" pointer-events="none">' + esc(rl.text) + '</text>';
       });
       // Stair flights (from the floor's stored `stairs` — the cleanup
       // channel). Each flight draws as its own run — outline (its
@@ -417,6 +559,38 @@
         s += '<line x1="' + fmt(bm.x1, 2) + '" y1="' + fmt(bm.y1, 2) + '" x2="' + fmt(bm.x2, 2) + '" y2="' + fmt(bm.y2, 2) + '" stroke="' + bmStroke + '" stroke-width="' + bmWidth + '"/>';
         s += '</g>';
       });
+      // Stage F — Moment Curves layer (OFF by default): the
+      // bending-moment diagram on the selected beam, from the real
+      // design run. The three anchor values — left support, midspan,
+      // right support — are the design's own moments (kNm); the
+      // curve between them is the parabolic shape for a uniformly
+      // loaded span, stated in the legend. With no curve supplied
+      // (no beam selected, or the beam undesigned) nothing is drawn.
+      if (state.layers.momentcurves && opts.momentCurve) {
+        var mc = opts.momentCurve;
+        var mcL = Math.hypot(mc.x2 - mc.x1, mc.y2 - mc.y1);
+        var mcMax = Math.max(Math.abs(mc.left || 0), Math.abs(mc.mid || 0), Math.abs(mc.right || 0));
+        if (mcL > 0.01 && mcMax > 0 && isFinite(mc.left) && isFinite(mc.mid) && isFinite(mc.right)) {
+          var mcScale = 0.9 / mcMax; // metres of offset per kNm — the largest |M| draws 0.9 m off the beam
+          var mcNx = -(mc.y2 - mc.y1) / mcL, mcNy = (mc.x2 - mc.x1) / mcL;
+          var mcPts = [];
+          for (var mi = 0; mi <= 20; mi++) {
+            var mt = mi / 20;
+            var mVal = mc.left + (mc.right - mc.left) * mt + 4 * (mc.mid - (mc.left + mc.right) / 2) * mt * (1 - mt);
+            var bx = mc.x1 + (mc.x2 - mc.x1) * mt, by = mc.y1 + (mc.y2 - mc.y1) * mt;
+            mcPts.push(fmt(bx + mcNx * mVal * mcScale, 3) + ',' + fmt(by + mcNy * mVal * mcScale, 3));
+          }
+          s += '<g class="pv-moment"><polyline points="' + mcPts.join(' ') + '" fill="none" stroke="' + BLUE + '" stroke-width="0.06"/>';
+          [[0, mc.left], [0.5, mc.mid], [1, mc.right]].forEach(function (a) {
+            var at = a[0], av = a[1];
+            var ax = mc.x1 + (mc.x2 - mc.x1) * at + mcNx * av * mcScale;
+            var ay = mc.y1 + (mc.y2 - mc.y1) * at + mcNy * av * mcScale;
+            s += '<circle cx="' + fmt(ax, 3) + '" cy="' + fmt(ay, 3) + '" r="0.05" fill="' + BLUE + '"/>' +
+              '<text x="' + fmt(ax, 3) + '" y="' + fmt(ay - 0.12, 3) + '" font-size="0.26" font-weight="600" fill="' + BLUE + '" text-anchor="middle">' + fmt(av, 1) + (at === 0.5 ? ' kNm' : '') + '</text>';
+          });
+          s += '</g>';
+        }
+      }
       if (state.layers.columns) (state.layout.columns || []).forEach(function (col) {
         var box = colBox(col);
         // A column with status "discontinued" is a REAL column on this
@@ -449,9 +623,85 @@
         s += '<text x="0" y="' + fmt(box.h / 2 + 0.32, 3) + '" font-size="0.22" fill="#6B7280" text-anchor="middle">stops below</text>';
         s += '</g>';
       });
+      // Stage F — Dimensions layer: overall width and depth in
+      // metres, read from the real model extents (never hardcoded).
+      // The lines sit outside the extents (the fit pads for them).
+      if (state.layers.dimensions) {
+        var dOff = 0.55, dTick = 0.18;
+        var dW = fmt(b.maxX - b.minX, 2), dD = fmt(b.maxY - b.minY, 2);
+        var dY = b.maxY + dOff, dX = b.minX - dOff;
+        s += '<g class="pv-dimensions" stroke="' + NAVY + '" stroke-width="0.03" fill="' + NAVY + '">';
+        s += '<line x1="' + fmt(b.minX, 2) + '" y1="' + fmt(dY, 2) + '" x2="' + fmt(b.maxX, 2) + '" y2="' + fmt(dY, 2) + '"/>';
+        s += '<line x1="' + fmt(b.minX, 2) + '" y1="' + fmt(dY - dTick, 2) + '" x2="' + fmt(b.minX, 2) + '" y2="' + fmt(dY + dTick, 2) + '"/>';
+        s += '<line x1="' + fmt(b.maxX, 2) + '" y1="' + fmt(dY - dTick, 2) + '" x2="' + fmt(b.maxX, 2) + '" y2="' + fmt(dY + dTick, 2) + '"/>';
+        s += '<text x="' + fmt((b.minX + b.maxX) / 2, 2) + '" y="' + fmt(dY - 0.12, 2) + '" font-size="0.34" font-weight="600" text-anchor="middle" stroke="none">' + dW + ' m</text>';
+        s += '<line x1="' + fmt(dX, 2) + '" y1="' + fmt(b.minY, 2) + '" x2="' + fmt(dX, 2) + '" y2="' + fmt(b.maxY, 2) + '"/>';
+        s += '<line x1="' + fmt(dX - dTick, 2) + '" y1="' + fmt(b.minY, 2) + '" x2="' + fmt(dX + dTick, 2) + '" y2="' + fmt(b.minY, 2) + '"/>';
+        s += '<line x1="' + fmt(dX - dTick, 2) + '" y1="' + fmt(b.maxY, 2) + '" x2="' + fmt(dX + dTick, 2) + '" y2="' + fmt(b.maxY, 2) + '"/>';
+        s += '<text x="' + fmt(dX - 0.12, 2) + '" y="' + fmt((b.minY + b.maxY) / 2, 2) + '" font-size="0.34" font-weight="600" text-anchor="middle" stroke="none" transform="rotate(-90 ' + fmt(dX - 0.12, 2) + ' ' + fmt((b.minY + b.maxY) / 2, 2) + ')">' + dD + ' m</text>';
+        s += '</g>';
+      }
       s += '</g>';
+      // Stage F — rulers: a screen-space group (outside the
+      // viewport transform) filled by updateRulers() from the
+      // current pan/zoom — on every render and on every pan.
+      if (state.showRulers) s += '<g class="pv-rulers"></g>';
       svgEl.innerHTML = s;
+      updateRulers();
+      updateLegend();
       updateReadout();
+    }
+
+    // Stage F — rulers that track the view transform. The label
+    // step is the smallest of 1/2/5/10/20/50 m that keeps labels
+    // at least 48 px apart, so the ruler never crowds at 390 px
+    // and never goes sparse when zoomed in. Labels are absolute
+    // model metres — the same numbers the status bar cursor shows.
+    function updateRulers() {
+      if (!state.showRulers) return;
+      var g = svgEl.querySelector ? svgEl.querySelector('.pv-rulers') : null;
+      if (!g) return;
+      var m = measure();
+      var x0 = -state.tx / state.k, x1 = (m.w - state.tx) / state.k;
+      var y0 = -state.ty / state.k, y1 = (m.h - state.ty) / state.k;
+      var steps = [1, 2, 5, 10, 20, 50];
+      var lab = steps[steps.length - 1], si;
+      for (si = 0; si < steps.length; si++) {
+        if (steps[si] * state.k >= 48) { lab = steps[si]; break; }
+      }
+      var tick = lab >= 2 ? lab / 2 : 0.5;
+      var bg = state.lightPaper ? '#FFFFFF' : '#F3F4F6';
+      var s = '';
+      s += '<rect x="0" y="0" width="' + m.w + '" height="20" fill="' + bg + '"/>';
+      s += '<rect x="0" y="20" width="20" height="' + Math.max(0, m.h - 20) + '" fill="' + bg + '"/>';
+      var i, t, sx, sy, major;
+      for (i = Math.ceil(x0 / tick); i * tick <= x1 + 1e-9; i++) {
+        t = i * tick;
+        sx = state.tx + t * state.k;
+        major = Math.abs(t / lab - Math.round(t / lab)) < 1e-9;
+        s += '<line x1="' + sx.toFixed(1) + '" y1="' + (major ? 8 : 13) + '" x2="' + sx.toFixed(1) + '" y2="20" stroke="#0F172A" stroke-width="1"/>';
+        if (major) s += '<text x="' + (sx + 2).toFixed(1) + '" y="13" font-size="10" fill="#0F172A">' + fmt(t, 0) + '</text>';
+      }
+      for (i = Math.ceil(y0 / tick); i * tick <= y1 + 1e-9; i++) {
+        t = i * tick;
+        sy = state.ty + t * state.k;
+        major = Math.abs(t / lab - Math.round(t / lab)) < 1e-9;
+        s += '<line x1="' + (major ? 8 : 13) + '" y1="' + sy.toFixed(1) + '" x2="20" y2="' + sy.toFixed(1) + '" stroke="#0F172A" stroke-width="1"/>';
+        if (major) s += '<text x="13" y="' + (sy - 2).toFixed(1) + '" font-size="10" fill="#0F172A" text-anchor="middle" transform="rotate(-90 13 ' + sy.toFixed(1) + ')">' + fmt(t, 0) + '</text>';
+      }
+      g.innerHTML = s;
+    }
+
+    // Legend notes for the Stage F overlays (words, never colour
+    // alone): a blue wall is engineer-placed; the moment curve's
+    // interpolation is stated, not hidden.
+    function updateLegend() {
+      if (!state.legendEl) return;
+      var notes = '';
+      var handWalls = (state.floor.walls || []).some(function (w) { return w.handPlaced; });
+      if (handWalls) notes += '<span><i style="background:' + BLUE + ';height:3px"></i>Blue wall — placed by the engineer</span>';
+      if (opts.momentCurve) notes += '<span>Moment curve: support + midspan moments from the design run (kNm); the curve between them is the parabolic shape for a uniformly loaded span.</span>';
+      state.legendEl.innerHTML = legendHTML() + notes;
     }
 
     function updateReadout() {
@@ -462,6 +712,7 @@
       var vp = svgEl.querySelector('.pv-viewport');
       if (vp) vp.setAttribute('transform', 'translate(' + fmt(state.tx, 1) + ',' + fmt(state.ty, 1) + ') scale(' + fmt(state.k, 3) + ')');
       updateReadout();
+      updateRulers();
     }
 
     function measure() {
@@ -472,12 +723,20 @@
     function fit() {
       var m = measure();
       var b = floorBounds(state.floor);
-      var bw = Math.max(b.maxX - b.minX, 0.5), bh = Math.max(b.maxY - b.minY, 0.5);
+      // Stage F — the dimensions and grid labels live OUTSIDE the
+      // extents, so the fit pads for them (dimensions: left +
+      // bottom; grid labels: top + left). Without the pad the fit
+      // would clip the very lines it was asked to show.
+      var padL = 0, padR = 0, padT = 0, padB = 0;
+      if (state.layers.dimensions) { padL += 1.1; padB += 1.1; }
+      if (state.layers.gridlabels) { padT += 0.95; if (padL < 0.95) padL = 0.95; }
+      var minX = b.minX - padL, maxX = b.maxX + padR, minY = b.minY - padT, maxY = b.maxY + padB;
+      var bw = Math.max(maxX - minX, 0.5), bh = Math.max(maxY - minY, 0.5);
       var k = Math.min((m.w - 48) / bw, (m.h - 48) / bh);
       state.fitK = k;
       state.k = k;
-      state.tx = (m.w - bw * k) / 2 - b.minX * k;
-      state.ty = (m.h - bh * k) / 2 - b.minY * k;
+      state.tx = (m.w - bw * k) / 2 - minX * k;
+      state.ty = (m.h - bh * k) / 2 - minY * k;
       render();
     }
 
@@ -493,6 +752,73 @@
     }
 
     function resetView() { fit(); }
+
+    /* ----- Stage F — draw-tool ghost preview ----- */
+    // The ghost lives INSIDE the viewport group (model coordinates,
+    // so it tracks pan/zoom) and is drawn/removed directly — never
+    // through a full re-render, or aiming would flicker.
+    function ghostGroup() {
+      var vp = svgEl.querySelector ? svgEl.querySelector('.pv-viewport') : null;
+      if (!vp) return null;
+      var g = null;
+      try { g = vp.querySelector ? vp.querySelector('.pv-ghost') : null; } catch (err) { g = null; }
+      if (!g) {
+        g = document.createElementNS ? document.createElementNS('http://www.w3.org/2000/svg', 'g') : document.createElement('g');
+        g.setAttribute('class', 'pv-ghost');
+        vp.appendChild(g);
+      }
+      return g;
+    }
+    function setGhost(gh) {
+      state.ghost = gh;
+      var g = ghostGroup();
+      if (!g) return;
+      if (!gh) { g.innerHTML = ''; return; }
+      if (gh.kind === 'column') {
+        var box = colBox({ size: (state.opts && state.opts.colSize) || [225, 225] });
+        g.innerHTML = '<rect x="' + fmt(gh.x - box.w / 2, 3) + '" y="' + fmt(gh.y - box.h / 2, 3) + '" width="' + fmt(box.w, 3) + '" height="' + fmt(box.h, 3) + '" fill="none" stroke="' + BLUE + '" stroke-width="0.05" stroke-dasharray="0.12 0.08"/>' +
+          '<text x="' + fmt(gh.x, 2) + '" y="' + fmt(gh.y - box.h / 2 - 0.12, 3) + '" font-size="0.3" font-weight="600" fill="' + BLUE + '" text-anchor="middle">new column</text>';
+      } else {
+        g.innerHTML = '<line x1="' + fmt(gh.x1, 2) + '" y1="' + fmt(gh.y1, 2) + '" x2="' + fmt(gh.x2, 2) + '" y2="' + fmt(gh.y2, 2) + '" stroke="' + BLUE + '" stroke-width="0.07" stroke-dasharray="0.18 0.12"/>';
+      }
+    }
+    function clearGhost() {
+      state.ghost = null;
+      var vp = svgEl.querySelector ? svgEl.querySelector('.pv-viewport') : null;
+      if (!vp) return;
+      var g = null;
+      try { g = vp.querySelector ? vp.querySelector('.pv-ghost') : null; } catch (err) { g = null; }
+      if (g && g.parentNode) g.parentNode.removeChild(g);
+    }
+    // Complete a wall: axis-aligned (the longer axis wins), at
+    // least 0.5 m long. A shorter wall is not placed — the caller
+    // hears about it through onDrawInvalid, never silently.
+    function finishWall(end) {
+      var st = state.wallStart;
+      state.wallStart = null;
+      state.wallDragged = false;
+      state.wallEnd = null;
+      clearGhost();
+      if (!st || !end) return;
+      var dx = end.x - st.x, dy = end.y - st.y;
+      var x1, y1, x2, y2;
+      if (Math.abs(dx) >= Math.abs(dy)) { x1 = st.x; y1 = st.y; x2 = end.x; y2 = st.y; }
+      else { x1 = st.x; y1 = st.y; x2 = st.x; y2 = end.y; }
+      if (Math.hypot(x2 - x1, y2 - y1) < 0.5) {
+        if (opts.onDrawInvalid) opts.onDrawInvalid('wall-too-short');
+        return;
+      }
+      if (opts.onDrawWall) opts.onDrawWall(x1, y1, x2, y2);
+    }
+    function applyDrawTool(tool) {
+      var t = (tool === 'pan' || tool === 'wall' || tool === 'column') ? tool : 'select';
+      state.drawTool = t;
+      state.addMode = t === 'column';
+      state.wallStart = null;
+      state.wallDragged = false;
+      state.wallEnd = null;
+      clearGhost();
+    }
 
     /* ----- pointer handling: pan, column drag, add click ----- */
     function toMetres(e) {
@@ -511,6 +837,37 @@
     if (interactive) {
       on(svgEl, 'pointerdown', function (e) {
         if (e.button !== 0 && e.pointerType === 'mouse') return;
+        // Stage F — draw tools + pan mode. In a draw tool the
+        // pointer never starts a column drag or a pan: a tap places
+        // (column) or sets/completes an end (wall). In pan mode the
+        // pointer always pans, even over a column.
+        if (state.drawTool === 'column') {
+          var cm0 = toMetres(e);
+          var cs0 = snapDrawPoint(state.floor, cm0.x, cm0.y);
+          if (opts.onDrawColumn) opts.onDrawColumn(cs0.x, cs0.y);
+          else if (opts.onAddClick) opts.onAddClick(cs0.x, cs0.y);
+          e.preventDefault();
+          return;
+        }
+        if (state.drawTool === 'wall') {
+          var wm0 = toMetres(e);
+          var ws0 = snapDrawPoint(state.floor, wm0.x, wm0.y);
+          if (!state.wallStart) {
+            state.wallStart = ws0;
+            state.wallDragged = false;
+            setGhost({ kind: 'wall', x1: ws0.x, y1: ws0.y, x2: ws0.x, y2: ws0.y });
+            if (opts.onDrawStart) opts.onDrawStart('wall');
+          } else {
+            finishWall(ws0);
+          }
+          e.preventDefault();
+          return;
+        }
+        if (state.drawTool === 'pan') {
+          state.pan = { x: e.clientX, y: e.clientY, tx: state.tx, ty: state.ty, moved: false };
+          try { svgEl.setPointerCapture(e.pointerId); } catch (err) { /* older browsers */ }
+          return;
+        }
         var colEl = e.target.closest ? e.target.closest('[data-col-id]') : null;
         if (colEl) {
           var col = findCol(colEl.getAttribute('data-col-id'));
@@ -565,6 +922,20 @@
           state.drag.el.setAttribute('transform', 'translate(' + fmt(snap.x, 2) + ',' + fmt(snap.y, 2) + ')');
           return;
         }
+        // Stage F — ghost preview while aiming a draw tool. The
+        // column ghost follows the pointer; the wall ghost runs
+        // from the first end to the snapped pointer.
+        if (state.drawTool === 'column') {
+          var cm = toMetres(e);
+          var cs = snapDrawPoint(state.floor, cm.x, cm.y);
+          setGhost({ kind: 'column', x: cs.x, y: cs.y });
+        } else if (state.drawTool === 'wall' && state.wallStart) {
+          var wm = toMetres(e);
+          var ws = snapDrawPoint(state.floor, wm.x, wm.y);
+          if (Math.hypot(ws.x - state.wallStart.x, ws.y - state.wallStart.y) > 0.15) state.wallDragged = true;
+          state.wallEnd = ws;
+          setGhost({ kind: 'wall', x1: state.wallStart.x, y1: state.wallStart.y, x2: ws.x, y2: ws.y });
+        }
         if (state.pan) {
           var dx = e.clientX - state.pan.x, dy = e.clientY - state.pan.y;
           if (Math.abs(dx) + Math.abs(dy) > 2) state.pan.moved = true;
@@ -585,6 +956,14 @@
           } else if (opts.onColumnClick) {
             opts.onColumnClick(d.col);
           }
+          return;
+        }
+        // Stage F — a wall DRAG completes on pointerup; a tap-tap
+        // wall completes on the second pointerdown instead (above),
+        // so a plain tap only sets the first end.
+        if (state.drawTool === 'wall' && state.wallStart && state.wallDragged) {
+          var we = state.wallEnd || snapDrawPoint(state.floor, toMetres(e).x, toMetres(e).y);
+          finishWall(we);
           return;
         }
         if (state.pan) {
@@ -640,13 +1019,39 @@
       setLayout: function (lay, fl) {
         if (fl) state.floor = fl;
         if (lay) state.layout = lay;
+        state.wallStart = null;
+        state.wallDragged = false;
+        state.wallEnd = null;
+        clearGhost();
         render();
       },
       setSelected: function (id) { state.selectedId = id; render(); },
       setSelectedBeam: function (id) { state.selectedBeamId = id; render(); },
-      setLayers: function (layers) { state.layers = layerState(layers); render(); },
+      setLayers: function (layers) {
+        var next = layerState(layers);
+        var refit = (next.dimensions !== state.layers.dimensions) || (next.gridlabels !== state.layers.gridlabels);
+        state.layers = next;
+        // Keep the toolbar buttons honest when the layers change
+        // from outside the toolbar (keyboard shortcuts).
+        if (state.toolbarEl && state.toolbarEl.querySelectorAll) {
+          state.toolbarEl.querySelectorAll('[data-layer]').forEach(function (b) {
+            var k = b.getAttribute('data-layer');
+            if (k && state.layers[k] != null) b.setAttribute('aria-pressed', state.layers[k] ? 'true' : 'false');
+          });
+        }
+        if (refit) fit(); else render();
+      },
       setHighlightNew: function (b) { state.highlightNew = !!b; render(); },
-      setAddMode: function (b) { state.addMode = !!b; },
+      setAddMode: function (b) { applyDrawTool(b ? 'column' : 'select'); },
+      setDrawTool: function (tool) { applyDrawTool(tool); },
+      getDrawTool: function () { return state.drawTool; },
+      setLightPaper: function (b) {
+        state.lightPaper = !!b;
+        svgEl.setAttribute('class', 'a2s-plan-svg' + (state.lightPaper ? ' a2s-plan-light' : ''));
+        render();
+      },
+      setGrid: function (b) { state.showGrid = !!b; render(); },
+      getView: function () { return { k: state.k, tx: state.tx, ty: state.ty, fitK: state.fitK }; },
       zoomIn: function () { zoomBy(1.25); },
       zoomOut: function () { zoomBy(1 / 1.25); },
       zoomPct: function () { return Math.round((state.k / state.fitK) * 100); },
@@ -659,6 +1064,8 @@
   A2S.planview = {
     renderPlan: renderPlan,
     snapPoint: snapPoint,
+    snapDrawPoint: snapDrawPoint,
+    gridLetter: gridLetter,
     STATUS_LABELS: {
       continuing: 'Continuing column',
       'new': 'New column — starts here',

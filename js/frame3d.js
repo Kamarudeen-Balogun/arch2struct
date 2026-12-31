@@ -29,7 +29,9 @@
  * shows the flights. Fit runs on every render (load and resize), so
  * the whole building fits the viewport on a 390px phone.
  * Returns a handle: { setLayouts, select, selectBeam, setPreset,
- *   setWireframe, setSlabs, setStairs, fit, zoomBy, destroy }.
+ *   setWireframe, setSlabs, setStairs, setLightPaper, fit, zoomBy, destroy }.
+ *   setLightPaper(b) switches the canvas to light drafting paper
+ *   (white background, dark members) without touching the chrome.
  *
  * Drag on the background rotates (azimuth / elevation); touch drag
  * rotates too, and a two-finger pinch zooms. Wheel zooms. Presets:
@@ -85,6 +87,7 @@
       '.a2s-frame-toolbar button[aria-pressed="true"]{background:#0F172A;color:#fff;border-color:#0F172A}' +
       '.a2s-frame-toolbar .a2s-zoom-readout{min-width:52px;text-align:center;font-variant-numeric:tabular-nums}' +
       '.a2s-frame-svg{display:block;width:100%;background:#F3F4F6;border:1px solid #E5E7EB;border-radius:12px;touch-action:none}' +
+      '.a2s-frame-svg.a2s-frame-light{background:#fff}' +
       '.a2s-frame-svg .a2s-f3-col{cursor:pointer}' +
       '.a2s-inspector{margin-top:12px;border:1px solid #E5E7EB;border-radius:12px;background:#fff;padding:12px 16px}' +
       '.a2s-inspector h3{margin:0 0 8px;font-size:16px;color:#0F172A}' +
@@ -126,6 +129,7 @@
       wireframe: false,
       showSlabs: true,
       showStairs: true, // stairs are visible by default
+      lightPaper: !!opts.lightPaper, // Stage F — light drafting paper canvas (white, dark members); the chrome is untouched
       failBeams: {},
       failCols: {},
       drag: null,
@@ -158,7 +162,7 @@
       '<button type="button" data-act="zoom-in" aria-label="Zoom in">+</button>' +
       '<button type="button" data-act="reset">Reset</button>';
     var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svg.setAttribute('class', 'a2s-frame-svg');
+    svg.setAttribute('class', 'a2s-frame-svg' + (state.lightPaper ? ' a2s-frame-light' : ''));
     svg.setAttribute('height', String(height));
     svg.setAttribute('role', 'img');
     svg.setAttribute('aria-label', 'Isometric 3D structural frame');
@@ -801,6 +805,11 @@
       setWireframe: function (on) { state.wireframe = !!on; render(); },
       setSlabs: function (on) { state.showSlabs = !!on; render(); },
       setStairs: function (on) { state.showStairs = !!on; render(); },
+      setLightPaper: function (on) {
+        state.lightPaper = !!on;
+        svg.setAttribute('class', 'a2s-frame-svg' + (state.lightPaper ? ' a2s-frame-light' : ''));
+        render();
+      },
       fit: function () { state.zoom = 1; state.mode = 'iso'; state.theta = 45; state.phi = 35; render(); },
       zoomBy: function (f) { state.zoom = Math.max(0.25, Math.min(4, state.zoom * (f || 1))); render(); },
       zoomPct: function () { return Math.round(state.zoom * 100); },
