@@ -454,6 +454,33 @@ check(flag.totals.footing.serviceTotal.value > 3000, 'gravity takedown still run
 approx(flag.totals.balanceResidual.value, 0, 0.05, 'flagship load balance closes to ~0');
 approx(flag.totals.footing.serviceTotal.value, 3592.9, 1.0, 'flagship footing service total ~3592.9 kN (was 3586.9 before the Phase F stair slope-factor fix — the resolved stair load flows down; see the note below)');
 approx(flag.totals.footing.ultimateReducedTotal.value, 5049.5, 1.0, 'flagship footing ultimate (reduced) total ~5049.5 kN (was 5041.2 before the Phase F stair slope-factor fix)');
+// EXAMPLE'S OWN SETTINGS (31 Dec 2026): the flagship example pins
+// the loads settings that are FACTS about the building — ground floor
+// parking-F, upper floors dwelling, shared stairs — so a fresh copy
+// opened from the Examples page computes with them, not with the
+// 'dwelling everywhere' defaults. The roof dead build-up is NOT
+// pinned (engineer input), so a fresh copy with no roof entered gives
+// 3,228.359 kN, not the test-settings 3,592.881 kN — the remaining
+// 364.522 kN is exactly the unentered roof build-up. Decomposition
+// (fresh defaults -> test settings): footing +378.022 = roof build-up
+// 4.6 (+364.522) + shared-stair (+13.500); parking-F contributes 0 to
+// the footing total (ground-bearing ground slab). Transfer +686.554 =
+// roof (+673.054) + shared-stair (+13.500); stair +20.250 =
+// shared-stair only; wall 0.
+{
+  var exSettings = analysis.normalizeSettings((data.EXAMPLES[0].analysis && data.EXAMPLES[0].analysis.settings) || null, 3);
+  eq(JSON.stringify(exSettings.floorUses), JSON.stringify(['parking-F', 'dwelling', 'dwelling']),
+    'flagship example pins floor uses parking-F / dwelling / dwelling (ground floor is parking, upper floors are flats)');
+  eq(exSettings.stairUse, 'shared-stair', 'flagship example pins shared stairs (stairs serve a block of flats)');
+  check(exSettings.roof.deadBuildUp == null, 'flagship example does NOT pin the roof dead build-up (engineer input)');
+  var freshCopy = analysis.computeLoads(flagship, flagCont, exSettings, prefs);
+  approx(freshCopy.totals.footing.serviceTotal.value, 3228.359, 0.05,
+    'fresh copy of the flagship (pinned uses, no roof entered): footing service 3,228.359 kN = fresh defaults 3,214.859 + shared-stair 13.500');
+  approx(freshCopy.totals.unresolvedTransfer.value, 4207.444, 0.05,
+    'fresh copy: transfer excluded 4,207.444 kN = fresh defaults 4,193.944 + shared-stair 13.500');
+  approx(freshCopy.totals.unresolvedStair.value, 144.119, 0.05,
+    'fresh copy: stair excluded 144.119 kN (shared-stair, matches the test settings)');
+}
 // The reduced footing total is the sum of the ground-floor reduced
 // ultimate loads — checked independently, not by re-reading the total.
 {

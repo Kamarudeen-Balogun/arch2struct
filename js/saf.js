@@ -107,12 +107,15 @@
       "Poisson's ratio 0.2 for concrete — not verified in this pass."
     ];
 
-    /* ---- elevations ---- */
+    /* ---- elevations (cumulative) ---- */
+    // The base of floor fi is the SUM of the heights below it.
+    // (level × height) only agrees when every floor is the same
+    // height — with a taller ground floor it puts the upper floors
+    // too low.
     function elevOf(fi) {
-      var f = storeys[fi] || {};
-      var h = f.height || 3.0;
-      var level = (f.level == null ? fi : f.level);
-      return level * h;
+      var sum = 0;
+      for (var i = 0; i < fi; i++) sum += heightOf(i);
+      return sum;
     }
     function heightOf(fi) {
       var lay = layouts[fi] || {};

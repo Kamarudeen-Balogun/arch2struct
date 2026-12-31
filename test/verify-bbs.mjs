@@ -13,7 +13,7 @@
  *     (interior top bars lapped at the support), a fabricated
  *     end-support top bar (shape 11), and the HC8 column
  *     (4Y12, R8 links) with and without its footing;
- *   - the flagship FIRST (581 lines, 243 members, 10,673.85 kg):
+ *   - the flagship FIRST (581 lines, 226 members, 10,673.85 kg):
  *     (H3 re-pin, 31 Dec 2026: was 10,659.51 kg / 6,278 bars / 4,872.61 kg failed —
  *     the four 0.6 m flagship spans B13/B26 floors 1–2 are now DESIGNED as CIRIA deep
  *     beams instead of failing as outside scope, so their steel changed: top 4Y20 +
@@ -382,7 +382,7 @@ flagBBS.totalsBySize.forEach(function (t) {
   console.log('    ' + t.label + ': ' + t.barCount + ' bars, ' + t.totalLengthM + ' m, ' + t.totalWeightKg + ' kg');
 });
 eq(flagBBS.lines.length, 581, 'flagship: 581 BBS lines');
-eq(flagBBS.members.length, 243, 'flagship: 243 BBS members');
+eq(flagBBS.members.length, 226, 'flagship: 226 BBS members (was 243 — the 6 ground-bearing ground-floor slabs and the 11 unresolved-room records are no longer scheduled as members; they carry no steel)');
 eq(flagBBS.totalWeightKg, 10673.85, 'flagship: total steel 10,673.85 kg');
 eq(flagBBS.totalBars, 6276, 'flagship: total 6,276 bars');
 eq(flagBBS.failedWeightKg, 4825.03, 'flagship: FAILED members carry 4,825.03 kg (designed steel, not passing design)');
@@ -519,6 +519,27 @@ check(flagBBS.notes.some(function (n) { return n.indexOf('hanger bars') !== -1; 
   'flagship: BBS notes say no continuous top steel (hanger bars) is designed');
 check(flagBBS.notes.some(function (n) { return n.indexOf('Totals include FAILED members') !== -1; }),
   'flagship: BBS notes say totals include FAILED members');
+// (b) Unresolved rooms and ground-bearing slabs are NOT BBS members:
+// the sheet list and the BBS member list must agree exactly — a
+// member with no steel and no panel is not a member.
+check(!flagBBS.members.some(function (m) { return m.id.indexOf('room:') === 0; }),
+  'flagship: no unresolved-room record is scheduled as a BBS member');
+check(flagBBS.members.filter(function (m) { return m.kind === 'slab'; }).length === 14,
+  'flagship: 14 slab members — the designed slabs only (6 ground-bearing ground-floor panels carry no steel and are not members)');
+check(flagBBS.notes.some(function (n) { return n.indexOf('Ground-bearing ground-floor slabs carry no reinforcement') !== -1; }),
+  'flagship: BBS notes explain why ground-bearing slabs have no lines');
+// (c) The unresolved-slab note renders values, never an object:
+// unresolvedSlabs is an array of records — concatenating it used to
+// print '[object Object]' once per record, on the Detailing page and
+// in the BBS CSV.
+{
+  var unresNote = flagBBS.notes.filter(function (n) { return n.indexOf('Unresolved slab load') === 0; });
+  eq(unresNote.length, 1, 'flagship: exactly one unresolved-slab note');
+  check(unresNote[0].indexOf('[object Object]') === -1, 'flagship: unresolved-slab note has no [object Object]');
+  check(unresNote[0].indexOf('11 item(s)') !== -1 && unresNote[0].indexOf('room:Unlabelled') !== -1,
+    'flagship: unresolved-slab note names the count and the room (11 items, room:Unlabelled)');
+  check(bbs.bbsToCSV(flagBBS).indexOf('[object Object]') === -1, 'flagship: BBS CSV has no [object Object]');
+}
 // Determinism: a second fresh run gives the same BBS.
 {
   var run2 = runDesign(flagship, flagSettings);

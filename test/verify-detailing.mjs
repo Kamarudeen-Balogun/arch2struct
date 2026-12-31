@@ -80,6 +80,38 @@ function bbsContext(run) {
 function findMember(B, kind, id, floorIndex) {
   return B.members.find(function (m) { return m.kind === kind && m.id === id && m.floorIndex === floorIndex; }) || null;
 }
+// Every <text> and <rect> on a sheet must lie inside its viewBox —
+// a label centred on a beam end or a stub wider than the sheet
+// clipped at the edges on the live site (31 Dec 2026: 334 violations
+// across the 179 flagship sheets — support labels, FAILED banners,
+// the footing note and slab top-steel labels). The estimator is the
+// same one js/detailing.js fits its labels with: sans-serif advance
+// at 0.6 x font-size (0.65 x bold), text-anchor aware.
+function svgFitsViewBox(svg) {
+  var vb = svg.match(/viewBox="0 0 (\d+) (\d+)"/);
+  if (!vb) return ['no viewBox'];
+  var W = +vb[1], H = +vb[2];
+  var bad = [];
+  var re = /<text([^>]*)>([^<]*)<\/text>/g, m;
+  while ((m = re.exec(svg))) {
+    var attrs = m[1], s = m[2];
+    var x = +((attrs.match(/ x="([\d.]+)"/) || [])[1] || 0);
+    var y = +((attrs.match(/ y="([\d.]+)"/) || [])[1] || 0);
+    var size = +((attrs.match(/font-size="([\d.]+)"/) || [])[1] || 10);
+    var bold = /font-weight="bold"/.test(attrs);
+    var anchor = ((attrs.match(/text-anchor="(\w+)"/) || [])[1] || 'start');
+    var w = s.length * (bold ? 0.65 : 0.6) * size;
+    var x0 = anchor === 'middle' ? x - w / 2 : (anchor === 'end' ? x - w : x);
+    var x1 = x0 + w;
+    if (x0 < -0.5 || x1 > W + 0.5 || y < 0 || y > H + 0.5) bad.push('text "' + s.slice(0, 30) + '" [' + Math.round(x0) + '..' + Math.round(x1) + '] vs 0..' + W);
+  }
+  var reR = /<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/g;
+  while ((m = reR.exec(svg))) {
+    var x = +m[1], y = +m[2], w = +m[3], h = +m[4];
+    if (x < -0.5 || x + w > W + 0.5 || y < -0.5 || y + h > H + 0.5) bad.push('rect [' + Math.round(x) + '..' + Math.round(x + w) + ', ' + Math.round(y) + '..' + Math.round(y + h) + '] vs 0..' + W + ' x 0..' + H);
+  }
+  return bad;
+}
 function beamSettings() {
   return { fcu: 30, fy: 460, coverMm: 25, beamWidthMm: 225, beamDepthMm: 450, linkDiaMm: 8 };
 }
@@ -166,7 +198,12 @@ console.log('\n== FAILED beam sheet ==');
   var BBF = bbs.buildBBS(synthF, { storeyHeightMm: [3000], fcu: 30, fy: 460, coverMm: 25 });
   var failSheet = detailing.detailFor('beam', failEntry, findMember(BBF, 'beam', 'S1', 0), synthF);
   check(failSheet.svg.indexOf('FAILED') !== -1, 'FAILED sheet: FAILED banner is drawn');
-  check(failSheet.svg.indexOf('no bar arrangement fits') !== -1, 'FAILED sheet: the reason is named on the sheet');
+  // The banner is a one-line label fitted to the 360-wide sheet, so
+  // a long reason is truncated there — the full reason is named in
+  // the sheet notes instead.
+  check(failSheet.svg.indexOf('FAILED — midspan needs') !== -1, 'FAILED sheet: the banner names the failure (fitted to the sheet)');
+  check(failSheet.notes.some(function (n) { return n.indexOf('no bar arrangement fits') !== -1; }),
+    'FAILED sheet: the full reason is named in the sheet notes');
   check(failSheet.svg.indexOf('>PASS<') === -1 && failSheet.svg.indexOf('PASS —') === -1,
     'FAILED sheet: no PASS verdict anywhere on the sheet');
   check(failSheet.notes.some(function (n) { return n.indexOf('FAILED') !== -1 && n.indexOf('Fix the design') !== -1; }),
@@ -242,6 +279,14 @@ eq(details.filter(function (d) { return d.kind === 'slab'; }).length, 14, 'flags
   });
   check(bad.length === 0, 'flagship: every sheet is well-formed SVG with no NaN/undefined' + (bad.length ? ' — ' + bad.slice(0, 3).join('; ') : ''));
 }
+// Every label and rect on every sheet fits inside its viewBox.
+{
+  var badFit = [];
+  details.forEach(function (d) {
+    svgFitsViewBox(d.svg).forEach(function (v) { badFit.push(d.id + ': ' + v); });
+  });
+  check(badFit.length === 0, 'flagship: every sheet fits its viewBox (no clipped labels or stubs)' + (badFit.length ? ' — ' + badFit.slice(0, 3).join('; ') : ''));
+}
 // FAILED sheets carry the banner and the reason, and no PASS.
 {
   var failedSheets = details.filter(function (d) { return !d.pass; });
@@ -276,7 +321,31 @@ eq(details.filter(function (d) { return d.kind === 'slab'; }).length, 14, 'flags
   });
   check(badM.length === 0, 'flagship: sheet marks and BBS marks agree exactly' + (badM.length ? ' — ' + badM.slice(0, 3).join('; ') : ''));
 }
-// No sheet for members with no drawable geometry.
+// The sheet list and the BBS member list agree exactly: every sheet
+// is one BBS member, every drawable BBS member has exactly one sheet,
+// and no member is listed twice (the 31 Dec 2026 live check found
+// 221 sheets against 243 members — 6 ground-bearing slabs and 11
+// unresolved-room records were scheduled as members with 0 lines).
+{
+  var sheetKeys = {};
+  var badS = [];
+  details.forEach(function (d) {
+    var k = d.kind + ':' + d.id + ':' + d.floorIndex;
+    if (sheetKeys[k]) badS.push(d.id + ': duplicate sheet for one member');
+    sheetKeys[k] = 1;
+    var member = findMember(flagBBS, d.kind, d.id, d.floorIndex);
+    if (!member) badS.push(d.id + ': sheet with no BBS member');
+  });
+  var drawable = flagBBS.members.filter(function (m) {
+    return m.kind === 'beam' || m.kind === 'column' || m.kind === 'slab';
+  });
+  drawable.forEach(function (m) {
+    var k = m.kind + ':' + m.id + ':' + m.floorIndex;
+    if (!sheetKeys[k]) badS.push(m.id + ': BBS member with no sheet');
+  });
+  check(badS.length === 0, 'flagship: sheet list and BBS member list agree exactly' + (badS.length ? ' — ' + badS.slice(0, 3).join('; ') : ''));
+  eq(drawable.length, 179, 'flagship: 179 drawable BBS members (91 beams + 74 columns + 14 slabs) = 179 sheets');
+}
 eq(detailing.detailFor('slab',
   flagRun.design.slabs.find(function (e) { return e.groundBearing; }),
   findMember(flagBBS, 'slab', flagRun.design.slabs.find(function (e) { return e.groundBearing; }).id, 0),
@@ -366,6 +435,11 @@ data.EXAMPLES.slice(1).forEach(function (ex) {
     if (!d.pass && (d.svg.indexOf('>PASS<') !== -1)) bad.push(d.id + ': PASS on failed sheet');
   });
   check(bad.length === 0, ex.id + ': every sheet well-formed, failed sheets flagged' + (bad.length ? ' — ' + bad.slice(0, 3).join('; ') : ''));
+  var badFit = [];
+  ds.forEach(function (d) {
+    svgFitsViewBox(d.svg).forEach(function (v) { badFit.push(d.id + ': ' + v); });
+  });
+  check(badFit.length === 0, ex.id + ': every sheet fits its viewBox' + (badFit.length ? ' — ' + badFit.slice(0, 3).join('; ') : ''));
   check(ds.length > 0, ex.id + ': at least one detail sheet');
 });
 

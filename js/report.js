@@ -189,13 +189,32 @@
     var wind = (loads && loads.wind) || {};
     var windSpeedMs = (windIn.speedMs != null) ? windIn.speedMs : wind.speedMs;
     var windSource = windIn.source || wind.source || 'no source stated';
-    // ONE project height (31 Dec 2026): the Stairs-page override
-    // (stored on the project) wins; else the Loads-page height; else
-    // the 3.0 m default for loads/columns with stairs blocked.
+    // Per-storey heights, one line per floor (mirrors
+    // AN.resolveStoreyHeightM in js/analysis.js — the canonical
+    // chain; this file must work standalone in Node, so the 4-line
+    // chain is repeated here, not imported): per-floor override →
+    // project height → layout height → 3.0 m default.
     var rawStairsH = (project && project.analysis && project.analysis.designSettings && project.analysis.designSettings.storeyHeightMm != null) ? project.analysis.designSettings.storeyHeightMm : null;
-    var storeyHeightValue = rawStairsH != null ? (rawStairsH / 1000) + ' m (Stairs page — overrides the project height)'
-      : (settings.storeyHeightM != null ? settings.storeyHeightM + ' m (Loads page — the project height)'
-      : '3.0 m default for loads/columns — stair design blocked until a height is entered');
+    function heightInfoFor(fi) {
+      var ov = (settings.storeyHeightByFloor && settings.storeyHeightByFloor[fi] != null) ? settings.storeyHeightByFloor[fi] : null;
+      if (ov != null) return { height: ov, source: 'per-floor override (Loads page)' };
+      if (settings.storeyHeightM != null) return { height: settings.storeyHeightM, source: 'project height (Loads page)' };
+      var lh = (layouts && layouts[fi] && typeof layouts[fi].height === 'number' && isFinite(layouts[fi].height)) ? layouts[fi].height : null;
+      if (lh != null) return { height: lh, source: 'floor height in the project data' };
+      return { height: 3.0, source: '3.0 m default' };
+    }
+    var heightParts = (layouts || []).map(function (lay, fi) {
+      var info = heightInfoFor(fi);
+      var fname = (storeys[fi] && storeys[fi].name) || ('Floor ' + (fi + 1));
+      return fname + ' ' + info.height + ' m (' + info.source + ')';
+    });
+    var allSameHeight = heightParts.length > 0 && (layouts || []).every(function (lay, fi) { return heightInfoFor(fi).height === heightInfoFor(0).height && heightInfoFor(fi).source === heightInfoFor(0).source; });
+    var storeyHeightValue = allSameHeight
+      ? heightInfoFor(0).height + ' m on every floor (' + heightInfoFor(0).source + ')'
+      : (heightParts.length ? heightParts.join(' · ') : '3.0 m default for loads/columns — stair design blocked until a height is entered');
+    if (rawStairsH != null) storeyHeightValue += ' — Stairs override ' + (rawStairsH / 1000) + ' m applies to every flight';
+    else if (!allSameHeight && heightParts.every(function (p, fi) { return heightInfoFor(fi).source === '3.0 m default'; })) storeyHeightValue += ' — stair design blocked until a height is entered';
+    var storeyHeightAssumed = (layouts || []).every(function (lay, fi) { return heightInfoFor(fi).source === '3.0 m default'; });
     var assumptions = [
       { item: 'Design code', value: 'BS 8110-1:1997', source: 'Owner decision 30 Dec 2026 — BS 8110 remains the accepted concrete code in Nigeria', assumed: false },
       { item: 'Design stress', value: '0.95·fy = ' + r3(0.95 * (settings.fy || 460)) + ' N/mm²', source: 'BS 8110-1:1997, γm,steel = 1.05', assumed: false },
@@ -210,7 +229,7 @@
       { item: 'Pile capacity', value: (design && design.settings && design.settings.pileCapacityKN != null ? design.settings.pileCapacityKN + ' kN (' + (design.settings.pileSource || 'no source stated') + ')' : 'NOT ENTERED — pile-cap design blocked'),
         source: 'Piling engineer / load test / geotechnical report — engineer-entered, never invented', assumed: false },
       { item: 'Storey height', value: storeyHeightValue,
-        source: 'Engineer-entered (the drawing is 2D plans — no height can be read from it)', assumed: false },
+        source: 'Engineer-entered (the drawing is 2D plans — no height can be read from it)', assumed: storeyHeightAssumed },
       { item: 'Roof covering', value: (design && design.roof && design.roof.coveringLabel) || 'not stated',
         source: (design && design.roof && design.roof.coveringOrigin) || 'no source stated', assumed: false },
       { item: 'Finishes + partitions', value: (settings.finishes != null ? settings.finishes + ' kN/m²' : 'not stated'),

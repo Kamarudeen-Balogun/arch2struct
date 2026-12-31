@@ -553,30 +553,56 @@
 
   // Full layout computation for a project: engine + continuity (the engine
   // is the single source of truth for ids and statuses) + overrides.
+  // A shallow project copy whose storeys carry the resolved
+  // per-floor heights (per-floor override → project height → own
+  // height → 3.0 m). The stored project is never rewritten — the
+  // copy is for display/export only (3D frame, IFC), which read
+  // project.storeys heights directly.
+  function projectWithResolvedHeights(project) {
+    var AN = A2S.analysis;
+    var ls = null;
+    try { ls = loadsSettings(project); } catch (e) { ls = null; }
+    return Object.assign({}, project, {
+      storeys: (project.storeys || []).map(function (f, i) {
+        var c = Object.assign({}, f);
+        c.height = (AN && AN.resolveStoreyHeightM)
+          ? AN.resolveStoreyHeightM(ls, f, i)
+          : ((typeof f.height === 'number' && isFinite(f.height)) ? f.height : 3.0);
+        return c;
+      })
+    });
+  }
+
   function computeLayouts(project) {
     var prefs = normPrefs(project.prefs);
+    var AN = A2S.analysis;
+    var ls = null;
+    try { ls = loadsSettings(project); } catch (e) { ls = null; }
+    // Per-storey heights: every layout carries its resolved height
+    // (per-floor override → project height → floor's own height →
+    // 3.0 m default), so loads, columns, stairs and the BBS all read
+    // the same height for a floor. Imported layouts keep their own
+    // heights when nothing is entered on the Loads page.
+    function resolvedHeight(floor, i) {
+      if (AN && AN.resolveStoreyHeightM) return AN.resolveStoreyHeightM(ls, floor, i);
+      return (floor && typeof floor.height === 'number' && isFinite(floor.height)) ? floor.height : 3.0;
+    }
     // Imported projects (Phase G): the layouts ARE the imported
     // members — never regenerated from walls (there are none).
     if (project.importedLayouts && Array.isArray(project.importedLayouts) && project.importedLayouts.length) {
-      return clone(project.importedLayouts).map(function (lay) {
+      return clone(project.importedLayouts).map(function (lay, i) {
         lay.columns = lay.columns || [];
         lay.beams = lay.beams || [];
         lay.warnings = lay.warnings || [];
         lay.stats = lay.stats || computeStats(lay.columns, lay.beams);
+        lay.height = resolvedHeight(lay, i);
         return lay;
       });
     }
     var layouts = [];
-    // ONE project-level height (31 Dec 2026): the Loads-page
-    // storeyHeightM governs every layout; blank falls back to the
-    // floor's own height (3.0 m in the samples). Imported layouts
-    // keep their own heights (returned above).
-    var effH = null;
-    try { var lsH = loadsSettings(project); if (lsH && typeof lsH.storeyHeightM === 'number' && isFinite(lsH.storeyHeightM)) effH = lsH.storeyHeightM; } catch (e) { effH = null; }
     for (var i = 0; i < project.storeys.length; i++) {
       var lay = genLayout(project, prefs, i) || {};
-      if (effH != null) lay.height = effH;
-      else if (!(typeof lay.height === 'number' && isFinite(lay.height))) lay.height = (project.storeys[i] && typeof project.storeys[i].height === 'number' && isFinite(project.storeys[i].height)) ? project.storeys[i].height : 3.0;
+      lay.height = resolvedHeight(project.storeys[i], i);
       lay.columns = lay.columns || [];
       lay.beams = lay.beams || [];
       lay.warnings = lay.warnings || [];
@@ -638,6 +664,8 @@
       ['slabs', 'Slabs', '#/app/project/' + id + '/slabs'],
       ['footings', 'Footings', '#/app/project/' + id + '/footings'],
       ['lateral', 'Lateral', '#/app/project/' + id + '/lateral'],
+      ['stairs', 'Stairs', '#/app/project/' + id + '/stairs'],
+      ['roof', 'Roof', '#/app/project/' + id + '/roof'],
       ['frame', 'Frame view', '#/app/project/' + id + '/frame'],
       ['detailing', 'Detailing', '#/app/project/' + id + '/detailing'],
       ['report', 'Review & report', '#/app/project/' + id + '/report'],
@@ -1833,16 +1861,11 @@
       '<p class="a2s-muted">Drag the frame to rotate it. Select a column to inspect it; new columns can be verified against the beam below.</p></div>';
     rootEl.innerHTML = html;
     var host = rootEl.querySelector('[data-frame]');
-    // ONE project height (31 Dec 2026): the frame draws storey
-    // elevations from the project heights, so pass the Loads-page
-    // height through when the engineer has entered one.
-    var frameProject = project;
-    try {
-      var flsH = loadsSettings(project);
-      if (flsH && typeof flsH.storeyHeightM === 'number' && isFinite(flsH.storeyHeightM)) {
-        frameProject = Object.assign({}, project, { storeys: project.storeys.map(function (f) { var c = Object.assign({}, f); c.height = flsH.storeyHeightM; return c; }) });
-      }
-    } catch (e) { frameProject = project; }
+    // Per-storey heights: the frame draws storey elevations from
+    // the project heights, so pass a copy whose storeys carry the
+    // resolved per-floor heights (per-floor override → project
+    // height → own height → 3.0 m).
+    var frameProject = projectWithResolvedHeights(project);
     try {
       A2S.frame3d.renderFrame(host, frameProject, layouts, {
         verifiedIds: verifiedIds(project),
@@ -2121,8 +2144,8 @@
   }
 
   // Visible stepper: Loads → Beams → Columns → Slabs → Footings →
-  // Stairs → Roof → Detailing → Report. All nine steps are live
-  // (Phase H2 adds Detailing, a real page, after Roof and before
+  // Lateral → Stairs → Roof → Detailing → Report. All ten steps are
+  // live (Phase H2 adds Detailing, a real page, after Roof and before
   // Report); Report is the final step.
   function analysisStepper(project, current) {
     var id = project.id;
@@ -2299,7 +2322,7 @@
           loadsStatusItem(result.totals.unresolvedWall.value > 0 ? '⚠' : '✓', 'Wall loads with no path: ' + AN.renderTraced(result.totals.unresolvedWall)) +
           loadsStatusItem(result.totals.unresolvedStair.value > 0 ? '⚠' : '✓', 'Stair loads with no path: ' + AN.renderTraced(result.totals.unresolvedStair)) +
           loadsStatusItem(result.wind.blocked ? '⚠' : '✓', windText) +
-          loadsStatusItem('✓', 'Storey height: ' + (result.perFloor[0] ? result.perFloor[0].height : 3.0) + ' m' + (s.storeyHeightM != null ? ' (entered)' : ' (3.0 m default — enter the real height below)')) +
+          loadsStatusItem('✓', 'Storey height: ' + result.perFloor.map(function (pf) { return pf.name + ' ' + pf.height + ' m'; }).join(' · ') + (((s.storeyHeightM != null) || ((s.storeyHeightByFloor || []).some(function (v) { return v != null; }))) ? ' (entered)' : ' (3.0 m default — enter the real heights below)')) +
           loadsStatusItem(confState.confirmed ? '✓' : (confState.stale ? '⚠' : '—'), confText) +
           '</div>' +
           (result.totals.unresolvedTransfer.value > 0
@@ -2342,7 +2365,13 @@
           '<p class="a2s-formula">Wall weight: <strong>' + (ww.weight == null ? 'not set — enter it below' : ww.weight + ' kN/m² of wall face') + '</strong>. ' + esc(ww.type ? ww.type.derivation : '') + ' Source: ' + esc(ww.type ? ww.type.source : '') + '</p>' +
           numField('Wall weight override (kN/m²) — blank uses the wall type above', 'wallWeightOverride', s.wallWeightOverride, 'none (use the wall type weight)') +
           selectField('Stair use', 'stairUse', s.stairUse, [['dwelling', 'Within one dwelling — 1.5 kN/m²'], ['shared-stair', 'Shared stair in a block of flats — 3.0 kN/m²']], '1.5 kN/m² dwelling / 3.0 kN/m² shared (BS 6399-1 Table 1)') +
-          numField('Floor-to-floor height (m)', 'storeyHeightM', s.storeyHeightM, '3.0 m (default when blank)', 'The one project height — wall loads, column slenderness and stairs all use it. Enter the real height from the drawings.') +
+          numField('Floor-to-floor height for every floor (m)', 'storeyHeightM', s.storeyHeightM, '3.0 m (default when blank)', 'The project height — sets every floor that has no per-floor height below. Wall loads, column slenderness and stairs all use it. Enter the real height from the drawings.') +
+          '<div class="a2s-field"><label>Floor-to-floor height per floor (m) — blank follows the project height above</label>' +
+          project.storeys.map(function (f, i) {
+            var v = (s.storeyHeightByFloor && s.storeyHeightByFloor[i] != null) ? s.storeyHeightByFloor[i] : '';
+            return '<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><span style="flex:1">' + esc(f.name || floorName(i)) + '</span>' +
+              '<input type="number" step="any" data-storey-height-floor="' + i + '" value="' + v + '" inputmode="decimal" style="width:120px;min-height:44px;padding:8px 10px;border:1px solid #D1D5DB;border-radius:8px;font:inherit"></div>';
+          }).join('') + '</div>' +
           numField('Stair waist thickness (mm) — assumption, confirm from the drawing', 'stairWaistMm', s.stairWaistMm, '150 mm (assumption)') +
           '<label class="a2s-check-row"><input type="checkbox" data-set="groundSlabCarried"' + (s.groundSlabCarried ? ' checked' : '') + '><span>Ground-floor slab is carried by the frame (not ground-bearing). By default the ground slab is ground-bearing: its load is computed and shown but excluded from the column totals.</span></label>' +
           '</div>';
@@ -2658,6 +2687,18 @@
           s2.customQk = s2.customQk || {};
           if (el.value === '') delete s2.customQk[i];
           else s2.customQk[i] = parseFloat(el.value);
+          saveLoadsSettings(project, s2);
+          render();
+        });
+      });
+      rootEl.querySelectorAll('[data-storey-height-floor]').forEach(function (el) {
+        el.addEventListener('change', function () {
+          var s2 = getSettings();
+          var i = parseInt(el.getAttribute('data-storey-height-floor'), 10);
+          var arr = (s2.storeyHeightByFloor || []).slice();
+          while (arr.length < nFloors) arr.push(null);
+          arr[i] = el.value === '' ? null : parseFloat(el.value);
+          s2.storeyHeightByFloor = arr;
           saveLoadsSettings(project, s2);
           render();
         });
@@ -4328,12 +4369,21 @@
     function render() {
       try { run = computeDesignFor(project); runError = ''; } catch (e) { run = null; runError = e.message; }
       var s = designSettingsFor(project);
-      // ONE project height (31 Dec 2026): the input below is pre-filled
-      // from the Loads-page height; the stored Stairs-page value stays
-      // null unless the engineer types a different height (an explicit
-      // override, flagged by the reconciliation warning).
-      var projHmm = null;
-      try { var lsH = loadsSettings(project); if (lsH && typeof lsH.storeyHeightM === 'number' && isFinite(lsH.storeyHeightM)) projHmm = lsH.storeyHeightM * 1000; } catch (e) { projHmm = null; }
+      // Per-storey heights: the override input below is pre-filled
+      // from the height of the floor shown on this page (the floor
+      // the flights below rise from); the stored Stairs-page value
+      // stays null unless the engineer types a different height (an
+      // explicit override for every flight, flagged by the
+      // reconciliation warning).
+      var projHmm = null, projHSource = '';
+      try {
+        var lsH = loadsSettings(project);
+        if (lsH && AN && AN.storeyHeightInfo) {
+          var hInfo = AN.storeyHeightInfo(lsH, project.storeys[state.floor] || {}, state.floor);
+          projHmm = hInfo.height * 1000;
+          projHSource = hInfo.source === 'per-floor' ? 'per-floor height' : (hInfo.source === 'project' ? 'project height' : (hInfo.source === 'floor' ? 'floor height in the project data' : '3.0 m default'));
+        } else if (lsH && typeof lsH.storeyHeightM === 'number' && isFinite(lsH.storeyHeightM)) { projHmm = lsH.storeyHeightM * 1000; projHSource = 'project height'; }
+      } catch (e) { projHmm = null; }
       var stairsHeightShown = (s.storeyHeightMm != null ? s.storeyHeightMm : projHmm);
       var html = '<div class="a2s-wrap">' + projectTabs(project, 'stairs') +
         '<h1>' + esc(project.name) + ' — Stairs</h1>' +
@@ -4345,6 +4395,15 @@
         var d = run.design, sum = d.summary, sr = d.stairs;
         var conf = (project.analysis && project.analysis.confirmation) || null;
         var confState = conf ? AN.isConfirmationStale(run.loads, conf) : { confirmed: false, stale: false };
+        // Per-floor heights used for the flights, as one line for
+        // the summary and the height card below.
+        function storeyHeightText() {
+          if (sr.storeyHeightOverrideMm != null) return sr.storeyHeightOverrideMm + ' mm override (Stairs page — every flight)';
+          var parts = (sr.storeyHeightMmByFloor || []).map(function (h, i) {
+            return esc((project.storeys[i] && project.storeys[i].name) || floorName(i)) + ' ' + h + ' mm';
+          });
+          return (parts.length ? parts.join(' · ') : (sr.storeyHeightMm + ' mm')) + ' (entered by the engineer)';
+        }
         if (confState.stale) {
           html += '<div class="a2s-warn"><strong>Loads changed since they were confirmed.</strong> The stair waist changed, so the self-weight changed — confirm the loads again on the <a href="#/app/project/' + project.id + '/loads">Loads page</a>.</div>';
         }
@@ -4355,7 +4414,7 @@
             ? '<div><dt>Stairs</dt><dd>Blocked — needs storey height (see below)</dd></div>'
             : '<div><dt>Stairs</dt><dd>' + sr.passCount + ' of ' + sr.designedCount + ' flights pass</dd></div>' +
               '<div><dt>Waist</dt><dd>' + sr.waistMm + ' mm — one thickness for the whole project · <a href="#/app/project/' + project.id + '/loads">change on the Loads page</a></dd></div>' +
-              '<div><dt>Storey height</dt><dd>' + sr.storeyHeightMm + ' mm (entered by the engineer)</dd></div>' +
+              '<div><dt>Storey height</dt><dd>' + storeyHeightText() + '</dd></div>' +
               '<div><dt>Undesigned</dt><dd>' + sr.undesignedCount + ' flight(s) with missing geometry — listed below, never guessed</dd></div>') +
           '</dl>';
         if (!sr.blocked && sum.worstStairs && sum.worstStairs.length) {
@@ -4372,8 +4431,8 @@
           html += '<div class="a2s-card"><h2 style="margin-top:0">Reconciliation with the Phase A loads</h2>' +
             '<p class="a2s-muted" style="font-size:13px">' + esc(rc.slopeNote) + '</p>' +
             (rc.heightMismatch
-              ? '<div class="a2s-warn"><strong>Storey height differs from the height Phase A used.</strong> Phase A computed the stair loads at the floor height in the project data; this design uses the height you entered (' + sr.storeyHeightMm + ' mm). The risers and loads below show both.</div>'
-              : '<p class="a2s-muted" style="font-size:13px">The entered storey height matches the floor height Phase A used, so the risers agree — only the waist slope factor differs.</p>') +
+              ? '<div class="a2s-warn"><strong>Storey height differs from the height Phase A used on ' + rc.flights.filter(function (r) { return !r.match; }).length + ' flight(s).</strong> Phase A computed the stair loads at each flight\'s floor height; this design uses a different height for those flights (usually the Stairs-page override). The risers and loads below show both.</div>'
+              : '<p class="a2s-muted" style="font-size:13px">The heights Phase E used match the heights Phase A used on every flight, so the risers agree — only the waist slope factor differs.</p>') +
             '<dl class="a2s-kv">' + rc.flights.map(function (rf) {
               return '<div><dt>' + esc(rf.id) + ' (' + esc(rf.floorName) + ')</dt><dd>riser Phase A ' + rf.riserA + ' mm vs Phase E ' + rf.riserE + ' mm · dead Phase A ' + rf.wDeadA + ' kN/m² vs Phase E ' + rf.wDeadE + ' kN/m² · imposed ' + rf.wImpA + ' kN/m² both sides</dd></div>';
             }).join('') + '</dl>' +
@@ -4385,10 +4444,10 @@
         html += '<div class="a2s-card"><h2 style="margin-top:0">Storey height — required</h2>' +
           (sr.blocked
             ? '<div class="a2s-error"><strong>Stair design is blocked.</strong> ' + esc(sr.blockedReason) + '</div>'
-            : '<p>Storey height <strong>' + sr.storeyHeightMm + ' mm</strong> — entered by the engineer.</p>') +
-          '<p class="a2s-muted" style="font-size:13px">The site never invents a storey height — not even a "typical 3.0 m". The drawing is 2D plans, so the floor-to-floor height cannot be read from it. It is pre-filled from the project height on the Loads page; every riser, going check and load below is derived from it. If the drawn geometry and the entered height cannot be reconciled (riser outside 150–175 mm, or 2R+T outside 550–600 mm), the card says so plainly with the numbers — the drawing is never silently adjusted.</p>' +
+            : '<p>Storey height <strong>' + storeyHeightText() + '</strong></p>') +
+          '<p class="a2s-muted" style="font-size:13px">The site never invents a storey height — not even a "typical 3.0 m". The drawing is 2D plans, so the floor-to-floor height cannot be read from it. It is pre-filled from the height of the floor shown above (per-floor or project height, Loads page); every riser, going check and load below is derived from it. If the drawn geometry and the entered height cannot be reconciled (riser outside 150–175 mm, or 2R+T outside 550–600 mm), the card says so plainly with the numbers — the drawing is never silently adjusted.</p>' +
           '<div class="a2s-edit-grid">' +
-          '<div><label>Storey height — floor to floor (mm)</label><input type="number" data-dset="storeyHeightMm" value="' + (stairsHeightShown == null ? '' : stairsHeightShown) + '" inputmode="numeric"><div class="a2s-std">Pre-filled from the project height on the Loads page' + (projHmm != null ? ' (' + projHmm + ' mm)' : '') + '. Change it here only if the stairs rise a different height — the report flags the difference. Blank uses the project height; stairs block only when no height is entered anywhere.</div></div>' +
+          '<div><label>Storey height — floor to floor (mm)</label><input type="number" data-dset="storeyHeightMm" value="' + (stairsHeightShown == null ? '' : stairsHeightShown) + '" inputmode="numeric"><div class="a2s-std">Pre-filled from the height of the floor shown above (' + esc((project.storeys[state.floor] && project.storeys[state.floor].name) || floorName(state.floor)) + (projHmm != null ? ' — ' + projHmm + ' mm, ' + projHSource : '') + '). Change it here only if the stairs rise a different height — it overrides every flight, and the report flags the difference. Blank uses the Loads-page heights; stairs block only when no height is entered anywhere.</div></div>' +
           '<div><label>Maximum stair waist (mm)</label><input type="number" data-dset="maxStairWaistMm" value="' + s.maxStairWaistMm + '"><div class="a2s-std">Standard: 400 mm (site limit for Fix-it thickening — one waist for all stairs)</div></div>' +
           '<div><label>Engineer name (recorded on every change)</label><input type="text" data-dset="engineerName" value="' + esc(s.engineerName || '') + '" placeholder="e.g. B. K. Ayomide"><div class="a2s-std">Required before any Fix-it or edit</div></div>' +
           '</div>' +
@@ -5293,7 +5352,11 @@
             if (kind === 'ifc') {
               if (!A2S.ifc || !A2S.ifc.exportIFC) throw new Error('The IFC writer is not loaded.');
               name = base + '-' + floorPart + '.ifc';
-              text = A2S.ifc.exportIFC(project, layouts, prefs, { design: run ? run.design : null, loads: run ? run.loads : null, floorIndex: floorIdx });
+              // IFC storey elevations read project.storeys heights —
+              // pass a copy whose storeys carry the resolved
+              // per-floor heights, so a taller ground floor exports
+              // at its real elevation.
+              text = A2S.ifc.exportIFC(projectWithResolvedHeights(project), layouts, prefs, { design: run ? run.design : null, loads: run ? run.loads : null, floorIndex: floorIdx });
               mime = 'application/octet-stream';
               downloadFile(name, text, mime);
             } else if (kind === 'saf') {

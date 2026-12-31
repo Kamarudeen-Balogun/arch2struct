@@ -240,6 +240,19 @@
       id: 'apartment-3storey',
       name: '2-Storey Apartment Block with Ground-Floor Parking',
       blurb: "The owner’s own drawing, cleaned by Arch2Struct: a modern 2-storey apartment block with ground-floor parking. 74 columns and 91 beam spans across three floors, longest span 6.70 m. Stairs rise between every floor. Figures are computed by the engine from the cleaned walls — see the cleanup report on each floor.",
+      // Loads settings that are FACTS about this building, not test
+      // inputs: the ground floor is open parking (PARKING is labelled
+      // on the drawing) and the stairs serve a block of flats, so they
+      // are shared stairs (BS 6399-1 category C3). A fresh copy opens
+      // with these set — the engineer can still change them on the
+      // Loads page. The roof dead build-up is deliberately NOT pinned:
+      // it is an engineer input, and the Loads page must still require
+      // it. (Before this pin a fresh copy computed with 'dwelling'
+      // everywhere and 'dwelling' stairs, understating the footing
+      // service load by 13.5 kN against the test settings; the roof
+      // build-up accounts for the remaining 364.522 kN and stays
+      // unentered until the engineer supplies it.)
+      analysis: { settings: { floorUses: ['parking-F', 'dwelling', 'dwelling'], stairUse: 'shared-stair' } },
       storeys: [
         { name: 'Ground floor', level: 0, height: 3.0, walls: APARTMENT_WALLS[0], rooms: APARTMENT_ROOMS[0], stairs: APARTMENT_STAIRS[0] },
         { name: 'First floor', level: 1, height: 3.0, walls: APARTMENT_WALLS[1], rooms: APARTMENT_ROOMS[1], stairs: APARTMENT_STAIRS[1] },

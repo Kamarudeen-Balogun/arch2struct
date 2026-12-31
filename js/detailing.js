@@ -50,11 +50,25 @@
     o = o || {};
     return '<circle cx="' + r0(cx) + '" cy="' + r0(cy) + '" r="' + r + '" fill="' + (o.fill || NAVY) + '" stroke="' + (o.stroke || NAVY) + '"/>';
   }
+  // Fit a one-line label inside a width: estimate sans-serif advance
+  // at 0.6 x font-size (0.65 x bold) and truncate with '…'. The
+  // estimator is the same one verify-detailing.mjs uses, so a label
+  // that fits here passes the test there.
+  function fitText(s, maxPx, size, bold) {
+    var per = (bold ? 0.65 : 0.6) * size;
+    if (s.length * per <= maxPx) return s;
+    var n = Math.max(0, Math.floor(maxPx / per) - 1);
+    return s.slice(0, n) + '…';
+  }
+  // A FAILED banner names the failure, but it is a one-line label on
+  // a 360 mm sheet — the full reason lives on the member card, in the
+  // sheet notes and in the report, so the banner is fitted to the
+  // sheet instead of overflowing it.
   function failBanner(failReasons, width) {
     var reason = (failReasons && failReasons[0]) || 'Design failed.';
-    if (reason.length > 90) reason = reason.slice(0, 87) + '…';
+    var text = fitText('FAILED — ' + reason, width - 16, 11, true);
     return '<rect x="0" y="0" width="' + width + '" height="24" fill="' + RED_BG + '"/>' +
-      txt(8, 16, 'FAILED — ' + reason, { size: 11, fill: RED, bold: true });
+      txt(8, 16, text, { size: 11, fill: RED, bold: true });
   }
   function findLine(lines, rolePrefix) {
     var found = null;
@@ -103,17 +117,28 @@
     var sx = 340 / Lmm, sy = 90 / h;
     var X0 = 10, Y0 = 34, Y1 = Y0 + 90; // beam outline
     var s = '';
-    s += '<svg viewBox="0 0 360 210" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Beam detail ' + esc(entry.id) + '">';
-    if (!bbsMember.pass) s += failBanner(bbsMember.failReasons, 360);
     var top = bbsMember.pass ? 0 : 28;
+    // The footer sits BELOW the label stack, and the sheet grows to
+    // fit it — the old fixed y=204 collided with the links label on
+    // passing beams, and the whole stack ran past the 210 viewBox on
+    // failed beams (the banner pushes the stack down 28).
+    var footY = 168 + top + 52;
+    s += '<svg viewBox="0 0 360 ' + (footY + 8) + '" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Beam detail ' + esc(entry.id) + '">';
+    if (!bbsMember.pass) s += failBanner(bbsMember.failReasons, 360);
     // Support stubs (columns at the joints).
     [['left', entry.x1, entry.y1], ['right', entry.x2, entry.y2]].forEach(function (end) {
       var j = columnAt(design, entry.floorIndex, end[1], end[2]);
       var W = j ? (entry.horizontal ? j.design.b : j.design.h) : 225;
       var cx = end[0] === 'left' ? X0 : X0 + 340;
-      s += rect(cx - W * sx / 2, top + 8, W * sx, 18, { fill: GREY });
-      s += rect(cx - W * sx / 2, Y1, W * sx, 16, { fill: GREY });
-      s += txt(cx, top + 4, 'support', { size: 9, fill: MID, anchor: 'middle' });
+      // The stub is centred on the beam end, so on a short span it
+      // runs past the viewBox edge — clamp it to the sheet.
+      var rx0 = Math.max(0, cx - W * sx / 2), rx1 = Math.min(360, cx + W * sx / 2);
+      s += rect(rx0, top + 8, rx1 - rx0, 18, { fill: GREY });
+      s += rect(rx0, Y1, rx1 - rx0, 16, { fill: GREY });
+      // The label cannot sit centred over an edge stub without
+      // clipping — anchor it inside the sheet instead.
+      if (end[0] === 'left') s += txt(2, top + 4, 'support', { size: 9, fill: MID, anchor: 'start' });
+      else s += txt(358, top + 4, 'support', { size: 9, fill: MID, anchor: 'end' });
     });
     // Beam outline.
     s += rect(X0, Y0 + top, 340, 90, { fill: '#F8FAFC' });
@@ -164,7 +189,7 @@
     if (tl) s += txt(10, ly + 13, tl, { size: 10 });
     if (tr) s += txt(10, ly + 26, tr, { size: 10 });
     if (links) s += txt(10, ly + 39, barLabel(links) + ' @ ' + (sd.links ? sd.links.spacing : '?') + ' mm c/c', { size: 10 });
-    s += txt(180, 204, 'Beam ' + entry.id + ' · ' + entry.L + ' m · ' + b + '×' + h + ' mm · elevation, not to scale', { size: 9, fill: MID, anchor: 'middle' });
+    s += txt(180, footY, 'Beam ' + entry.id + ' · ' + entry.L + ' m · ' + b + '×' + h + ' mm · elevation, not to scale', { size: 9, fill: MID, anchor: 'middle' });
     s += '</svg>';
     return s;
   }
@@ -207,7 +232,7 @@
     // Ground-floor starter bend into the footing.
     if (main && main.shape === '11') {
       s += rect(EX - 22, EY + EH, EW + 44, 18, { fill: GREY });
-      s += txt(EX + EW / 2, EY + EH + 30, 'footing — starter bars bent in', { size: 9, fill: MID, anchor: 'middle' });
+      s += txt(EX + EW / 2, EY + EH + 30, 'starter bars into footing', { size: 9, fill: MID, anchor: 'middle' });
     }
     if (main && main.toConfirm) {
       s += line(EX + EW / 2, EY - 16, EX + EW / 2, EY - 2, { stroke: RED, w: 1.5, dash: '4,3' });
@@ -248,10 +273,22 @@
         txt(8, 16, 'No slab geometry to draw.', { size: 11, fill: RED, bold: true }) + '</svg>';
     }
     var corners = (p.corners && p.corners.length >= 3) ? p.corners : [[0, 0], [lx, 0], [lx, ly], [0, ly]];
-    var s = '';
-    s += '<svg viewBox="0 0 360 300" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Slab detail ' + esc(entry.id) + '">';
-    if (!bbsMember.pass) s += failBanner(bbsMember.failReasons, 360);
+    // Top-steel and torsion lines decide how tall the sheet must be,
+    // so they are counted before the sheet is opened.
+    var tops = findLines(lines, 'X').concat(findLines(lines, 'Y')).filter(function (l) { return l.roleLabel.indexOf('Top') === 0; });
+    var tors = findLines(lines, 'R');
     var top = bbsMember.pass ? 0 : 28;
+    var ly2 = top + 242;
+    // The footer sits BELOW the last label, and the sheet grows to fit
+    // it — the old fixed y=296 collided with the top-steel labels on
+    // slabs with several top lines and ran past the 300 viewBox.
+    var lastY = ly2 + 13;
+    if (tops.length) lastY = ly2 + 26 + (tops.length - 1) * 13;
+    if (tors.length) lastY = ly2 + 26 + tops.length * 13;
+    var footY = lastY + 13;
+    var s = '';
+    s += '<svg viewBox="0 0 360 ' + (footY + 8) + '" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Slab detail ' + esc(entry.id) + '">';
+    if (!bbsMember.pass) s += failBanner(bbsMember.failReasons, 360);
     var xs = corners.map(function (c) { return c[0]; });
     var ys = corners.map(function (c) { return c[1]; });
     var minX = Math.min.apply(null, xs), maxX = Math.max.apply(null, xs);
@@ -311,18 +348,15 @@
     // Dimensions.
     s += txt(180, top + 226, 'lx = ' + lx + ' m · ly = ' + ly + ' m', { size: 10, anchor: 'middle' });
     // Labels.
-    var ly2 = top + 242;
     var lx1 = barLabel(findLine(lines, 'X'));
     var ly1 = barLabel(findLine(lines, 'Y'));
     if (lx1) s += txt(10, ly2, lx1 + ' — parallel to lx', { size: 10 });
     if (ly1) s += txt(10, ly2 + 13, ly1 + ' — parallel to ly', { size: 10 });
-    var tops = findLines(lines, 'X').concat(findLines(lines, 'Y')).filter(function (l) { return l.roleLabel.indexOf('Top') === 0; });
     tops.forEach(function (l, ti) {
-      s += txt(10, ly2 + 26 + ti * 13, barLabel(l) + ' — top steel, 0.30l band at continuous edge', { size: 10 });
+      s += txt(10, ly2 + 26 + ti * 13, barLabel(l) + ' — top steel, 0.30l band', { size: 10 });
     });
-    var tors = findLines(lines, 'R');
     if (tors.length) s += txt(10, ly2 + 26 + tops.length * 13, barLabel(tors[0]) + ' × ' + tors.length + ' corners — torsion steel', { size: 10 });
-    s += txt(180, 296, 'Slab ' + entry.id + ' · plan, not to scale', { size: 9, fill: MID, anchor: 'middle' });
+    s += txt(180, footY, 'Slab ' + entry.id + ' · plan, not to scale', { size: 9, fill: MID, anchor: 'middle' });
     s += '</svg>';
     return s;
   }
@@ -345,7 +379,7 @@
     else if (kind === 'column') base.svg = columnDetailSVG(entry, bbsMember, design);
     else if (kind === 'slab' || kind === 'roof-slab') base.svg = slabDetailSVG(entry, bbsMember, design);
     else return null;
-    if (!bbsMember.pass) base.notes.push('This member FAILED its design checks — the bars shown are the designed bars, not a passing design. Fix the design before cutting steel.');
+    if (!bbsMember.pass) base.notes.push('This member FAILED its design checks — the bars shown are the designed bars, not a passing design. Fix the design before cutting steel.' + ((bbsMember.failReasons && bbsMember.failReasons[0]) ? ' Reason: ' + bbsMember.failReasons[0] : ''));
     (bbsMember.lines || []).forEach(function (l) {
       if (l.toConfirm) base.notes.push(l.mark + ': ' + (l.note || 'length to confirm'));
     });

@@ -124,35 +124,18 @@
     return FLAGSHIP_NAME;
   }
 
-  /* Design & analysis lights up only when the project actually has
-     design output. v1 has no analysis engine, so nothing in the
-     product produces it yet — the stage stays "Coming next" until a
-     real design/analysis record exists on the project, or a future
-     analysis module exposes results for it. Never hard-coded as done. */
-  function hasDesignOutput(project) {
-    if (project && project.design && typeof project.design === 'object' && Object.keys(project.design).length) return true;
-    if (project && project.analysis && typeof project.analysis === 'object' && Object.keys(project.analysis).length) return true;
-    if (A2S.analysis && typeof A2S.analysis.designResults === 'function') {
-      var r = safe(function () { return A2S.analysis.designResults(project); });
-      if (r) return true;
-    }
-    if (A2S.analysis && typeof A2S.analysis.hasDesignOutput === 'function') {
-      return !!safe(function () { return A2S.analysis.hasDesignOutput(project); });
-    }
-    return false;
-  }
-
   /* The journey from the owner's drawing to a structural proposal.
-     The first three stages exist in the product; the last lights up
-     only when hasDesignOutput() above says so. Status is words
+     All four stages are live in the product: the design and analysis
+     run on the project from the Loads page — loads, beams, columns,
+     slabs, footings, stairs, roof, detailing sheets and reports,
+     every check shown and every number traceable. Status is words
      ("Done" / "Coming next"), never colour alone. */
   function journeyStagesHtml(flagship) {
-    var designDone = hasDesignOutput(flagship);
     var stages = [
       { name: 'Converted', done: true, note: 'Your DWG was read into walls, rooms and stairs.' },
       { name: 'Cleaned', done: true, note: 'Duplicates, gaps and stray lines removed — see the cleanup report on each floor.' },
       { name: 'Columns & beams', done: true, note: 'Proposed by the layout engine from the cleaned walls — never stored, always computed.' },
-      { name: 'Design & analysis', done: designDone, note: designDone ? 'Design output is available for this project.' : 'Coming next — v1 proposes the layout only; no analysis or design checks are performed yet.' }
+      { name: 'Design & analysis', done: true, note: 'Loads, beam/column/slab/footing/stair/roof design, detailing sheets and reports — every check shown, every number traceable. Run it from the project\'s Loads page.' }
     ];
     var items = stages.map(function (s) {
       return '<li class="' + (s.done ? 'stage-done' : 'stage-next') + '"><strong>' + esc(s.name) + ' — ' + (s.done ? 'Done' : 'Coming next') + '</strong><p>' + esc(s.note) + '</p></li>';
@@ -205,10 +188,10 @@
 
   function boundariesBlock() {
     return '<div class="callout callout-warn">' +
-      '<strong>What v1 does not do — stated plainly.</strong>' +
-      '<p>Arch2Struct v1 proposes a structural layout only. It does <strong>no structural analysis</strong>, <strong>no member design</strong> and <strong>no reinforcement detailing</strong>. ' +
-      'Sizes are preliminary (BS 8110 guidance) and every proposal must be reviewed by a qualified engineer before use. ' +
-      'Input is <strong>DXF only</strong> in v1 — no PDF, image or hand-sketch import.</p>' +
+      '<strong>What Arch2Struct does not do — stated plainly.</strong>' +
+      '<p>Arch2Struct runs the analysis and design itself — loads, beams, columns, slabs, footings, stairs, roof, detailing sheets and reports, with every check shown and every number traceable to its input and clause. ' +
+      'It does not stamp a design or replace the engineer: every proposal must be reviewed by a qualified engineer before use. ' +
+      'Input is <strong>DXF or DWG</strong> — no PDF, image or hand-sketch import.</p>' +
       '</div>';
   }
 
@@ -232,14 +215,13 @@
 
     rootEl.innerHTML =
       '<section class="hero">' +
-        '<h1>Turn an architectural plan into a structural layout</h1>' +
-        '<p class="lead">Upload a DXF floor plan. Arch2Struct proposes columns and beams on your walls, ' +
-        'checks continuity across storeys, and exports a ProtaStructure-ready file — in minutes, not days.</p>' +
+        '<h1>Turn an architectural plan into a structural design</h1>' +
+        '<p class="lead">Upload a DXF floor plan. Arch2Struct proposes columns and beams on your walls, designs and checks every member, draws the detail sheets, and exports a ProtaStructure-ready file — in minutes, not days.</p>' +
         '<div class="hero-cta">' +
           '<a class="btn btn-primary" href="#/app/new">Upload a DXF plan</a>' +
           '<a class="btn btn-secondary" href="#/examples">See examples</a>' +
         '</div>' +
-        '<p class="hint">Demo in v1 — sign in with any email to try it. No real account is created.</p>' +
+        '<p class="hint">Demo — sign in with any email to try it. No real account is created.</p>' +
       '</section>' +
 
       flagshipSectionHtml(flagship) +
@@ -248,16 +230,19 @@
       '<ol class="steps">' +
         '<li><strong>Upload</strong><p>Drop in your architectural DXF. Pick the wall layer; room labels are read from the plan text.</p></li>' +
         '<li><strong>Review proposal</strong><p>Columns and beams are proposed on your walls. Move, add or delete columns, change room importance, and regenerate.</p></li>' +
-        '<li><strong>Export to ProtaStructure</strong><p>Download an IFC file or a Prota-friendly DXF with axes, columns and gridlines — ready to import.</p></li>' +
+        '<li><strong>Design &amp; check</strong><p>Loads, beams, columns, slabs, footings, stairs and roof are designed to BS 8110, with every calculation shown and pass/fail per member.</p></li>' +
+        '<li><strong>Export to ProtaStructure</strong><p>Download an IFC file, a Prota-friendly DXF, a SAF file, detailing sheets and a bar bending schedule — ready to import.</p></li>' +
       '</ol>' +
 
       '<h2>What you get</h2>' +
       '<ul class="feature-list">' +
         '<li>Column and beam proposals placed on wall lines and corners — never in the middle of a sitting room.</li>' +
         '<li>Multi-storey continuity: columns that continue, start on a beam, or stop below are shown and explained.</li>' +
-        '<li>Preliminary member sizes to BS 8110 (225×225 mm columns, 225×450 mm beams) — clearly marked preliminary.</li>' +
+        '<li>Preliminary member sizes to BS 8110 (225×225 mm columns, 225×450 mm beams) — clearly marked preliminary until the analysis runs and designs every member.</li>' +
+        '<li>Full design and analysis: loads, beams, columns, slabs, footings, stairs and roof to BS 8110, with pass/fail per member and every calculation shown.</li>' +
+        '<li>Detailing sheets and a bar bending schedule, with the steel drawn and every bar marked.</li>' +
         '<li>2D plan and isometric 3D frame views of the whole structure.</li>' +
-        '<li>IFC and DXF exports for ProtaStructure, plus a review report with every warning.</li>' +
+        '<li>IFC, DXF and SAF exports for ProtaStructure, plus a review report with every warning.</li>' +
       '</ul>' +
 
       '<h2>Before / after — ' + esc(bungalow ? bungalow.name : 'sample project') + '</h2>' +
@@ -275,7 +260,7 @@
   A2S.routes['how'] = function (rootEl, ctx) {
     rootEl.innerHTML =
       '<h1>How it works</h1>' +
-      '<p class="lead">Five stages, from an architectural DXF to a file ProtaStructure can import. ' +
+      '<p class="lead">Six stages, from an architectural DXF to a file ProtaStructure can import. ' +
       'At every stage you stay in control — the tool proposes, you decide.</p>' +
 
       '<ol class="steps">' +
@@ -290,8 +275,9 @@
         '<li><strong>4. Review &amp; adjust</strong><p>Drag columns along walls, add or delete them, change room importance and regenerate. ' +
         'Multi-storey projects show continuity: a column that continues up, one that starts on a beam below, or one that stops below — each labelled, never silently fixed. ' +
         'Over-long spans are flagged as warnings for you to decide on; the engine does not silently add a column.</p></li>' +
-        '<li><strong>5. Export</strong><p>Download an IFC file (columns and beams per storey, correct elevations) or a Prota-friendly DXF ' +
-        '(axes through every column centre, columns as closed rectangles on one layer). A structural drawing DXF and a review report are also available.</p></li>' +
+        '<li><strong>5. Design &amp; analysis</strong><p>From the Loads page: the loads takedown, then beam, column, slab, footing, stair and roof design to BS 8110 — every calculation shown with its formula and clause, pass/fail per member, and a fix offered for every failure. Wind and soil bearing are your inputs, never guessed.</p></li>' +
+        '<li><strong>6. Export</strong><p>Download an IFC file (columns, beams, slabs, footings, stairs and roof per storey, correct elevations), a SAF file for ProtaStructure to re-analyse, or a Prota-friendly DXF ' +
+        '(axes through every column centre, columns as closed rectangles on one layer). Detailing sheets, a bar bending schedule and a review report are also available.</p></li>' +
       '</ol>' +
 
       '<h2>Multi-storey continuity</h2>' +
@@ -301,10 +287,10 @@
       'A column with no column above is <strong>discontinued</strong> and appears on the upper floor as a labelled ghost, “stops below” — never as a real column, and never exported to IFC.</p>' +
 
       '<h2>Preliminary sizes</h2>' +
-      '<div class="callout"><strong>All sizes in v1 are preliminary.</strong>' +
+      '<div class="callout"><strong>All sizes are preliminary until the analysis runs.</strong>' +
       '<p>Standard proposal: 225×225 mm columns, 225×450 mm beams, design code BS 8110 (Nigeria). ' +
       'Span/depth guidance only — cantilever 7, simply supported 20, continuous 26. ' +
-      'These are starting sizes for a proposal, not a design. No analysis or design checks are performed in v1.</p></div>' +
+      'These are starting sizes for a proposal, not a design. The analysis phase designs and checks every member to BS 8110 and shows pass/fail per member — run it from the project\'s Loads page.</p></div>' +
 
       '<h2>Standards used</h2>' +
       '<div class="table-wrap"><table>' +
@@ -364,20 +350,21 @@
       '<details class="faq"><summary>What DXF format do I need?</summary>' +
       '<p>An ASCII DXF file, AutoCAD R12 to R2018. The parser reads LINE, LWPOLYLINE, POLYLINE (including VERTEX) and TEXT/MTEXT entities, ' +
       'plus the layer names and the INSUNITS unit setting (default: millimetres converted to metres). ' +
-      'INSERT (block) entities are noted but not read in v1. Walls must be axis-aligned lines or polylines on the layer you pick; ' +
+      'INSERT (block) entities are noted but not read. Walls must be axis-aligned lines or polylines on the layer you pick; ' +
       'rooms are closed wall loops containing a text label. Parse problems are reported next to the upload with the file name and line number where known — never as a silent empty plan.</p></details>' +
 
       '<details class="faq"><summary>What does Arch2Struct do — and what does it not do?</summary>' +
       '<p><strong>It does:</strong> propose column and beam positions on your walls, check spans against your limits, show multi-storey continuity, ' +
-      'and export IFC and DXF files for ProtaStructure, plus a review report.</p>' +
-      '<p><strong>It does not:</strong> structural analysis, member design, or reinforcement detailing. ' +
-      'It does not check loads, deflections, foundations or soil. Sizes are preliminary only. ' +
+      'run the loads takedown and design every member to BS 8110 — beams, columns, slabs, footings, stairs and roof — with pass/fail per member and every calculation shown, ' +
+      'draw detailing sheets and a bar bending schedule, and export IFC, DXF and SAF files for ProtaStructure, plus a review report.</p>' +
+      '<p><strong>It does not:</strong> stamp a design or replace the engineer. Wind and soil bearing are your inputs, never guessed; the seismic note is a note, not a design. ' +
       'Every proposal must be reviewed by a qualified engineer before it is used for anything real.</p></details>' +
 
       '<details class="faq"><summary>How does the ProtaStructure export work?</summary>' +
-      '<p>Two routes. <strong>IFC:</strong> an IFC2x3 file with IfcColumn and IfcBeam entities per storey at the correct elevations, ' +
+      '<p>Three routes. <strong>IFC:</strong> an IFC2x3 file with IfcColumn, IfcBeam, slab, footing, stair and roof members per storey at the correct elevations, ' +
       'rectangular profiles at your chosen sizes, deterministic GlobalIds, and a header comment stating the file is a proposal, not a design. ' +
       'Discontinued (ghost) columns are never exported as IfcColumn entities. ' +
+      '<strong>SAF:</strong> an analytical model (.xlsx) ProtaStructure can re-analyse — the route for the design check. ' +
       '<strong>Prota-friendly DXF:</strong> an AXES layer with gridlines through every column centre (labelled A, B, C… / 1, 2, 3…), ' +
       'and a COLUMNS layer with each column as a closed rectangle — beams are not exported as DXF members for Prota import. ' +
       'A third DXF, the structural drawing, shows walls, columns, beams, labels and room names for visual checking.</p></details>' +
@@ -386,11 +373,11 @@
       '<p>BS 8110, the code used in Nigeria. Standard proposal: 225×225 mm columns, 225×450 mm beams, maximum span 6.0 m, minimum span 2.5 m. ' +
       'Span/depth guidance only: cantilever 7, simply supported 20, continuous 26. ' +
       'You may go beyond any standard — the tool warns, naming the standard, but never blocks you. ' +
-      'All sizes are preliminary: v1 performs no design checks.</p></details>' +
+      'All sizes are preliminary until the analysis runs: the site designs and checks every member to BS 8110 and shows pass/fail per member. Run the analysis from the project\'s Loads page.</p></details>' +
 
       '<details class="faq"><summary>Do I need an account?</summary>' +
-      '<p>In v1, no real account exists. Sign in is a local demo: any email and a password of at least 6 characters creates a session stored only in your browser. ' +
-      'Your projects are stored in your browser too (localStorage). Nothing is sent to a server, because there is no server in v1.</p></details>' +
+      '<p>No real account exists yet. Sign in is a local demo: any email and a password of at least 6 characters creates a session stored only in your browser. ' +
+      'Your projects are stored in your browser too (localStorage). Nothing is sent to a server, because there is no server.</p></details>' +
 
       '<details class="faq"><summary>Can I use it on my phone?</summary>' +
       '<p>Yes. The site is built mobile-first: tap targets are at least 44 px, there is no sideways scroll at 390 px wide, ' +
@@ -420,7 +407,7 @@
 
     rootEl.innerHTML =
       '<h1>' + (isSignup ? 'Create account' : 'Sign in') + '</h1>' +
-      '<div class="form-note"><strong>Demo — no real account in v1.</strong> Any email and a password of at least 6 characters ' +
+      '<div class="form-note"><strong>Demo — no real account yet.</strong> Any email and a password of at least 6 characters ' +
       'creates a local demo session stored only in this browser. Nothing is sent to a server.</div>' +
       '<form id="auth-form" class="form-narrow" novalidate>' +
         '<div class="form-error" id="auth-error" hidden></div>' +

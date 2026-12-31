@@ -564,23 +564,34 @@
     return { blocked: false, pressure: p, assumed: s.bearingSource === 'assumed', source: s.bearingSource || '', note: s.bearingSourceNote || '', message: '' };
   }
 
-  // Storey-height gate (pure): null / zero / negative blocks the
-  // stair design — the site never invents a storey height, not even a
-  // "typical 3.0 m". The DWG is 2D plans; the height is not in it.
-  function storeyHeightStatus(designSettings) {
+  // Storey-height gate (pure): blocked until SOME height is entered —
+  // a Stairs-page override, the Loads-page project height, or any
+  // per-floor override. The site never invents a storey height, not
+  // even a "typical 3.0 m". The DWG is 2D plans; the height is not in
+  // it. (Loads and columns still fall back to the 3.0 m default when
+  // nothing is entered — but stairs stay blocked, because a stair
+  // designed at an invented height would put real risers on the
+  // drawing.) settings is optional: a one-argument call behaves as
+  // before (override only). Returns heightMm = the Stairs override
+  // when one is set, else the project height in mm when one is set,
+  // else null (per-floor heights have no single value).
+  function storeyHeightStatus(designSettings, settings) {
     var s = designSettings || defaultDesignSettings();
     var h = s.storeyHeightMm;
-    if (!isNum(h) || h <= 0) return { blocked: true, heightMm: null, message: 'No storey height entered — stair design is blocked. Enter the floor-to-floor height on the Loads page (Materials & preferences). The drawing is 2D plans, so the height cannot be read from it, and the site never invents one — not even a "typical 3.0 m". Loads still run; stairs show "needs storey height".' };
-    return { blocked: false, heightMm: h, message: '' };
+    if (isNum(h) && h > 0) return { blocked: false, heightMm: h, message: '' };
+    if (settings) {
+      if (isNum(settings.storeyHeightM) && settings.storeyHeightM > 0) return { blocked: false, heightMm: settings.storeyHeightM * 1000, message: '' };
+      if (Array.isArray(settings.storeyHeightByFloor) && settings.storeyHeightByFloor.some(function (v) { return isNum(v) && v > 0; })) return { blocked: false, heightMm: null, message: '' };
+    }
+    return { blocked: true, heightMm: null, message: 'No storey height entered — stair design is blocked. Enter the floor-to-floor height on the Loads page (one project height, or a different height per floor). The drawing is 2D plans, so the height cannot be read from it, and the site never invents one — not even a "typical 3.0 m". Loads still run; stairs show "needs storey height".' };
   }
 
-  // ONE project height (31 Dec 2026): the Loads-page storeyHeightM
-  // governs; a layout height (carried by computeLayouts) is next;
-  // the 3.0 m standard is the fallback only.
-  function layoutHeightM(projectHeightM, layout) {
-    if (projectHeightM != null) return projectHeightM;
-    if (layout && isNum(layout.height)) return layout.height;
-    return AN.STANDARDS.storeyHeight;
+  // Per-storey heights: the Loads-page resolution (per-floor override
+  // → project height → layout height → 3.0 m default) via
+  // AN.resolveStoreyHeightM — the same chain Phase A uses, so loads
+  // and columns can never disagree about a floor's height.
+  function layoutHeightM(settings, layout, floorIndex) {
+    return AN.resolveStoreyHeightM(settings, layout, floorIndex);
   }
 
   /* ---------- bar picking ---------- */
@@ -1367,7 +1378,7 @@
   // in kNm, for the column segment at the TOP of floor fi (i.e. the joint
   // at level fi+1). Mx comes from y-direction lines (beams running in y),
   // My from x-direction lines.
-  function columnMoments(lineAnalyses, layouts, storeyHeightMm, fcu) {
+  function columnMoments(lineAnalyses, layouts, storeyHeightsMm, fcu) {
     var moments = {};
     function key(fi, x, y) { return fi + ':' + r2(x) + ',' + r2(y); }
     function add(fi, x, y, axis, where, value) {
@@ -1393,7 +1404,13 @@
       var dimAlong = axis === 'My' ? size[0] : size[1];
       var dimAcross = axis === 'My' ? size[1] : size[0];
       var I = dimAcross * Math.pow(dimAlong, 3) / 12;
-      return 4 * I / (storeyHeightMm / 1000);
+      // The stub's own storey height: the stub at a joint on floor fi
+      // is the segment of floor fi (below) or fi+1 (above) — never
+      // another floor's height, and never the max over floors.
+      var hMm = (Array.isArray(storeyHeightsMm) && isNum(storeyHeightsMm[fi]) && storeyHeightsMm[fi] > 0)
+        ? storeyHeightsMm[fi]
+        : (isNum(storeyHeightsMm) ? storeyHeightsMm : 3000);
+      return 4 * I / (hMm / 1000);
     }
     lineAnalyses.forEach(function (la) {
       var fi = la.floorIndex;
@@ -1486,7 +1503,10 @@
   // below. designColumn takes |M|, so the stub sign is carried as
   // solved and only the magnitude is used downstream.
   //   opts: { floorIndex, floorCount, layouts, storeyHeightM,
-  //           beamB, beamH, colB, colH, fcu, baseFixity }
+  //           storeyHeightAboveM, beamB, beamH, colB, colH, fcu, baseFixity }
+  //   storeyHeightM is this floor's height (the below stub); the
+  //   above stub uses storeyHeightAboveM — the height of the floor
+  //   above — falling back to storeyHeightM at the top floor.
   //   E = (20 + 0.2.fcu) GPa — the BS 8110-2 value, MUST-VERIFY (see
   //   the fact-check file: not re-checked against BS 8110-2 this pass).
   //   It is the SAME E for every member, so it cancels out of the
@@ -1504,6 +1524,7 @@
     var n = spans.length;
     if (n === 0) throw new Error('Frame solver: no spans to analyse.');
     var H = opts.storeyHeightM;
+    var HAbove = (isNum(opts.storeyHeightAboveM) && opts.storeyHeightAboveM > 0) ? opts.storeyHeightAboveM : H;
     var E = (20 + 0.2 * opts.fcu) * 1e6; // kN/m^2
     var Ibeam = opts.beamB * Math.pow(opts.beamH, 3) / 12 / 1e12; // mm^4 -> m^4
     var Abeam = opts.beamB * opts.beamH / 1e6; // mm^2 -> m^2
@@ -1550,7 +1571,7 @@
         var cAbove = colAt(opts.floorIndex + 1, jt.x, jt.y);
         var cBelow = colAt(opts.floorIndex, jt.x, jt.y);
         if (cAbove) {
-          nodes.push({ id: 'T' + j, x: sPos[j], y: H });
+          nodes.push({ id: 'T' + j, x: sPos[j], y: HAbove });
           elements.push({ id: 'colT' + j, node1: 'J' + j, node2: 'T' + j, E: E, A: colA(cAbove), I: colI(cAbove) });
           supports['T' + j] = { ux: true, uy: true, rz: true };
         }
@@ -2748,7 +2769,7 @@
     };
     var colSize = Array.isArray(prefs.colSize) ? prefs.colSize : AN.STANDARDS.colSizeMm;
     var beamSize = Array.isArray(prefs.beamSize) ? prefs.beamSize : AN.STANDARDS.beamSizeMm;
-    var groundHeightMm = layoutHeightM(isNum(loads.settings.storeyHeightM) ? loads.settings.storeyHeightM : null, layouts[0] || {}) * 1000;
+    var groundHeightMm = layoutHeightM(loads.settings, layouts[0] || {}, 0) * 1000;
     var cover = AN.coverFor(loads.settings.exposure, loads.settings.fcu);
     var coverMm = cover.permitted ? cover.coverMm : 25;
     var points = [];
@@ -3336,13 +3357,14 @@
     var settings = loads.settings;
     var prefs = (project && project.preferences) || {};
     var designSettings = normalizeDesignSettings((project && project.analysis && project.analysis.designSettings) || (designInput && designInput.settings));
-    // ONE project-level floor-to-floor height (31 Dec 2026): the
-    // Loads-page storeyHeightM governs loads, columns and stairs.
-    // A Stairs-page storeyHeightMm is an explicit override of it;
-    // when neither is entered the 3.0 m default applies to loads and
-    // columns, while stairs stay blocked (never invented).
-    var projectHeightM = (settings && isNum(settings.storeyHeightM)) ? settings.storeyHeightM : null;
-    if (!isNum(designSettings.storeyHeightMm) && projectHeightM != null) designSettings.storeyHeightMm = projectHeightM * 1000;
+    // Storey heights are per floor (per-floor override → project
+    // height → layout height → 3.0 m default), resolved where they
+    // are used — layoutHeightM / AN.resolveStoreyHeightM. There is
+    // deliberately NO single project height copied into
+    // designSettings here: a Stairs-page storeyHeightMm is an
+    // explicit override for every flight, and copying the project
+    // height into it would make it win over the per-floor heights
+    // (the defect the 31 Dec fix introduced and this change removes).
     var overrides = ((project && project.analysis && project.analysis.designOverrides) || (designInput && designInput.overrides) || {});
     // Phase C floor-leak fix: drop any bare beam-id key (it changed the
     // beam on EVERY floor) and report the dropped ids.
@@ -3375,7 +3397,7 @@
       var floorRec = loads.perFloor[fi] || { beams: [], columns: [] };
       var beamRowsById = {};
       (floorRec.beams || []).forEach(function (r) { beamRowsById[r.id] = r; });
-      var heightM = layoutHeightM(projectHeightM, layout);
+      var heightM = layoutHeightM(settings, layout, fi);
       storeyHeightMm = heightM * 1000;
       var floorBeams = 0, floorBeamsPass = 0, floorCols = 0, floorColsPass = 0;
       var lines = AN.beamLines(layout.beams || []);
@@ -3393,7 +3415,7 @@
           // values do — the same design checks run on them.
           frameRes = solveLineFrame(spans, joints, {
             floorIndex: fi, floorCount: n, layouts: layouts,
-            storeyHeightM: heightM, horizontal: horiz,
+            storeyHeightM: heightM, storeyHeightAboveM: (fi + 1 < n) ? layoutHeightM(settings, layouts[fi + 1], fi + 1) : null, horizontal: horiz,
             beamB: beamSize[0], beamH: beamSize[1],
             colB: colSize[0], colH: colSize[1],
             fcu: settings.fcu, baseFixity: baseFixity
@@ -3436,11 +3458,17 @@
     // Column moments from the substitute frame (all floors' lines) —
     // or, with the solver method, straight from the solved line frames
     // (the stub moments ARE the column moments there).
-    var storeyH = 0;
-    for (var f2 = 0; f2 < n; f2++) storeyH = Math.max(storeyH, layoutHeightM(projectHeightM, layouts[f2] || {}) * 1000);
+    // Column-stub stiffness uses each storey's own height (4EI/H
+    // with H = that storey's height): the stub below a joint on
+    // floor fi is the segment of floor fi, the stub above is the
+    // segment of floor fi+1. A single height (previously the max
+    // over floors) is wrong the moment one floor is taller than
+    // the others.
+    var storeyHeightsMm = [];
+    for (var f2 = 0; f2 < n; f2++) storeyHeightsMm.push(layoutHeightM(settings, layouts[f2] || {}, f2) * 1000);
     var colMoments = analysisMethod === 'solver'
       ? solverColumnMoments(lineAnalyses, layouts)
-      : columnMoments(lineAnalyses, layouts, storeyH, settings.fcu);
+      : columnMoments(lineAnalyses, layouts, storeyHeightsMm, settings.fcu);
     // End conditions per axis at each joint.
     function beamsAtJoint(fi, x, y, horiz) {
       if (fi < 0 || fi >= n || !layouts[fi]) return 0;
@@ -3465,7 +3493,7 @@
     }
     for (var fi2 = 0; fi2 < n; fi2++) {
       var layout2 = layouts[fi2];
-      var heightM2 = layoutHeightM(projectHeightM, layout2);
+      var heightM2 = layoutHeightM(settings, layout2, fi2);
       (layout2.columns || []).forEach(function (c) {
         // The design load for the segment on floor fi2 is the takedown
         // row for THAT floor at this position: the row accumulates "all
@@ -3627,7 +3655,7 @@
       transferProposalRejected: transferProposal.rejectedCount,
       stairs: stairResult.designedCount, stairsPass: stairResult.passCount, stairsFail: stairResult.failCount,
       stairsBlocked: stairResult.blocked, stairsUndesigned: stairResult.undesignedCount,
-      stairsHeightMm: stairResult.storeyHeightMm, stairsWaistMm: stairResult.waistMm,
+      stairsHeightMm: stairResult.storeyHeightMm, stairsHeightMmByFloor: stairResult.storeyHeightMmByFloor || [], stairsWaistMm: stairResult.waistMm,
       roofType: roofResult.type, roofBlocked: roofResult.blocked,
       roofSpanM: roofResult.spanM, roofPitchDeg: roofResult.pitchDeg,
       roofTrussType: roofResult.trussType || null, roofTrussCount: roofResult.count || 0,
@@ -3964,13 +3992,16 @@
   // re-route their end reactions — an end with no beam within 0.6 m
   // and no panel under the landing still has nowhere to land.
   function designStairs(loads, layouts, project, designSettings, overrides) {
-    var height = storeyHeightStatus(designSettings);
     var settings = loads.settings;
+    // A Stairs-page override wins for every flight; otherwise each
+    // flight uses the height of the storey it rises from.
+    var stairOverrideMm = (designSettings && isNum(designSettings.storeyHeightMm) && designSettings.storeyHeightMm > 0) ? designSettings.storeyHeightMm : null;
+    var height = storeyHeightStatus(designSettings, settings);
     var empty = { stairs: [], blocked: height.blocked, blockedReason: height.message, storeyHeightMm: height.heightMm,
+      storeyHeightOverrideMm: stairOverrideMm, storeyHeightMmByFloor: [],
       waistMm: settings.stairWaistMm, count: 0, designedCount: 0, passCount: 0, failCount: 0, undesignedCount: 0,
       worst: [], perFloor: [], reconciliation: null };
     if (height.blocked) return empty;
-    var H = height.heightMm;
     var stairUse = settings.stairUse || 'dwelling';
     var imposed = AN.IMPOSED[stairUse] || AN.IMPOSED.dwelling;
     var cover = AN.coverFor(settings.exposure, settings.fcu);
@@ -3982,10 +4013,18 @@
     var undesigned = 0;
     var perFloor = [];
     var reconFlights = [];
+    var heightByFloor = [];
     var n = (project.storeys || []).length;
     for (var fi = 0; fi < n; fi++) {
       var floor = (project.storeys || [])[fi] || {};
       var floorName = floor.name || ('Floor ' + (fi + 1));
+      // This floor's flights rise this floor's height (per-floor
+      // override → project height → floor height → 3.0 m default),
+      // unless the Stairs-page override is set — it wins for every
+      // flight. The old single H for all flights is gone: it was
+      // wrong the moment one floor was taller than the others.
+      var Hf = (stairOverrideMm != null) ? stairOverrideMm : AN.resolveStoreyHeightM(settings, floor, fi) * 1000;
+      heightByFloor[fi] = Hf;
       var flights = (floor.stairs || []).slice();
       var floorDesigned = 0, floorPass = 0;
       var finishes = (Array.isArray(settings.finishesByFloor) && isNum(settings.finishesByFloor[fi])) ? settings.finishesByFloor[fi] : settings.finishes;
@@ -4056,7 +4095,7 @@
           landMm: land.landMm, landNote: land.landNote, supportEnds: land.supportEnds,
           landLowMm: land.landLowMm || 0, landHighMm: land.landHighMm || 0,
           direction: f.direction, orientation: f.orientation };
-        var ctx = { storeyHeightMm: H, waistMm: settings.stairWaistMm, finishes: finishes,
+        var ctx = { storeyHeightMm: Hf, waistMm: settings.stairWaistMm, finishes: finishes,
           stairQk: imposed.qk, stairQkClause: imposed.clause, fcu: settings.fcu, fy: settings.fy,
           coverMm: coverMm, unitWeight: settings.unitWeight || 24, supportBreadthMm: supportBreadthMm };
         var d = designStairFlight(flight, ctx, ov);
@@ -4071,15 +4110,15 @@
         // entered height matches the floor height, and differ only
         // where the heights differ (riser, and the slope factor with
         // it).
-        var hA = (isNum(settings.storeyHeightM) ? settings.storeyHeightM : (isNum(floor.height) ? floor.height : AN.STANDARDS.storeyHeight)) * 1000;
+        var hA = AN.resolveStoreyHeightM(settings, floor, fi) * 1000;
         var riserA = flight.riseShare * hA / f.treads;
         var goingA = runMm / f.treads;
         var slopeA = Math.sqrt(riserA * riserA + goingA * goingA) / goingA;
         var wDeadA = settings.stairWaistMm / 1000 * (settings.unitWeight || 24) * slopeA + 0.5 * riserA / 1000 * (settings.unitWeight || 24) + finishes;
         reconFlights.push({ id: id, floorIndex: fi, floorName: floorName,
-          heightA: hA, heightE: H, riserA: r1(riserA), riserE: d.riserMm,
+          heightA: hA, heightE: Hf, riserA: r1(riserA), riserE: d.riserMm,
           wDeadA: r3(wDeadA), wDeadE: d.wDead, wImpA: imposed.qk, wImpE: d.wImp,
-          match: hA === H });
+          match: hA === Hf });
       });
       perFloor.push({ floorIndex: fi, stairs: floorDesigned, stairsPass: floorPass });
     }
@@ -4091,7 +4130,13 @@
     var footingService = (loads.totals && loads.totals.footing && loads.totals.footing.serviceTotal && loads.totals.footing.serviceTotal.value) || 0;
     var heightMismatch = reconFlights.filter(function (r) { return !r.match; }).length > 0;
     return {
-      stairs: stairs, blocked: false, blockedReason: '', storeyHeightMm: H,
+      stairs: stairs, blocked: false, blockedReason: '',
+      // storeyHeightMm keeps its old meaning for existing readers
+      // (the Stairs override, else the ground floor's height); the
+      // per-floor heights are in storeyHeightMmByFloor.
+      storeyHeightMm: (stairOverrideMm != null) ? stairOverrideMm : (heightByFloor[0] != null ? heightByFloor[0] : null),
+      storeyHeightOverrideMm: stairOverrideMm,
+      storeyHeightMmByFloor: heightByFloor,
       waistMm: settings.stairWaistMm, count: stairs.length, designedCount: designed.length,
       passCount: passCount, failCount: designed.length - passCount, undesignedCount: undesigned,
       worst: worst, perFloor: perFloor,
@@ -4100,7 +4145,7 @@
         heightMismatch: heightMismatch,
         unresolvedStair: r3(unresolvedStair),
         footingServiceTotal: r3(footingService),
-        slopeNote: 'Phase A and Phase E both charge the waist at h × 24 × √(R²+T²)/T per m² of horizontal area (fppengineering worked example). Phase A omitted the slope factor until the Phase F fix — before it, Phase E dead load was higher by the slope factor on the waist part (flagship: Phase A 6.709–6.863 kN/m² vs Phase E 7.469–7.727 kN/m²). After the fix the intensities agree when the entered height matches the floor height, and differ only where the heights differ.',
+        slopeNote: 'Phase A and Phase E both charge the waist at h × 24 × √(R²+T²)/T per m² of horizontal area (fppengineering worked example). Phase A omitted the slope factor until the Phase F fix — before it, Phase E dead load was higher by the slope factor on the waist part (flagship: Phase A 6.709–6.863 kN/m² vs Phase E 7.469–7.727 kN/m²). After the fix the intensities agree when the height Phase E used for a flight matches the height Phase A used for that flight, and differ only where the heights differ.',
         unresolvedNote: 'Phase E does NOT resolve the ' + r3(unresolvedStair) + ' kN unresolved stair load into the beams/footings: Phase E sizes the waist and steel of each flight, it does not re-route the flight-end reactions. A stair end with no beam within 0.6 m and no panel under the landing still has nowhere to land, so the load stays excluded from the footing total of ' + r3(footingService) + ' kN. Resolve the landing support (a beam within 0.6 m of the stair end, or a panel under the landing) and the load will flow.'
       }
     };

@@ -329,6 +329,7 @@
       stairUse: 'dwelling', // 'dwelling' 1.5 | 'shared-stair' 3.0
       stairWaistMm: 150, // assumption — confirm from the drawing
       storeyHeightM: null, // m — floor-to-floor height, engineer-entered on the Loads page; null = not entered, 3.0 m default applies
+      storeyHeightByFloor: null, // [m, ...] per-floor overrides, one per floor (index 0 = ground); null = no overrides — a blank floor follows the project height above, a blank project height falls back to 3.0 m
       roof: { deadBuildUp: null, access: false }, // dead kN/m2 — REQUIRED entry, no default
       wind: { speedMs: null, source: '', notGoverning: false },
       groundSlabCarried: false // ground slab is ground-bearing by default
@@ -357,6 +358,11 @@
       if (input.stairUse === 'shared-stair' || input.stairUse === 'dwelling') s.stairUse = input.stairUse;
       if (isNum(input.stairWaistMm)) s.stairWaistMm = input.stairWaistMm;
       if (isNum(input.storeyHeightM) && input.storeyHeightM > 0) s.storeyHeightM = input.storeyHeightM;
+      if (Array.isArray(input.storeyHeightByFloor)) {
+        s.storeyHeightByFloor = input.storeyHeightByFloor.map(function (v) { return (isNum(v) && v > 0) ? v : null; });
+        while (s.storeyHeightByFloor.length < floorCount) s.storeyHeightByFloor.push(null);
+        s.storeyHeightByFloor = s.storeyHeightByFloor.slice(0, floorCount);
+      }
       if (input.roof && typeof input.roof === 'object') {
         if (isNum(input.roof.deadBuildUp)) s.roof.deadBuildUp = input.roof.deadBuildUp;
         if (typeof input.roof.access === 'boolean') s.roof.access = input.roof.access;
@@ -372,6 +378,27 @@
     while (s.floorUses.length < d.floorUses.length) s.floorUses.push('dwelling');
     s.floorUses = s.floorUses.slice(0, d.floorUses.length);
     return s;
+  }
+
+  // Per-storey heights — the single source of truth for every
+  // floor's height. Chain, in order: a per-floor override on the
+  // Loads page (storeyHeightByFloor[floorIndex]) beats the project
+  // height (storeyHeightM), which beats the floor's own height
+  // (3.0 m in the samples), and the 3.0 m standard is the fallback
+  // only. A height is never guessed from the drawing — 2D plans
+  // carry no height. design.js layoutHeightM and the report mirror
+  // this chain; they do not re-implement it.
+  function storeyHeightInfo(settings, floor, floorIndex) {
+    if (settings && Array.isArray(settings.storeyHeightByFloor)) {
+      var ov = settings.storeyHeightByFloor[floorIndex];
+      if (isNum(ov) && ov > 0) return { height: ov, source: 'per-floor' };
+    }
+    if (settings && isNum(settings.storeyHeightM) && settings.storeyHeightM > 0) return { height: settings.storeyHeightM, source: 'project' };
+    if (floor && isNum(floor.height)) return { height: floor.height, source: 'floor' };
+    return { height: STANDARDS.storeyHeight, source: 'default' };
+  }
+  function resolveStoreyHeightM(settings, floor, floorIndex) {
+    return storeyHeightInfo(settings, floor, floorIndex).height;
   }
 
   function wallWeight(settings) {
@@ -755,10 +782,11 @@
   function stairPointLoads(floor, floorIdx, topIdx, layouts, settings, finishes) {
     var out = []; // { floorIdx, x, y, dead, imp, source }
     var unresolved = [];
-    // ONE project height (31 Dec 2026): the Loads-page storeyHeightM
-    // governs; the floor height (3.0 m in the samples) and the 3.0 m
-    // standard are fallbacks only.
-    var height = isNum(settings.storeyHeightM) ? settings.storeyHeightM : (floor && isNum(floor.height) ? floor.height : STANDARDS.storeyHeight);
+    // Per-storey heights: this floor's height comes from the
+    // resolver (per-floor override → project height → floor height
+    // → 3.0 m default), so a taller ground floor raises only the
+    // ground floor's wall loads and column self-weight.
+    var height = resolveStoreyHeightM(settings, floor, floorIdx);
     var flights = (floor && floor.stairs) || [];
     var stairQk = (IMPOSED[settings.stairUse] || IMPOSED.dwelling).qk;
     flights.forEach(function (f, fi) {
@@ -948,10 +976,11 @@
       var layout = layouts[fi2] || {};
       var beams = layout.beams || [];
       var columns = layout.columns || [];
-      // ONE project height (31 Dec 2026): the Loads-page storeyHeightM
-      // governs; the floor height (3.0 m in the samples) and the 3.0 m
-      // standard are fallbacks only.
-      var height = isNum(settings.storeyHeightM) ? settings.storeyHeightM : (isNum(floor.height) ? floor.height : STANDARDS.storeyHeight);
+      // Per-storey heights: this floor's height comes from the
+      // resolver (per-floor override → project height → floor height
+      // → 3.0 m default), so a taller ground floor raises only the
+      // ground floor's wall loads and column self-weight.
+      var height = resolveStoreyHeightM(settings, floor, fi2);
       var floorRec = {
         floorIndex: fi2, name: floor.name || ('Floor ' + (fi2 + 1)),
         height: height, panels: [], unresolvedRooms: [],
@@ -1643,6 +1672,8 @@
     GRADES: GRADES,
     defaultSettings: defaultSettings,
     normalizeSettings: normalizeSettings,
+    resolveStoreyHeightM: resolveStoreyHeightM,
+    storeyHeightInfo: storeyHeightInfo,
     coverFor: coverFor,
     reductionFor: reductionFor,
     windStatus: windStatus,

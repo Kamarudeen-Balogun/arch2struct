@@ -471,11 +471,22 @@
       return { lines: memberLines, failed: failed, noSteel: null };
     }
     (design.slabs || []).forEach(function (entry) {
-      if (entry.groundBearing || !entry.design) {
+      // Unresolved rooms are not slabs: they carry no panel and no
+      // steel, and they are listed in the unresolved note below, not
+      // as members — scheduling them here produced eleven identical
+      // 'Slab room:Unlabelled' entries with 0 bar lines. A
+      // ground-bearing ground-floor panel is a real panel but it
+      // carries no reinforcement (it bears on the ground), so it is
+      // not a BBS member either — it stays on the Slabs page and in
+      // the report. Only real panels that could not be designed are
+      // scheduled with 0 lines and a stated reason.
+      if (entry.id && entry.id.indexOf('room:') === 0) return;
+      if (entry.groundBearing) return;
+      if (!entry.design) {
         addMember('slab', entry.id, entry.floorIndex,
           'Slab ' + entry.id + (entry.roomName ? ' · ' + entry.roomName : ''),
           entry.pass, [], [],
-          entry.groundBearing ? 'Ground-bearing slab — no reinforcement designed.' : (entry.reason || 'Slab not designed.'));
+          entry.reason || 'Slab not designed.');
         return;
       }
       var r = slabLines(entry, 'slab');
@@ -843,7 +854,27 @@
     notes.push('Transfer-proposal columns and footings: only ACCEPTED points are scheduled — ' + acceptedPoints.length + ' accepted on this project (of ' + ((proposal.points || []).length) + ' proposed).');
     if (design.roof && design.roof.type === 'timber') notes.push('Timber roof — no steel scheduled for the roof.');
     if (design.stairs && design.stairs.blocked) notes.push('Stairs blocked — ' + (design.stairs.blockedReason || 'stair design did not run') + '. No stair steel scheduled.');
-    if (design.unresolvedSlabs) notes.push('Unresolved slab load: ' + design.unresolvedSlabs + ' — see the report.');
+    // Ground-bearing ground-floor slabs carry no reinforcement — they
+    // bear on the ground, so they have no BBS lines. Unresolved rooms
+    // (no beam-closed panel) are listed in the unresolved note below,
+    // not as slab members.
+    notes.push('Ground-bearing ground-floor slabs carry no reinforcement — they bear on the ground, so they have no BBS lines.');
+    if (design.unresolvedSlabs && design.unresolvedSlabs.length) {
+      // unresolvedSlabs is an ARRAY of records — concatenating it used
+      // to print '[object Object]' once per record. Render the count
+      // and the distinct panel/room ids instead.
+      var seenIds = {};
+      var idList = [];
+      design.unresolvedSlabs.forEach(function (u) {
+        var id = u.id || '?';
+        if (!seenIds[id]) { seenIds[id] = 0; idList.push(id); }
+        seenIds[id]++;
+      });
+      var firstReason = design.unresolvedSlabs[0].reason || '';
+      notes.push('Unresolved slab load: ' + design.unresolvedSlabs.length + ' item(s) — ' +
+        idList.map(function (id) { return id + (seenIds[id] > 1 ? ' ×' + seenIds[id] : ''); }).join(', ') +
+        (firstReason ? ' (' + firstReason + ')' : '') + ' — see the report.');
+    }
 
     return finish(lines, members, notes, { fcu: fcu, fy: fy, coverMm: coverMm, scope: 'whole', floorIndex: null });
   }

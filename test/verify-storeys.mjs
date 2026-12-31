@@ -178,19 +178,24 @@ const names = viewsAppSrc.match(/var FLOOR_NAMES = \[([\s\S]*?)\];/);
 check(!!names && (names[1].match(/'/g) || []).length >= 20,
   'no-cap: named floor list runs Ground–Ninth (10 names)');
 
-// -- One project height reaches the layouts --------------------------
-// (31 Dec 2026): computeLayouts must carry the Loads-page
-// storeyHeightM into every layout, so design.js slenderness and
-// analysis.js wall loads both use the entered height.
-console.log('\n== one-height guards (js/views-app.js source) ==');
-check(/function computeLayouts\(project\) \{[\s\S]*?storeyHeightM/.test(viewsAppSrc),
-  'one-height: computeLayouts reads the Loads-page storeyHeightM');
-check(/lay\.height = effH/.test(viewsAppSrc),
-  'one-height: computeLayouts sets layout.height from the entered height');
-check(/Floor-to-floor height \(m\)', 'storeyHeightM'/.test(viewsAppSrc),
-  'one-height: Loads page has a floor-to-floor height input');
-check(/Pre-filled from the project height on the Loads page/.test(viewsAppSrc),
-  'one-height: Stairs page pre-fills from the Loads-page height');
+// -- Per-storey heights reach the layouts --------------------------
+// Per-floor overrides (Loads page) resolve per floor: computeLayouts
+// stamps each layout with its resolved height (per-floor override →
+// project height → floor's own height → 3.0 m), so design.js
+// slenderness and analysis.js wall loads both use the entered height.
+console.log('\n== per-storey-height guards (js/views-app.js source) ==');
+check(/function computeLayouts\(project\) \{[\s\S]*?resolveStoreyHeightM/.test(viewsAppSrc),
+  'per-floor: computeLayouts resolves heights per floor');
+check(/lay\.height = resolvedHeight\(project\.storeys\[i\], i\)/.test(viewsAppSrc),
+  'per-floor: computeLayouts stamps each layout with its resolved height');
+check(/Floor-to-floor height for every floor \(m\)', 'storeyHeightM'/.test(viewsAppSrc),
+  'per-floor: Loads page keeps the project height as the quick path');
+check(/data-storey-height-floor/.test(viewsAppSrc),
+  'per-floor: Loads page has one height input per floor');
+check(/Pre-filled from the height of the floor shown above/.test(viewsAppSrc),
+  'per-floor: Stairs page pre-fills from the displayed floor height');
+check(/projectWithResolvedHeights/.test(viewsAppSrc),
+  'per-floor: frame and IFC export use a project copy with resolved heights');
 
 // -- Picker mapping (counting rule, owner 31 Dec 2026) ---------------------
 // STOREYS count floors above the ground only. The number picked is

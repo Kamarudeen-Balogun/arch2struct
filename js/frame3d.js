@@ -233,13 +233,27 @@
       return { minX: minX, minY: minY, maxX: maxX, maxY: maxY };
     }
 
+    // Elevations are cumulative: the base of floor fi is the SUM of
+    // the heights below it. (level × height) only agrees when every
+    // floor is the same height — with a taller ground floor it puts
+    // the upper floors too low.
+    function elevationsOf(storeys) {
+      var elevs = [], acc = 0;
+      (storeys || []).forEach(function (f, i) {
+        elevs[i] = acc;
+        acc += (f && typeof f.height === 'number' && isFinite(f.height) && f.height > 0) ? f.height : 3.0;
+      });
+      return elevs;
+    }
+
     function collectFaces() {
       var faces = [];
       var hitLines = [];
       var storeys = state.project.storeys || [];
+      var elevs = elevationsOf(storeys);
       state.layouts.forEach(function (lay, fi) {
         var floor = storeys[fi] || { level: fi, height: 3.0, walls: [] };
-        var elev = (floor.level || fi) * (floor.height || 3.0);
+        var elev = (elevs[fi] != null) ? elevs[fi] : fi * 3.0;
         var h = floor.height || 3.0;
         var b = floorBounds(floor);
         // Slab: thin plate at the top of the storey.
@@ -368,9 +382,10 @@
       var data = collectFaces();
       // Fit: project every 3D point, find bounds.
       var all = [];
+      var elevs = elevationsOf(state.project.storeys || []);
       state.layouts.forEach(function (lay, fi) {
         var floor = (state.project.storeys || [])[fi] || { level: fi, height: 3.0, walls: [] };
-        var elev = (floor.level || fi) * (floor.height || 3.0);
+        var elev = (elevs[fi] != null) ? elevs[fi] : fi * 3.0;
         var h = floor.height || 3.0;
         var b = floorBounds(floor);
         [[b.minX, b.minY], [b.maxX, b.minY], [b.maxX, b.maxY], [b.minX, b.maxY]].forEach(function (p) {

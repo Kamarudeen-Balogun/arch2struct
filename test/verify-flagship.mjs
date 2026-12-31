@@ -17,8 +17,9 @@
  *   - the figures shown are computed by the layout engine from the
  *     flagship's walls (never hard-coded): the test recomputes the
  *     totals independently and checks the rendered HTML contains them.
- *   - the Design & analysis stage is "Coming next" — v1 has no
- *     analysis engine, so it must never render as done.
+ *   - the Design & analysis stage is "Done" — the analysis engine
+ *     is live (Phases A–H), so it must render as done with an
+ *     accurate note, never as "Coming next".
  *
  * The "Open it" button resolves exactly like the example cards: the
  * store clones the built-in example into a user project and the editor
@@ -132,9 +133,9 @@ check(landing.includes('From your drawing: <code>' + SOURCE_FILE + '</code>'),
 check(landing.includes('Converted — Done'), 'landing: journey stage Converted is Done');
 check(landing.includes('Cleaned — Done'), 'landing: journey stage Cleaned is Done');
 check(landing.includes('Columns &amp; beams — Done'), 'landing: journey stage Columns & beams is Done');
-check(landing.includes('Design &amp; analysis — Coming next'),
-  'landing: journey stage Design & analysis is Coming next (not faked as done)');
-check(!landing.includes('Design &amp; analysis — Done'), 'landing: Design & analysis is never shown as Done');
+check(landing.includes('Design &amp; analysis — Done'),
+  'landing: journey stage Design & analysis is Done (analysis is live)');
+check(!landing.includes('Design &amp; analysis — Coming next'), 'landing: Design & analysis is never shown as Coming next');
 check(landing.includes('<span class="stat-value">' + expColumns + '</span>'),
   'landing: flagship column total comes from the engine (' + expColumns + ')');
 check(landing.includes('<span class="stat-value">' + expBeams + '</span>'),

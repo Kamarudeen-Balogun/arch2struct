@@ -196,11 +196,24 @@
       return id;
     }
 
+    // Elevations are cumulative: the base of floor fi is the SUM of
+    // the heights below it. (level × height) only agrees when every
+    // floor is the same height — with a taller ground floor it puts
+    // the upper floors too low.
+    var storeyElevs = [];
+    (function () {
+      var acc = 0;
+      storeys.forEach(function (f, i) {
+        storeyElevs[i] = acc;
+        acc += (f && typeof f.height === 'number' && isFinite(f.height) && f.height > 0) ? f.height : 3.0;
+      });
+    })();
+
     floorList.forEach(function (entry) {
       var lay = entry.lay, fi = entry.fi;
       var floor = storeys[fi] || { level: fi, height: 3.0, name: 'Floor ' + (fi + 1) };
       var h = floor.height || 3.0;
-      var elev = (floor.level == null ? fi : floor.level) * h;
+      var elev = (storeyElevs[fi] != null) ? storeyElevs[fi] : fi * 3.0;
 
       var elevPt = ent('IFCCARTESIANPOINT((0.,0.,' + fmt(elev) + '))');
       var elevPl = ent('IFCAXIS2PLACEMENT3D(' + ref(elevPt) + ',$,$)');
@@ -326,7 +339,11 @@
           var d = s.design || {};
           var treads = d.treads || src.treads || 0;
           var runM = (d.runMm || 0) / 1000;
-          var riseM = ((d.riseShare || 0) * ((stairResult.storeyHeightMm || 0) / 1000));
+          // The flight's own height: the design record carries the
+          // height of the storey this flight rises from (per-floor
+          // heights); the old single stairResult height is the
+          // fallback for designs built before per-floor heights.
+          var riseM = ((d.riseShare || 0) * (((d.storeyHeightMm != null ? d.storeyHeightMm : stairResult.storeyHeightMm) || 0) / 1000));
           var slopeM = Math.hypot(runM, riseM);
           if (slopeM <= 0 || treads <= 0) return;
           var x0 = src.x0 != null ? src.x0 : 0, y0 = src.y0 != null ? src.y0 : 0;
