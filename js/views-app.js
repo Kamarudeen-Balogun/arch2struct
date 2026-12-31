@@ -957,6 +957,20 @@
       '.a2s-ribbon-collapsed .a2s-ribbon-tools{display:none}' +
       '.a2s-ribbon-collapsed .a2s-ribbon-settings{display:none}' +
       '.a2s-ribbon-collapsed .a2s-pipeline{display:none}' +
+      // Frame audit #2 — materials + pipeline stay hidden until
+      // Details is on, even when the ribbon itself is open.
+      '.a2s-ribbon:not(.a2s-ribbon-details) .a2s-ribbon-settings{display:none}' +
+      '.a2s-ribbon:not(.a2s-ribbon-details) .a2s-pipeline{display:none}' +
+      // Navigation (31 Dec) — the way back to the workspace, on
+      // every non-workspace view: one compact line under the ribbon.
+      '.a2s-wb-back{display:flex;align-items:center;gap:8px;padding:6px 12px;background:#FFF8F5;border-bottom:1px solid #E4BEB9}' +
+      '.a2s-wb-back a{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:#93000B;text-decoration:none;min-height:32px}' +
+      '.a2s-wb-back a .material-symbols-outlined{font-size:16px}' +
+      // Frame audit #5 — the status details sheet: labelled rows.
+      '.a2s-status-details{display:flex;flex-direction:column;gap:4px}' +
+      '.a2s-status-row{display:flex;justify-content:space-between;gap:16px;font-size:12px;padding:4px 0;border-bottom:1px solid #F3E3DF}' +
+      '.a2s-status-row span:first-child{color:#5B403D}' +
+      '.a2s-status-row span:last-child{font-weight:600;text-align:right}' +
       '.a2s-ribbon-tools{display:flex;flex-wrap:wrap;gap:4px 20px;align-items:stretch;background:#FAF2EE;padding:4px 12px}' +
       '.a2s-ribbon-group{display:flex;flex-direction:column;gap:4px;padding:0 16px 0 0;border-right:1px solid #E4BEB9}' +
       '.a2s-ribbon-group:last-child{border-right:none;padding-right:0}' +
@@ -1112,9 +1126,9 @@
       '.a2s-tab-short{display:inline}' +
       '.a2s-ws-fail{display:inline;font-family:"Space Mono",ui-monospace,monospace;font-size:12px;font-weight:700;color:#BA1A1A;white-space:nowrap}' +
       '.a2s-ws-standalone{height:440px}' +
-      // 3D navigation widget: no clear corner on the phone — hidden
-      // here; the ribbon View tab still offers the view presets.
-      '.a2s-navcube{display:none}' +
+      // 3D navigation widget: SMALL on the phone, not hidden — the
+      // small-cube rules live after the base cube rules below (they
+      // must win the cascade), so this block no longer hides it.
       '.a2s-ribbon-tools{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch}' +
       '.a2s-ribbon-group{flex:0 0 auto}' +
       '.a2s-wb-status .a2s-wb-status-next{margin-left:0}' +
@@ -1317,7 +1331,25 @@
       '.a2s-navcube-left{transform:rotateY(-90deg) translateZ(28px)}' +
       '.a2s-navcube-iso{min-height:32px;padding:4px 12px;border:1px solid #E4BEB9;border-radius:4px;background:#FFFFFF;color:#1E1B19;font:inherit;font-size:12px;font-weight:600;cursor:pointer}' +
       '.a2s-navcube-iso:hover{border-color:#93000B;color:#93000B}' +
-      '.a2s-navcube-label{font-family:"Space Mono",ui-monospace,monospace;font-size:11px;color:#5B403D;background:#FFFFFF;border:1px solid #E4BEB9;border-radius:2px;padding:2px 6px;white-space:nowrap}' +
+      // Cube correction (31 Dec) — the label is a tooltip, not a
+      // stuck caption: hidden until hover (desktop) or tap
+      // (:active) shows it, then it hides again.
+      '.a2s-navcube-label{display:none;font-family:"Space Mono",ui-monospace,monospace;font-size:11px;color:#5B403D;background:#FFFFFF;border:1px solid #E4BEB9;border-radius:2px;padding:2px 6px;white-space:nowrap}' +
+      '.a2s-navcube:hover .a2s-navcube-label{display:block}' +
+      '.a2s-navcube:active .a2s-navcube-label{display:block}' +
+      // Frame audit #4 — the visible Fit / Zoom +/− cluster, bottom
+      // left of the frame worksheet (the one floating control the
+      // frame adds beside the cube, top right).
+      '.a2s-frame-controls{position:absolute;left:12px;bottom:12px;z-index:5;display:flex;align-items:center;gap:4px;background:#FFFFFF;border:1px solid #E4BEB9;border-radius:4px;padding:4px 8px}' +
+      '.a2s-frame-controls .a2s-btn{min-height:32px;padding:4px 8px;font-size:12px}' +
+      '.a2s-frame-controls .a2s-btn .material-symbols-outlined{font-size:16px}' +
+      '.a2s-frame-zoom{font-family:"Space Mono",ui-monospace,monospace;font-size:12px;min-width:44px;text-align:center}' +
+      '.a2s-frame-hint{font-size:12px;color:#5B403D;white-space:nowrap}' +
+      // Cube correction (31 Dec) — SMALL on the phone: roughly
+      // half the desktop cube, never wider than ~15% of a 390px
+      // viewport (the whole widget stays under 58px wide). These
+      // rules sit AFTER the base cube rules, so they win.
+      '@media(max-width:899px){.a2s-navcube{gap:4px}.a2s-navcube-scene{width:32px;height:32px;perspective:160px}.a2s-navcube-cube{width:28px;height:28px;margin:2px}.a2s-navcube-face{font-size:8px}.a2s-navcube-top{transform:rotateX(90deg) translateZ(14px)}.a2s-navcube-bottom{transform:rotateX(-90deg) translateZ(14px)}.a2s-navcube-front{transform:translateZ(14px)}.a2s-navcube-back{transform:rotateY(180deg) translateZ(14px)}.a2s-navcube-right{transform:rotateY(90deg) translateZ(14px)}.a2s-navcube-left{transform:rotateY(-90deg) translateZ(14px)}.a2s-navcube-iso{min-height:28px;padding:2px 8px;font-size:11px}}' +
       // Section labels: UPPERCASE mono/label, never sentence case.
       '.a2s-section-label{font-family:"Space Mono",ui-monospace,monospace;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#5B403D}' +
       // Figures: Space Mono tabular-nums with units.
@@ -1875,6 +1907,14 @@
     ribbonOpen: false, // Stage 3 — the ribbon is COLLAPSED by
     // default (category tabs only); a tab click or the toggle
     // opens it, so the worksheet is visible on first load.
+    ribbonDetails: false, // Frame audit #2 — the materials line +
+    // the pipeline strip live behind a Details toggle (off by
+    // default), so the expanded ribbon is tabs + tools only.
+    treeTouched: false, // Frame audit #5 — the frame route opens
+    // the tree on desktop until the user has touched it once.
+    lastEditorFloor: null, // Navigation (31 Dec) — the last plan
+    // floor the editor showed, so "Back to Editor" returns to the
+    // exact floor the user left.
     role: 'engineer', // Stage E — per-session Engineer/Checker role (never stored on the project)
     selection: null, // {kind:'beam'|'column', id, floorIndex}
     pendingSelection: null, pendingFloor: null, pendingFrameView: null,
@@ -2107,12 +2147,15 @@
     }
     return { frame: '3D Frame', footings: 'Footings', roof: 'Roof Truss' }[key] || key;
   }
-  function wbOpenWsTab(key) {
+  function wbOpenWsTab(key, activate) {
     wbState.wsTabs = wbState.wsTabs || [];
     var found = false;
     wbState.wsTabs.forEach(function (t) { if (t.key === key) found = true; });
     if (!found) wbState.wsTabs.push({ key: key });
-    wbState.wsActiveTab = key;
+    // Frame audit #5 — seeding every drawing opens them without
+    // moving the active tab (activate:false); the default stays
+    // "the opened tab becomes active".
+    if (activate !== false) wbState.wsActiveTab = key;
   }
   function wbWsTabsHTML() {
     var tabs = wbState.wsTabs || [];
@@ -2217,6 +2260,20 @@
       return { kind: kind, floorIndex: fi, ids: ids };
     }
     return { kind: kind, floorIndex: fi, ids: [] };
+  }
+
+  // Navigation (31 Dec): "Back to Editor" returns to the exact
+  // workspace state left — the selection's floor, else the last
+  // plan floor the editor showed. The selection itself survives
+  // in wbState (the editor restores it on its own floor).
+  function wbGoEditor(project, ctx) {
+    var fi = 0;
+    if (wbState.selection) fi = wbState.selection.floorIndex || 0;
+    else if (wbState.lastEditorFloor != null) fi = wbState.lastEditorFloor;
+    else if (wbState.pendingFloor != null) fi = wbState.pendingFloor;
+    wbState.pendingFloor = fi;
+    if (wbState.selection && wbState.selection.floorIndex !== fi) wbState.selection = null;
+    go(ctx, '#/app/project/' + project.id + '/editor');
   }
 
   // 3D navigation widget (31 Dec): turn the cube to the live view
@@ -2433,8 +2490,8 @@
     var crumb = '/ ' + project.name + ' · BS 8110' +
       (ext ? ' · ' + fmtNum(ext.w, 2) + ' m × ' + fmtNum(ext.d, 2) + ' m' : '');
     var navKey = { editor: 'editor', loads: 'analysis', beams: 'analysis', columns: 'analysis', slabs: 'analysis', footings: 'analysis', lateral: 'analysis', stairs: 'analysis', roof: 'analysis', frame: 'analysis', detailing: 'detailing' }[active] || '';
-    function navItem(key, label, href) {
-      return '<a href="' + href + '"' + (navKey === key ? ' aria-current="page"' : '') + '>' + label + '</a>';
+    function navItem(key, label, href, attrs) {
+      return '<a href="' + href + '"' + (navKey === key ? ' aria-current="page"' : '') + (attrs ? ' ' + attrs : '') + '>' + label + '</a>';
     }
     return '<header class="a2s-topbar">' +
       '<a class="a2s-logo" href="#/app"><span class="material-symbols-outlined" aria-hidden="true">architecture</span>Arch2Struct</a>' +
@@ -2445,7 +2502,11 @@
       '<span class="a2s-topbar-crumb">' + esc(crumb) + '</span>' +
       '<nav class="a2s-topbar-nav" aria-label="Project">' +
       navItem('dashboard', 'Dashboard', '#/app') +
-      navItem('editor', 'CAD Editor', P + 'editor') +
+      // Navigation (31 Dec): the CAD Editor link is the workspace
+      // home — one click, and it returns to the exact workspace
+      // state (same project, storey, tab, selection) via
+      // wbGoEditor, never a bare link that drops the floor.
+      navItem('editor', 'CAD Editor', P + 'editor', 'data-wb-nav-editor') +
       navItem('analysis', 'Analysis', P + 'loads') +
       navItem('detailing', 'Detailing', P + 'detailing') +
       '</nav>' +
@@ -2471,17 +2532,25 @@
   }
   function wbRibbonHTML(project, active) {
     var tabs = ['Home', 'Model', 'Loads', 'Design', 'View', 'Export'];
+    // Frame audit #2 — the ribbon tabs are compact icon + short
+    // label (Stitch sizes), never tall text-only tabs.
+    var tabIcons = { Home: 'home', Model: 'architecture', Loads: 'weight', Design: 'tune', View: 'visibility', Export: 'file_export' };
     // Stitch (31 Dec): the viewport tabs (2D Plan / 3D Frame /
     // Footings / Roof Truss) live in the worksheet's single compact
     // top row, above the drawing — NOT in the ribbon.
     return '<div class="a2s-ribbon-tabs" role="tablist" aria-label="Workbench ribbon">' +
       tabs.map(function (t) {
-        return '<button type="button" class="a2s-ribbon-tab" role="tab" data-wb-tab="' + t + '" aria-selected="' + (t === wbState.ribbonTab) + '">' + t + '</button>';
+        return '<button type="button" class="a2s-ribbon-tab" role="tab" data-wb-tab="' + t + '" aria-selected="' + (t === wbState.ribbonTab) + '"><span class="material-symbols-outlined" aria-hidden="true">' + tabIcons[t] + '</span>' + t + '</button>';
       }).join('') +
       // Stage 3 — the ribbon's collapse control: the ribbon is
       // collapsed by default (tabs only); this toggle — or a tab
       // click — opens it, and the same toggle closes it again.
-      '<button type="button" class="a2s-ribbon-toggle" data-wb-ribbon-toggle aria-expanded="' + !!wbState.ribbonOpen + '" title="Show or hide ribbon tools"><span class="material-symbols-outlined" aria-hidden="true" data-wb-ribbon-toggle-ico>' + (wbState.ribbonOpen ? 'expand_less' : 'expand_more') + '</span>Tools</button></div>' +
+      '<button type="button" class="a2s-ribbon-toggle" data-wb-ribbon-toggle aria-expanded="' + !!wbState.ribbonOpen + '" title="Show or hide ribbon tools"><span class="material-symbols-outlined" aria-hidden="true" data-wb-ribbon-toggle-ico>' + (wbState.ribbonOpen ? 'expand_less' : 'expand_more') + '</span>Tools</button>' +
+      // Frame audit #2 — the materials line + pipeline strip live
+      // behind a Details toggle (off by default): the expanded
+      // ribbon is tabs + tools only, so the canvas height stays
+      // near-stable when it opens.
+      '<button type="button" class="a2s-ribbon-toggle" data-wb-ribbon-details aria-pressed="' + !!wbState.ribbonDetails + '" title="Show or hide materials and workflow steps"><span class="material-symbols-outlined" aria-hidden="true">info</span>Details</button></div>' +
       '<div class="a2s-ribbon-tools" data-wb-tools>' + wbRibbonToolsHTML(project, wbState.ribbonTab, active) + '</div>' +
       // Stage 1 — the real design-settings line under the menus
       // (grades, cover + exposure + clause, finishes, slab, uses),
@@ -3242,7 +3311,10 @@
   }
 
   // ---- status bar (R10, mockup monospace form) ----
-  function wbStatusHTML(project, active, statusExtra) {
+  // Status bar data (31 Dec, Frame audit #5): the live design run
+  // + the live cursor/zoom, computed once for the bar and the
+  // details sheet alike — never two sources of the same numbers.
+  function wbStatusData(project, statusExtra) {
     var cached = wbDesignRun(project);
     var run = cached.run, sum = run ? run.design.summary : null;
     var verdict = '— Design not run yet';
@@ -3263,7 +3335,6 @@
       var ap = wbApproachOf(run.design.transferProposal);
       if (ap.key !== 'none') approach = 'Approach ' + (ap.key === 'transfer' ? 'Transfer-beam ' : 'Main frame only ') + ap.accepted + '/' + ap.total;
     }
-    var next = wbNextStep(active);
     var xy = wbState.cursor ? ('X ' + fmtNum(wbState.cursor.x * 1000, 0) + ' mm · Y ' + fmtNum(wbState.cursor.y * 1000, 0) + ' mm') : 'Cursor — move over the plan';
     var zoom = wbState.zoomPct != null ? ('Zoom ' + wbState.zoomPct + '%') : 'Zoom —%';
     // Stage 2 — save indicator: the store stamps updatedAt on
@@ -3276,25 +3347,43 @@
         if (!isNaN(sd.getTime())) saved = 'Saved · ' + sd.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
       }
     } catch (e) { saved = 'Not saved yet'; }
+    return { storey: storeyLabel(project), saved: saved, xy: xy, zoom: zoom, verdict: verdict, counts: counts, unres: unres, approach: approach, extra: statusExtra || '' };
+  }
+  // The status details sheet (Frame audit #5): every metric the
+  // bar used to cram into one truncated line, as labelled rows —
+  // recomputed at click time, so the numbers are live.
+  function wbStatusMetricsHTML(project, statusExtra) {
+    var d = wbStatusData(project, statusExtra);
+    function row(label, value) {
+      if (!value) return '';
+      return '<div class="a2s-status-row"><span>' + esc(label) + '</span><span>' + esc(value) + '</span></div>';
+    }
+    return '<div class="a2s-status-details">' +
+      row('Storeys', d.storey) + row('Saved', d.saved) + row('Cursor', d.xy) + row('Zoom', d.zoom) +
+      row('Units', 'mm') + row('Design', d.verdict) + row('Members', d.counts) +
+      row('Unresolved', d.unres) + row('Approach', d.approach) + row('Worksheet', d.extra) +
+      '</div>';
+  }
+  function wbStatusHTML(project, active, statusExtra) {
+    var d = wbStatusData(project, statusExtra);
+    var next = wbNextStep(active);
     return '<div class="a2s-wb-status" data-wb-status role="status">' +
-      '<span>' + esc(storeyLabel(project)) + '</span>' +
-      '<span data-wb-save>' + esc(saved) + '</span>' +
-      '<span data-wb-cursor>' + esc(xy) + '</span>' +
-      '<span data-wb-zoom>' + esc(zoom) + '</span>' +
-      '<span>Units mm</span>' +
-      '<span>' + esc(verdict) + '</span>' +
-      '<span>' + esc(counts) + '</span>' +
-      (unres ? '<span>' + esc(unres) + '</span>' : '') +
-      (approach ? '<span>' + esc(approach) + '</span>' : '') +
+      '<span>' + esc(d.storey) + '</span>' +
+      '<span data-wb-save>' + esc(d.saved) + '</span>' +
+      // The 2D workspace (31 Dec) keeps the live cursor + zoom in
+      // the bar — the zoom % is a real value at all times, never
+      // "—%". Every other view keeps the bar to storeys + saved +
+      // the fail count, with the rest in the Details sheet.
+      (active === 'editor' ? '<span data-wb-cursor>' + esc(d.xy) + '</span><span data-wb-zoom>' + esc(d.zoom) + '</span>' : '') +
+      '<span>' + esc(d.verdict) + '</span>' +
+      // Frame audit #5 — the detailed metrics live in a popover,
+      // not crammed into the bar.
+      '<button type="button" class="a2s-btn" data-wb-status-details title="Status details"><span class="material-symbols-outlined" aria-hidden="true">info</span>Details</button>' +
       // Stage 3 — one line, always: the keyboard list left the
       // bar for a compact Keys button (the Shortcuts sheet lists
       // them all, with the on-screen equivalent beside each one).
       '<button type="button" class="a2s-btn" data-wb-act="shortcuts" title="Keyboard shortcuts"><span class="material-symbols-outlined" aria-hidden="true">keyboard</span>Keys</button>' +
       '<button type="button" class="a2s-btn a2s-cmd-expand" data-wb-cmd-expand title="Show command line" aria-label="Show command line"><span class="material-symbols-outlined" aria-hidden="true">keyboard_arrow_up</span>Command</button>' +
-      // The Worksheet Rule — the editor's status line lives here:
-      // the continuity chip ("All columns continue…") and the
-      // rooms-labelled count, passed in as opts.statusExtra.
-      (statusExtra ? '<span data-wb-status-extra>' + statusExtra + '</span>' : '') +
       (next ? '<span class="a2s-wb-status-next"><a href="#/app/project/' + project.id + '/' + next.route + '">Continue to ' + esc(next.label) + ' →</a></span>' : '') +
       '<button type="button" class="a2s-btn" data-wb-status-collapse title="Hide status bar" aria-label="Hide status bar"><span class="material-symbols-outlined" aria-hidden="true">keyboard_arrow_down</span></button>' +
       '</div>';
@@ -4755,7 +4844,11 @@
       // the mode banner is gone (it was a caption, not a control),
       // so the worksheet is the dominant area on first load.
       wbTopBarHTML(project, active) +
-      '<div class="a2s-ribbon' + (wbState.ribbonOpen ? '' : ' a2s-ribbon-collapsed') + '">' + wbRibbonHTML(project, active) + '<div class="a2s-pipeline">' + stepper + '</div></div>' +
+      '<div class="a2s-ribbon' + (wbState.ribbonOpen ? '' : ' a2s-ribbon-collapsed') + (wbState.ribbonDetails ? ' a2s-ribbon-details' : '') + '">' + wbRibbonHTML(project, active) + '<div class="a2s-pipeline">' + stepper + '</div></div>' +
+      // Navigation (31 Dec): every non-workspace view carries a
+      // visible way back to the Editor — the workspace is home.
+      // The editor and the frame ARE the workspace, so no bar there.
+      ((active === 'editor' || active === 'frame') ? '' : '<div class="a2s-wb-back"><a href="#/app/project/' + project.id + '/editor" data-wb-nav-editor title="Back to the CAD Editor workspace"><span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>Back to Editor</a></div>') +
       '<div class="a2s-wb-body' + (wbState.treeOpen ? ' a2s-wb-tree-open' : '') + '">' +
       wbTreeHTML(project, active, cached, layouts) +
       '<div class="a2s-wb-centre' + (wsRoute ? ' a2s-wb-centre-ws' : '') + '">' +
@@ -4790,6 +4883,9 @@
   }
   function wbShellClose(project, active, ctx, opts) {
     opts = opts || {};
+    // Frame audit #5 — the status details sheet reads the same
+    // statusExtra the bar used to carry (continuity chip).
+    wbState.statusExtra = opts.statusExtra || '';
     // Stage 3 — the panel is hidden by default (no selection, or
     // the user collapsed it); it opens when a member is selected
     // or the Properties FAB is tapped. The FAB is visible exactly
@@ -4833,7 +4929,10 @@
     if (active === 'frame' && wbState.frameHandle) {
       var h = wbState.frameHandle;
       try {
-        if (mode === 'top' || mode === 'iso' || mode === 'front' || mode === 'side') h.setPreset(mode);
+        // Frame audit #1 — Iso re-fits (zoom reset + isometric
+        // angles), so it never restores the small, low framing.
+        if (mode === 'iso') h.fit();
+        else if (mode === 'top' || mode === 'front' || mode === 'side') h.setPreset(mode);
         else if (mode === 'wireframe') { wbState.frameWireframe = !(wbState.frameWireframe === true); h.setWireframe(wbState.frameWireframe); return wbState.frameWireframe; }
         else if (mode === 'slabs') { wbState.frameSlabsOn = !(wbState.frameSlabsOn !== false); h.setSlabs(wbState.frameSlabsOn); return wbState.frameSlabsOn; }
         else if (mode === 'stairs') { wbState.frameStairsOn = !(wbState.frameStairsOn !== false); h.setStairs(wbState.frameStairsOn); return wbState.frameStairsOn; }
@@ -6568,6 +6667,35 @@
     rootEl.querySelectorAll('[data-wb-ribbon-toggle]').forEach(function (tgl) {
       tgl.addEventListener('click', function () { setRibbonOpen(!wbState.ribbonOpen); });
     });
+    // Frame audit #2 — Details: materials + pipeline behind a
+    // toggle (off by default). Turning Details on also opens the
+    // ribbon, so the details are visible at once.
+    rootEl.querySelectorAll('[data-wb-ribbon-details]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var on = !wbState.ribbonDetails;
+        wbState.ribbonDetails = on;
+        var rib = rootEl.querySelector('.a2s-ribbon');
+        if (rib) { if (on) wbAddClass(rib, 'a2s-ribbon-details'); else wbRemoveClass(rib, 'a2s-ribbon-details'); }
+        b.setAttribute('aria-pressed', String(on));
+        if (on) setRibbonOpen(true);
+      });
+    });
+    // Frame audit #5 — the status details popover: the metrics
+    // the bar no longer crams in, recomputed at click time.
+    rootEl.querySelectorAll('[data-wb-status-details]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        openA2sModal({ title: 'Status details', bodyHTML: wbStatusMetricsHTML(project, wbState.statusExtra || '') });
+      });
+    });
+    // Navigation (31 Dec): the top-bar CAD Editor link and the
+    // shell back bar return to the workspace with its state, never
+    // a bare link that drops the floor.
+    rootEl.querySelectorAll('[data-wb-nav-editor]').forEach(function (a) {
+      a.addEventListener('click', function (e) {
+        if (e && e.preventDefault) e.preventDefault();
+        wbGoEditor(project, ctx);
+      });
+    });
     rootEl.querySelectorAll('[data-wb-tab]').forEach(function (tabBtn) {
       tabBtn.addEventListener('click', function () {
         var tab = tabBtn.getAttribute('data-wb-tab');
@@ -6718,6 +6846,9 @@
     var treeEl = rootEl.querySelector('[data-wb-tree]');
     function setTreeOpen(open) {
       wbState.treeOpen = open;
+      // Frame audit #5 — the frame route default-opens the tree
+      // only until the user has touched it once.
+      wbState.treeTouched = true;
       if (bodyEl) { if (open) wbAddClass(bodyEl, 'a2s-wb-tree-open'); else wbRemoveClass(bodyEl, 'a2s-wb-tree-open'); }
       if (treeEl) { if (open) wbAddClass(treeEl, 'a2s-wb-tree-open'); else wbRemoveClass(treeEl, 'a2s-wb-tree-open'); }
       rootEl.querySelectorAll('[data-wb-tree-expand]').forEach(function (b) {
@@ -8353,6 +8484,10 @@
       if (wbRestoreSel(wbSelFloor)) state.floor = wbSelFloor;
     }
 
+    // Navigation (31 Dec): remember the plan floor, so "Back to
+    // Editor" from any other view returns to the exact floor.
+    wbState.lastEditorFloor = state.floor;
+
     var planHandle = null;
 
     function currentLayout() { return state.layouts[state.floor]; }
@@ -8772,6 +8907,12 @@
       // its tab on every render — the route is the single sync
       // point, so the tabs and the top row can never drift.
       wbOpenWsTab('plan:' + state.floor);
+      // Navigation (31 Dec): remember the plan floor on EVERY
+      // render, not only in the route body above — a storey-button
+      // tap re-renders in place (the outer body does not re-run),
+      // so without this "Back to Editor" returned to the floor the
+      // route was first opened on, not the floor the user is on.
+      wbState.lastEditorFloor = state.floor;
       // Stage F — the layer toggles live in wbState (the keyboard
       // shortcuts write them too), so re-sync on every render or a
       // shortcut change would be wiped by the next re-render.
@@ -9247,7 +9388,18 @@
     if (!project) return;
     // Drawing tabs (31 Dec): the 3D Frame opens (or activates) its
     // tab — the route is the single sync point.
+    // Frame audit #5 — a tab for EVERY storey drawing, not just
+    // the two that happen to be open: Ground, 2nd, 3rd, 3D Frame,
+    // Footings, Roof Truss, in that order, with the frame active.
+    (project.storeys || []).forEach(function (f, i) { wbOpenWsTab('plan:' + i, false); });
     wbOpenWsTab('frame');
+    wbOpenWsTab('footings', false);
+    wbOpenWsTab('roof', false);
+    // Frame audit #5 — the tree is visible on desktop by default
+    // on the frame (until the user has touched it once). Unknown
+    // width counts as desktop, like the tree pill's own default.
+    var vwF = (typeof window !== 'undefined' && window.innerWidth) || 10000;
+    if (vwF > 899 && !wbState.treeTouched) wbState.treeOpen = true;
     var layouts = null, loadError = '';
     try { layouts = computeLayouts(project); } catch (e) { loadError = e.message; layouts = []; }
     var html = wbShellOpen(project, 'frame', ctx, { layouts: layouts }) +
@@ -9283,6 +9435,16 @@
       '</div></div>' +
       '<button type="button" class="a2s-navcube-iso" data-navcube-face="iso">Iso</button>' +
       '<div class="a2s-navcube-label" data-navcube-label>Isometric</div>' +
+      '</div>' +
+      // Frame audit #4 — visible Fit / Zoom +/− and a hint: the
+      // orbit/zoom affordances, with the live zoom % (the cube is
+      // no longer the only affordance).
+      '<div class="a2s-frame-controls" role="toolbar" aria-label="Frame view controls">' +
+      '<button type="button" class="a2s-btn" data-frame-fit title="Fit the frame to the canvas"><span class="material-symbols-outlined" aria-hidden="true">fit_screen</span>Fit</button>' +
+      '<button type="button" class="a2s-btn" data-frame-zoom-out title="Zoom out" aria-label="Zoom out"><span class="material-symbols-outlined" aria-hidden="true">remove</span></button>' +
+      '<span class="a2s-frame-zoom" data-frame-zoom aria-live="polite">100%</span>' +
+      '<button type="button" class="a2s-btn" data-frame-zoom-in title="Zoom in" aria-label="Zoom in"><span class="material-symbols-outlined" aria-hidden="true">add</span></button>' +
+      '<span class="a2s-frame-hint">Drag to orbit · Scroll to zoom</span>' +
       '</div>' +
       '</div>' + // .a2s-ws-body
       // Drawing tabs (31 Dec): the tab bar is the bottom edge of
@@ -9339,7 +9501,7 @@
         // 3D navigation widget (31 Dec): the cube follows the live
         // view — mode, orbit angles and zoom, after every render —
         // and the status bar's zoom text follows the wheel zoom.
-        onViewChange: function (v) { wbNavCubeUpdate(rootEl, v); if (v && isFinite(v.zoom)) wbSetZoom(v.zoom * 100); },
+        onViewChange: function (v) { wbNavCubeUpdate(rootEl, v); if (v && isFinite(v.zoom)) wbSetZoom(v.zoom * 100); var zr = rootEl.querySelector('[data-frame-zoom]'); if (zr && v && isFinite(v.zoom)) zr.textContent = Math.round(v.zoom * 100) + '%'; },
         onVerifyBeam: function (col) {
           verifyColumn(project, col.id, ctx);
           A2S.routes['app/project/:id/frame'](rootEl, ctx); // re-render so the status updates everywhere
@@ -9364,6 +9526,30 @@
         : (wbState.pendingFloor != null ? wbState.pendingFloor : 0);
       wbBindViewportTabs(rootEl, project, 'frame', ctx, vpFloor);
       if (frameHandle && frameHandle.zoomPct) wbSetZoom(frameHandle.zoomPct());
+      // Frame audit #1 — the svg fills the worksheet: measure the
+      // worksheet body after layout (and whenever it resizes —
+      // ribbon / tree / panel toggles change it with no window
+      // resize) and size the frame to fit. 140px leaves room for
+      // the sheet + card padding and the legend / inspector below
+      // the drawing; 560 stays the height when no size is known.
+      function fitFrameHeight() {
+        if (wbState.frameHandle !== frameHandle || !frameHandle || !frameHandle.setHeight) return;
+        var wsBody = rootEl.querySelector('.a2s-ws-body');
+        var h = wsBody ? wsBody.clientHeight : 0;
+        if (h > 200) frameHandle.setHeight(h - 140);
+      }
+      if (typeof requestAnimationFrame !== 'undefined') {
+        requestAnimationFrame(function () { fitFrameHeight(); });
+      }
+      if (typeof ResizeObserver !== 'undefined') {
+        try {
+          var wsBodyObs = rootEl.querySelector('.a2s-ws-body');
+          if (wsBodyObs) {
+            var frameRO = new ResizeObserver(function () { fitFrameHeight(); });
+            frameRO.observe(wsBodyObs);
+          }
+        } catch (e) { /* ResizeObserver is best-effort */ }
+      }
       // 3D navigation widget (31 Dec): clicking a cube face snaps
       // the view to that face; Iso resets to the isometric view.
       // wbApplyFrameView applies to the live handle on this route
@@ -9373,6 +9559,59 @@
           wbApplyFrameView(project, 'frame', ctx, b.getAttribute('data-navcube-face'));
         });
       });
+      // Frame audit #4 — Fit / Zoom +/− cluster.
+      rootEl.querySelectorAll('[data-frame-fit]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          if (!frameHandle || !frameHandle.fit) return;
+          frameHandle.fit();
+          try { if (frameHandle.view) wbNavCubeUpdate(rootEl, frameHandle.view()); } catch (e) { /* the cube starts at Isometric */ }
+          if (frameHandle.zoomPct) wbSetZoom(frameHandle.zoomPct());
+        });
+      });
+      rootEl.querySelectorAll('[data-frame-zoom-in]').forEach(function (b) {
+        b.addEventListener('click', function () { if (frameHandle && frameHandle.zoomBy) frameHandle.zoomBy(1.25); });
+      });
+      rootEl.querySelectorAll('[data-frame-zoom-out]').forEach(function (b) {
+        b.addEventListener('click', function () { if (frameHandle && frameHandle.zoomBy) frameHandle.zoomBy(0.8); });
+      });
+      // Cube correction (31 Dec): the cube itself drags to orbit —
+      // left-drag AND right-click-drag rotate the model like
+      // Prota's ViewCube; a plain click still snaps to the face
+      // (the face buttons keep their click handlers). Right-click
+      // never opens a browser menu on the cube.
+      (function () {
+        var cubeEl = rootEl.querySelector('[data-navcube]');
+        if (!cubeEl || !frameHandle || !frameHandle.orbit) return;
+        var cubeDrag = null, cubeSuppressClick = false;
+        cubeEl.addEventListener('contextmenu', function (e) { if (e && e.preventDefault) e.preventDefault(); });
+        cubeEl.addEventListener('click', function (e) {
+          if (cubeSuppressClick) {
+            cubeSuppressClick = false;
+            if (e && e.preventDefault) e.preventDefault();
+            if (e && e.stopPropagation) e.stopPropagation();
+          }
+        }, true);
+        cubeEl.addEventListener('pointerdown', function (e) {
+          if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 2) return;
+          cubeDrag = { x: e.clientX, y: e.clientY, moved: false };
+          try { if (cubeEl.setPointerCapture) cubeEl.setPointerCapture(e.pointerId); } catch (err) { /* older browsers */ }
+          if (e.preventDefault) e.preventDefault();
+        });
+        cubeEl.addEventListener('pointermove', function (e) {
+          if (!cubeDrag) return;
+          var dx = e.clientX - cubeDrag.x, dy = e.clientY - cubeDrag.y;
+          if (Math.abs(dx) + Math.abs(dy) > 4) cubeDrag.moved = true;
+          if (!cubeDrag.moved) return;
+          cubeDrag.x = e.clientX; cubeDrag.y = e.clientY;
+          try { frameHandle.orbit(dx, dy); } catch (err) { /* the cube still snaps */ }
+        });
+        function cubeEnd() {
+          if (cubeDrag && cubeDrag.moved) cubeSuppressClick = true;
+          cubeDrag = null;
+        }
+        cubeEl.addEventListener('pointerup', cubeEnd);
+        cubeEl.addEventListener('pointercancel', function () { cubeDrag = null; });
+      })();
       if (frameHandle && frameHandle.view) {
         try { wbNavCubeUpdate(rootEl, frameHandle.view()); } catch (e) { /* the cube starts at Isometric */ }
       }

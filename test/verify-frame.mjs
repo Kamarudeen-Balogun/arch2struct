@@ -175,10 +175,38 @@ function analyseSvg(svgHtml) {
     minY = Math.min(minY, ...ys); maxY = Math.max(maxY, ...ys);
   }
   const lines = (svgHtml.match(/<line/g) || []).length;
+  // Column faces only (the fit target, Frame audit #1): the members
+  // must fill the canvas even when a stray wall + its slab span far
+  // beyond them — the fit is member-based, so the column bbox is
+  // the honest measure of whether the model fills the view.
+  // visColBbox counts only points inside the 800 x 560 canvas: a
+  // stray cluster still DRAWS (at its true position, off-canvas),
+  // so the all-columns bbox spans it and is meaningless; the
+  // visible columns are the building, and they must fill the view.
+  const colPolys = [...svgHtml.matchAll(/<polygon points="([^"]+)"[^>]*class="a2s-f3-col"/g)];
+  let cMinX = Infinity, cMinY = Infinity, cMaxX = -Infinity, cMaxY = -Infinity;
+  let vMinX = Infinity, vMinY = Infinity, vMaxX = -Infinity, vMaxY = -Infinity;
+  for (const [, pts] of colPolys) {
+    const nums = pts.split(/[\s,]+/).map(Number);
+    for (let i = 0; i + 1 < nums.length; i += 2) {
+      const px = nums[i], py = nums[i + 1];
+      cMinX = Math.min(cMinX, px); cMaxX = Math.max(cMaxX, px);
+      cMinY = Math.min(cMinY, py); cMaxY = Math.max(cMaxY, py);
+      if (px >= 0 && px <= 800 && py >= 0 && py <= 560) {
+        vMinX = Math.min(vMinX, px); vMaxX = Math.max(vMaxX, px);
+        vMinY = Math.min(vMinY, py); vMaxY = Math.max(vMaxY, py);
+      }
+    }
+  }
   return {
     total: polys.length, degen, byFill, lines,
     bboxW: maxX - minX, bboxH: maxY - minY,
     bbox: [minX, minY, maxX, maxY].map((n) => Math.round(n * 10) / 10),
+    colCount: colPolys.length,
+    colBboxW: colPolys.length ? cMaxX - cMinX : 0,
+    colBboxH: colPolys.length ? cMaxY - cMinY : 0,
+    visColBboxW: vMinX === Infinity ? 0 : vMaxX - vMinX,
+    visColBboxH: vMinY === Infinity ? 0 : vMaxY - vMinY,
   };
 }
 
@@ -241,6 +269,68 @@ function renderPreset(project, layouts, preset) {
     'side: frame spans the canvas (bbox ' + Math.round(side.bboxW) + ' x ' + Math.round(side.bboxH) + ' px)');
   check((side.byFill['#0F172A'] || 0) > 0, 'side: columns draw (navy present)');
   check((side.byFill['#00497F'] || 0) > 0, 'side: beams draw (cobalt present)');
+}
+
+/* --- Frame audit #1: member-based fit, cube orbit, fill height ------ */
+/* The fit frames the structural members (columns + beams + stairs),
+ * not the wall corners and not the slab plate: a stray / parking /
+ * site-boundary wall — whose slab spans the wall footprint — must
+ * not shrink the model to ~10% of the canvas. The regression case
+ * is a lone far wall that adds no members: the old wall-corner fit
+ * would scale the whole model down to the wall's extent, while the
+ * member fit keeps the columns filling the canvas. */
+{
+  console.log('\n== stray wall (fit ignores the wall/slab outlier) ==');
+  const flagship = data.EXAMPLES.find((e) => e.id === 'apartment-3storey');
+  const storeys = JSON.parse(JSON.stringify(flagship.storeys));
+  storeys[0].walls = (storeys[0].walls || []).concat([{ x1: 100, y1: 100, x2: 110, y2: 100 }]);
+  const project = { id: 'stray-wall', name: 'stray wall', storeys, prefs: data.defaultPrefs(), overrides: {} };
+  const layouts = engine.checkContinuity(storeys.map((f) => engine.generateLayout(f, data.defaultPrefs())));
+  const totalCols = layouts.reduce((s, l) => s + (l.columns || []).length, 0);
+  eq(totalCols, 76, 'stray wall: the lone far wall adds its two end columns + beam (76 = 74 + 2)');
+  const host = new El('div');
+  host.clientWidth = 800;
+  frame3d.renderFrame(host, project, layouts, {});
+  const svg = host.children.find((c) => c.tagName === 'SVG');
+  const a = analyseSvg(svg ? svg.innerHTML : '');
+  console.log('  stray: ' + a.total + ' polygons, ' + a.colCount + ' column faces, visible column bbox ' + Math.round(a.visColBboxW) + ' x ' + Math.round(a.visColBboxH) + ' px');
+  check(a.colCount > 0, 'stray wall: column faces draw');
+  check(a.visColBboxW > 400 && a.visColBboxH > 400,
+    'stray wall: the building still fills the canvas (visible column bbox ' + Math.round(a.visColBboxW) + ' x ' + Math.round(a.visColBboxH) + ' px of 800 x 560) — the fit frames the main cluster, not the far wall, its columns, beam or slab');
+}
+
+/* --- cube drag orbit + fill height (Frame audit #1/#4, cube fix) ------ */
+{
+  console.log('\n== cube orbit + fill height ==');
+  const flagship = data.EXAMPLES.find((e) => e.id === 'apartment-3storey');
+  const project = { id: 'apartment-3storey', name: flagship.name, storeys: flagship.storeys, prefs: data.defaultPrefs(), overrides: {} };
+  const layouts = engine.checkContinuity(project.storeys.map((f) => engine.generateLayout(f, data.defaultPrefs())));
+  const host = new El('div');
+  host.clientWidth = 800;
+  const handle = frame3d.renderFrame(host, project, layouts, {});
+  check(!!handle && typeof handle.orbit === 'function' && typeof handle.setHeight === 'function', 'handle exposes orbit() and setHeight()');
+  const v0 = handle.view();
+  check(v0.theta === 45 && v0.phi === 35 && v0.mode === 'iso', 'orbit: handle starts at iso 45/35');
+  handle.orbit(50, 0);
+  const v1 = handle.view();
+  check(v1.theta === 65 && v1.phi === 35 && v1.mode === 'iso', 'orbit: drag right 50px turns theta 45 -> 65 (0.4/px), phi unchanged (got theta ' + v1.theta + ', phi ' + v1.phi + ')');
+  handle.orbit(0, -30);
+  const v2 = handle.view();
+  check(v2.phi === 44, 'orbit: drag up 30px raises phi 35 -> 44 (got ' + v2.phi + ')');
+  handle.orbit(0, 1000);
+  check(handle.view().phi === 5, 'orbit: phi clamps at 5 (got ' + handle.view().phi + ')');
+  const svg = host.children.find((c) => c.tagName === 'SVG');
+  const before = analyseSvg(svg ? svg.innerHTML : '');
+  eq(before.total, 744, 'orbit: re-render keeps all 744 polygons');
+  handle.fit();
+  const vf = handle.view();
+  check(vf.theta === 45 && vf.phi === 35 && vf.zoom === 1, 'fit: Iso re-fit resets theta/phi/zoom (45/35/1x)');
+  handle.setHeight(700);
+  check(svg.getAttribute('height') === '700' && svg.style.height === '700px', 'setHeight: svg height becomes 700 (attr + style)');
+  const a700 = analyseSvg(svg.innerHTML);
+  check(a700.bboxW > 400 && a700.bboxH > 400, 'setHeight: frame still spans the canvas at 700px height (bbox ' + Math.round(a700.bboxW) + ' x ' + Math.round(a700.bboxH) + ')');
+  handle.setHeight(50);
+  check(svg.getAttribute('height') === '700', 'setHeight: absurd heights are ignored (stays 700)');
 }
 
 /* --- bungalow (single storey, no stairs) ------------------------------- */

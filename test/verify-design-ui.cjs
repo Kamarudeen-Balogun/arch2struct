@@ -256,7 +256,16 @@ function closeTopSheet() {
   const s = sheetEl();
   if (!s) return;
   const b = s.querySelector('[data-modal-act="0"]');
-  if (b) b.click();
+  if (b) { b.click(); return; }
+  // Action-less sheets (the Status details popover, opened with no
+  // actions) have no button to click: close them with a scrim tap,
+  // the overlay's own close control. (Esc would also close the
+  // modal, but the app's global Esc handler clears the selection —
+  // which the Stage C flow relies on surviving a Details open —
+  // so the scrim, not Esc, is the close here.)
+  const ovs = openSheets();
+  const ov = ovs.length ? ovs[ovs.length - 1] : null;
+  if (ov) ov.click();
 }
 // Properties-panel helper: the panel body lives in the route root;
 // its innerHTML is the fresh panel HTML after a row tap (Stage C).
@@ -1459,9 +1468,15 @@ console.log('\n== Workbench shell (Stage A: ribbon, tree, panel, status, command
   check('shell: tree present', !!e.root.querySelector('[data-wb-tree]'));
   check('shell: tree shows Beams 83/91 and Columns 69/74', e.html.indexOf('83/91') !== -1 && e.html.indexOf('69/74') !== -1);
   check('shell: tree lists the failing B17 row', !!e.root.querySelector('[data-wb-member="beam:0:B17"]'));
-  // Status bar: slash counts, verdict in words, next step.
+  // Status bar: the bar keeps storeys + saved + the fail count;
+  // the slash counts live in the Status details sheet (Frame
+  // audit #5) — the bar no longer crams them into one line.
   const statusSlice = e.html.slice(e.html.indexOf('data-wb-status'));
-  check('shell: status bar has slash counts', statusSlice.indexOf('Beams 83/91') !== -1 && statusSlice.indexOf('Columns 69/74') !== -1 && statusSlice.indexOf('Footings 22/22') !== -1);
+  check('shell: status bar keeps storeys, saved and the fail count', statusSlice.indexOf('FAIL') !== -1 && statusSlice.indexOf('2 storeys') !== -1 && statusSlice.indexOf('data-wb-status-details') !== -1);
+  var sheetsBeforeShell = openSheets().length;
+  e.root.querySelector('[data-wb-status-details]').click();
+  check('shell: status details sheet has the slash counts', openSheets().length === sheetsBeforeShell + 1 && sheetHTML().indexOf('Beams 83/91') !== -1 && sheetHTML().indexOf('Columns 69/74') !== -1 && sheetHTML().indexOf('Footings 22/22') !== -1);
+  closeTopSheet();
   check('shell: status bar names the verdict in words', statusSlice.indexOf('FAIL') !== -1);
   check('shell: status bar names the next step', statusSlice.indexOf('Continue to Loads') !== -1);
   // Command line present on every project page; empty-state panel.
@@ -1602,8 +1617,9 @@ console.log('\n== Design conditions picker (Stage B: approach + settings) ==');
   // content down).
   const styleEl = headEl.children.filter(function (c) { return c.tagName === 'STYLE'; })[0];
   check('cond: approach cards stack to one column at phone width', !!styleEl && (styleEl.textContent || '').indexOf('@media(max-width:760px){.a2s-cond-grid{grid-template-columns:1fr}}') !== -1);
-  const statusSlice = e.html.slice(e.html.indexOf('data-wb-status'));
-  check('cond: status bar shows Approach Main frame only 0/19', statusSlice.indexOf('Approach Main frame only 0/19') !== -1, statusSlice.slice(0, 400));
+  e.root.querySelector('[data-wb-status-details]').click();
+  check('cond: status details sheet shows Approach Main frame only 0/19', sheetHTML().indexOf('Approach Main frame only 0/19') !== -1, sheetHTML().slice(0, 400));
+  closeTopSheet();
   check('cond: panel has a Conditions section with the approach at a glance', e.html.indexOf('Conditions') !== -1 && e.html.indexOf('Approach: Main frame only — 0 of 19 accepted') !== -1 && e.html.indexOf('Design conditions…') !== -1);
   check('cond: panel glance shows grades and cover', e.html.indexOf('C30') !== -1 && e.html.indexOf('cover 25 mm') !== -1 && e.html.indexOf('finishes 1') !== -1);
 
@@ -1628,7 +1644,9 @@ console.log('\n== Design conditions picker (Stage B: approach + settings) ==');
   check('cond: picker sheet refreshes to Transfer-beam 19 of 19', sheetText().indexOf('Approach: Transfer-beam — 19 of 19 accepted') !== -1 && sheetText().indexOf('0 kN') !== -1);
   check('cond: Accept all re-renders the page behind', e.navs.indexOf('#/app/project/p-cond/editor') !== -1, e.navs.join(', '));
   const e2 = renderNavC('app/project/:id/editor', 'p-cond');
-  check('cond: status bar shows Approach Transfer-beam 19/19 after accept', e2.html.slice(e2.html.indexOf('data-wb-status')).indexOf('Approach Transfer-beam 19/19') !== -1);
+  closeTopSheet(); // the picker sheet from the accept flow
+  e2.root.querySelector('[data-wb-status-details]').click();
+  check('cond: status details sheet shows Approach Transfer-beam 19/19 after accept', sheetHTML().indexOf('Approach Transfer-beam 19/19') !== -1);
   closeTopSheet();
 
   // Reject-all needs a reason, then reverts the approach: the
@@ -1701,9 +1719,13 @@ console.log('\n== Stage C coverage (panel-first, report, export, samples) ==');
   check('stageC: conditions picker opens from the properties panel', openSheets().length === 1 && sheetHTML().indexOf('Design conditions') !== -1);
   closeTopSheet();
   check('stageC: picker closes', openSheets().length === 0);
-  // Status bar shows the approach in force on a member page.
+  // Status bar shows the approach in force on a member page — in
+  // the details sheet now (Frame audit #5), not the bar.
   const cbStatus = cb.html.slice(cb.html.indexOf('data-wb-status'));
-  check('stageC: status bar shows the approach in force on the Beams page', cbStatus.indexOf('Approach Main frame only 0/19') !== -1);
+  check('stageC: status bar keeps the fail count on the Beams page', cbStatus.indexOf('FAIL') !== -1 && cbStatus.indexOf('data-wb-status-details') !== -1);
+  cb.root.querySelector('[data-wb-status-details]').click();
+  check('stageC: status details sheet shows the approach in force on the Beams page', sheetHTML().indexOf('Approach Main frame only 0/19') !== -1);
+  closeTopSheet();
   // Ribbon conditions on the Roof page too.
   const cr = renderRouteCtx('app/project/:id/roof', 'p-stagec-flag');
   cr.root.querySelector('[data-wb-tab="Design"]').click();
@@ -3350,7 +3372,7 @@ console.log('\n== Stage 2 (in-workspace tools: sheets/drawers, tabs, tree, 3D wi
   check('stage2: fixed shell is 100dvh with the worksheet fixed', styleText2.indexOf('.a2s-wb{display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden') !== -1);
   check('stage2: tab bar scrolls horizontally', styleText2.indexOf('.a2s-ws-tabs{flex:none;display:flex;gap:4px;overflow-x:auto') !== -1);
   check('stage2: active tab is vermilion', styleText2.indexOf('.a2s-ws-tab-active{background:#93000B') !== -1);
-  check('stage2: navcube is top-right and hidden on the phone', styleText2.indexOf('.a2s-navcube{position:absolute;top:12px;right:12px') !== -1 && styleText2.indexOf('.a2s-navcube{display:none}') !== -1);
+  check('stage2: navcube is top-right and small on the phone, never hidden', styleText2.indexOf('.a2s-navcube{position:absolute;top:12px;right:12px') !== -1 && styleText2.indexOf('.a2s-navcube{display:none}') === -1 && styleText2.indexOf('@media(max-width:899px){.a2s-navcube{gap:4px}.a2s-navcube-scene{width:32px;height:32px') !== -1);
   check('stage2: phone tree is a left drawer (off-canvas until opened)', styleText2.indexOf('transform:translateX(-102%)') !== -1);
   check('stage2: active ribbon category is vermilion', styleText2.indexOf('.a2s-ribbon-tab[aria-selected="true"]{background:#93000B') !== -1);
 
@@ -3461,14 +3483,23 @@ console.log('\n== Stage 2 (in-workspace tools: sheets/drawers, tabs, tree, 3D wi
   edT.root.querySelector('[data-wb-vp-tab="frame"]').click();
   check('stage2: view tab navigates to the frame', edT.navs.some(function (r) { return r.indexOf('/frame') !== -1; }));
   var frT = renderNav2('app/project/:id/frame', 'p-stage2-flag');
-  check('stage2: frame opens the 3D Frame tab (three tabs now)', frT.root.querySelectorAll('[data-ws-tab]').length === 3 && frT.root.querySelector('[data-ws-tab="frame"]').getAttribute('aria-selected') === 'true', 'tabs ' + frT.root.querySelectorAll('[data-ws-tab]').length);
+  // Frame audit #5 — the frame opens a tab for EVERY storey
+  // drawing (Ground, 2nd, 3rd, 3D Frame, Footings, Roof Truss),
+  // in that order, with the frame active.
+  check('stage2: frame opens a tab for every storey drawing (six tabs now)', frT.root.querySelectorAll('[data-ws-tab]').length === 6 && ['plan:0', 'plan:1', 'plan:2', 'frame', 'footings', 'roof'].every(function (k) { return !!frT.root.querySelector('[data-ws-tab="' + k + '"]'); }) && frT.root.querySelector('[data-ws-tab="frame"]').getAttribute('aria-selected') === 'true', 'tabs ' + frT.root.querySelectorAll('[data-ws-tab]').length);
+  check('stage2: tree is visible by default on the frame (desktop)', frT.root.querySelector('.a2s-wb-body').className.indexOf('a2s-wb-tree-open') !== -1);
   frT.root.querySelector('[data-ws-tab="plan:0"]').click();
   check('stage2: clicking the Ground Plan tab navigates to the editor', frT.navs.some(function (r) { return r.indexOf('/editor') !== -1; }));
   var edT2 = renderNav2('app/project/:id/editor', 'p-stage2-flag');
   check('stage2: back on the editor, Ground Plan is active again', edT2.root.querySelector('[data-ws-tab="plan:0"]').getAttribute('aria-selected') === 'true');
-  edT2.root.querySelector('[data-ws-tab-close="frame"]').click();
-  check('stage2: closing the 3D Frame tab drops it in place', edT2.root.querySelectorAll('[data-ws-tab]').length === 2 && !edT2.root.querySelector('[data-ws-tab="frame"]'));
-  edT2.root.querySelector('[data-ws-tab-close="plan:1"]').click();
+  // Close the other five tabs (all background closes — Ground Plan
+  // stays active), ending with one tab, so the next blocks start
+  // from a hermetic single tab.
+  ['frame', 'plan:1', 'plan:2', 'footings', 'roof'].forEach(function (k) {
+    var xb = edT2.root.querySelector('[data-ws-tab-close="' + k + '"]');
+    if (xb) xb.click();
+  });
+  check('stage2: closing the other tabs leaves Ground Plan alone', edT2.root.querySelectorAll('[data-ws-tab]').length === 1 && !!edT2.root.querySelector('[data-ws-tab="plan:0"]'), 'tabs ' + edT2.root.querySelectorAll('[data-ws-tab]').length);
   check('stage2: closing down to one tab hides the last close button', edT2.root.querySelectorAll('[data-ws-tab]').length === 1 && (function () { var xs = edT2.root.querySelectorAll('[data-ws-tab-close]'); return xs.length === 0 || xs[0].style.display === 'none'; })());
   check('stage2: the last tab cannot be closed (guard holds)', (function () { var xs = edT2.root.querySelectorAll('[data-ws-tab-close]'); if (!xs.length) return true; xs[0].click(); return edT2.root.querySelectorAll('[data-ws-tab]').length === 1; })());
   // Command line opens a tab too: B17 lives on the ground floor.
@@ -3557,9 +3588,11 @@ console.log('\n== Stage 2 (in-workspace tools: sheets/drawers, tabs, tree, 3D wi
   fireEvent2(fSvg, 'pointermove', { pointerType: 'mouse', pointerId: 1, clientX: 140, clientY: 80 });
   fireEvent2(fSvg, 'pointerup', { pointerType: 'mouse', pointerId: 1, clientX: 140, clientY: 80 });
   check('stage2: right-click-drag orbits the model (cube follows)', frW.root.querySelector('[data-navcube-label]').textContent === 'Orbit' && (frW.root.querySelector('[data-navcube]').style.transform || '').indexOf('rotateY(16deg)') !== -1, 'transform ' + (frW.root.querySelector('[data-navcube]').style.transform || '?'));
-  // Wheel zooms: the status bar zoom text follows.
+  // Wheel zooms: the frame controls readout follows (Frame audit
+  // #4 — the zoom % lives in the visible Fit / Zoom cluster now,
+  // not in the condensed status bar).
   fireEvent2(fSvg, 'wheel', { deltaY: -100 });
-  check('stage2: scroll wheel zooms the frame (status bar shows 110%)', (frW.root.querySelector('[data-wb-zoom]') || { textContent: '' }).textContent.indexOf('110%') !== -1, (frW.root.querySelector('[data-wb-zoom]') || { textContent: '?' }).textContent);
+  check('stage2: scroll wheel zooms the frame (controls readout shows 110%)', (frW.root.querySelector('[data-frame-zoom]') || { textContent: '' }).textContent.indexOf('110%') !== -1, (frW.root.querySelector('[data-frame-zoom]') || { textContent: '?' }).textContent);
   check('stage2: 3D widget is hidden in 2D Plan', !ed2.root.querySelector('[data-navcube]'));
   check('stage2: 3D widget is hidden on Footings and Roof', !ft2.root.querySelector('[data-navcube]') && !rf2.root.querySelector('[data-navcube]'));
 
@@ -3844,14 +3877,16 @@ console.log('\n== Stage 1 (Stitch shell: tokens, top bar, ribbon, pipeline, rail
   check('stage1: ribbon carries the real settings line', ed1.html.indexOf('a2s-ribbon-settings') !== -1 && ed1.html.indexOf('C30') !== -1 && ed1.html.indexOf('BS 8110 Table 3.3') !== -1);
   check('stage1: ribbon settings line is not hardcoded Stitch copy', ed1.html.indexOf('cover 25 mm (Mild, BS 8110 Table 3.3)') !== -1);
   // Pipeline strip: all 10 steps, with the LIVE pass counts — the
-  // strip's Beams count is the same figure the status bar shows
-  // on the same render (one run, never a second number).
-  var statusSlice1 = ed1.html.slice(ed1.html.indexOf('data-wb-status'));
-  var mBeams1 = /Beams (\d+\/\d+)/.exec(statusSlice1);
+  // strip's Beams count is the same figure the status details
+  // sheet shows on the same render (one run, never a second number).
+  ed1.root.querySelector('[data-wb-status-details]').click();
+  var detailsText1 = sheetHTML();
+  closeTopSheet();
+  var mBeams1 = /Beams (\d+\/\d+)/.exec(detailsText1);
   check('stage1: pipeline strip renders all 10 steps', ed1.html.indexOf('a2s-pipeline') !== -1 && ['Loads', 'Beams', 'Columns', 'Slabs', 'Footings', 'Lateral', 'Stairs', 'Roof', 'Detailing', 'Report'].every(function (t) { return ed1.html.indexOf(t + ' — live') !== -1; }));
-  check('stage1: pipeline Beams count is the live status-bar count', !!mBeams1 && ed1.html.indexOf('Beams — live · ' + mBeams1[1]) !== -1, 'status ' + (mBeams1 && mBeams1[1]));
-  var mCols1 = /Columns (\d+\/\d+)/.exec(statusSlice1);
-  check('stage1: pipeline Columns count is the live status-bar count', !!mCols1 && ed1.html.indexOf('Columns — live · ' + mCols1[1]) !== -1, 'status ' + (mCols1 && mCols1[1]));
+  check('stage1: pipeline Beams count is the live status-details count', !!mBeams1 && ed1.html.indexOf('Beams — live · ' + mBeams1[1]) !== -1, 'details ' + (mBeams1 && mBeams1[1]));
+  var mCols1 = /Columns (\d+\/\d+)/.exec(detailsText1);
+  check('stage1: pipeline Columns count is the live status-details count', !!mCols1 && ed1.html.indexOf('Columns — live · ' + mCols1[1]) !== -1, 'details ' + (mCols1 && mCols1[1]));
   // Drawing-tool rail: the five Stitch tools + Wall + Pan, as
   // Material Symbols ligatures; the buttons do real things.
   ['near_me', 'crop_square', 'horizontal_rule', 'grid_on', 'straighten', 'fence', 'pan_tool'].forEach(function (ic) {
@@ -4149,7 +4184,7 @@ console.log('\n== Stage 3b (mobile workspace: bottom nav, back-link top bar, pho
   check('stage3b: phone panel is a fixed bottom sheet', styleText3b.indexOf('.a2s-wb-panel{display:none;position:fixed;left:0;right:0;bottom:0') !== -1);
   check('stage3b: phone modals are bottom sheets (88vh max)', styleText3b.indexOf('max-height:88vh') !== -1);
   check('stage3b: drawing tabs scroll horizontally', styleText3b.indexOf('.a2s-ws-tabs{flex:none;display:flex;gap:4px;overflow-x:auto') !== -1);
-  check('stage3b: 3D nav widget is hidden on the phone', styleText3b.indexOf('.a2s-navcube{display:none') !== -1);
+  check('stage3b: 3D nav widget is small on the phone, not hidden', styleText3b.indexOf('.a2s-navcube{display:none') === -1 && styleText3b.indexOf('.a2s-navcube-scene{width:32px;height:32px') !== -1);
   check('stage3b: worksheet is the fixed 100dvh flex column', styleText3b.indexOf('.a2s-wb{display:flex;flex-direction:column;height:100vh;height:100dvh') !== -1 && styleText3b.indexOf('.a2s-wb-body{flex:1;') !== -1);
 
   // --- Bottom nav on every project route (desktop render).
@@ -4238,19 +4273,24 @@ console.log('\n== Stage 3b (mobile workspace: bottom nav, back-link top bar, pho
   closeTopSheet();
 
   // --- 390px: tabs as a scrollable strip, in sync with the storeys.
-  // wsTabs persist across the suite (the Stage 2 flows leave a
-  // frame tab open), so close down to one tab first — the sequence
-  // below is hermetic from there.
+  // wsTabs persist across the suite, so make the sequence hermetic
+  // from any leftover state: open Ground Plan first, then close
+  // every other tab (all background closes from there).
   var edTab3b = renderNav3b('app/project/:id/editor', 'p-stageF-flag');
-  for (var ti3b = 0; ti3b < 6; ti3b++) {
+  var g03b = edTab3b.root.querySelector('[data-floor="0"]');
+  if (g03b) g03b.click();
+  for (var ti3b = 0; ti3b < 8; ti3b++) {
     var keys3b = edTab3b.root.querySelectorAll('[data-ws-tab]');
     if (keys3b.length <= 1) break;
-    var lastKey3b = keys3b[keys3b.length - 1].getAttribute('data-ws-tab');
-    var x3b = edTab3b.root.querySelector('[data-ws-tab-close="' + lastKey3b + '"]');
-    if (!x3b) break;
-    x3b.click();
+    var closeMe3b = null;
+    for (var kj3b = 0; kj3b < keys3b.length; kj3b++) {
+      var kk3b = keys3b[kj3b].getAttribute('data-ws-tab');
+      if (kk3b !== 'plan:0') { closeMe3b = edTab3b.root.querySelector('[data-ws-tab-close="' + kk3b + '"]'); break; }
+    }
+    if (!closeMe3b) break;
+    closeMe3b.click();
   }
-  check('stage3b: tabs start from a single open tab', edTab3b.root.querySelectorAll('[data-ws-tab]').length === 1);
+  check('stage3b: tabs start from a single open tab', edTab3b.root.querySelectorAll('[data-ws-tab]').length === 1 && !!edTab3b.root.querySelector('[data-ws-tab="plan:0"]'));
   edTab3b.root.querySelector('[data-floor="1"]').click();
   check('stage3b: tapping the 2nd storey opens its tab and makes it active', (edTab3b.root.querySelector('[data-ws-tab="plan:1"]') || { getAttribute: function () { return ''; } }).getAttribute('aria-selected') === 'true');
   check('stage3b: two tabs are open (plan:0 + plan:1)', !!edTab3b.root.querySelector('[data-ws-tab="plan:0"]') && !!edTab3b.root.querySelector('[data-ws-tab="plan:1"]'));
@@ -4286,9 +4326,9 @@ console.log('\n== Stage 3b (mobile workspace: bottom nav, back-link top bar, pho
   runCommand3b(edCmd3b.root, 'loads');
   check('stage3b: the loads command switches to the Loads stage', edCmd3b.navs.some(function (r) { return r.indexOf('/loads') !== -1; }), edCmd3b.navs.join(' | '));
 
-  // --- 390px: 3D widget hidden; worksheet holds only the drawing.
+  // --- 390px: 3D widget small; worksheet holds only the drawing.
   var frP3b = firstLoad3b('app/project/:id/frame', 'p-stageF-flag');
-  check('stage3b: the 3D nav widget is not rendered usable on the phone (CSS hides it)', !!frP3b.root.querySelector('[data-navcube]') && styleText3b.indexOf('.a2s-navcube{display:none') !== -1);
+  check('stage3b: the 3D nav widget is small on the phone (CSS shrinks it, never hides it)', !!frP3b.root.querySelector('[data-navcube]') && styleText3b.indexOf('.a2s-navcube-scene{width:32px;height:32px') !== -1);
   var edWs3b = firstLoad3b('app/project/:id/editor', 'p-stageF-flag');
   check('stage3b: the worksheet holds only the drawing (no buttons on the sheet)', edWs3b.root.querySelectorAll('.a2s-ws-sheet .a2s-btn').length === 0);
   delete globalThis.innerWidth;
@@ -4306,6 +4346,208 @@ console.log('\n== Stage 3b (mobile workspace: bottom nav, back-link top bar, pho
   var ribEnd3b = edEnd3b.root.querySelector('.a2s-ribbon');
   if (ribEnd3b && ribEnd3b.className.indexOf('a2s-ribbon-collapsed') === -1) edEnd3b.root.querySelector('[data-wb-ribbon-toggle]').click();
   key3b('Escape');
+}
+
+console.log('\n== Stage 3c (Frame audit + navigation: cube drag, Details, back bar, ribbon never navigates) ==');
+{
+  function renderNav3c(route, id) {
+    const root = fakeRoot();
+    const navs = [];
+    const toasts = [];
+    const ctx = { params: { id: id }, navigate: (r) => { navs.push(r); }, toast: (m) => { toasts.push(m); } };
+    A2S.routes[route](root, ctx);
+    return { root: root, html: root.innerHTML, ctx: ctx, navs: navs, toasts: toasts };
+  }
+  function key3c(key, opts) {
+    var ev = { key: key, target: bodyEl };
+    if (opts) { if (opts.ctrlKey) ev.ctrlKey = true; if (opts.shiftKey) ev.shiftKey = true; if (opts.target) ev.target = opts.target; }
+    (globalThis.document._listeners.keydown || []).slice().forEach(function (fn) { fn(ev); });
+  }
+  function fireEvent3c(el, type, ev) {
+    ev = ev || {};
+    ev.currentTarget = el; ev.target = ev.target || el;
+    if (!ev.preventDefault) ev.preventDefault = function () { ev._prevented = true; };
+    if (!ev.stopPropagation) ev.stopPropagation = function () { ev._stopped = true; };
+    (el._listeners[type] || []).slice().forEach(function (fn) { fn(ev); });
+    return ev;
+  }
+  function elText3c(root, sel) { var el = root.querySelector(sel); return el ? (el.textContent || '') : ''; }
+  function descIcons3c(el) { return el ? el.querySelectorAll('.material-symbols-outlined').length : 0; }
+  function firstLoad3c(route, id) { key3c('Escape'); return renderNav3c(route, id); }
+  function toolsHTML3c(root) { var t = root.querySelector('[data-wb-tools]'); return t ? (t.innerHTML || '') : ''; }
+  function planDraws3c(root) { var p = root.querySelector('[data-plan]'); return p ? ((p.innerHTML || '').indexOf('pv-col') !== -1) : false; }
+
+  var styleText3c = '';
+  (headEl.children || []).forEach(function (c) { if (c.tagName === 'STYLE') styleText3c += c.textContent || ''; });
+
+  // --- CSS: Details toggle, back bar, frame controls, cube label, status rows, ribbon tabs.
+  check('stage3c: materials + pipeline hide behind the Details toggle (CSS)', styleText3c.indexOf('.a2s-ribbon:not(.a2s-ribbon-details) .a2s-ribbon-settings{display:none}') !== -1 && styleText3c.indexOf('.a2s-ribbon:not(.a2s-ribbon-details) .a2s-pipeline{display:none}') !== -1);
+  check('stage3c: back bar is a compact flex row (CSS)', styleText3c.indexOf('.a2s-wb-back{display:flex') !== -1);
+  check('stage3c: frame controls cluster is a compact corner toolbar (CSS)', styleText3c.indexOf('.a2s-frame-controls{position:absolute;left:12px;bottom:12px') !== -1);
+  check('stage3c: cube label shows on hover/tap only, never stuck (CSS)', styleText3c.indexOf('.a2s-navcube-label{display:none') !== -1 && styleText3c.indexOf('.a2s-navcube:hover .a2s-navcube-label{display:block}') !== -1);
+  check('stage3c: status details are labelled rows (CSS)', styleText3c.indexOf('.a2s-status-row{display:flex') !== -1);
+  check('stage3c: ribbon tabs scroll horizontally (CSS)', styleText3c.indexOf('.a2s-ribbon-tabs{display:flex;gap:2px;overflow-x:auto') !== -1);
+
+  // --- Ribbon tabs carry an icon each (Frame audit #2: no tall text-only tabs).
+  var edIco3c = firstLoad3c('app/project/:id/editor', 'p-stageF-flag');
+  var tabs3c = edIco3c.root.querySelectorAll('[data-wb-tab]');
+  check('stage3c: all six ribbon tabs carry a Material Symbol icon', tabs3c.length === 6 && (function () { for (var i = 0; i < tabs3c.length; i++) if (descIcons3c(tabs3c[i]) < 1) return false; return true; })(), 'tabs ' + tabs3c.length);
+
+  // --- Navigation: EVERY ribbon category stays in the workspace.
+  // Clicking a category swaps only that category's tools in the
+  // ribbon area — no navigation, no sheet, the worksheet stays
+  // put and the plan keeps drawing. (The owner's Design complaint:
+  // Design must show Design tools, never open the Analysis page.)
+  var edCat3c = firstLoad3c('app/project/:id/editor', 'p-stageF-flag');
+  var navsBeforeCat = edCat3c.navs.length;
+  var sheetsBeforeCat = openSheets().length;
+  var cats3c = [
+    { tab: 'Home', present: 'File', absent: 'BS 6399-1' },
+    { tab: 'Model', present: 'Drawing', absent: 'Documents' },
+    { tab: 'Loads', present: 'BS 6399-1', absent: 'Detailing' },
+    { tab: 'Design', present: 'Detailing', absent: 'BS 6399-1' },
+    { tab: 'View', present: 'Projection', absent: 'Documents' },
+    { tab: 'Export', present: 'Documents', absent: 'Projection' }
+  ];
+  cats3c.forEach(function (c) {
+    edCat3c.root.querySelector('[data-wb-tab="' + c.tab + '"]').click();
+    var th = toolsHTML3c(edCat3c.root);
+    check('stage3c: ' + c.tab + ' shows only its own tools (has ' + c.present + ', no ' + c.absent + ')', th.indexOf(c.present) !== -1 && th.indexOf(c.absent) === -1);
+    check('stage3c: ' + c.tab + ' does not navigate away', edCat3c.navs.length === navsBeforeCat, edCat3c.navs.join(' | '));
+    check('stage3c: ' + c.tab + ' does not cover the page (no sheet)', openSheets().length === sheetsBeforeCat);
+    check('stage3c: ' + c.tab + ' leaves the worksheet visible and drawing', !!edCat3c.root.querySelector('[data-plan]') && planDraws3c(edCat3c.root));
+  });
+  check('stage3c: the ribbon is open after the last category', (edCat3c.root.querySelector('.a2s-ribbon') || { className: '' }).className.indexOf('a2s-ribbon-collapsed') === -1);
+
+  // --- Details toggle: materials + pipeline behind one toggle.
+  var detBtn3c = edCat3c.root.querySelector('[data-wb-ribbon-details]');
+  check('stage3c: Details starts off (aria-pressed false, ribbon has no details class)', detBtn3c.getAttribute('aria-pressed') === 'false' && (edCat3c.root.querySelector('.a2s-ribbon') || { className: '' }).className.indexOf('a2s-ribbon-details') === -1);
+  detBtn3c.click();
+  check('stage3c: Details on shows the materials + pipeline (class on, pipeline in DOM)', detBtn3c.getAttribute('aria-pressed') === 'true' && (edCat3c.root.querySelector('.a2s-ribbon') || { className: '' }).className.indexOf('a2s-ribbon-details') !== -1 && !!edCat3c.root.querySelector('.a2s-pipeline'));
+  detBtn3c.click();
+  check('stage3c: Details off again hides them (aria-pressed false, class off)', detBtn3c.getAttribute('aria-pressed') === 'false' && (edCat3c.root.querySelector('.a2s-ribbon') || { className: '' }).className.indexOf('a2s-ribbon-details') === -1);
+
+  // --- Status bar is condensed; the metrics live in the Details sheet.
+  var edDet3c = firstLoad3c('app/project/:id/editor', 'p-stageF-flag');
+  var barStart = edDet3c.html.indexOf('data-wb-status');
+  var barEnd = edDet3c.html.indexOf('a2s-status-expand', barStart);
+  var barSlice3c = barStart === -1 || barEnd === -1 ? '' : edDet3c.html.slice(barStart, barEnd);
+  check('stage3c: the bar keeps the fail count + a Details button, not the metrics', barSlice3c.indexOf('FAIL') !== -1 && barSlice3c.indexOf('data-wb-status-details') !== -1 && barSlice3c.indexOf('Beams ') === -1 && barSlice3c.indexOf('Approach ') === -1, barSlice3c.slice(0, 120));
+  var sheetsBeforeDet = openSheets().length;
+  edDet3c.root.querySelector('[data-wb-status-details]').click();
+  check('stage3c: Details opens the status popover (one more sheet, titled)', openSheets().length === sheetsBeforeDet + 1 && sheetHTML().indexOf('Status details') !== -1);
+  check('stage3c: the popover carries the counts, approach, zoom and cursor', /Beams \d+\/\d+/.test(sheetHTML()) && sheetHTML().indexOf('Approach') !== -1 && sheetHTML().indexOf('Zoom') !== -1 && sheetHTML().indexOf('Cursor') !== -1);
+  closeTopSheet();
+  check('stage3c: closing the popover leaves only the earlier sheet', openSheets().length === sheetsBeforeDet);
+
+  // --- Back bar: every non-workspace view has a visible way back.
+  var bm3c = firstLoad3c('app/project/:id/beams', 'p-stageF-flag');
+  check('stage3c: the beams view has a back bar with a Back to Editor link', !!bm3c.root.querySelector('.a2s-wb-back') && !!(bm3c.root.querySelector('.a2s-wb-back') || { querySelector: function () { return null; } }).querySelector('[data-wb-nav-editor]'));
+  check('stage3c: the beams view has two Editor links (top bar + back bar)', bm3c.root.querySelectorAll('[data-wb-nav-editor]').length === 2, 'got ' + bm3c.root.querySelectorAll('[data-wb-nav-editor]').length);
+  check('stage3c: top nav has Dashboard / CAD Editor / Analysis / Detailing', bm3c.html.indexOf('Dashboard') !== -1 && bm3c.html.indexOf('CAD Editor') !== -1 && bm3c.html.indexOf('Analysis') !== -1 && bm3c.html.indexOf('Detailing') !== -1);
+  var edNoBack3c = firstLoad3c('app/project/:id/editor', 'p-stageF-flag');
+  check('stage3c: the editor itself has no back bar (one Editor link)', !edNoBack3c.root.querySelector('.a2s-wb-back') && edNoBack3c.root.querySelectorAll('[data-wb-nav-editor]').length === 1);
+  var frNoBack3c = firstLoad3c('app/project/:id/frame', 'p-stageF-flag');
+  check('stage3c: the frame view has no back bar (one Editor link)', !frNoBack3c.root.querySelector('.a2s-wb-back') && frNoBack3c.root.querySelectorAll('[data-wb-nav-editor]').length === 1);
+
+  // --- Back restores the exact workspace state: selection.
+  var edSel3c = firstLoad3c('app/project/:id/editor', 'p-stageF-flag');
+  edSel3c.root.querySelector('[data-wb-tree-pill]').click();
+  edSel3c.root.querySelector('[data-wb-member="beam:0:B17"]').click();
+  check('stage3c: a tree member tap goes to the Checks stage', edSel3c.navs.some(function (r) { return r.indexOf('/beams') !== -1; }), edSel3c.navs.join(' | '));
+  var bmSel3c = renderNav3c('app/project/:id/beams', 'p-stageF-flag');
+  (bmSel3c.root.querySelector('.a2s-wb-back') || { querySelector: function () { return null; } }).querySelector('[data-wb-nav-editor]').click();
+  check('stage3c: the back bar returns to the editor route', bmSel3c.navs.some(function (r) { return r.indexOf('/editor') !== -1; }), bmSel3c.navs.join(' | '));
+  var edBack3c = renderNav3c('app/project/:id/editor', 'p-stageF-flag');
+  check('stage3c: back restores the selection (panel shows Beam B17)', edBack3c.html.indexOf('Beam B17') !== -1 && !!edBack3c.root.querySelector('[data-edit="B17:depthMm"]'));
+  check('stage3c: back restores the storey tab (Ground Plan active)', (edBack3c.root.querySelector('[data-ws-tab="plan:0"]') || { getAttribute: function () { return ''; } }).getAttribute('aria-selected') === 'true');
+
+  // --- Back restores the exact workspace state: storey.
+  var edFl3c = firstLoad3c('app/project/:id/editor', 'p-stageF-flag');
+  edFl3c.root.querySelector('[data-floor="1"]').click();
+  check('stage3c: tapping the 2nd storey activates plan:1 at once', (edFl3c.root.querySelector('[data-ws-tab="plan:1"]') || { getAttribute: function () { return ''; } }).getAttribute('aria-selected') === 'true', 'tabs ' + edFl3c.root.querySelectorAll('[data-ws-tab]').map(function (t) { return t.getAttribute('data-ws-tab') + '=' + t.getAttribute('aria-selected'); }).join(', '));
+  var bmFl3c = renderNav3c('app/project/:id/beams', 'p-stageF-flag');
+  (bmFl3c.root.querySelector('.a2s-wb-back') || { querySelector: function () { return null; } }).querySelector('[data-wb-nav-editor]').click();
+  check('stage3c: back from beams after floor 1 returns to the editor', bmFl3c.navs.some(function (r) { return r.indexOf('/editor') !== -1; }), bmFl3c.navs.join(' | '));
+  var edFlBack3c = renderNav3c('app/project/:id/editor', 'p-stageF-flag');
+  check('stage3c: back restores the 2nd-floor tab (plan:1 active)', (edFlBack3c.root.querySelector('[data-ws-tab="plan:1"]') || { getAttribute: function () { return ''; } }).getAttribute('aria-selected') === 'true', 'tabs ' + edFlBack3c.root.querySelectorAll('[data-ws-tab]').map(function (t) { return t.getAttribute('data-ws-tab') + '=' + t.getAttribute('aria-selected'); }).join(', '));
+
+  // --- Frame first load (desktop): controls + hint + the model draws.
+  var fr3c = firstLoad3c('app/project/:id/frame', 'p-stageF-flag');
+  check('stage3c: Fit / Zoom +/− / readout / hint are present on first load', !!fr3c.root.querySelector('[data-frame-fit]') && !!fr3c.root.querySelector('[data-frame-zoom-in]') && !!fr3c.root.querySelector('[data-frame-zoom-out]') && elText3c(fr3c.root, '[data-frame-zoom]') === '100%' && fr3c.html.indexOf('Drag to orbit') !== -1, 'readout ' + elText3c(fr3c.root, '[data-frame-zoom]'));
+  var fSvg3c = fr3c.root.querySelector('[data-frame]').querySelector('svg');
+  check('stage3c: the frame draws on first load (columns in the SVG, no error)', !!fSvg3c && (fSvg3c.innerHTML || '').length > 10000 && (fSvg3c.innerHTML || '').indexOf('a2s-f3-col') !== -1 && !fr3c.root.querySelector('.a2s-error'), 'svg len ' + (fSvg3c ? (fSvg3c.innerHTML || '').length : 0));
+  check('stage3c: the frame opens all six tabs (every storey + frame + footings + roof)', fr3c.root.querySelectorAll('[data-ws-tab]').length === 6, 'got ' + fr3c.root.querySelectorAll('[data-ws-tab]').length);
+
+  // --- Zoom buttons + Fit (Frame audit #4).
+  fr3c.root.querySelector('[data-frame-zoom-in]').click();
+  check('stage3c: Zoom + shows 125%', elText3c(fr3c.root, '[data-frame-zoom]') === '125%', elText3c(fr3c.root, '[data-frame-zoom]'));
+  fr3c.root.querySelector('[data-frame-zoom-out]').click();
+  check('stage3c: Zoom − returns to 100%', elText3c(fr3c.root, '[data-frame-zoom]') === '100%', elText3c(fr3c.root, '[data-frame-zoom]'));
+  fr3c.root.querySelector('[data-frame-zoom-in]').click();
+  fr3c.root.querySelector('[data-frame-fit]').click();
+  check('stage3c: Fit returns to 100%', elText3c(fr3c.root, '[data-frame-zoom]') === '100%', elText3c(fr3c.root, '[data-frame-zoom]'));
+
+  // --- Iso re-fits (Frame audit #1): wheel zoom, then Iso restores 100%.
+  fireEvent3c(fSvg3c, 'wheel', { deltaY: -100 });
+  check('stage3c: wheel zoom shows 110% in the controls readout', elText3c(fr3c.root, '[data-frame-zoom]') === '110%', elText3c(fr3c.root, '[data-frame-zoom]'));
+  fr3c.root.querySelector('[data-navcube-face="iso"]').click();
+  check('stage3c: Iso re-fits (readout 100%, label Isometric)', elText3c(fr3c.root, '[data-frame-zoom]') === '100%' && elText3c(fr3c.root, '[data-navcube-label]') === 'Isometric');
+
+  // --- Cube drag (cube correction): the cube itself orbits, like Prota.
+  var cube3c = fr3c.root.querySelector('[data-navcube]');
+  var ctxEv3c = fireEvent3c(cube3c, 'contextmenu', {});
+  check('stage3c: right-click on the cube never opens the browser menu', !!ctxEv3c._prevented);
+  fireEvent3c(cube3c, 'pointerdown', { pointerType: 'mouse', button: 0, pointerId: 1, clientX: 100, clientY: 100 });
+  fireEvent3c(cube3c, 'pointermove', { pointerType: 'mouse', pointerId: 1, clientX: 150, clientY: 80 });
+  fireEvent3c(cube3c, 'pointerup', { pointerType: 'mouse', pointerId: 1, clientX: 150, clientY: 80 });
+  check('stage3c: left-drag on the cube orbits the model (cube turns with it)', elText3c(fr3c.root, '[data-navcube-label]') === 'Orbit' && (cube3c.style.transform || '').indexOf('rotateY(65deg)') !== -1 && (cube3c.style.transform || '').indexOf('rotateX(-41deg)') !== -1, 'transform ' + (cube3c.style.transform || '?'));
+  var supEv3c = fireEvent3c(cube3c, 'click', {});
+  check('stage3c: a click right after a cube drag is swallowed (no snap)', !!supEv3c._prevented && !!supEv3c._stopped);
+  fireEvent3c(cube3c, 'pointerdown', { pointerType: 'mouse', button: 2, pointerId: 2, clientX: 150, clientY: 80 });
+  fireEvent3c(cube3c, 'pointermove', { pointerType: 'mouse', pointerId: 2, clientX: 170, clientY: 90 });
+  fireEvent3c(cube3c, 'pointerup', { pointerType: 'mouse', pointerId: 2, clientX: 170, clientY: 90 });
+  check('stage3c: right-click-drag on the cube also orbits', (cube3c.style.transform || '').indexOf('rotateY(73deg)') !== -1, 'transform ' + (cube3c.style.transform || '?'));
+  var supEvR3c = fireEvent3c(cube3c, 'click', {});
+  check('stage3c: a click right after a right-drag is swallowed too', !!supEvR3c._prevented && !!supEvR3c._stopped);
+  fireEvent3c(cube3c, 'pointerdown', { pointerType: 'mouse', button: 0, pointerId: 3, clientX: 200, clientY: 200 });
+  fireEvent3c(cube3c, 'pointerup', { pointerType: 'mouse', pointerId: 3, clientX: 200, clientY: 200 });
+  var plainEv3c = fireEvent3c(cube3c, 'click', {});
+  check('stage3c: a plain click on the cube (no drag) is NOT swallowed', !plainEv3c._prevented && !plainEv3c._stopped);
+  fr3c.root.querySelector('[data-navcube-face="front"]').click();
+  check('stage3c: clicking a cube face still snaps (Front)', elText3c(fr3c.root, '[data-navcube-label]') === 'Front');
+  fr3c.root.querySelector('[data-navcube-face="iso"]').click();
+  check('stage3c: clicking Iso still snaps back (Isometric)', elText3c(fr3c.root, '[data-navcube-label]') === 'Isometric');
+
+  // --- 390px: small cube, controls, all tabs, condensed bar, back bar on beams.
+  globalThis.innerWidth = 390;
+  var frPh3c = renderNav3c('app/project/:id/frame', 'p-stageF-flag');
+  check('stage3c: at 390px the frame keeps its cube + controls + six tabs', !!frPh3c.root.querySelector('[data-navcube]') && !!frPh3c.root.querySelector('[data-frame-fit]') && !!frPh3c.root.querySelector('[data-frame-zoom-in]') && frPh3c.root.querySelectorAll('[data-ws-tab]').length === 6);
+  check('stage3c: at 390px the frame bar is condensed (no cursor span, no back bar) and the nav is there', !frPh3c.root.querySelector('[data-wb-cursor]') && !frPh3c.root.querySelector('.a2s-wb-back') && !!frPh3c.root.querySelector('[data-wb-mnav="editor"]'));
+  var bmPh3c = renderNav3c('app/project/:id/beams', 'p-stageF-flag');
+  check('stage3c: at 390px the beams view still has its back bar', !!bmPh3c.root.querySelector('.a2s-wb-back'));
+  delete globalThis.innerWidth;
+
+  // --- Cleanup: engineer role, no selection, one tab, ribbon closed.
+  key3c('Escape');
+  var edEnd3c = renderNav3c('app/project/:id/editor', 'p-stageF-flag');
+  var g03c = edEnd3c.root.querySelector('[data-floor="0"]');
+  if (g03c) g03c.click();
+  for (var ti3c = 0; ti3c < 8; ti3c++) {
+    var keys3c = edEnd3c.root.querySelectorAll('[data-ws-tab]');
+    if (keys3c.length <= 1) break;
+    var closeMe3c = null;
+    for (var kj3c = 0; kj3c < keys3c.length; kj3c++) {
+      var kk3c = keys3c[kj3c].getAttribute('data-ws-tab');
+      if (kk3c !== 'plan:0') { closeMe3c = edEnd3c.root.querySelector('[data-ws-tab-close="' + kk3c + '"]'); break; }
+    }
+    if (!closeMe3c) break;
+    closeMe3c.click();
+  }
+  var ribEnd3c = edEnd3c.root.querySelector('.a2s-ribbon');
+  if (ribEnd3c && ribEnd3c.className.indexOf('a2s-ribbon-collapsed') === -1) edEnd3c.root.querySelector('[data-wb-ribbon-toggle]').click();
+  check('stage3c: cleanup leaves one tab (plan:0)', edEnd3c.root.querySelectorAll('[data-ws-tab]').length === 1 && !!edEnd3c.root.querySelector('[data-ws-tab="plan:0"]'));
+  key3c('Escape');
 }
 
 // The export download above runs on a timer — wait for it before

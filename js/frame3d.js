@@ -498,23 +498,108 @@
     }
 
     /* ----- render ----- */
+    function mainClusterCols() {
+      // The main building = the largest beam-connected cluster of
+      // columns. Union-find over every column in the layouts: a
+      // beam joins its two end columns, and a column joins the
+      // column directly below it (same x,y, 0.15 m tolerance — the
+      // same tolerance the ghost logic uses). A stray wall 100 m
+      // away forms its own tiny cluster (its two end columns + the
+      // beam between them) and must not shrink the fit to ~10% of
+      // the canvas; the fit frames the building, not the stray.
+      // Returns { cols:Set of the main cluster's column objects,
+      // has(fi,x,y) } or null when there are no columns at all.
+      var cols = [];
+      state.layouts.forEach(function (lay, fi) {
+        (lay.columns || []).forEach(function (c) { cols.push({ col: c, fi: fi }); });
+      });
+      if (!cols.length) return null;
+      var parent = cols.map(function (_, i) { return i; });
+      function find(i) { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; }
+      function union(a, b) { var ra = find(a), rb = find(b); if (ra !== rb) parent[ra] = rb; }
+      function colAt(fi, x, y) {
+        for (var i = 0; i < cols.length; i++) {
+          if (cols[i].fi === fi && Math.hypot(cols[i].col.x - x, cols[i].col.y - y) <= 0.15) return i;
+        }
+        return -1;
+      }
+      state.layouts.forEach(function (lay, fi) {
+        (lay.beams || []).forEach(function (bm) {
+          var a = colAt(fi, bm.x1, bm.y1), b = colAt(fi, bm.x2, bm.y2);
+          if (a >= 0 && b >= 0) union(a, b);
+        });
+      });
+      for (var i = 0; i < cols.length; i++) {
+        if (cols[i].fi === 0) continue;
+        var below = colAt(cols[i].fi - 1, cols[i].col.x, cols[i].col.y);
+        if (below >= 0) union(i, below);
+      }
+      var groups = {};
+      cols.forEach(function (_, i) { var r = find(i); (groups[r] = groups[r] || []).push(i); });
+      var best = null;
+      Object.keys(groups).forEach(function (r) {
+        if (!best || groups[r].length > groups[best].length) best = r;
+      });
+      var set = new Set();
+      (groups[best] || []).forEach(function (i) { set.add(cols[i].col); });
+      return {
+        cols: set,
+        has: function (fi, x, y) {
+          for (var i = 0; i < cols.length; i++) {
+            if (cols[i].fi === fi && set.has(cols[i].col) &&
+                Math.hypot(cols[i].col.x - x, cols[i].col.y - y) <= 0.15) return true;
+          }
+          return false;
+        }
+      };
+    }
+
     function render() {
       var W = svg.clientWidth || (el.clientWidth || 800);
       var H = height;
       var data = collectFaces();
-      // Fit: project every 3D point, find bounds.
+      // Fit (31 Dec, Frame audit #1): fit to the structural members
+      // actually drawn — columns, beams and stairs — of the MAIN
+      // building cluster, not the wall corners and not the slab
+      // plate. Two outlier classes used to shrink the whole model
+      // to ~10% of the canvas: (a) a wall span wider than the
+      // members — and the slab plate spans the wall footprint, so
+      // it inherits the outlier — and (b) a stray wall far from the
+      // building, whose two end columns + beam form their own tiny
+      // cluster. The slab is excluded outright; columns and beams
+      // outside the largest beam-connected cluster are excluded
+      // too. The slab still draws at its true size — it may run
+      // past the fitted edge when the wall footprint is far wider
+      // than the frame, which is the truth of the model, and the
+      // user can zoom out. Stairs always count (they live at the
+      // stairwell, inside the building). The fit centres the model
+      // with 24px padding on every render, so load, Iso and tab
+      // switch all re-fit.
+      var cluster = mainClusterCols();
+      function fitFace(f) {
+        if (f.kind === 'slab') return false;
+        if (!cluster) return true;
+        if (f.kind === 'column') return !!(f.meta && f.meta.col && cluster.cols.has(f.meta.col));
+        if (f.kind === 'beam') {
+          var bm = f.meta && f.meta.beam;
+          if (!bm) return true;
+          return cluster.has(f.meta.floorIdx, bm.x1, bm.y1) || cluster.has(f.meta.floorIdx, bm.x2, bm.y2);
+        }
+        return true; // stairs and anything else: in the building
+      }
       var all = [];
-      var elevs = elevationsOf(state.project.storeys || []);
-      state.layouts.forEach(function (lay, fi) {
-        var floor = (state.project.storeys || [])[fi] || { level: fi, height: 3.0, walls: [] };
-        var elev = (elevs[fi] != null) ? elevs[fi] : fi * 3.0;
-        var h = floor.height || 3.0;
-        var b = floorBounds(floor);
-        [[b.minX, b.minY], [b.maxX, b.minY], [b.maxX, b.maxY], [b.minX, b.maxY]].forEach(function (p) {
-          all.push(project3(p[0], p[1], elev));
-          all.push(project3(p[0], p[1], elev + h));
-        });
+      data.faces.forEach(function (f) {
+        if (!fitFace(f)) return;
+        (f.pts3 || []).forEach(function (p) { all.push(project3(p[0], p[1], p[2])); });
       });
+      if (!all.length) {
+        // No member face survived the filter (or no columns at
+        // all): fall back to every non-slab face, then the default.
+        data.faces.forEach(function (f) {
+          if (f.kind === 'slab') return;
+          (f.pts3 || []).forEach(function (p) { all.push(project3(p[0], p[1], p[2])); });
+        });
+      }
       if (!all.length) all = [[0, 0], [10, -8]];
       var minX = Math.min.apply(null, all.map(function (p) { return p[0]; }));
       var maxX = Math.max.apply(null, all.map(function (p) { return p[0]; }));
@@ -827,6 +912,27 @@
       setSlabs: function (on) { state.showSlabs = !!on; render(); },
       setStairs: function (on) { state.showStairs = !!on; render(); },
       fit: function () { state.zoom = 1; state.mode = 'iso'; state.theta = 45; state.phi = 35; render(); },
+      // 3D navigation widget (31 Dec, cube correction): drag the
+      // cube itself to orbit — the same 0.4 / 0.3 factors as the
+      // canvas drag, so the cube turns under the hand exactly like
+      // the model does. Incremental deltas: the caller tracks the
+      // last pointer position and passes each move's delta.
+      orbit: function (dx, dy) {
+        state.mode = 'iso';
+        state.theta = (state.theta || 0) + (dx || 0) * 0.4;
+        state.phi = Math.max(5, Math.min(80, (state.phi == null ? 35 : state.phi) - (dy || 0) * 0.3));
+        render();
+      },
+      // Frame audit #1: the svg fills the worksheet — the route
+      // measures the worksheet body after layout and sets the
+      // height here (560 stays the fallback for direct renders).
+      setHeight: function (h) {
+        if (!isFinite(h) || h < 200) return;
+        height = Math.round(h);
+        svg.setAttribute('height', String(height));
+        svg.style.height = height + 'px';
+        render();
+      },
       zoomBy: function (f) { state.zoom = Math.max(0.25, Math.min(4, state.zoom * (f || 1))); render(); },
       zoomPct: function () { return Math.round(state.zoom * 100); },
       destroy: destroy
