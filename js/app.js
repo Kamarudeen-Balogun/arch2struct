@@ -247,6 +247,10 @@
     var isInternal = path === 'app' || path.indexOf('app/') === 0;
     document.body.classList.add('signed-in');
     document.body.classList.toggle('internal', isInternal);
+    // Stage 1 (Stitch shell): project pages carry their own top bar
+    // (wordmark + breadcrumb + nav + role toggle + Export) inside
+    // the workbench, so the site top bar and footer stay off them.
+    document.body.classList.toggle('project-page', path.indexOf('app/project/') === 0);
     if (signinLink) {
       signinLink.textContent = 'Dashboard';
       signinLink.setAttribute('href', '#/app');

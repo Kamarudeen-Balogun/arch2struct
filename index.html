@@ -5,12 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Arch2Struct — Turn an architectural plan into a structural layout</title>
 <meta name="description" content="Arch2Struct turns an architectural DXF or DWG plan into a structural design — columns, beams, analysis, design, detailing and a ProtaStructure-ready export.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600;700&family=Geist:wght@400;600&family=Space+Mono:wght@400;700&family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/main.css">
 </head>
 <body>
 <header class="topbar">
   <div class="topbar-inner">
-    <a class="logo" href="#/" aria-label="Arch2Struct home">Arch2Struct</a>
+    <a class="logo" href="#/" aria-label="Arch2Struct home"><span class="material-symbols-outlined" aria-hidden="true">architecture</span>Arch2Struct</a>
     <button id="nav-toggle" class="nav-toggle" type="button" aria-expanded="false" aria-controls="topnav" aria-label="Open menu">☰</button>
     <nav class="topnav" id="topnav" aria-label="Main navigation">
       <a href="#/" data-route="">Product</a>
@@ -21,14 +24,6 @@
     </nav>
   </div>
 </header>
-
-<aside class="sidebar" id="sidebar" aria-label="App navigation">
-  <nav class="sidebar-nav">
-    <a href="#/app" data-route="app">Dashboard</a>
-    <a href="#/app/new" data-route="app/new">New project</a>
-    <a href="#/app/settings" data-route="app/settings">Settings</a>
-  </nav>
-</aside>
 
 <main id="view" tabindex="-1" aria-live="polite"></main>
 

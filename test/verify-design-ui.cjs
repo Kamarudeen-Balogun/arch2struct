@@ -1338,13 +1338,13 @@ console.log('\n== Frame view (Issue 3: Top, wireframe, fit, failing red) ==');
   const wfNone = (wf.svg.innerHTML.match(/fill="none"/g) || []).length;
   check('frame: Wireframe draws every face as an outline', wfNone === wfBox.total && wfBox.total > 0, 'got ' + wfNone + ' of ' + wfBox.total + ' unfilled');
   check('frame: Wireframe shows more faces than iso (no back-face culling)', wfBox.total > 717, 'got ' + wfBox.total);
-  // Failing members draw red (#DC2626) in the frame.
+  // Failing members draw vermilion (#93000B) in the frame (Stage 1).
   const fail = renderFrame390({ failBeamIds: ['0:B17', 'B17'], failColumnIds: ['0:C5'] });
-  check('frame: failing beam draws red', (fail.svg.innerHTML.match(/fill="#DC2626"/g) || []).length > 0);
+  check('frame: failing beam draws vermilion', (fail.svg.innerHTML.match(/fill="#93000B"/g) || []).length > 0);
   const legendEl = fail.host.children.find(function (c) { return (c.className || '').indexOf('a2s-legend') !== -1; });
   // The stub keeps legend text in child text nodes, not innerHTML.
   const legendText = legendEl ? legendEl.querySelectorAll('span').map(function (s) { return (s.children || []).map(function (c) { return c.textContent || ''; }).join(''); }).join(' ') : '';
-  check('frame: legend names the red failing members', legendText.indexOf('Failing member') !== -1, 'got ' + legendText.slice(0, 160));
+  check('frame: legend names the failing members', legendText.indexOf('Failing member') !== -1, 'got ' + legendText.slice(0, 160));
   // Click-to-select still works (iso and Top): a tap selects the
   // column, the inspector names it, and the frame re-renders with
   // the amber selected outline.
@@ -1363,7 +1363,7 @@ console.log('\n== Frame view (Issue 3: Top, wireframe, fit, failing red) ==');
   const inspectorEl = iso.host.children.find(function (c) { return (c.className || '').indexOf('a2s-inspector') !== -1; });
   check('frame: tap selects a column in Top view', !!selId && !!inspectorEl && inspectorEl.innerHTML.indexOf('Column ' + selId) !== -1, 'got ' + selId);
   check('frame: selected column gets the amber outline', iso.svg.innerHTML.indexOf('stroke="#F59E0B"') !== -1);
-  // The frame route wires the design run's failing members in red.
+  // The frame route wires the design run's failing members in vermilion.
   const fr = renderRoute('app/project/:id/frame', 'p-filt');
   check('frame route: renders without throwing', fr.length > 1000);
   check('frame route: Top/Wireframe hint present', fr.indexOf('Top shows the whole layout') !== -1 && fr.indexOf('Wireframe shows every member') !== -1);
@@ -2529,10 +2529,12 @@ console.log('\n== Stage E coverage (audit trail, Engineer/Checker role toggle) =
     ptr(pv2Svg, 'pointermove', panStart.x + 50, panStart.y);
     check('stageF: panning moves the view and the rulers follow', pv2Svg._a2sPlan.tx !== panStart.x && pv2Svg.querySelector('.pv-rulers').innerHTML !== rulersBefore);
     ptr(pv2Svg, 'pointerup', panStart.x + 50, panStart.y);
-    pv2.setLightPaper(true);
-    check('stageF: light paper switches the plan canvas', (pv2Svg.getAttribute('class') || '').indexOf('a2s-plan-light') !== -1);
-    pv2.setLightPaper(false);
-    check('stageF: light paper switches back off', (pv2Svg.getAttribute('class') || '').indexOf('a2s-plan-light') === -1);
+    // Stage 1 — the canvas is always light drafting paper now:
+    // white background, dashed #E4BEB9 grid, cobalt beams, no
+    // light-paper switch anywhere (option + handle both removed).
+    check('stage1: plan canvas is light paper by default (no switch)', (pv2Svg.getAttribute('class') || '') === 'a2s-plan-svg' && typeof pv2.setLightPaper === 'undefined');
+    check('stage1: plan grid is dashed #E4BEB9', pv2Svg.innerHTML.indexOf('stroke="#E4BEB9"') !== -1 && pv2Svg.innerHTML.indexOf('stroke-dasharray="0.12 0.12"') !== -1);
+    check('stage1: plan beams draw cobalt #00497F', pvSvg.innerHTML.indexOf('#00497F') !== -1);
 
     // --- mode banner: one line per mode, on every project route.
     var bannersF = { editor: 'Model', loads: 'Loads', beams: 'Design', frame: 'Analysis', detailing: 'Detailing', issue: 'Check', export: 'Export' };
@@ -2629,18 +2631,16 @@ console.log('\n== Stage E coverage (audit trail, Engineer/Checker role toggle) =
       }
     }
 
-    // --- light drafting paper: ribbon View tab, plan + frame.
+    // --- Stage 1: the light-paper toggle is gone — the whole site
+    // is light drafting paper. No paper-light tool, no paper span,
+    // and both canvases render white by default.
     var edL = renderNavF('app/project/:id/editor', 'p-stageF-flag');
     edL.root.querySelector('[data-wb-tab="View"]').click();
-    check('stageF: View tab offers Light drafting paper', !!edL.root.querySelector('[data-wb-act="paper-light"]'));
-    edL.root.querySelector('[data-wb-act="paper-light"]').click();
-    check('stageF: light paper switches the plan canvas only', (planSvgF(edL.root).getAttribute('class') || '').indexOf('a2s-plan-light') !== -1 && (edL.root.querySelector('[data-wb-paper]') || {}).textContent === 'Paper: Light');
+    check('stage1: no Light drafting paper toggle in the ribbon', !edL.root.querySelector('[data-wb-act="paper-light"]') && !edL.root.querySelector('[data-wb-paper]'));
+    check('stage1: plan canvas is white by default', (planSvgF(edL.root).getAttribute('class') || '') === 'a2s-plan-svg');
     var frL = renderNavF('app/project/:id/frame', 'p-stageF-flag');
     var frSvg = frL.root.querySelector('.a2s-frame-svg');
-    check('stageF: light paper carries to the frame canvas', !!frSvg && (frSvg.getAttribute('class') || '').indexOf('a2s-frame-light') !== -1);
-    frL.root.querySelector('[data-wb-tab="View"]').click();
-    frL.root.querySelector('[data-wb-act="paper-light"]').click();
-    check('stageF: light paper switches back off', (planSvgF(renderNavF('app/project/:id/editor', 'p-stageF-flag').root).getAttribute('class') || '').indexOf('a2s-plan-light') === -1);
+    check('stage1: frame canvas is white by default', !!frSvg && (frSvg.getAttribute('class') || '') === 'a2s-frame-svg');
 
     // --- hand-placed column: tap to place on a free wall point.
     var ed2 = renderNavF('app/project/:id/editor', 'p-stageF-flag');
@@ -2693,7 +2693,7 @@ console.log('\n== Stage E coverage (audit trail, Engineer/Checker role toggle) =
     // --- 390px: the canvas patterns fit a phone width (CSS + renders).
     var styleTextF = '';
     (headEl.children || []).forEach(function (c) { if (c.tagName === 'STYLE') styleTextF += c.textContent || ''; });
-    check('stageF: mode banner is a slim strip (phone-friendly)', styleTextF.indexOf('.a2s-mode-banner{flex:none;background:#EFF6FF') !== -1);
+    check('stageF: mode banner is a slim strip (phone-friendly)', styleTextF.indexOf('.a2s-mode-banner{flex:none;background:#F4ECE8') !== -1);
     check('stageF: draw-tool buttons are 44px tap targets', styleTextF.indexOf('.a2s-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px') !== -1);
     check('stageF: plan toolbar wraps its layer toggles', styleTextF.indexOf('.a2s-plan-toolbar{display:flex;flex-wrap:wrap') !== -1);
     check('stageF: status bar wraps (keys hint never forces horizontal overflow)', styleTextF.indexOf('.a2s-wb-status{flex:none;display:flex;flex-wrap:wrap') !== -1);
@@ -2737,6 +2737,12 @@ console.log('\n== Stage E coverage (audit trail, Engineer/Checker role toggle) =
 
     // Deferred: the 60 ms placement timers land before the tally.
     globalThis.__stageFCheck = function () {
+      // Stage H: a selection made on another page travels into the
+      // Editor's panel on a direct open, so the B12 beam left
+      // selected above would show the Beam panel instead of the
+      // floor summary. Clear it first — the count check below is
+      // about the summary, not the selection behaviour.
+      keyF('Escape');
       var p = A2S.store.getProject('p-stageF-flag');
       var added = (p.overrides && p.overrides.addedColumns && p.overrides.addedColumns[0]) || [];
       check('stageF: hand-placed column is stored in the model (engineer-placed)', added.length === 1 && added[0].placedBy === 'B. K. Ayomide' && typeof added[0].placedAt === 'string', JSON.stringify(added));
@@ -3258,6 +3264,103 @@ console.log('\n== Stage G coverage (page patterns: import steps + report, load-p
     }
     ['p-stageG-flag', 'p-stageG-trial', 'p-stageG-apply', 'p-stageG-export', 'p-stageG-check-t', 'p-stageG-check-m', 'p-stageG-storey'].forEach(function (id) { A2S.store.deleteProject(id); });
   };
+}
+
+console.log('\n== Stage 1 (Stitch shell: tokens, top bar, ribbon, pipeline, rail) ==');
+{
+  function renderNav1(route, id) {
+    const root = fakeRoot();
+    const navs = [];
+    const toasts = [];
+    const ctx = { params: { id: id }, navigate: (r) => { navs.push(r); }, toast: (m) => { toasts.push(m); } };
+    A2S.routes[route](root, ctx);
+    return { root: root, html: root.innerHTML, ctx: ctx, navs: navs, toasts: toasts };
+  }
+  var styleText1 = '';
+  (headEl.children || []).forEach(function (c) { if (c.tagName === 'STYLE') styleText1 += c.textContent || ''; });
+
+  // Tokens: the exact Stitch palette + fonts live in the injected
+  // workbench CSS (the harness never loads main.css / Google Fonts).
+  ['#93000B', '#FFF8F5', '#FAF2EE', '#E4BEB9', '#00497F', '#15803D', '#BA1A1A', '#FFDAD6', '#DCFCE7', '#FEF3C7'].forEach(function (tok) {
+    check('stage1: token ' + tok + ' is in the shell CSS', styleText1.indexOf(tok) !== -1);
+  });
+  ['Space Grotesk', 'Space Mono', 'Geist'].forEach(function (f) {
+    check('stage1: font ' + f + ' is in the shell CSS', styleText1.indexOf(f) !== -1);
+  });
+  // No dark workbench chrome left: the ribbon, status bar and
+  // primary buttons are the Stitch light values, and no rule still
+  // paints the ribbon navy.
+  check('stage1: ribbon is light (#FAF2EE), not navy', styleText1.indexOf('.a2s-ribbon{background:#FAF2EE') !== -1 && styleText1.indexOf('.a2s-ribbon{background:#0F172A') === -1);
+  check('stage1: status bar is light (#FFFFFF), not navy', styleText1.indexOf('background:#FFFFFF;color:#5B403D;font-family:"Space Mono"') !== -1);
+  check('stage1: primary buttons are vermilion #93000B', styleText1.indexOf('.a2s-btn-primary{background:#93000B') !== -1);
+  check('stage1: zero drop shadows on the shell', styleText1.indexOf('box-shadow:0 4px 16px') === -1 && styleText1.indexOf('box-shadow:0 -4px 24px') === -1);
+  check('stage1: rail buttons are 40px', styleText1.indexOf('.a2s-tool-btn{width:40px;height:40px') !== -1);
+  check('stage1: top bar wraps on a phone', styleText1.indexOf('@media(max-width:900px){.a2s-topbar{flex-wrap:wrap') !== -1);
+
+  // The flagship fixture still exists here (Stage F's deferred
+  // check deletes it only at the tally): the top bar, ribbon line,
+  // pipeline strip, rail and panel head render on it.
+  var ed1 = renderNav1('app/project/:id/editor', 'p-stageF-flag');
+  check('stage1: top bar renders (wordmark + architecture icon)', ed1.html.indexOf('a2s-topbar') !== -1 && ed1.html.indexOf('architecture') !== -1 && ed1.html.indexOf('Arch2Struct') !== -1);
+  check('stage1: breadcrumb names the real project + BS 8110 + real extents', ed1.html.indexOf('2-Storey Apartment Block with Ground-Floor Parking') !== -1 && ed1.html.indexOf('BS 8110') !== -1 && /[0-9.]+ m × [0-9.]+ m/.test(ed1.html));
+  check('stage1: top bar nav has Dashboard / CAD Editor / Analysis / Detailing', ['Dashboard', 'CAD Editor', 'Analysis', 'Detailing'].every(function (t) { return ed1.html.indexOf('>' + t + '<') !== -1; }));
+  check('stage1: top bar has the role toggle + red Export button', ed1.root.querySelectorAll('[data-wb-role]').length === 2 && ed1.html.indexOf('file_export') !== -1 && ed1.html.indexOf('/export') !== -1);
+  check('stage1: ribbon carries the real settings line', ed1.html.indexOf('a2s-ribbon-settings') !== -1 && ed1.html.indexOf('C30') !== -1 && ed1.html.indexOf('BS 8110 Table 3.3') !== -1);
+  check('stage1: ribbon settings line is not hardcoded Stitch copy', ed1.html.indexOf('cover 25 mm (Mild, BS 8110 Table 3.3)') !== -1);
+  // Pipeline strip: all 10 steps, with the LIVE pass counts — the
+  // strip's Beams count is the same figure the status bar shows
+  // on the same render (one run, never a second number).
+  var statusSlice1 = ed1.html.slice(ed1.html.indexOf('data-wb-status'));
+  var mBeams1 = /Beams (\d+\/\d+)/.exec(statusSlice1);
+  check('stage1: pipeline strip renders all 10 steps', ed1.html.indexOf('a2s-pipeline') !== -1 && ['Loads', 'Beams', 'Columns', 'Slabs', 'Footings', 'Lateral', 'Stairs', 'Roof', 'Detailing', 'Report'].every(function (t) { return ed1.html.indexOf(t + ' — live') !== -1; }));
+  check('stage1: pipeline Beams count is the live status-bar count', !!mBeams1 && ed1.html.indexOf('Beams — live · ' + mBeams1[1]) !== -1, 'status ' + (mBeams1 && mBeams1[1]));
+  var mCols1 = /Columns (\d+\/\d+)/.exec(statusSlice1);
+  check('stage1: pipeline Columns count is the live status-bar count', !!mCols1 && ed1.html.indexOf('Columns — live · ' + mCols1[1]) !== -1, 'status ' + (mCols1 && mCols1[1]));
+  // Drawing-tool rail: the five Stitch tools + Wall + Pan, as
+  // Material Symbols ligatures; the buttons do real things.
+  ['near_me', 'crop_square', 'horizontal_rule', 'grid_on', 'straighten', 'fence', 'pan_tool'].forEach(function (ic) {
+    check('stage1: rail has the ' + ic + ' tool', ed1.html.indexOf('>' + ic + '<') !== -1);
+  });
+  check('stage1: exactly one rail tool is pressed (the active tool)', ['select-tool', 'add-col', 'goto-beams', 'goto-slabs', 'measure-tool', 'draw-wall', 'pan-tool'].filter(function (a) { var b = ed1.root.querySelector('[data-act="' + a + '"]'); return b && b.getAttribute('aria-pressed') === 'true'; }).length === 1);
+  ed1.root.querySelector('[data-act="select-tool"]').click();
+  check('stage1: rail Select becomes the pressed tool on click', ed1.root.querySelector('[data-act="select-tool"]').getAttribute('aria-pressed') === 'true');
+  ed1.root.querySelector('[data-act="goto-beams"]').click();
+  check('stage1: rail Draw Beam navigates to Beams', ed1.navs.some(function (r) { return r.indexOf('/beams') !== -1; }));
+  var measBtn = ed1.root.querySelector('[data-act="measure-tool"]');
+  var measBefore = measBtn ? measBtn.getAttribute('aria-pressed') : null;
+  if (measBtn) measBtn.click();
+  check('stage1: rail Measure toggles the Dimensions layer', measBtn && measBtn.getAttribute('aria-pressed') !== measBefore, 'was ' + measBefore);
+  // Panel head + no sign-in anywhere in the shell.
+  check('stage1: properties panel head reads PROPERTIES · CONDITIONS', ed1.html.indexOf('Properties · Conditions') !== -1);
+  check('stage1: no sign-in in the workbench shell', ed1.html.indexOf('Sign in') === -1 && ed1.html.indexOf('password') === -1);
+  // The shell is the same on every workbench page: Analysis,
+  // Detailing, Report, Export, Issue, Audit.
+  ['loads', 'beams', 'detailing', 'report', 'export', 'issue', 'audit'].forEach(function (r) {
+    var rr = renderNav1('app/project/:id/' + r, 'p-stageF-flag');
+    check('stage1: shell (top bar + pipeline + panel head) on ' + r, rr.html.indexOf('a2s-topbar') !== -1 && rr.html.indexOf('a2s-pipeline') !== -1 && rr.html.indexOf('Properties · Conditions') !== -1);
+  });
+  // Every sample renders the Stitch shell at the editor.
+  A2S.data.EXAMPLES.forEach(function (sample, i) {
+    if (i === 0) return;
+    const c = JSON.parse(JSON.stringify(sample));
+    c.id = 'p-stage1-' + i; delete c.builtin;
+    const n = c.storeys.length;
+    const st = A2S.analysis.defaultSettings(n);
+    st.floorUses = c.storeys.map(function () { return 'dwelling'; });
+    st.stairUse = 'shared-stair';
+    st.roof = { deadBuildUp: 4.6, access: false };
+    c.analysis = { settings: st };
+    A2S.store.saveProject(c);
+    const se = renderNav1('app/project/:id/editor', c.id);
+    check('stage1: sample ' + sample.name + ' renders the Stitch shell', se.html.indexOf('a2s-topbar') !== -1 && se.html.indexOf('a2s-pipeline') !== -1 && se.html.indexOf('a2s-tool-rail') !== -1 && se.html.indexOf('/ ' + sample.name + ' · BS 8110') !== -1);
+    A2S.store.deleteProject(c.id);
+  });
+  // Dashboard (no workbench shell there) still reaches Settings
+  // now the sidebar is gone, and the wizard still renders.
+  var dash1 = renderNav1('app', 'x');
+  check('stage1: dashboard reaches Settings without the sidebar', dash1.html.indexOf('#/app/settings') !== -1);
+  var wiz1 = renderNav1('app/new', 'x');
+  check('stage1: new-project wizard renders', wiz1.html.length > 1000 && wiz1.html.indexOf('New project') !== -1);
 }
 
 // The export download above runs on a timer — wait for it before

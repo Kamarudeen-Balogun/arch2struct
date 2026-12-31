@@ -31,7 +31,7 @@
  *   iso: 744 polygons (columns + beams + slabs + stairs + ghosts),
  *     74 column hit lines (22 + 26 + 26), stair-top fill #93C5FD and
  *     slab-top fill #E5E7EB present, column navy #0F172A present,
- *     beam grey #475569 present. NOTE: the old (offline-band) geometry
+ *     beam cobalt #00497F present (Stage 1: beams are cobalt, not grey). NOTE: the old (offline-band) geometry
  *     rendered 711 iso / 237 front / 237 side; the live-path geometry
  *     renders 714 / 238 / 238 — same columns, beams, stairs and slabs,
  *     only which column faces are coplanar/hidden shifts by 0.01–0.03 m
@@ -220,7 +220,7 @@ function renderPreset(project, layouts, preset) {
   check((iso.byFill['#93C5FD'] || 0) > 0, 'iso: stair flights draw (stair-top fill #93C5FD present, ' + (iso.byFill['#93C5FD'] || 0) + ')');
   check((iso.byFill['#E5E7EB'] || 0) === 12, 'iso: four slab-top strips per floor around the stairwell opening (fill #E5E7EB x12, got ' + (iso.byFill['#E5E7EB'] || 0) + ')');
   check((iso.byFill['#0F172A'] || 0) > 0, 'iso: columns draw (navy fill #0F172A present, ' + (iso.byFill['#0F172A'] || 0) + ')');
-  check((iso.byFill['#475569'] || 0) > 0, 'iso: beams draw (grey fill #475569 present, ' + (iso.byFill['#475569'] || 0) + ')');
+  check((iso.byFill['#00497F'] || 0) > 0, 'iso: beams draw (cobalt fill #00497F present, ' + (iso.byFill['#00497F'] || 0) + ')');
 
   const front = renderPreset(project, layouts, 'front');
   console.log('  front: ' + front.total + ' polygons, ' + front.degen + ' degenerate, bbox ' + JSON.stringify(front.bbox));
@@ -229,7 +229,7 @@ function renderPreset(project, layouts, preset) {
   check(front.bboxW > 400 && front.bboxH > 100,
     'front: frame spans the canvas (bbox ' + Math.round(front.bboxW) + ' x ' + Math.round(front.bboxH) + ' px)');
   check((front.byFill['#0F172A'] || 0) > 0, 'front: columns draw (navy present)');
-  check((front.byFill['#475569'] || 0) > 0, 'front: beams draw (grey present)');
+  check((front.byFill['#00497F'] || 0) > 0, 'front: beams draw (cobalt present)');
   check(!front.byFill['#93C5FD'] && !front.byFill['#E5E7EB'],
     'front: no top faces (no stair-top / slab-top fills)');
 
@@ -240,7 +240,7 @@ function renderPreset(project, layouts, preset) {
   check(side.bboxW > 400 && side.bboxH > 400,
     'side: frame spans the canvas (bbox ' + Math.round(side.bboxW) + ' x ' + Math.round(side.bboxH) + ' px)');
   check((side.byFill['#0F172A'] || 0) > 0, 'side: columns draw (navy present)');
-  check((side.byFill['#475569'] || 0) > 0, 'side: beams draw (grey present)');
+  check((side.byFill['#00497F'] || 0) > 0, 'side: beams draw (cobalt present)');
 }
 
 /* --- bungalow (single storey, no stairs) ------------------------------- */
@@ -255,7 +255,7 @@ function renderPreset(project, layouts, preset) {
   eq(iso.degen, 0, 'bungalow iso: no degenerate polygon');
   check(iso.bboxW > 200 && iso.bboxH > 100, 'bungalow iso: frame spans a real area of the canvas');
   check((iso.byFill['#0F172A'] || 0) > 0, 'bungalow iso: columns draw');
-  check((iso.byFill['#475569'] || 0) > 0, 'bungalow iso: beams draw');
+  check((iso.byFill['#00497F'] || 0) > 0, 'bungalow iso: beams draw');
 }
 
 console.log('\n' + (failures.length === 0 ? 'ALL FRAME CHECKS PASSED' : failures.length + ' FRAME CHECK(S) FAILED:'));

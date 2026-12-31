@@ -94,6 +94,30 @@
     var n = i + 1, s = ['th', 'st', 'nd', 'rd'], v = n % 100;
     return n + (s[(v - 20) % 10] || s[v] || s[0]);
   }
+  // Stage 1 (Stitch top bar): the project's real plan extents (W × D,
+  // metres) from the ground floor's walls + room polygons + labels —
+  // the same extents the plan's Dimensions layer reports. Never a
+  // hardcoded size; null when the model has no measurable extent.
+  function wbProjectExtents(project) {
+    var f = ((project && project.storeys) || [])[0] || {};
+    var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    (f.walls || []).forEach(function (w) {
+      minX = Math.min(minX, w.x1, w.x2); maxX = Math.max(maxX, w.x1, w.x2);
+      minY = Math.min(minY, w.y1, w.y2); maxY = Math.max(maxY, w.y1, w.y2);
+    });
+    (f.rooms || []).forEach(function (r) {
+      (r.polygon || []).forEach(function (p) {
+        minX = Math.min(minX, p[0]); maxX = Math.max(maxX, p[0]);
+        minY = Math.min(minY, p[1]); maxY = Math.max(maxY, p[1]);
+      });
+      if (r.labelAt) {
+        minX = Math.min(minX, r.labelAt[0]); maxX = Math.max(maxX, r.labelAt[0]);
+        minY = Math.min(minY, r.labelAt[1]); maxY = Math.max(maxY, r.labelAt[1]);
+      }
+    });
+    if (!isFinite(minX) || !isFinite(maxX) || maxX <= minX || maxY <= minY) return null;
+    return { w: Math.round((maxX - minX) * 100) / 100, d: Math.round((maxY - minY) * 100) / 100 };
+  }
   // Per-floor state grows with the chosen floor count (storeys + 1 —
   // the ground floor is always included) — never a fixed-length array.
   // Call before any render that reads state.floors or state.reuse by
@@ -667,98 +691,98 @@
     s.id = 'a2s-views-style';
     s.textContent =
       '.a2s-wrap{max-width:1200px;margin:0 auto;padding:16px}' +
-      '.a2s-wrap h1{color:#0F172A;margin:8px 0 16px}' +
-      '.a2s-wrap h2{color:#0F172A;margin:20px 0 10px}' +
-      '.a2s-card{background:#fff;border:1px solid #E5E7EB;border-radius:12px;padding:16px;margin-bottom:16px}' +
+      '.a2s-wrap h1{font-family:"Space Grotesk","Geist",sans-serif;color:#1E1B19;margin:8px 0 16px}' +
+      '.a2s-wrap h2{font-family:"Space Grotesk","Geist",sans-serif;color:#1E1B19;margin:20px 0 10px}' +
+      '.a2s-card{background:#fff;border:1px solid #E4BEB9;border-radius:4px;padding:16px;margin-bottom:16px}' +
       '.a2s-grid{display:grid;grid-template-columns:1fr;gap:16px}' +
       '@media(min-width:900px){.a2s-editor-grid{grid-template-columns:1fr 340px;align-items:start}}' +
       '.a2s-project-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px}' +
-      '.a2s-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:8px 16px;border:1px solid #D1D5DB;border-radius:8px;background:#fff;color:#0F172A;font:inherit;cursor:pointer;text-decoration:none}' +
+      '.a2s-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:8px 16px;border:1px solid #E4BEB9;border-radius:4px;background:#fff;color:#1E1B19;font:inherit;cursor:pointer;text-decoration:none}' +
       '.a2s-btn:disabled{opacity:.55;cursor:default}' +
-      '.a2s-btn-primary{background:#2563EB;border-color:#2563EB;color:#fff}' +
-      '.a2s-btn-danger{background:#DC2626;border-color:#DC2626;color:#fff}' +
-      '.a2s-btn-dark{background:#0F172A;border-color:#0F172A;color:#fff}' +
+      '.a2s-btn-primary{background:#93000B;border-color:#93000B;color:#fff}' +
+      '.a2s-btn-danger{background:#BA1A1A;border-color:#BA1A1A;color:#fff}' +
+      '.a2s-btn-dark{background:#93000B;border-color:#93000B;color:#fff}' +
       '.a2s-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}' +
       '.a2s-storey-tabs{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:4px}' +
       '.a2s-storey-tabs .a2s-tab{flex:0 0 auto;white-space:nowrap}' +
-      '.a2s-tab{display:inline-flex;align-items:center;min-height:44px;padding:8px 14px;border:1px solid #D1D5DB;border-radius:8px;background:#fff;color:#0F172A;text-decoration:none}' +
-      '.a2s-tab[aria-current="page"]{background:#0F172A;color:#fff;border-color:#0F172A}' +
+      '.a2s-tab{display:inline-flex;align-items:center;min-height:44px;padding:8px 14px;border:1px solid #E4BEB9;border-radius:4px;background:#fff;color:#1E1B19;text-decoration:none}' +
+      '.a2s-tab[aria-current="page"]{background:#93000B;color:#fff;border-color:#93000B}' +
       '.a2s-badge{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700}' +
-      '.a2s-badge-Draft{background:#FEF3C7;color:#92400E}' +
-      '.a2s-badge-Reviewed{background:#DBEAFE;color:#1E40AF}' +
-      '.a2s-badge-Exported{background:#DCFCE7;color:#166534}' +
-      '.a2s-warn{background:#FFFBEB;border:1px solid #F59E0B;border-radius:8px;padding:10px 12px;color:#92400E;margin:8px 0}' +
-      '.a2s-info{background:#EFF6FF;border:1px solid #93C5FD;border-radius:8px;padding:10px 12px;color:#1E40AF;margin:8px 0}' +
-      '.a2s-error{background:#FEF2F2;border:1px solid #FCA5A5;border-radius:8px;padding:10px 12px;color:#991B1B;margin:8px 0}' +
+      '.a2s-badge-Draft{background:#FEF3C7;color:#B45309}' +
+      '.a2s-badge-Reviewed{background:#E6EEF5;color:#00497F}' +
+      '.a2s-badge-Exported{background:#DCFCE7;color:#15803D}' +
+      '.a2s-warn{background:#FEF3C7;border:1px solid #B45309;border-radius:4px;padding:10px 12px;color:#B45309;margin:8px 0}' +
+      '.a2s-info{background:#E6EEF5;border:1px solid #00497F;border-radius:4px;padding:10px 12px;color:#00497F;margin:8px 0}' +
+      '.a2s-error{background:#FFDAD6;border:1px solid #BA1A1A;border-radius:4px;padding:10px 12px;color:#BA1A1A;margin:8px 0}' +
       '.a2s-field{margin-bottom:12px}' +
-      '.a2s-field>label{display:block;font-weight:600;margin-bottom:4px;color:#0F172A}' +
-      '.a2s-field input,.a2s-field select{width:100%;min-height:44px;padding:8px 10px;border:1px solid #D1D5DB;border-radius:8px;font:inherit;box-sizing:border-box}' +
-      '.a2s-field .a2s-std{font-size:13px;color:#6B7280;margin-top:4px}' +
-      '.a2s-field .a2s-field-warn{font-size:13px;color:#92400E;margin-top:4px}' +
+      '.a2s-field>label{display:block;font-weight:600;margin-bottom:4px;color:#1E1B19}' +
+      '.a2s-field input,.a2s-field select{width:100%;min-height:44px;padding:8px 10px;border:1px solid #E4BEB9;border-radius:4px;font:inherit;box-sizing:border-box}' +
+      '.a2s-field .a2s-std{font-size:13px;color:#5B403D;margin-top:4px}' +
+      '.a2s-field .a2s-field-warn{font-size:13px;color:#B45309;margin-top:4px}' +
       '.a2s-size-row{display:flex;gap:8px;align-items:center}' +
       '.a2s-size-row input{flex:1}' +
       '.a2s-table{width:100%;border-collapse:collapse}' +
-      '.a2s-table th,.a2s-table td{border-bottom:1px solid #E5E7EB;padding:8px;text-align:left;vertical-align:top}' +
-      '.a2s-table th{color:#374151}' +
-      '.a2s-dropzone{border:2px dashed #D1D5DB;border-radius:12px;padding:20px;text-align:center;cursor:pointer;margin-bottom:8px}' +
-      '.a2s-dropzone.drag{border-color:#2563EB;background:#EFF6FF}' +
-      '.a2s-chip{display:inline-block;background:#F3F4F6;border:1px solid #E5E7EB;border-radius:999px;padding:6px 12px;margin:0 6px 6px 0;font-size:13px}' +
-      '.a2s-chip-info{background:#EFF6FF;border-color:#93C5FD;color:#1E40AF}' +
-      '.a2s-chip-warn{background:#FFFBEB;border-color:#F59E0B;color:#92400E}' +
-      '.a2s-chip-ok{background:#F0FDF4;border-color:#86EFAC;color:#166534}' +
-      '.a2s-muted{color:#6B7280}' +
-      '.a2s-thumb{width:100%;border:1px solid #E5E7EB;border-radius:8px;background:#F3F4F6}' +
-      '.a2s-toast-fallback{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#0F172A;color:#fff;padding:12px 18px;border-radius:8px;z-index:9999;box-shadow:0 4px 16px rgba(0,0,0,.25);max-width:90vw}' +
-      '.a2s-confirm-overlay{position:fixed;inset:0;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;z-index:9998;padding:16px}' +
-      '.a2s-confirm{background:#fff;border-radius:12px;padding:20px;max-width:440px;width:100%}' +
+      '.a2s-table th,.a2s-table td{border-bottom:1px solid #E4BEB9;padding:8px;text-align:left;vertical-align:top}' +
+      '.a2s-table th{color:#5B403D}' +
+      '.a2s-dropzone{border:2px dashed #E4BEB9;border-radius:4px;padding:20px;text-align:center;cursor:pointer;margin-bottom:8px}' +
+      '.a2s-dropzone.drag{border-color:#93000B;background:#E6EEF5}' +
+      '.a2s-chip{display:inline-block;background:#E4BEB9;border:1px solid #E4BEB9;border-radius:999px;padding:6px 12px;margin:0 6px 6px 0;font-size:13px}' +
+      '.a2s-chip-info{background:#E6EEF5;border-color:#00497F;color:#00497F}' +
+      '.a2s-chip-warn{background:#FEF3C7;border-color:#B45309;color:#B45309}' +
+      '.a2s-chip-ok{background:#DCFCE7;border-color:#15803D;color:#15803D}' +
+      '.a2s-muted{color:#5B403D}' +
+      '.a2s-thumb{width:100%;border:1px solid #E4BEB9;border-radius:4px;background:#E4BEB9}' +
+      '.a2s-toast-fallback{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#33302D;color:#fff;padding:12px 18px;border:1px solid #8F6F6C;border-radius:4px;z-index:9999;max-width:90vw}' +
+      '.a2s-confirm-overlay{position:fixed;inset:0;background:rgba(51,48,45,.6);display:flex;align-items:center;justify-content:center;z-index:9998;padding:16px}' +
+      '.a2s-confirm{background:#fff;border:1px solid #8F6F6C;border-radius:6px;padding:20px;max-width:440px;width:100%}' +
       '.a2s-confirm-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}' +
       '.a2s-room-row{display:flex;gap:8px;align-items:center;margin-bottom:8px}' +
       // Room labelling sheet (bottom sheet on the phone, centred modal
       // on desktop — ui-redesign-spec §3.4: the picker is a sheet, never
       // another page of lists). Fixed overlay, never pushes content.
-      '.a2s-sheet-overlay{position:fixed;inset:0;background:rgba(15,23,42,.55);display:flex;align-items:flex-end;justify-content:center;z-index:9998}' +
+      '.a2s-sheet-overlay{position:fixed;inset:0;background:rgba(51,48,45,.6);display:flex;align-items:flex-end;justify-content:center;z-index:9998}' +
       '@media(min-width:900px){.a2s-sheet-overlay{align-items:center;padding:16px}}' +
-      '.a2s-sheet{background:#fff;border-radius:16px 16px 0 0;padding:20px;width:100%;max-width:560px;max-height:88vh;overflow:auto}' +
-      '@media(min-width:900px){.a2s-sheet{border-radius:12px}}' +
-      '.a2s-label-type{display:block;width:100%;min-height:48px;text-align:left;padding:10px 12px;border:1px solid #D1D5DB;border-radius:8px;background:#fff;font:inherit;cursor:pointer;margin-bottom:8px}' +
-      '.a2s-label-type[aria-pressed="true"]{background:#0F172A;color:#fff;border-color:#0F172A}' +
+      '.a2s-sheet{background:#fff;border:1px solid #8F6F6C;border-radius:6px 6px 0 0;padding:20px;width:100%;max-width:560px;max-height:88vh;overflow:auto}' +
+      '@media(min-width:900px){.a2s-sheet{border-radius:6px}}' +
+      '.a2s-label-type{display:block;width:100%;min-height:48px;text-align:left;padding:10px 12px;border:1px solid #E4BEB9;border-radius:4px;background:#fff;font:inherit;cursor:pointer;margin-bottom:8px}' +
+      '.a2s-label-type[aria-pressed="true"]{background:#93000B;color:#fff;border-color:#93000B}' +
       '.a2s-label-type .a2s-muted{display:block;font-size:13px;margin-top:2px}' +
-      '.a2s-label-type[aria-pressed="true"] .a2s-muted{color:#E5E7EB}' +
-      '.a2s-label-row{display:flex;gap:8px;align-items:center;padding:10px 4px;border-bottom:1px solid #F3F4F6;min-height:48px}' +
+      '.a2s-label-type[aria-pressed="true"] .a2s-muted{color:#FFCDC7}' +
+      '.a2s-label-row{display:flex;gap:8px;align-items:center;padding:10px 4px;border-bottom:1px solid #E4BEB9;min-height:48px}' +
       '.a2s-label-room{flex:1;min-width:0}' +
       '.a2s-layer-list{display:flex;flex-direction:column;gap:4px}' +
       '.a2s-layer-row{display:flex;gap:8px;align-items:flex-start;min-height:44px;padding:6px 0;cursor:pointer}' +
       '.a2s-layer-row input{width:20px;height:20px;flex:none;margin-top:2px}' +
       '.a2s-stepper{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 16px;padding:0;list-style:none}' +
-      '.a2s-step{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:8px 12px;border:1px solid #D1D5DB;border-radius:999px;background:#fff;font-size:13px}' +
-      '.a2s-step[aria-current="step"]{background:#0F172A;color:#fff;border-color:#0F172A;font-weight:700}' +
-      '.a2s-step-next{color:#6B7280;background:#F9FAFB}' +
-      '.a2s-step-arrow{color:#9CA3AF;font-size:13px}' +
+      '.a2s-step{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:8px 12px;border:1px solid #E4BEB9;border-radius:999px;background:#fff;font-size:13px}' +
+      '.a2s-step[aria-current="step"]{background:#93000B;color:#fff;border-color:#93000B;font-weight:700}' +
+      '.a2s-step-next{color:#5B403D;background:#FAF2EE}' +
+      '.a2s-step-arrow{color:#8F6F6C;font-size:13px}' +
       '.a2s-step a{color:inherit;text-decoration:none}' +
       '.a2s-verdict{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:999px;font-size:13px;font-weight:700;white-space:nowrap}' +
-      '.a2s-verdict-pass{background:#DCFCE7;color:#166534}' +
-      '.a2s-verdict-fail{background:#FEE2E2;color:#991B1B}' +
-      '.a2s-verdict-accepted{background:#FEF3C7;color:#92400E}' +
-      '.a2s-verdict-nogeo{background:#F3F4F6;color:#374151}' +
-      '.a2s-member{border:1px solid #E5E7EB;border-radius:12px;margin-bottom:12px;overflow:hidden}' +
-      '.a2s-member-fail{border-color:#FCA5A5}' +
-      '.a2s-member-head{padding:12px 16px;background:#F9FAFB;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}' +
-      '.a2s-member-body{padding:12px 16px;border-top:1px solid #E5E7EB}' +
+      '.a2s-verdict-pass{background:#DCFCE7;color:#15803D}' +
+      '.a2s-verdict-fail{background:#FFDAD6;color:#BA1A1A}' +
+      '.a2s-verdict-accepted{background:#FEF3C7;color:#B45309}' +
+      '.a2s-verdict-nogeo{background:#E4BEB9;color:#5B403D}' +
+      '.a2s-member{border:1px solid #E4BEB9;border-radius:4px;margin-bottom:12px;overflow:hidden}' +
+      '.a2s-member-fail{border-color:#BA1A1A}' +
+      '.a2s-member-head{padding:12px 16px;background:#FAF2EE;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}' +
+      '.a2s-member-body{padding:12px 16px;border-top:1px solid #E4BEB9}' +
       '.a2s-checks{width:100%;border-collapse:collapse;font-size:14px}' +
-      '.a2s-checks th,.a2s-checks td{border-bottom:1px solid #E5E7EB;padding:8px;text-align:left;vertical-align:top}' +
-      '.a2s-checks th{color:#374151;font-size:12px}' +
-      '.a2s-check-pass{color:#166534;font-weight:700}' +
-      '.a2s-check-fail{color:#991B1B;font-weight:700}' +
+      '.a2s-checks th,.a2s-checks td{border-bottom:1px solid #E4BEB9;padding:8px;text-align:left;vertical-align:top}' +
+      '.a2s-checks th{color:#5B403D;font-size:12px}' +
+      '.a2s-check-pass{color:#15803D;font-weight:700}' +
+      '.a2s-check-fail{color:#BA1A1A;font-weight:700}' +
       '.a2s-section{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}' +
       '.a2s-section svg{flex:0 0 auto;max-width:100%;height:auto}' +
-      '.a2s-section-cap{font-size:13px;color:#374151}' +
+      '.a2s-section-cap{font-size:13px;color:#5B403D}' +
       '.a2s-fix-row{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}' +
       '.a2s-edit-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}' +
       '@media(max-width:480px){.a2s-edit-grid{grid-template-columns:1fr}}' +
-      '.a2s-edit-grid input{width:100%;min-height:44px;padding:8px 10px;border:1px solid #D1D5DB;border-radius:8px;font:inherit;box-sizing:border-box}' +
-      '.a2s-mustverify{background:#FFFBEB;border:1px solid #F59E0B;border-radius:8px;padding:10px 12px;color:#92400E;margin:8px 0;font-size:13px}' +
+      '.a2s-edit-grid input{width:100%;min-height:44px;padding:8px 10px;border:1px solid #E4BEB9;border-radius:4px;font:inherit;box-sizing:border-box}' +
+      '.a2s-mustverify{background:#FEF3C7;border:1px solid #B45309;border-radius:4px;padding:10px 12px;color:#B45309;margin:8px 0;font-size:13px}' +
       '.a2s-status{display:flex;flex-wrap:wrap;gap:8px}' +
-      '.a2s-status-item{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:8px 12px;border:1px solid #E5E7EB;border-radius:8px;background:#F9FAFB;font-size:13px}' +
+      '.a2s-status-item{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:8px 12px;border:1px solid #E4BEB9;border-radius:4px;background:#FAF2EE;font-size:13px}' +
       '.a2s-sheet-wide{max-width:720px}' +
       // Design conditions picker (Stage B): two approach cards side
       // by side on desktop, stacked on the phone; the card for the
@@ -766,30 +790,30 @@
       // badge (never colour alone — the badge says it in words).
       '.a2s-cond-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}' +
       '@media(max-width:760px){.a2s-cond-grid{grid-template-columns:1fr}}' +
-      '.a2s-cond-card{border:1px solid #D1D5DB;border-radius:10px;padding:12px;background:#fff}' +
-      '.a2s-cond-card-inforce{border-left:5px solid #16A34A;background:#F0FDF4}' +
+      '.a2s-cond-card{border:1px solid #E4BEB9;border-radius:4px;padding:12px;background:#fff}' +
+      '.a2s-cond-card-inforce{border-left:5px solid #15803D;background:#DCFCE7}' +
       '.a2s-cond-card h3{margin:0 0 6px;font-size:15px}' +
-      '.a2s-cond-badge{display:inline-block;background:#16A34A;color:#fff;border-radius:6px;padding:2px 8px;font-size:12px;font-weight:700;margin-left:8px}' +
+      '.a2s-cond-badge{display:inline-block;background:#15803D;color:#fff;border-radius:6px;padding:2px 8px;font-size:12px;font-weight:700;margin-left:8px}' +
       '.a2s-cond-card p{margin:6px 0;font-size:13px}' +
       '.a2s-cond-card .a2s-btn{margin-top:8px}' +
       // Loading feedback (Piece 1 foundation): indeterminate spinner
       // for busy buttons / progress modals, grey-bar skeleton for a
       // panel whose content is not ready yet. No fake percentages.
-      '.a2s-spinner{display:inline-block;width:16px;height:16px;flex:none;border:2px solid #D1D5DB;border-top-color:#2563EB;border-radius:50%;animation:a2s-spin .8s linear infinite;vertical-align:-3px}' +
+      '.a2s-spinner{display:inline-block;width:16px;height:16px;flex:none;border:2px solid #E4BEB9;border-top-color:#93000B;border-radius:50%;animation:a2s-spin .8s linear infinite;vertical-align:-3px}' +
       '@keyframes a2s-spin{to{transform:rotate(360deg)}}' +
       '.a2s-skeleton{display:flex;flex-direction:column;gap:10px;padding:4px 0}' +
-      '.a2s-skeleton-bar{display:block;height:16px;border-radius:6px;background:#E5E7EB}' +
+      '.a2s-skeleton-bar{display:block;height:16px;border-radius:6px;background:#E4BEB9}' +
       // Editor workbench (ui-redesign-spec §3.5, Piece 1): canvas
       // toolbar row + overflow menu, and the properties panel — a
       // right column on desktop, a fixed bottom sheet on the phone
       // (never pushes content down; close it to get the canvas back).
       '.a2s-editor-toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}' +
       '.a2s-overflow{position:relative}' +
-      '.a2s-overflow-menu{position:absolute;right:0;top:48px;background:#fff;border:1px solid #E5E7EB;border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.15);padding:4px;z-index:50;min-width:200px}' +
+      '.a2s-overflow-menu{position:absolute;right:0;top:48px;background:#fff;border:1px solid #E4BEB9;border-radius:4px;padding:4px;z-index:50;min-width:200px}' +
       '.a2s-overflow-menu .a2s-btn{width:100%;justify-content:flex-start}' +
       '.a2s-panel-close{display:none}' +
       '.a2s-panel-fab{display:none}' +
-      '@media(max-width:899px){.a2s-editor-panel{position:fixed;left:0;right:0;bottom:0;max-height:62vh;overflow:auto;background:#fff;border-top:1px solid #E5E7EB;border-radius:16px 16px 0 0;box-shadow:0 -4px 24px rgba(0,0,0,.2);z-index:9990;padding:16px}.a2s-editor-panel-collapsed{display:none}.a2s-panel-close{display:inline-flex}.a2s-panel-fab{display:inline-flex;position:fixed;right:16px;bottom:16px;z-index:9990;box-shadow:0 4px 16px rgba(0,0,0,.2)}}' +
+      '@media(max-width:899px){.a2s-editor-panel{position:fixed;left:0;right:0;bottom:0;max-height:62vh;overflow:auto;background:#fff;border-top:1px solid #E4BEB9;border-radius:6px 6px 0 0;z-index:9990;padding:16px}.a2s-editor-panel-collapsed{display:none}.a2s-panel-close{display:inline-flex}.a2s-panel-fab{display:inline-flex;position:fixed;right:16px;bottom:16px;z-index:9990}}' +
       '@media print{.a2s-tabs,.a2s-btn,.a2s-stepper,.a2s-toast-fallback,.a2s-confirm-overlay,.a2s-editor-toolbar,.a2s-editor-panel,.a2s-panel-fab{display:none!important}.a2s-wrap{max-width:none;padding:0}.a2s-card{border:1px solid #999;break-inside:avoid;margin-bottom:12px}.a2s-wrap h1{font-size:20px}}' +
       // Stage C print area: a single sheet (or the filtered
       // selection of sheets) is printed from here, not from the
@@ -799,18 +823,22 @@
       '#a2s-print-area{display:none}' +
       '@media print{body.a2s-printing #a2s-print-area{display:block}body.a2s-printing .a2s-wb,body.a2s-printing .a2s-sheet-overlay,body.a2s-printing #modal-root,body.a2s-printing .a2s-toast-fallback{display:none!important}}' +
       '.a2s-kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px 16px;font-size:14px}' +
-      '.a2s-kv dt{color:#6B7280;font-size:12px}' +
+      '.a2s-kv dt{color:#5B403D;font-size:12px}' +
       '.a2s-kv dd{margin:0;font-weight:600}' +
-      '.a2s-col-card{border:1px solid #E5E7EB;border-radius:12px;margin-bottom:12px;overflow:hidden}' +
-      '.a2s-col-head{padding:12px 16px;background:#F9FAFB}' +
-      '.a2s-col-body{padding:12px 16px;border-top:1px solid #E5E7EB}' +
-      '.a2s-formula{font-size:13px;color:#6B7280;margin:6px 0}' +
+      '.a2s-col-card{border:1px solid #E4BEB9;border-radius:4px;margin-bottom:12px;overflow:hidden}' +
+      '.a2s-col-head{padding:12px 16px;background:#FAF2EE}' +
+      '.a2s-col-body{padding:12px 16px;border-top:1px solid #E4BEB9}' +
+      '.a2s-formula{font-size:13px;color:#5B403D;margin:6px 0;overflow-wrap:break-word}' +
       '.a2s-table-wrap{overflow-x:auto}' +
+      // Stage H — a traced value (formula + substituted numbers)
+      // is one long token in places; without break-word it would
+      // push the panel past 390px. Same for the kv values.
+      '.a2s-kv dd{overflow-wrap:break-word;min-width:0}' +
       '.a2s-check-row{display:flex;gap:8px;align-items:flex-start;min-height:44px}' +
       '.a2s-check-row input{width:20px;height:20px;flex:none;margin-top:2px}' +
-      '.a2s-details{border:1px solid #E5E7EB;border-radius:8px;padding:10px 12px;margin:8px 0}' +
+      '.a2s-details{border:1px solid #E4BEB9;border-radius:4px;padding:10px 12px;margin:8px 0}' +
       '.a2s-details summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600}' +
-      '.a2s-bbs-line{border-top:1px solid #E5E7EB;padding:8px 0;font-size:13px;line-height:1.5}' +
+      '.a2s-bbs-line{border-top:1px solid #E4BEB9;padding:8px 0;font-size:13px;line-height:1.5}' +
       '.a2s-detail-svg svg{max-width:100%;height:auto;display:block}' +
       '.a2s-loads-big{font-size:20px;font-weight:700}' +
       // Member list + modals (ui-redesign-spec §3.7, Piece 2): rows
@@ -820,115 +848,115 @@
       '.a2s-page-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:12px}' +
       '.a2s-page-head h1{margin:0}' +
       '.a2s-filter-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px}' +
-      '.a2s-filter[aria-pressed="true"]{background:#0F172A;color:#fff;border-color:#0F172A;box-shadow:0 0 0 2px #2563EB}' +
-      '.a2s-member-row{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;justify-content:space-between;width:100%;min-height:56px;text-align:left;padding:12px 14px;border:1px solid #E5E7EB;border-radius:10px;background:#fff;font:inherit;cursor:pointer;margin-bottom:8px;color:#0F172A}' +
-      '.a2s-member-row:hover{border-color:#2563EB}' +
-      '.a2s-member-row:focus-visible{outline:2px solid #2563EB;outline-offset:2px}' +
+      '.a2s-filter[aria-pressed="true"]{background:#93000B;color:#fff;border-color:#93000B;box-shadow:0 0 0 2px #E4BEB9}' +
+      '.a2s-member-row{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;justify-content:space-between;width:100%;min-height:56px;text-align:left;padding:12px 14px;border:1px solid #E4BEB9;border-radius:4px;background:#fff;font:inherit;cursor:pointer;margin-bottom:8px;color:#1E1B19}' +
+      '.a2s-member-row:hover{border-color:#93000B}' +
+      '.a2s-member-row:focus-visible{outline:2px solid #93000B;outline-offset:2px}' +
       // Failing rows are visually distinct, not just a text badge:
-      // pale-red fill (#FEF2F2) + red left bar (#DC2626). Passing
+      // pale-red fill (#FFDAD6) + red left bar (#BA1A1A). Passing
       // rows keep the normal white. The FAIL/PASS words stay — never
       // colour alone. (Issue 4, owner 31 Dec: the filter "did
       // nothing" to his eye because failing rows looked identical
       // to passing ones — only a pale border differed.)
-      '.a2s-member-row-fail{background:#FEF2F2;border-color:#FCA5A5;box-shadow:inset 4px 0 0 #DC2626}' +
+      '.a2s-member-row-fail{background:#FFDAD6;border-color:#BA1A1A;box-shadow:inset 4px 0 0 #BA1A1A}' +
       '.a2s-member-row-id{font-weight:700}' +
-      '.a2s-member-row-sub{color:#6B7280;font-size:13px}' +
-      '.a2s-member-row-why{flex-basis:100%;font-size:13px;color:#374151}' +
-      '.a2s-worst-row{display:block;width:100%;text-align:left;min-height:44px;padding:10px 12px;border:1px solid #F59E0B;border-radius:8px;background:#FFFBEB;color:#92400E;font:inherit;cursor:pointer;margin-bottom:8px}';
+      '.a2s-member-row-sub{color:#5B403D;font-size:13px}' +
+      '.a2s-member-row-why{flex-basis:100%;font-size:13px;color:#5B403D}' +
+      '.a2s-worst-row{display:block;width:100%;text-align:left;min-height:44px;padding:10px 12px;border:1px solid #B45309;border-radius:4px;background:#FEF3C7;color:#B45309;font:inherit;cursor:pointer;margin-bottom:8px}';
       '.a2s-room-row .a2s-room-name{flex:1}' +
-      '.a2s-room-row select{min-height:44px;border:1px solid #D1D5DB;border-radius:8px;padding:6px;font:inherit}';
-    // ---- Workbench shell (Stage A, ui-redesign-spec §2 R1/R5/R9/R10) ----
-    // Dark ribbon + icon-rail tree + properties panel + command line +
+      '.a2s-room-row select{min-height:44px;border:1px solid #E4BEB9;border-radius:4px;padding:6px;font:inherit}';
+    // ---- Workbench shell (Stage A; re-skinned to Stitch "Concrete & Vermilion" in Stage 1) ----
+    // Light Stitch ribbon + icon-rail tree + properties panel + command line +
     // status bar. The shell wraps the existing project pages; it never
     // re-skins their content. Mobile (<=899px): the rail hides, the
     // tree and the properties panel become fixed bottom sheets that
     // never push content down; the ribbon tabs scroll horizontally.
     s.textContent +=
-      '.a2s-wb{display:flex;flex-direction:column;min-height:100vh;background:#F9FAFB}' +
-      '.a2s-ribbon{background:#0F172A;color:#E5E7EB;flex:none}' +
+      '.a2s-wb{display:flex;flex-direction:column;min-height:100vh;background:#FFF8F5;font-family:"Geist",-apple-system,"Segoe UI",Roboto,Arial,sans-serif}' +
+      '.a2s-ribbon{background:#FAF2EE;color:#1E1B19;flex:none;border-bottom:1px solid #E4BEB9}' +
       '.a2s-ribbon-tabs{display:flex;gap:2px;overflow-x:auto;-webkit-overflow-scrolling:touch;padding:6px 8px 0;scrollbar-width:none}' +
-      '.a2s-ribbon-tab{flex:0 0 auto;min-height:44px;padding:8px 16px;border:1px solid transparent;border-bottom:none;border-radius:8px 8px 0 0;background:transparent;color:#CBD5E1;font:inherit;cursor:pointer;white-space:nowrap}' +
-      '.a2s-ribbon-tab[aria-selected="true"]{background:#1E293B;color:#fff;font-weight:700}' +
-      '.a2s-ribbon-tools{display:flex;flex-wrap:wrap;gap:4px 20px;align-items:stretch;background:#1E293B;padding:8px 12px;min-height:64px}' +
-      '.a2s-ribbon-group{display:flex;flex-direction:column;gap:4px;padding:0 16px 0 0;border-right:1px solid #334155}' +
+      '.a2s-ribbon-tab{flex:0 0 auto;min-height:44px;padding:8px 16px;border:1px solid transparent;border-bottom:none;border-radius:4px 4px 0 0;background:transparent;color:#5B403D;font:inherit;cursor:pointer;white-space:nowrap}' +
+      '.a2s-ribbon-tab[aria-selected="true"]{background:#93000B;color:#fff;font-weight:700}' +
+      '.a2s-ribbon-tools{display:flex;flex-wrap:wrap;gap:4px 20px;align-items:stretch;background:#FAF2EE;padding:8px 12px;min-height:64px}' +
+      '.a2s-ribbon-group{display:flex;flex-direction:column;gap:4px;padding:0 16px 0 0;border-right:1px solid #E4BEB9}' +
       '.a2s-ribbon-group:last-child{border-right:none;padding-right:0}' +
-      '.a2s-ribbon-group-label{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#94A3B8}' +
+      '.a2s-ribbon-group-label{font-family:"Space Mono",ui-monospace,monospace;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#5B403D}' +
       '.a2s-ribbon-group-tools{display:flex;flex-wrap:wrap;gap:4px}' +
-      '.a2s-ribbon-tool{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:6px 10px;border:1px solid #334155;border-radius:8px;background:#0F172A;color:#E5E7EB;font:inherit;font-size:13px;cursor:pointer;text-decoration:none;white-space:nowrap}' +
-      '.a2s-ribbon-tool:hover{border-color:#64748B}' +
-      '.a2s-ribbon-tool[aria-pressed="true"]{background:#2563EB;border-color:#2563EB;color:#fff}' +
+      '.a2s-ribbon-tool{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:6px 10px;border:1px solid #E4BEB9;border-radius:4px;background:#FFFFFF;color:#1E1B19;font:inherit;font-size:13px;cursor:pointer;text-decoration:none;white-space:nowrap}' +
+      '.a2s-ribbon-tool:hover{border-color:#8F6F6C}' +
+      '.a2s-ribbon-tool[aria-pressed="true"]{background:#93000B;border-color:#93000B;color:#fff}' +
       '.a2s-ribbon-tool:disabled{opacity:.45;cursor:default}' +
       // Stage F — mode banner (one line per mode, at the top of the
       // viewport) and the keyboard-shortcut hint in the status bar.
       // The banner is a slim strip, never a card — it explains the
       // mode, it is not another panel to manage.
-      '.a2s-mode-banner{flex:none;background:#EFF6FF;border-left:4px solid #2563EB;border-radius:0 8px 8px 0;color:#1E3A8A;font-size:13px;padding:8px 12px;margin:0 0 12px}' +
+      '.a2s-mode-banner{flex:none;background:#F4ECE8;border-left:4px solid #00497F;border-radius:0 4px 4px 0;color:#1E1B19;font-size:13px;padding:8px 12px;margin:0 0 12px}' +
       '.a2s-mode-banner strong{font-weight:700}' +
-      '.a2s-wb-status-keys{color:#93C5FD}' +
+      '.a2s-wb-status-keys{color:#5B403D}' +
       '@media(max-width:760px){.a2s-mode-banner{font-size:12px;padding:6px 10px}}' +
       // Stage F — the active draw tool reads as pressed on the
       // editor toolbar (same navy-on-white pressed state as the
       // plan toolbar's own toggles).
-      '.a2s-editor-toolbar [aria-pressed="true"]{background:#0F172A;color:#fff;border-color:#0F172A}' +
+      '.a2s-editor-toolbar [aria-pressed="true"]{background:#93000B;color:#fff;border-color:#93000B}' +
       // Stage E — Engineer / Checker role toggle (ribbon) and the
       // checker review box (properties panel). 44px targets, text
       // labels kept on both role buttons.
-      '.a2s-role-toggle{display:flex;align-items:center;gap:8px;background:#0F172A;padding:0 12px 8px}' +
-      '.a2s-role-label{color:#94A3B8;font-size:13px}' +
-      '.a2s-role-btn{min-height:44px;padding:6px 14px;border:1px solid #334155;border-radius:8px;background:#0F172A;color:#E5E7EB;font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}' +
-      '.a2s-role-btn-on{background:#2563EB;border-color:#2563EB;color:#fff}' +
-      '.a2s-review textarea{width:100%;min-height:44px;font:inherit;padding:8px;border:1px solid #D1D5DB;border-radius:8px;box-sizing:border-box}' +
-      '.a2s-ribbon-note{font-size:12px;color:#94A3B8;align-self:center}' +
+      '.a2s-role-toggle{display:flex;align-items:center;gap:8px}' +
+      '.a2s-role-label{color:#5B403D;font-size:13px}' +
+      '.a2s-role-btn{min-height:44px;padding:6px 14px;border:1px solid #E4BEB9;border-radius:4px;background:#1E1B19;color:#E4BEB9;font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}' +
+      '.a2s-role-btn-on{background:#93000B;border-color:#93000B;color:#fff}' +
+      '.a2s-review textarea{width:100%;min-height:44px;font:inherit;padding:8px;border:1px solid #E4BEB9;border-radius:4px;box-sizing:border-box}' +
+      '.a2s-ribbon-note{font-size:12px;color:#5B403D;align-self:center}' +
       '.a2s-wb-body{flex:1;display:grid;grid-template-columns:54px minmax(0,1fr) auto;align-items:start;min-height:0}' +
       '.a2s-wb-body.a2s-wb-tree-open{grid-template-columns:252px minmax(0,1fr) auto}' +
       '.a2s-wb-centre{min-width:0;padding:0 0 16px}' +
       '.a2s-wb-centre .a2s-wrap{max-width:none;margin:0;padding:16px}' +
       '.a2s-wb-stepper{margin:0 16px 4px;flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:4px}' +
       '.a2s-wb-stepper .a2s-step{flex:0 0 auto;min-height:36px;padding:6px 10px}' +
-      '.a2s-wb-tree{background:#fff;border-right:1px solid #E5E7EB;min-height:100%;overflow-y:auto;position:sticky;top:0;max-height:100vh}' +
+      '.a2s-wb-tree{background:#fff;border-right:1px solid #E4BEB9;min-height:100%;overflow-y:auto;position:sticky;top:0;max-height:100vh}' +
       '.a2s-wb-tree-rail{display:flex;flex-direction:column;gap:2px;padding:8px 4px}' +
       '.a2s-wb-tree-rail .a2s-wb-tree-label{display:none}' +
       '.a2s-wb-tree:not(.a2s-wb-tree-open) .a2s-wb-tree-children{display:none}' +
       '.a2s-wb-tree:not(.a2s-wb-tree-open) .a2s-wb-tree-toggle{display:none}' +
       '.a2s-wb-tree:not(.a2s-wb-tree-open) .a2s-wb-tree-count{display:none}' +
       '.a2s-wb-tree-open .a2s-wb-tree-rail .a2s-wb-tree-label{display:inline}' +
-      '.a2s-wb-tree-btn{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:8px;border:1px solid transparent;border-radius:8px;background:#fff;color:#0F172A;font:inherit;font-size:13px;cursor:pointer;text-align:left;text-decoration:none;white-space:nowrap}' +
-      '.a2s-wb-tree-btn:hover{background:#F3F4F6}' +
-      '.a2s-wb-tree-btn[aria-current="page"]{background:#DBEAFE;font-weight:700}' +
-      '.a2s-wb-tree-ico{flex:0 0 40px;width:40px;height:32px;display:inline-flex;align-items:center;justify-content:center;font-size:16px;color:#475569}' +
-      '.a2s-wb-tree-group{border-top:1px solid #F3F4F6}' +
+      '.a2s-wb-tree-btn{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:8px;border:1px solid transparent;border-radius:4px;background:#fff;color:#1E1B19;font:inherit;font-size:13px;cursor:pointer;text-align:left;text-decoration:none;white-space:nowrap}' +
+      '.a2s-wb-tree-btn:hover{background:#FAF2EE}' +
+      '.a2s-wb-tree-btn[aria-current="page"]{background:#93000B;color:#fff;font-weight:700}' +
+      '.a2s-wb-tree-ico{flex:0 0 40px;width:40px;height:32px;display:inline-flex;align-items:center;justify-content:center;font-size:16px;color:#5B403D}' +
+      '.a2s-wb-tree-group{border-top:1px solid #E4BEB9}' +
       '.a2s-wb-tree-group-head{display:flex;align-items:center;gap:4px}' +
       '.a2s-wb-tree-group-head .a2s-wb-tree-btn{flex:1}' +
-      '.a2s-wb-tree-toggle{flex:0 0 44px;min-height:44px;border:none;background:transparent;font:inherit;cursor:pointer;color:#475569}' +
+      '.a2s-wb-tree-toggle{flex:0 0 44px;min-height:44px;border:none;background:transparent;font:inherit;cursor:pointer;color:#5B403D}' +
       '.a2s-wb-tree-children{padding-left:48px}' +
       '.a2s-wb-tree-open .a2s-wb-tree-children{padding-left:12px}' +
-      '.a2s-wb-tree-child{display:flex;align-items:center;gap:6px;width:100%;min-height:44px;padding:8px;border:none;border-radius:8px;background:#fff;color:#0F172A;font:inherit;font-size:13px;cursor:pointer;text-align:left;text-decoration:none}' +
-      '.a2s-wb-tree-child:hover{background:#F3F4F6}' +
-      '.a2s-wb-tree-child[aria-current="page"]{background:#DBEAFE;font-weight:700}' +
-      '.a2s-wb-tree-child-fail{color:#991B1B;font-weight:700}' +
-      '.a2s-wb-tree-count{margin-left:auto;color:#6B7280;font-size:12px;white-space:nowrap}' +
+      '.a2s-wb-tree-child{display:flex;align-items:center;gap:6px;width:100%;min-height:44px;padding:8px;border:none;border-radius:4px;background:#fff;color:#1E1B19;font:inherit;font-size:13px;cursor:pointer;text-align:left;text-decoration:none}' +
+      '.a2s-wb-tree-child:hover{background:#FAF2EE}' +
+      '.a2s-wb-tree-child[aria-current="page"]{background:#93000B;color:#fff;font-weight:700}' +
+      '.a2s-wb-tree-child-fail{color:#BA1A1A;font-weight:700}' +
+      '.a2s-wb-tree-count{margin-left:auto;color:#5B403D;font-size:12px;white-space:nowrap}' +
       '.a2s-wb-tree-child .a2s-wb-tree-count{font-size:12px}' +
-      '.a2s-wb-panel{width:296px;flex:none;background:#fff;border-left:1px solid #E5E7EB;min-height:100%;position:sticky;top:0;max-height:100vh;overflow-y:auto;padding:12px}' +
+      '.a2s-wb-panel{width:296px;flex:none;background:#fff;border-left:1px solid #E4BEB9;min-height:100%;position:sticky;top:0;max-height:100vh;overflow-y:auto;padding:12px}' +
       '.a2s-wb-panel-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}' +
-      '.a2s-wb-panel-head h2{margin:0;font-size:15px}' +
-      '.a2s-wb-panel-drag{display:none;width:48px;height:6px;border-radius:3px;background:#D1D5DB;margin:0 auto 8px}' +
+      '.a2s-wb-panel-head h2{margin:0}' +
+      '.a2s-wb-panel-drag{display:none;width:48px;height:6px;border-radius:3px;background:#E4BEB9;margin:0 auto 8px}' +
       '.a2s-wb-panel .a2s-card{margin-bottom:12px}' +
-      '.a2s-wb-cmd{flex:none;background:#fff;border-top:1px solid #E5E7EB;padding:8px 12px}' +
+      '.a2s-wb-cmd{flex:none;background:#fff;border-top:1px solid #E4BEB9;padding:8px 12px}' +
       '.a2s-wb-cmd-row{display:flex;gap:8px;align-items:center}' +
-      '.a2s-wb-cmd-row label{font-weight:700;color:#0F172A;flex:none}' +
-      '.a2s-wb-cmd-row input{flex:1;min-width:0;min-height:44px;padding:8px 10px;border:1px solid #D1D5DB;border-radius:8px;font:inherit;box-sizing:border-box}' +
+      '.a2s-wb-cmd-row label{font-weight:700;color:#1E1B19;flex:none}' +
+      '.a2s-wb-cmd-row input{flex:1;min-width:0;min-height:44px;padding:8px 10px;border:1px solid #E4BEB9;border-radius:4px;font:inherit;box-sizing:border-box}' +
       '.a2s-wb-cmd-msg{font-size:13px;margin:6px 0 0;white-space:pre-line}' +
-      '.a2s-wb-cmd-msg-err{color:#991B1B}' +
-      '.a2s-wb-cmd-msg-ok{color:#166534}' +
-      '.a2s-wb-status{flex:none;display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;background:#0F172A;color:#E5E7EB;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;padding:8px 12px;min-height:36px}' +
-      '.a2s-wb-status a{color:#93C5FD}' +
+      '.a2s-wb-cmd-msg-err{color:#BA1A1A}' +
+      '.a2s-wb-cmd-msg-ok{color:#15803D}' +
+      '.a2s-wb-status{flex:none;display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;background:#FFFFFF;color:#5B403D;font-family:"Space Mono",ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;padding:8px 12px;min-height:36px;border-top:1px solid #E4BEB9}' +
+      '.a2s-wb-status a{color:#93000B}' +
       '.a2s-wb-status .a2s-wb-status-next{margin-left:auto}' +
       // Stage D — viewport tabs (one workspace: 2D Plan / 3D Frame /
       // Footings / Roof Truss). The row scrolls horizontally on a
       // phone; every tab is a 44px target with a text label.
       '.a2s-vp-tabs{display:flex;gap:4px;overflow-x:auto;-webkit-overflow-scrolling:touch;margin:0 0 12px;padding:2px;scrollbar-width:none}' +
-      '.a2s-vp-tab{flex:0 0 auto;min-height:44px;padding:8px 16px;border:1px solid #D1D5DB;border-bottom:3px solid transparent;border-radius:8px 8px 0 0;background:#fff;color:#0F172A;font:inherit;cursor:pointer;white-space:nowrap}' +
-      '.a2s-vp-tab[aria-selected="true"]{border-color:#0F172A;background:#0F172A;color:#fff;font-weight:700}' +
+      '.a2s-vp-tab{flex:0 0 auto;min-height:44px;padding:8px 16px;border:1px solid #E4BEB9;border-bottom:3px solid transparent;border-radius:4px 4px 0 0;background:#fff;color:#1E1B19;font:inherit;cursor:pointer;white-space:nowrap}' +
+      '.a2s-vp-tab[aria-selected="true"]{border-color:#93000B;background:#93000B;color:#fff;font-weight:700}' +
       '.a2s-vp-tab:disabled{opacity:.5;cursor:default}' +
       // Stage D — footing plan (the Footings viewport): pads are
       // tappable, failing pads draw red with words, never colour alone.
@@ -939,10 +967,10 @@
       '.a2s-truss-svg [data-roof-member]{cursor:pointer}' +
       // Stage D — Quick Fix in the properties panel: one tap applies
       // the real Fix-it proposal; the button states the fix.
-      '.a2s-quickfix{border:1px solid #F59E0B;background:#FFFBEB;border-radius:8px;padding:12px;margin:12px 0 0}' +
+      '.a2s-quickfix{border:1px solid #B45309;background:#FEF3C7;border-radius:4px;padding:12px;margin:12px 0 0}' +
       '.a2s-quickfix .a2s-btn{width:100%}' +
       // Stage D — Issue Report gate: one row per issue / check.
-      '.a2s-issue-row{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;padding:8px 0;border-top:1px solid #F3F4F6}' +
+      '.a2s-issue-row{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;padding:8px 0;border-top:1px solid #E4BEB9}' +
       '.a2s-issue-row:first-of-type{border-top:none}' +
       '.a2s-issue-row .a2s-issue-id{font-weight:700}' +
       '.a2s-issue-row .a2s-issue-why{flex:1;min-width:200px}' +
@@ -950,16 +978,16 @@
       '.a2s-wb-panel-fab{display:none}' +
       '@media(max-width:899px){' +
       '.a2s-wb-body{display:block}' +
-      '.a2s-wb-tree{display:none;position:fixed;left:0;right:0;bottom:0;top:auto;max-height:70vh;z-index:9991;border-top:1px solid #E5E7EB;border-radius:16px 16px 0 0;box-shadow:0 -4px 24px rgba(0,0,0,.2);overflow-y:auto}' +
+      '.a2s-wb-tree{display:none;position:fixed;left:0;right:0;bottom:0;top:auto;max-height:70vh;z-index:9991;border-top:1px solid #E4BEB9;border-radius:6px 6px 0 0;overflow-y:auto}' +
       '.a2s-wb-tree.a2s-wb-tree-sheet-open{display:block}' +
       '.a2s-wb-tree-rail .a2s-wb-tree-label{display:inline}' +
-      '.a2s-wb-panel{display:none;position:fixed;left:0;right:0;bottom:0;top:auto;width:auto;max-height:50vh;z-index:9990;border-top:1px solid #E5E7EB;border-radius:16px 16px 0 0;box-shadow:0 -4px 24px rgba(0,0,0,.2);overflow-y:auto}' +
+      '.a2s-wb-panel{display:none;position:fixed;left:0;right:0;bottom:0;top:auto;width:auto;max-height:50vh;z-index:9990;border-top:1px solid #E4BEB9;border-radius:6px 6px 0 0;overflow-y:auto}' +
       '.a2s-wb-panel.a2s-wb-panel-open{display:block}' +
       '.a2s-wb-panel.a2s-wb-panel-tall{max-height:92vh}' +
       '.a2s-wb-panel-drag{display:block;touch-action:none;cursor:grab}' +
       '.a2s-wb .a2s-legend{display:none}' +
-      '.a2s-tree-pill{display:inline-flex;position:fixed;left:12px;bottom:64px;z-index:9989;box-shadow:0 4px 16px rgba(0,0,0,.2)}' +
-      '.a2s-wb-panel-fab{display:inline-flex;position:fixed;right:12px;bottom:64px;z-index:9989;box-shadow:0 4px 16px rgba(0,0,0,.2)}' +
+      '.a2s-tree-pill{display:inline-flex;position:fixed;left:12px;bottom:64px;z-index:9989}' +
+      '.a2s-wb-panel-fab{display:inline-flex;position:fixed;right:12px;bottom:64px;z-index:9989}' +
       '.a2s-ribbon-tools{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch}' +
       '.a2s-ribbon-group{flex:0 0 auto}' +
       '.a2s-wb-status .a2s-wb-status-next{margin-left:0}' +
@@ -974,37 +1002,76 @@
       '.a2s-import-steps{list-style:none;margin:8px 0;padding:0}' +
       '.a2s-import-steps li{display:flex;gap:8px;align-items:baseline;padding:4px 0;font-size:13px}' +
       '.a2s-import-steps li .a2s-step-mark{flex:0 0 20px;font-weight:700}' +
-      '.a2s-import-steps li[data-step-state="done"] .a2s-step-mark{color:#166534}' +
+      '.a2s-import-steps li[data-step-state="done"] .a2s-step-mark{color:#15803D}' +
       '.a2s-import-steps li[data-step-state="active"]{font-weight:700}' +
-      '.a2s-import-steps li[data-step-state="active"] .a2s-step-mark{color:#2563EB}' +
-      '.a2s-import-steps li[data-step-state="pending"]{color:#6B7280}' +
+      '.a2s-import-steps li[data-step-state="active"] .a2s-step-mark{color:#93000B}' +
+      '.a2s-import-steps li[data-step-state="pending"]{color:#5B403D}' +
       '.a2s-import-boxes{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}' +
-      '.a2s-import-box{border:1px solid #E5E7EB;border-radius:8px;padding:12px}' +
+      '.a2s-import-box{border:1px solid #E4BEB9;border-radius:4px;padding:12px}' +
       '.a2s-import-box h3{margin:0 0 8px;font-size:14px}' +
       '.a2s-import-box ul{margin:0;padding-left:18px;font-size:13px}' +
       '.a2s-chain{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch;margin:8px 0}' +
-      '.a2s-chain-step{flex:1 1 160px;min-height:44px;padding:10px 12px;border:1px solid #D1D5DB;border-radius:8px;background:#fff;color:#0F172A;font:inherit;font-size:13px;cursor:pointer;text-align:left}' +
-      '.a2s-chain-step:hover{border-color:#2563EB}' +
+      '.a2s-chain-step{flex:1 1 160px;min-height:44px;padding:10px 12px;border:1px solid #E4BEB9;border-radius:4px;background:#fff;color:#1E1B19;font:inherit;font-size:13px;cursor:pointer;text-align:left}' +
+      '.a2s-chain-step:hover{border-color:#93000B}' +
       '.a2s-chain-step strong{display:block;font-size:13px}' +
-      '.a2s-chain-arrow{align-self:center;color:#6B7280;font-weight:700}' +
+      '.a2s-chain-arrow{align-self:center;color:#5B403D;font-weight:700}' +
       '.a2s-bbs-chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0}' +
-      '.a2s-chip{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:8px 14px;border:1px solid #D1D5DB;border-radius:999px;background:#F9FAFB;font-size:13px;white-space:nowrap}' +
+      '.a2s-chip{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:8px 14px;border:1px solid #E4BEB9;border-radius:999px;background:#FAF2EE;font-size:13px;white-space:nowrap}' +
       '.a2s-chip strong{font-size:14px}' +
-      '.a2s-chip-total{background:#0F172A;color:#fff;border-color:#0F172A}' +
-      '.a2s-trial-select,.a2s-check-select{min-height:44px;padding:8px 10px;border:1px solid #D1D5DB;border-radius:8px;font:inherit;box-sizing:border-box}' +
+      '.a2s-chip-total{background:#93000B;color:#fff;border-color:#93000B}' +
+      '.a2s-trial-select,.a2s-check-select{min-height:44px;padding:8px 10px;border:1px solid #E4BEB9;border-radius:4px;font:inherit;box-sizing:border-box}' +
       '.a2s-trial-select{width:100%;max-width:320px}' +
       '.a2s-check-select{width:100%}' +
-      '.a2s-check-comment{width:100%;min-height:44px;font:inherit;padding:8px;border:1px solid #D1D5DB;border-radius:8px;box-sizing:border-box}' +
-      '.a2s-check-row{display:block;padding:12px 0;border-top:1px solid #F3F4F6}' +
+      '.a2s-check-comment{width:100%;min-height:44px;font:inherit;padding:8px;border:1px solid #E4BEB9;border-radius:4px;box-sizing:border-box}' +
+      '.a2s-check-row{display:block;padding:12px 0;border-top:1px solid #E4BEB9}' +
       '.a2s-check-row:first-of-type{border-top:none}' +
       '.a2s-export-progress{margin:8px 0 0}' +
       '.a2s-export-progress progress{width:100%;height:8px}' +
-      '.a2s-stamp{font-size:13px;color:#475569;margin:8px 0 0}' +
-      '.a2s-storey-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 0;border-top:1px solid #F3F4F6}' +
+      '.a2s-stamp{font-size:13px;color:#5B403D;margin:8px 0 0}' +
+      '.a2s-storey-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 0;border-top:1px solid #E4BEB9}' +
       '.a2s-storey-row:first-of-type{border-top:none}' +
-      '.a2s-storey-row input[type="number"]{min-height:44px;padding:8px 10px;border:1px solid #D1D5DB;border-radius:8px;font:inherit;box-sizing:border-box;width:110px}' +
+      '.a2s-storey-row input[type="number"]{min-height:44px;padding:8px 10px;border:1px solid #E4BEB9;border-radius:4px;font:inherit;box-sizing:border-box;width:110px}' +
       '@media(max-width:760px){.a2s-import-boxes{grid-template-columns:1fr}.a2s-chain-step{flex:1 1 100%}.a2s-chain-arrow{transform:rotate(90deg)}}' +
-      '@media print{.a2s-ribbon,.a2s-wb-tree,.a2s-wb-panel,.a2s-wb-cmd,.a2s-wb-status,.a2s-tree-pill,.a2s-wb-panel-fab,.a2s-wb-stepper,.a2s-vp-tabs{display:none!important}.a2s-wb-body{display:block}.a2s-wb-centre .a2s-wrap{max-width:none;padding:0}}';
+      // Stage 1 (Stitch shell) — the project top bar, the
+      // drawing-tool rail, section labels, mono figures, and the
+      // Material Symbols ligature class. Same tokens as the rest of
+      // the shell: 56px white top bar, vermilion wordmark + Export,
+      // 48px rail with 40px icon buttons, pressed = solid primary.
+      '.a2s-topbar{display:flex;align-items:center;gap:16px;min-height:56px;background:#FFFFFF;border-bottom:1px solid #E4BEB9;padding:0 24px;flex:none}' +
+      '.a2s-topbar .a2s-logo{display:inline-flex;align-items:center;gap:8px;font-family:"Space Grotesk","Geist",sans-serif;font-weight:700;font-size:20px;color:#1E1B19;text-decoration:none;white-space:nowrap;min-height:44px}' +
+      '.a2s-topbar .a2s-logo .material-symbols-outlined{color:#93000B}' +
+      '.a2s-topbar-crumb{font-family:"Space Mono",ui-monospace,monospace;font-size:12px;color:#5B403D;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}' +
+      '.a2s-topbar-nav{display:flex;align-items:center;gap:4px;margin-left:auto}' +
+      '.a2s-topbar-nav a{display:inline-flex;align-items:center;min-height:44px;padding:8px 12px;border-radius:4px;color:#5B403D;text-decoration:none;font-size:14px;font-weight:600;white-space:nowrap}' +
+      '.a2s-topbar-nav a:hover{color:#1E1B19;background:#FAF2EE}' +
+      '.a2s-topbar-nav a[aria-current="page"]{color:#93000B;font-weight:700;box-shadow:inset 0 -3px 0 #93000B}' +
+      '.a2s-topbar .a2s-role-toggle{margin-left:8px}' +
+      '.a2s-topbar .a2s-btn{flex:none}' +
+      '@media(max-width:900px){.a2s-topbar{flex-wrap:wrap;gap:4px 12px;padding:8px 16px}.a2s-topbar-crumb{flex-basis:100%;order:3}.a2s-topbar-nav{overflow-x:auto;-webkit-overflow-scrolling:touch}}' +
+      // The ribbon's settings line (real grades/cover/loads glance)
+      // and the 10-step pipeline strip with live pass counts.
+      '.a2s-ribbon-settings{font-family:"Space Mono",ui-monospace,monospace;font-size:12px;color:#5B403D;padding:4px 12px 8px;background:#FAF2EE;white-space:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch}' +
+      '.a2s-pipeline{overflow-x:auto;background:#FAF2EE;border-top:1px solid #E4BEB9;padding:4px 12px}' +
+      '.a2s-pipeline .a2s-stepper{margin:0;flex-wrap:nowrap}' +
+      // Drawing-tool rail (Stitch left rail, 48px): 40px icon
+      // buttons, pressed = solid primary. The five Stitch tools come
+      // first; Wall + Pan are the workbench's extra real tools.
+      '.a2s-tool-rail{display:flex;flex-direction:column;gap:4px;padding:8px 4px;background:#FFFFFF;border-right:1px solid #E4BEB9;flex:none}' +
+      '.a2s-tool-btn{width:40px;height:40px;display:flex;align-items:center;justify-content:center;border:1px solid transparent;border-radius:2px;background:#FFFFFF;color:#1E1B19;font:inherit;cursor:pointer;padding:0}' +
+      '.a2s-tool-btn:hover{border-color:#E4BEB9}' +
+      '.a2s-tool-btn .material-symbols-outlined{font-size:20px}' +
+      '.a2s-tool-btn[aria-pressed="true"]{background:#93000B;color:#fff;border-color:#93000B}' +
+      '.a2s-tool-btn:disabled{opacity:.55;cursor:default}' +
+      '.a2s-editor-canvas{display:flex;align-items:stretch}' +
+      '.a2s-editor-canvas-main{flex:1;min-width:0}' +
+      '@media(max-width:899px){.a2s-tool-rail{flex-direction:row;overflow-x:auto;border-right:none;border-bottom:1px solid #E4BEB9;padding:4px 8px}.a2s-editor-canvas{flex-direction:column}}' +
+      // Section labels: UPPERCASE mono/label, never sentence case.
+      '.a2s-section-label{font-family:"Space Mono",ui-monospace,monospace;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#5B403D}' +
+      // Figures: Space Mono tabular-nums with units.
+      '.a2s-num{font-family:"Space Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}' +
+      // Material Symbols Outlined (ligatures, outline style).
+      '.material-symbols-outlined{font-family:"Material Symbols Outlined";font-weight:normal;font-style:normal;font-size:24px;line-height:1;letter-spacing:normal;text-transform:none;display:inline-block;white-space:nowrap;word-wrap:normal;direction:ltr;-webkit-font-smoothing:antialiased;font-variation-settings:"FILL" 0,"wght" 400,"GRAD" 0,"opsz" 24}' +
+      '@media print{.a2s-topbar,.a2s-tool-rail,.a2s-ribbon,.a2s-wb-tree,.a2s-wb-panel,.a2s-wb-cmd,.a2s-wb-status,.a2s-tree-pill,.a2s-wb-panel-fab,.a2s-wb-stepper,.a2s-vp-tabs{display:none!important}.a2s-wb-body{display:block}.a2s-wb-centre .a2s-wrap{max-width:none;padding:0}}';
     document.head.appendChild(s);
   }
 
@@ -1201,8 +1268,90 @@
     });
   }
 
+  // Stage H — beam-override remap (the Stage F renumbering
+  // risk, now fixed): rebuildBeams numbers beams by sort order
+  // (y1, x1, y2, x2), so inserting a beam — a hand wall on a new
+  // line, a hand column splitting a span — shifts every later
+  // beam's id, and a design override keyed 'floor:oldId' would
+  // silently land on a DIFFERENT beam. Before the rebuild, match
+  // each overridden beam to its new id by the COLUMN PAIR it joins
+  // (column ids survive a move; geometry alone would not), with a
+  // geometry fallback for beams whose ends moved with a column.
+  // A beam that matches neither — a column split it into two
+  // segments, so the old member no longer exists as one beam — is
+  // left on its old key (today's behaviour, never silently
+  // dropped); the engineer re-checks it, and the split is visible
+  // in the layout. The shared selection follows the same remap.
+  function wbRemapBeamOverrides(project, floorIdx, oldBeams, oldCols, newBeams, newCols) {
+    var ov = project.analysis && project.analysis.designOverrides;
+    if (!ov || !ov.beams) return;
+    function endCols(beams, cols, bm) {
+      function near(x, y) {
+        var best = null, bestD = 0.06;
+        (cols || []).forEach(function (c) {
+          var d = Math.hypot(c.x - x, c.y - y);
+          if (d <= bestD) { bestD = d; best = c; }
+        });
+        return best ? best.id : null;
+      }
+      var a = near(bm.x1, bm.y1), b = near(bm.x2, bm.y2);
+      return (a && b) ? [a, b].sort().join('|') : null;
+    }
+    function geoKey(bm) {
+      return Math.round(bm.x1 * 100) + ',' + Math.round(bm.y1 * 100) + ',' + Math.round(bm.x2 * 100) + ',' + Math.round(bm.y2 * 100);
+    }
+    var newByPair = {}, newByGeo = {};
+    (newBeams || []).forEach(function (b) {
+      var p = endCols(newBeams, newCols, b);
+      if (p && !newByPair[p]) newByPair[p] = b;
+      var g = geoKey(b);
+      if (!newByGeo[g]) newByGeo[g] = b;
+    });
+    var moved = {};
+    Object.keys(ov.beams).forEach(function (k) {
+      var parts = k.split(':');
+      if (parts.length < 2 || Number(parts[0]) !== floorIdx) return;
+      var oldId = parts.slice(1).join(':');
+      var old = null;
+      (oldBeams || []).forEach(function (b) { if (b.id === oldId) old = b; });
+      if (!old) return;
+      var nb = null;
+      var op = endCols(oldBeams, oldCols, old);
+      if (op && newByPair[op]) nb = newByPair[op];
+      else if (newByGeo[geoKey(old)]) nb = newByGeo[geoKey(old)];
+      if (!nb || nb.id === oldId) return;
+      moved[k] = floorIdx + ':' + nb.id;
+    });
+    // Move atomically: delete every source first, then write the
+    // targets — the shifts chain (old B5 → B6, old B6 → B7), so a
+    // one-by-one move would see its own target still occupied and
+    // skip. A target already held by an override that is NOT
+    // moving keeps its key instead of being clobbered (no data
+    // loss either way — the source key is restored).
+    var movingOut = {};
+    Object.keys(moved).forEach(function (from) { movingOut[from] = ov.beams[from]; delete ov.beams[from]; });
+    Object.keys(moved).forEach(function (from) {
+      var to = moved[from];
+      if (ov.beams[to]) { ov.beams[from] = movingOut[from]; return; }
+      ov.beams[to] = movingOut[from];
+    });
+    if (Object.keys(moved).length) {
+      [wbState.selection, wbState.pendingSelection].forEach(function (sel) {
+        if (!sel || sel.kind !== 'beam' || sel.floorIndex !== floorIdx) return;
+        var selKey = floorIdx + ':' + sel.id;
+        if (moved[selKey]) sel.id = moved[selKey].split(':').slice(1).join(':');
+      });
+    }
+  }
+
   function applyOverrides(project, floorIdx, lay) {
     var ov = project.overrides || {};
+    // Stage H — snapshot the engine's beams + column positions
+    // BEFORE the move mutation below rewrites them in place; the
+    // remap needs the pre-move geometry to recognise a beam after
+    // its end column moved.
+    var oldBeamsSnap = (lay.beams || []).map(function (b) { return { id: b.id, x1: b.x1, y1: b.y1, x2: b.x2, y2: b.y2 }; });
+    var oldColsSnap = (lay.columns || []).map(function (c) { return { id: c.id, x: c.x, y: c.y }; });
     var removed = ov.removedColumnIds || [];
     var changed = false;
     var cols = (lay.columns || []).filter(function (c) { return removed.indexOf(c.id) === -1; });
@@ -1224,7 +1373,11 @@
     lay.columns = cols;
     if (changed) {
       var floor = wbEffectiveFloor(project, floorIdx);
-      lay.beams = rebuildBeams(floor, cols, project.prefs || {});
+      var rebuiltBeams = rebuildBeams(floor, cols, project.prefs || {});
+      // Stage H — renumbering remap (see wbRemapBeamOverrides):
+      // a beam inserted before an overridden one shifts its id.
+      wbRemapBeamOverrides(project, floorIdx, oldBeamsSnap, oldColsSnap, rebuiltBeams, cols);
+      lay.beams = rebuiltBeams;
       lay.stats = computeStats(cols, lay.beams);
       lay.warnings = lay.warnings || [];
       cols.forEach(function (c) {
@@ -1406,7 +1559,7 @@
   }
 
   /* ---------- workbench shell (Stage A, ui-redesign-spec §2 R1/R5/R9/R10) ----------
-   * The shell is chrome, not content: a dark ribbon (one tab's tool
+   * The shell is chrome, not content: a light Stitch ribbon (one tab's tool
    * groups at a time), a project tree (icon rail on desktop, bottom
    * sheet on the phone), a properties panel (right column / bottom
    * sheet), a command line, and a status bar. It wraps the EXISTING
@@ -1456,13 +1609,37 @@
     // page), so switching tabs never loses the working context.
     planLayers: null, roofTruss: null,
     // Stage F — canvas patterns, all per-session (never stored on
-    // the project): the active draw tool, the light-paper canvas,
-    // the live plan handle (registered by the editor render), and
-    // the current route context for the keyboard shortcuts.
-    drawTool: 'select', lightPaper: false, planHandle: null, keyCtx: null
+    // the project): the active draw tool, the live plan handle
+    // (registered by the editor render), and the current route
+    // context for the keyboard shortcuts. (Stage 1: the whole site
+    // is light drafting paper now — the old "Light drafting paper"
+    // toggle is gone; the canvas is always white.)
+    drawTool: 'select', planHandle: null, keyCtx: null,
+    // Stage H — the plan pan/zoom, per project + floor, so a
+    // viewport-tab switch never resets it (planview reports the
+    // live view through onViewChange; the editor passes it back
+    // as initialView). Per-session only, never stored on the
+    // project — a saved view is a working position, not model data.
+    planViews: {}
   };
   var wbCache = { key: '', run: null };
   var wbModalDepth = 0; // openA2sModal nesting, for the <=760px rule
+
+  // Stage H — plan-view store (see wbState.planViews): the view
+  // is { ratio, cx, cy } (k/fitK + the model point at the viewport
+  // centre), validated on the way in so a corrupt entry can never
+  // throw a fit off-screen.
+  function wbPlanViewKey(project, floorIdx) { return (project && project.id ? project.id : '?') + ':' + (floorIdx || 0); }
+  function wbGetPlanView(project, floorIdx) {
+    var v = (wbState.planViews || {})[wbPlanViewKey(project, floorIdx)];
+    if (!v || !isFinite(v.ratio) || v.ratio < 0.25 || v.ratio > 8 || !isFinite(v.cx) || !isFinite(v.cy)) return null;
+    return v;
+  }
+  function wbSavePlanView(project, floorIdx, v) {
+    if (!v || !isFinite(v.ratio) || v.ratio < 0.25 || v.ratio > 8 || !isFinite(v.cx) || !isFinite(v.cy)) return;
+    wbState.planViews = wbState.planViews || {};
+    wbState.planViews[wbPlanViewKey(project, floorIdx)] = { ratio: v.ratio, cx: v.cx, cy: v.cy };
+  }
 
   // className helpers (no classList in the harness stub).
   function wbHasClass(el, cls) {
@@ -1621,10 +1798,7 @@
     ];
     if (tab === 'View') return [
       { label: 'Projection', tools: [act('Top', 'frame-view:top'), act('Isometric', 'frame-view:iso'), act('Front', 'frame-view:front'), act('Side', 'frame-view:side')] },
-      // Stage F — light drafting paper: the canvas (plan + frame)
-      // switches to a white paper background with dark lines; the
-      // dark workbench chrome stays. Per-session, never stored.
-      { label: 'Display', tools: [act('Wireframe', 'frame-view:wireframe'), act('Fit', 'frame-view:fit'), act('Zoom', 'frame-view:zoom'), { label: 'Light drafting paper', kind: 'act', target: 'paper-light', pressed: !!wbState.lightPaper }] }
+      { label: 'Display', tools: [act('Wireframe', 'frame-view:wireframe'), act('Fit', 'frame-view:fit'), act('Zoom', 'frame-view:zoom')] }
     ];
     // Export
     return [
@@ -1643,6 +1817,36 @@
       return '<div class="a2s-ribbon-group"><span class="a2s-ribbon-group-label">' + esc(g.label) + '</span><span class="a2s-ribbon-group-tools">' + tools + '</span></div>';
     }).join('');
   }
+  // ---- Stage 1 (Stitch shell) — project top bar ----
+  // The one Stitch bar (56px, white): wordmark + breadcrumb (real
+  // project name · BS 8110 · real W × D from the model) + nav
+  // (Dashboard / CAD Editor / Analysis / Detailing) + the
+  // Engineer|Checker role toggle + the red Export button. The role
+  // toggle lives here now, not in the ribbon (Stage E's binding
+  // queries [data-wb-role] anywhere in the shell, so it still works).
+  function wbTopBarHTML(project, active) {
+    var id = project.id;
+    var P = '#/app/project/' + id + '/';
+    var ext = wbProjectExtents(project);
+    var crumb = '/ ' + project.name + ' · BS 8110' +
+      (ext ? ' · ' + fmtNum(ext.w, 2) + ' m × ' + fmtNum(ext.d, 2) + ' m' : '');
+    var navKey = { editor: 'editor', loads: 'analysis', beams: 'analysis', columns: 'analysis', slabs: 'analysis', footings: 'analysis', lateral: 'analysis', stairs: 'analysis', roof: 'analysis', frame: 'analysis', detailing: 'detailing' }[active] || '';
+    function navItem(key, label, href) {
+      return '<a href="' + href + '"' + (navKey === key ? ' aria-current="page"' : '') + '>' + label + '</a>';
+    }
+    return '<header class="a2s-topbar">' +
+      '<a class="a2s-logo" href="#/app"><span class="material-symbols-outlined" aria-hidden="true">architecture</span>Arch2Struct</a>' +
+      '<span class="a2s-topbar-crumb">' + esc(crumb) + '</span>' +
+      '<nav class="a2s-topbar-nav" aria-label="Project">' +
+      navItem('dashboard', 'Dashboard', '#/app') +
+      navItem('editor', 'CAD Editor', P + 'editor') +
+      navItem('analysis', 'Analysis', P + 'loads') +
+      navItem('detailing', 'Detailing', P + 'detailing') +
+      '</nav>' +
+      wbRoleToggleHTML() +
+      '<a class="a2s-btn a2s-btn-primary" href="' + P + 'export"><span class="material-symbols-outlined" aria-hidden="true">file_export</span>Export</a>' +
+      '</header>';
+  }
   function wbRibbonHTML(project, active) {
     var tabs = ['Home', 'Model', 'Loads', 'Design', 'View', 'Export'];
     return '<div class="a2s-ribbon-tabs" role="tablist" aria-label="Workbench ribbon">' +
@@ -1650,9 +1854,10 @@
         return '<button type="button" class="a2s-ribbon-tab" role="tab" data-wb-tab="' + t + '" aria-selected="' + (t === wbState.ribbonTab) + '">' + t + '</button>';
       }).join('') + '</div>' +
       '<div class="a2s-ribbon-tools" data-wb-tools>' + wbRibbonToolsHTML(project, wbState.ribbonTab) + '</div>' +
-      // Stage E — Engineer / Checker role toggle, in the ribbon on
-      // every project page. Per-session only (wbState.role).
-      wbRoleToggleHTML();
+      // Stage 1 — the real design-settings line under the menus
+      // (grades, cover + exposure + clause, finishes, slab, uses),
+      // from the live settings — never hardcoded.
+      '<div class="a2s-ribbon-settings">' + esc(wbSettingsGlance(project)) + '</div>';
   }
 
   // ---- project tree ----
@@ -2336,7 +2541,6 @@
       // engineer already looks (every shortcut has a visible
       // on-screen equivalent: the toolbar, the layers, the tree).
       '<span class="a2s-wb-status-keys" data-wb-keys>Keys: V select · H pan · W wall · C column · B beams · S slabs · T stairs · R room · D dims · G grid · Esc cancel · +/− zoom</span>' +
-      '<span data-wb-paper>' + (wbState.lightPaper ? 'Paper: Light' : '') + '</span>' +
       (next ? '<span class="a2s-wb-status-next"><a href="#/app/project/' + project.id + '/' + next.route + '">Continue to ' + esc(next.label) + ' →</a></span>' : '') +
       '</div>';
   }
@@ -3724,10 +3928,13 @@
     var stepper = analysisStepper(project, stepperCurrent);
     stepper = stepper.replace('class="a2s-stepper"', 'class="a2s-stepper a2s-wb-stepper"');
     return '<div class="a2s-wb">' +
-      '<div class="a2s-ribbon">' + wbRibbonHTML(project, active) + '</div>' +
+      // Stage 1 — the Stitch top bar, then the ribbon with the
+      // 10-step pipeline strip (live pass counts) under its menus.
+      wbTopBarHTML(project, active) +
+      '<div class="a2s-ribbon">' + wbRibbonHTML(project, active) + '<div class="a2s-pipeline">' + stepper + '</div></div>' +
       '<div class="a2s-wb-body' + (wbState.treeOpen ? ' a2s-wb-tree-open' : '') + '">' +
       wbTreeHTML(project, active, cached, layouts) +
-      '<div class="a2s-wb-centre">' + stepper + wbModeBannerHTML(active) +
+      '<div class="a2s-wb-centre">' + wbModeBannerHTML(active) +
       '<div class="a2s-wrap">';
   }
   function wbShellClose(project, active, ctx, opts) {
@@ -3736,7 +3943,7 @@
     return '</div>' + // .a2s-wb-centre
       '<aside class="a2s-wb-panel' + panelOpen + '" data-wb-panel aria-label="Properties">' +
       '<div class="a2s-wb-panel-drag" data-wb-panel-drag></div>' +
-      '<div class="a2s-wb-panel-head"><h2>Properties</h2>' +
+      '<div class="a2s-wb-panel-head"><h2 class="a2s-section-label">Properties · Conditions</h2>' +
       '<button type="button" class="a2s-btn" data-wb-panel-close>✕ Close</button></div>' +
       '<div data-wb-panel-body>' + wbPanelContent(project, active, ctx, opts) + '</div>' +
       '</aside>' +
@@ -3840,24 +4047,6 @@
     if (!isFinite(d.leftMoment) || !isFinite(d.midMoment) || !isFinite(d.rightMoment)) return null;
     return { x1: beam.x1, y1: beam.y1, x2: beam.x2, y2: beam.y2, left: d.leftMoment, mid: d.midMoment, right: d.rightMoment };
   }
-  // Light drafting paper: the canvas (plan + frame) switches to a
-  // white paper background with dark lines; the dark workbench
-  // chrome stays. Per-session only. The live handles switch in
-  // place — no re-render, so the pan/zoom survives the switch.
-  function wbToggleLightPaper(project, active, ctx, btn) {
-    wbState.lightPaper = !wbState.lightPaper;
-    var on = wbState.lightPaper;
-    if (wbState.planHandle && wbState.planHandle.setLightPaper) {
-      try { wbState.planHandle.setLightPaper(on); } catch (e) { /* the next render picks it up */ }
-    }
-    if (wbState.frameHandle && wbState.frameHandle.setLightPaper) {
-      try { wbState.frameHandle.setLightPaper(on); } catch (e) { /* the next render picks it up */ }
-    }
-    if (btn) btn.setAttribute('aria-pressed', String(on));
-    var paperEl = wbState.statusEls && wbState.statusEls.paper;
-    if (paperEl) paperEl.textContent = on ? 'Paper: Light' : '';
-    toast(ctx, on ? 'Light drafting paper — white canvas, dark lines. The workbench chrome is unchanged.' : 'Standard canvas restored.');
-  }
   // The active draw tool, shared by the toolbar buttons and the
   // keyboard shortcuts: one writer (wbState.drawTool), so the two
   // can never disagree. The plan handle (when the editor is live)
@@ -3885,18 +4074,27 @@
     var root = wbState.wbRootEl;
     if (!root || !root.querySelectorAll) return;
     var t = wbState.drawTool || 'select';
+    // Stage 1: the rail buttons are icon buttons — their text is
+    // the Material Symbols ligature, never replaced by the old
+    // toolbar wording. Only a text button gets its label swapped.
+    function syncText(btn, text) {
+      if (!btn) return;
+      if (!btn.querySelector || !btn.querySelector('.material-symbols-outlined')) btn.textContent = text;
+    }
     var addBtn = root.querySelector('[data-act="add-col"]');
     if (addBtn) {
-      addBtn.textContent = t === 'column' ? 'Click a wall intersection…' : 'Add column';
+      syncText(addBtn, t === 'column' ? 'Click a wall intersection…' : 'Add column');
       addBtn.setAttribute('aria-pressed', String(t === 'column'));
     }
     var wallBtn = root.querySelector('[data-act="draw-wall"]');
     if (wallBtn) {
-      wallBtn.textContent = t === 'wall' ? 'Tap the second end…' : 'Draw wall';
+      syncText(wallBtn, t === 'wall' ? 'Tap the second end…' : 'Draw wall');
       wallBtn.setAttribute('aria-pressed', String(t === 'wall'));
     }
     var panBtn = root.querySelector('[data-act="pan-tool"]');
     if (panBtn) panBtn.setAttribute('aria-pressed', String(t === 'pan'));
+    var selBtn = root.querySelector('[data-act="select-tool"]');
+    if (selBtn) selBtn.setAttribute('aria-pressed', String(t === 'select'));
   }
   function wbDefaultPlanLayers() {
     return { walls: true, columns: true, beams: true, rooms: true, stairs: true, ghosts: true, dimensions: true, gridlabels: true, roomloads: true, momentcurves: false };
@@ -3907,6 +4105,12 @@
     wbState.planLayers = layers;
     if (wbState.planHandle && wbState.planHandle.setLayers) {
       try { wbState.planHandle.setLayers(layers); } catch (e) { /* the next render picks it up */ }
+    }
+    // Stage 1: keep the rail's Measure button in step with the
+    // Dimensions layer (the D shortcut toggles it without a render).
+    if (key === 'dimensions' && wbState.wbRootEl && wbState.wbRootEl.querySelector) {
+      var mb = wbState.wbRootEl.querySelector('[data-act="measure-tool"]');
+      if (mb) mb.setAttribute('aria-pressed', String(layers[key]));
     }
     if (ctx) {
       var word = { dimensions: 'dimensions', gridlabels: 'grid labels', roomloads: 'room loads', momentcurves: 'moment curves', beams: 'beams', stairs: 'stairs', rooms: 'rooms', walls: 'walls', columns: 'columns', ghosts: 'ghosts' }[key] || key;
@@ -4037,8 +4241,6 @@
         } else if (act === 'storey-stack') {
           // Stage G — the storey stack dock (heights + Add storey).
           openStoreyStackModal(project, ctx, active);
-        } else if (act === 'paper-light') {
-          wbToggleLightPaper(project, active, ctx, b);
         } else if (act && act.indexOf('frame-view:') === 0) {
           wbApplyFrameView(project, active, ctx, act.slice('frame-view:'.length));
         }
@@ -4104,8 +4306,7 @@
     wbState.statusEls = {
       cursor: rootEl.querySelector('[data-wb-cursor]'),
       zoom: rootEl.querySelector('[data-wb-zoom]'),
-      cmdMsg: rootEl.querySelector('[data-wb-cmd-msg]'),
-      paper: rootEl.querySelector('[data-wb-paper]')
+      cmdMsg: rootEl.querySelector('[data-wb-cmd-msg]')
     };
     // Stage F — the keyboard shortcuts read the current route from
     // here (updated on every render); the document listener itself
@@ -4226,7 +4427,19 @@
       b.addEventListener('click', function () {
         if (!treeEl) return;
         if (wbHasClass(treeEl, 'a2s-wb-tree-sheet-open')) wbRemoveClass(treeEl, 'a2s-wb-tree-sheet-open');
-        else wbAddClass(treeEl, 'a2s-wb-tree-sheet-open');
+        else {
+          wbAddClass(treeEl, 'a2s-wb-tree-sheet-open');
+          // Stage H — the Stage A rule, enforced (it was only a
+          // comment until now): the tree sheet and the properties
+          // sheet never open at once on a narrow viewport. Both
+          // are fixed bottom sheets and the tree sits above the
+          // panel (z 9991 vs 9990), so a panel left open under the
+          // tree would be unreachable. Opening the tree docks the
+          // panel; the Properties FAB brings it back (and closes
+          // the tree — see showPanel below).
+          var vw = (typeof window !== 'undefined' && window.innerWidth) || 10000;
+          if (vw <= 899) hidePanel();
+        }
       });
     });
     // Properties panel: close / reopen, drag to expand (phone sheet).
@@ -4239,6 +4452,11 @@
     function showPanel() {
       if (panelEl) { panelEl.style.display = ''; wbAddClass(panelEl, 'a2s-wb-panel-open'); }
       if (fabEl) fabEl.style.display = 'none';
+      // Stage H — the other half of the tree/panel rule (see the
+      // tree pill above): reopening the panel closes the tree
+      // sheet, so the two bottom sheets never overlap.
+      var vw = (typeof window !== 'undefined' && window.innerWidth) || 10000;
+      if (vw <= 899 && treeEl) wbRemoveClass(treeEl, 'a2s-wb-tree-sheet-open');
     }
     rootEl.querySelectorAll('[data-wb-panel-close]').forEach(function (b) {
       b.addEventListener('click', hidePanel);
@@ -4489,7 +4707,7 @@
     var html = '<div class="a2s-wrap">' +
       '<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between">' +
       '<h1 style="margin:0">My projects</h1>' +
-      '<div style="display:flex;flex-wrap:wrap;gap:8px"><a class="a2s-btn" href="#/app/import">Import from ProtaStructure</a><a class="a2s-btn a2s-btn-primary" href="#/app/new">+ New project</a></div></div>';
+      '<div style="display:flex;flex-wrap:wrap;gap:8px"><a class="a2s-btn" href="#/app/import">Import from ProtaStructure</a><a class="a2s-btn" href="#/app/settings">Settings</a><a class="a2s-btn a2s-btn-primary" href="#/app/new">+ New project</a></div></div>';
     if (loadError) html += '<div class="a2s-error">' + esc(loadError) + '</div>';
     if (!userProjects.length) {
       html += '<div class="a2s-info">No projects yet. Start a new project from a DXF plan, or open a sample below.</div>';
@@ -5039,7 +5257,7 @@
         '<div class="a2s-field"><label for="np-storeys">Storeys (above the ground floor)</label>' +
         '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">' +
         '<button type="button" class="a2s-btn" data-act="storeys-minus" aria-label="One fewer storey"' + (state.storeys <= 0 ? ' disabled' : '') + '>−</button>' +
-        '<input id="np-storeys" type="number" min="0" step="1" inputmode="numeric" value="' + state.storeys + '" data-storeys-input aria-label="Number of storeys above the ground floor" style="width:88px;min-height:44px;padding:8px 10px;border:1px solid #D1D5DB;border-radius:8px;font:inherit;box-sizing:border-box;text-align:center">' +
+        '<input id="np-storeys" type="number" min="0" step="1" inputmode="numeric" value="' + state.storeys + '" data-storeys-input aria-label="Number of storeys above the ground floor" style="width:88px;min-height:44px;padding:8px 10px;border:1px solid #E4BEB9;border-radius:4px;font:inherit;box-sizing:border-box;text-align:center">' +
         '<button type="button" class="a2s-btn" data-act="storeys-plus" aria-label="One more storey">+</button>' +
         [0, 1, 2].map(function (n) {
           return '<button type="button" class="a2s-btn' + (state.storeys === n ? ' a2s-btn-dark' : '') + '" data-act="storeys" data-n="' + n + '" aria-pressed="' + (state.storeys === n) + '">' + n + '</button>';
@@ -5626,6 +5844,25 @@
       // (same floor) — clear the floor too, or it would leak into
       // the next editor visit.
       wbState.pendingFloor = null;
+    } else if (wbState.selection) {
+      // Stage H — a selection made on another page (tree, list,
+      // frame, command line) shows in the Editor's plan-selection
+      // panel even when the editor is opened directly (deep link /
+      // hash / stepper), not only when it arrives via a tab click
+      // (pendingSelection — the Stage D gap). The floor only moves
+      // when the member is found on it: a stale selection from
+      // another project never yanks the floor. The shared
+      // selection is left in place (the frame route does the same).
+      var wbSel = wbState.selection;
+      var wbSelFloor = Math.max(0, Math.min(project.storeys.length - 1, wbSel.floorIndex || 0));
+      var wbSelLay = state.layouts[wbSelFloor] || {};
+      if (wbSel.kind === 'beam') {
+        var wbSelBm = (wbSelLay.beams || []).filter(function (b) { return b.id === wbSel.id; })[0] || null;
+        if (wbSelBm) { state.floor = wbSelFloor; state.selectedBeam = wbSelBm; state.selected = null; }
+      } else if (wbSel.kind === 'column') {
+        var wbSelCc = (wbSelLay.columns || []).filter(function (c) { return c.id === wbSel.id; })[0] || null;
+        if (wbSelCc) { state.floor = wbSelFloor; state.selected = wbSelCc; state.selectedBeam = null; }
+      }
     } else if (wbState.pendingFloor != null) {
       state.floor = Math.max(0, Math.min(project.storeys.length - 1, wbState.pendingFloor));
       wbState.pendingFloor = null;
@@ -5742,12 +5979,34 @@
         var st = l.stats || computeStats(l.columns, l.beams);
         totCols += st.columns; totBeams += st.beams;
       });
+      // Stage H — hand-placed members on this floor, each with
+      // its own Remove (the Stage F gap: a hand wall could only
+      // go via Reset layout, which also undoes every other
+      // hand-placed member on the floor). Walls are not tappable
+      // on the plan, so this list is the only way to target one;
+      // hand columns are listed here too (the inspector's Delete
+      // column needs the column selected on the plan first).
+      var addedHTML = '';
+      var addedWallsH = wbAddedWalls(project, state.floor);
+      var addedColsH = ((project.overrides && project.overrides.addedColumns && project.overrides.addedColumns[state.floor]) || []);
+      if (addedWallsH.length || addedColsH.length) {
+        addedHTML = '<div class="a2s-card"><h2 style="margin-top:0">Added on this floor</h2>' +
+          addedWallsH.map(function (w, i) {
+            return '<div class="a2s-room-row"><span class="a2s-room-name">Wall — ' + fmtNum(Math.hypot(w.x2 - w.x1, w.y2 - w.y1), 2) + ' m, ' + (w.thicknessMm || 225) + ' mm · ' + fmtNum(w.x1, 2) + ' m, ' + fmtNum(w.y1, 2) + ' m → ' + fmtNum(w.x2, 2) + ' m, ' + fmtNum(w.y2, 2) + ' m</span>' +
+              '<button type="button" class="a2s-btn" data-remove-hand-wall="' + i + '">Remove</button></div>';
+          }).join('') +
+          addedColsH.map(function (c) {
+            return '<div class="a2s-room-row"><span class="a2s-room-name">Column ' + esc(c.id) + ' — ' + fmtNum(c.x, 2) + ' m, ' + fmtNum(c.y, 2) + ' m</span>' +
+              '<button type="button" class="a2s-btn" data-remove-hand-col="' + esc(c.id) + '">Remove</button></div>';
+          }).join('') +
+          '<p class="a2s-muted" style="font-size:13px;margin:8px 0 0">Removing re-runs the layout and the loads — a beam the wall or column carried goes with it. Reset layout (⋯ menu) still removes everything on this floor at once.</p></div>';
+      }
       return wbConditionsCardHTML(project) + '<div class="a2s-card"><h2 style="margin-top:0">Summary — ' + esc(currentFloor().name) + '</h2>' +
         '<p style="margin:0"><strong>' + stats.columns + '</strong> columns · <strong>' + stats.beams + '</strong> beams · longest span <strong>' + fmtNum(stats.longestSpan) + ' m</strong></p>' +
         '<p class="a2s-muted" style="font-size:13px;margin:8px 0 0">Whole building: <strong>' + totCols + '</strong> columns · <strong>' + totBeams + '</strong> beams across ' + state.layouts.length + ' floors. This plan shows ' + esc(currentFloor().name) + ' only — use the storey tabs above for the other floors.</p>' +
         '<p style="margin:12px 0 0"><button type="button" class="a2s-btn" data-act="warnings">⚠ Warnings: ' + warnCount + '</button></p>' +
         '<p style="margin:12px 0 0"><a class="a2s-btn a2s-btn-primary" href="#/app/project/' + project.id + '/loads">Continue to Loads →</a></p>' +
-        '<p class="a2s-muted" style="font-size:13px;margin:12px 0 0">Regenerate never invents a column: if the governing span cannot be shortened, it warns plainly and adds nothing.</p></div>';
+        '<p class="a2s-muted" style="font-size:13px;margin:12px 0 0">Regenerate never invents a column: if the governing span cannot be shortened, it warns plainly and adds nothing.</p></div>' + addedHTML;
     }
 
     function beamPanelHTML(bm) {
@@ -5909,6 +6168,10 @@
         wbRecordAudit(project, 'model', 'Column ' + id + ' placed by ' + (name || 'engineer') + ' at ' + fmtNum(x, 2) + ' m, ' + fmtNum(y, 2) + ' m on ' + currentFloor().name);
         saveProject(project);
         try { state.layouts = computeLayouts(project); } catch (e) { /* keep the old layout */ }
+        // Stage H — the re-run may have remapped design overrides
+        // (a split beam shifts later ids); persist the remapped
+        // keys now, or the stored copy would keep the stale ones.
+        saveProject(project);
         wbState.drawTool = 'select';
         var midMsg = midRoomToast(id, x, y);
         if (midMsg) toast(ctx, midMsg);
@@ -5943,6 +6206,9 @@
         var before = 0;
         try { before = (currentLayout().beams || []).length; } catch (e) { before = 0; }
         try { state.layouts = computeLayouts(project); } catch (e) { /* keep the old layout */ }
+        // Stage H — persist any override remap from the re-run
+        // (a new beam shifts later ids), as in placeColumn.
+        saveProject(project);
         var after = 0;
         try { after = (currentLayout().beams || []).length; } catch (e) { after = 0; }
         wbState.drawTool = 'select';
@@ -5988,23 +6254,45 @@
         }).join('') + '</div>' +
         '<div class="a2s-editor-toolbar" role="toolbar" aria-label="Editor actions">' +
         '<button type="button" class="a2s-btn a2s-btn-primary" data-act="regenerate">Regenerate</button>' +
-        // Stage F — draw tools (keyboard: W wall, C column, H pan).
-        // The pressed state comes from wbState.drawTool, the one
-        // writer the toolbar buttons and the shortcuts share.
-        '<button type="button" class="a2s-btn" data-act="add-col" aria-pressed="' + ((wbState.drawTool || 'select') === 'column') + '">' + ((wbState.drawTool || 'select') === 'column' ? 'Click a wall intersection…' : 'Add column') + '</button>' +
-        '<button type="button" class="a2s-btn" data-act="draw-wall" aria-pressed="' + ((wbState.drawTool || 'select') === 'wall') + '">' + ((wbState.drawTool || 'select') === 'wall' ? 'Tap the second end…' : 'Draw wall') + '</button>' +
-        '<button type="button" class="a2s-btn" data-act="pan-tool" aria-pressed="' + ((wbState.drawTool || 'select') === 'pan') + '">Pan</button>' +
         '<button type="button" class="a2s-btn" data-act="layout-settings">Layout settings</button>' +
         '<button type="button" class="a2s-btn" data-act="rooms-drawer">Rooms</button>' +
         contHTML +
         '<span class="a2s-overflow"><button type="button" class="a2s-btn" data-act="overflow" aria-haspopup="true" aria-expanded="false" aria-label="More actions">⋯</button>' +
         '<span class="a2s-overflow-menu" data-overflow-menu hidden><button type="button" class="a2s-btn" data-act="reset">Reset layout</button></span></span>' +
         '</div>' +
+        // Stage 1 — the Stitch drawing-tool rail (48px, 40px icon
+        // buttons) sits left of the canvas: the five Stitch tools
+        // (Select / Add Column / Draw Beam / Slab Panel / Measure,
+        // the same actions as the V/C/B/S/D shortcuts) plus Draw
+        // Wall and Pan, the workbench's extra real tools. The draw
+        // tools moved out of the toolbar above — one control each,
+        // never two. Draw Beam / Slab Panel navigate to the Beams /
+        // Slabs pages (the B / S shortcuts); there is no beam or
+        // slab drawing tool in this version.
+        (function () {
+          var tool = wbState.drawTool || 'select';
+          var dimsOn = !!(state.layers && state.layers.dimensions);
+          function railBtn(act, icon, label, pressed) {
+            return '<button type="button" class="a2s-tool-btn" data-act="' + act + '" aria-pressed="' + (pressed ? 'true' : 'false') + '" title="' + esc(label) + '" aria-label="' + esc(label) + '"><span class="material-symbols-outlined" aria-hidden="true">' + icon + '</span></button>';
+          }
+          return '<div class="a2s-editor-canvas">' +
+            '<div class="a2s-tool-rail" role="toolbar" aria-label="Drawing tools">' +
+            railBtn('select-tool', 'near_me', 'Select (V)', tool === 'select') +
+            railBtn('add-col', 'crop_square', 'Add column (C)', tool === 'column') +
+            railBtn('goto-beams', 'horizontal_rule', 'Beams (B)', false) +
+            railBtn('goto-slabs', 'grid_on', 'Slabs (S)', false) +
+            railBtn('measure-tool', 'straighten', 'Measure — dimensions (D)', dimsOn) +
+            railBtn('draw-wall', 'fence', 'Draw wall (W)', tool === 'wall') +
+            railBtn('pan-tool', 'pan_tool', 'Pan (H)', tool === 'pan') +
+            '</div>' +
+            '<div class="a2s-editor-canvas-main">';
+        })() +
         '<div data-plan-controls></div>' +
         '<svg data-plan height="520" aria-label="Structural plan"></svg>' +
         '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px">' +
         '<button type="button" class="a2s-btn" data-act="rooms-list">Rooms — ' + labelCount.labelled + ' of ' + labelCount.total + ' labelled</button>' +
         '<span class="a2s-muted" style="font-size:13px">Tap a room on the plan to label it. Unlabelled rooms are dashed.</span></div>' +
+        '</div></div>' +
         '</div></div>' +
         '</div></div>' + wbShellClose(project, 'editor', ctx, { panelHTML: panelHTML() });
       rootEl.innerHTML = html;
@@ -6022,7 +6310,12 @@
           onLayerChange: function (layers) { state.layers = layers; wbState.planLayers = layers; },
           onGridChange: function (on) { wbState.gridOn = !!on; },
           drawTool: wbState.drawTool || 'select',
-          lightPaper: !!wbState.lightPaper,
+          // Stage H — the plan pan/zoom survives a tab switch and
+          // every editor re-render: planview reports the live view
+          // through onViewChange and this render passes it back as
+          // initialView (per project + floor, session only).
+          initialView: wbGetPlanView(project, state.floor),
+          onViewChange: function (v) { wbSavePlanView(project, state.floor, v); },
           // Stage F — Room Loads (real imposed loads per room) and
           // Moment Curves (the selected beam's real support +
           // midspan moments) are plan layers, fed from the live
@@ -6134,6 +6427,14 @@
       if (contBtn) contBtn.addEventListener('click', openContinuityModal);
       var warningsBtn = rootEl.querySelector('[data-act="warnings"]');
       if (warningsBtn) warningsBtn.addEventListener('click', openWarningsModal);
+      // Stage H — per-wall / per-column removal, from the panel's
+      // "Added on this floor" list (the Stage F gap).
+      rootEl.querySelectorAll('[data-remove-hand-wall]').forEach(function (b) {
+        b.addEventListener('click', function () { removeHandWall(Number(b.getAttribute('data-remove-hand-wall'))); });
+      });
+      rootEl.querySelectorAll('[data-remove-hand-col]').forEach(function (b) {
+        b.addEventListener('click', function () { removeHandColumn(b.getAttribute('data-remove-hand-col')); });
+      });
       var overflowBtn = rootEl.querySelector('[data-act="overflow"]');
       var overflowMenu = rootEl.querySelector('[data-overflow-menu]');
       if (overflowBtn && overflowMenu) overflowBtn.addEventListener('click', function () {
@@ -6149,6 +6450,21 @@
       // Actions
       var regenBtn = rootEl.querySelector('[data-act="regenerate"]');
       if (regenBtn) regenBtn.addEventListener('click', function () { doRegenerate(regenBtn); });
+      // Stage 1 — the drawing-tool rail. Select / Add column /
+      // Draw wall / Pan are the draw tools (one writer,
+      // wbState.drawTool); Beams / Slabs navigate (the B / S
+      // shortcuts); Measure toggles the Dimensions plan layer (D).
+      var selectBtn = rootEl.querySelector('[data-act="select-tool"]');
+      if (selectBtn) selectBtn.addEventListener('click', function () { wbApplyDrawTool('select', ctx); });
+      var beamsBtn = rootEl.querySelector('[data-act="goto-beams"]');
+      if (beamsBtn) beamsBtn.addEventListener('click', function () { go(ctx, '#/app/project/' + project.id + '/beams'); });
+      var slabsBtn = rootEl.querySelector('[data-act="goto-slabs"]');
+      if (slabsBtn) slabsBtn.addEventListener('click', function () { go(ctx, '#/app/project/' + project.id + '/slabs'); });
+      var measureBtn = rootEl.querySelector('[data-act="measure-tool"]');
+      if (measureBtn) measureBtn.addEventListener('click', function () {
+        var on = wbApplyPlanLayer('dimensions', ctx);
+        measureBtn.setAttribute('aria-pressed', String(on));
+      });
       var addBtn = rootEl.querySelector('[data-act="add-col"]');
       if (addBtn) addBtn.addEventListener('click', function () {
         wbApplyDrawTool((wbState.drawTool || 'select') === 'column' ? 'select' : 'column', ctx);
@@ -6226,6 +6542,50 @@
       return 'C' + (max + 1);
     }
 
+    // Stage H — per-wall / per-column removal (the Stage F gap:
+    // a hand wall could only go via Reset layout). The confirm is
+    // the in-app one, as for Delete column / Reset layout; the
+    // removal re-runs the layout and is audit-recorded with the
+    // engineer's name, like the placement was.
+    function removeHandWall(idx) {
+      if (wbCheckerBlocksEdit(ctx)) return;
+      var w = (wbAddedWalls(project, state.floor) || [])[idx];
+      if (!w) return;
+      var len = Math.hypot(w.x2 - w.x1, w.y2 - w.y1);
+      confirmDlg(ctx, 'Remove this hand-drawn wall (' + fmtNum(len, 2) + ' m)? The layout and loads re-run without it.', 'Remove wall').then(function (ok) {
+        if (!ok) return;
+        project = wbFreshProject(project);
+        var list = (project.overrides && project.overrides.addedWalls && project.overrides.addedWalls[state.floor]) || [];
+        var at = -1;
+        list.forEach(function (lw, i) { if (at === -1 && lw.x1 === w.x1 && lw.y1 === w.y1 && lw.x2 === w.x2 && lw.y2 === w.y2) at = i; });
+        if (at === -1) { toast(ctx, 'That wall is already gone.'); render(); return; }
+        list.splice(at, 1);
+        wbRecordAudit(project, 'model', 'Hand-drawn wall removed by ' + (wbEngineerName(project) || 'engineer') + ' — ' + fmtNum(w.x1, 2) + ' m, ' + fmtNum(w.y1, 2) + ' m → ' + fmtNum(w.x2, 2) + ' m, ' + fmtNum(w.y2, 2) + ' m (' + fmtNum(len, 2) + ' m) on ' + currentFloor().name);
+        saveProject(project);
+        try { state.layouts = computeLayouts(project); } catch (e) { /* keep the old layout */ }
+        saveProject(project); // persist any override remap from the re-run
+        toast(ctx, 'Wall removed — layout and loads re-run.');
+        render();
+      });
+    }
+    function removeHandColumn(id) {
+      if (wbCheckerBlocksEdit(ctx)) return;
+      var col = null;
+      (currentLayout().columns || []).forEach(function (c) { if (c.id === id) col = c; });
+      if (!col) return;
+      confirmDlg(ctx, 'Remove hand-placed column ' + col.id + '? The layout and loads re-run without it.', 'Remove column').then(function (ok) {
+        if (!ok) return;
+        project = wbFreshProject(project);
+        deleteColumn(col);
+        if (wbState.selection && wbState.selection.id === id) wbState.selection = null;
+        state.selected = null;
+        try { state.layouts = computeLayouts(project); } catch (e) { /* keep the old layout */ }
+        saveProject(project); // persist any override remap from the re-run
+        toast(ctx, 'Column ' + col.id + ' removed — layout and loads re-run.');
+        render();
+      });
+    }
+
     function deleteColumn(col) {
       project.overrides = project.overrides || {};
       var added = (project.overrides.addedColumns && project.overrides.addedColumns[state.floor]) || [];
@@ -6237,6 +6597,10 @@
         project.overrides.removedColumnIds = project.overrides.removedColumnIds || [];
         if (project.overrides.removedColumnIds.indexOf(col.id) === -1) project.overrides.removedColumnIds.push(col.id);
       }
+      // Stage H — a deletion is a model event: record it, as the
+      // placement is recorded (the inspector's Delete column used
+      // to leave no trail at all).
+      wbRecordAudit(project, 'model', 'Column ' + col.id + ' deleted by ' + (wbEngineerName(project) || 'engineer') + ' on ' + currentFloor().name);
       saveProject(project);
     }
 
@@ -6287,7 +6651,7 @@
     // resolved per-floor heights (per-floor override → project
     // height → own height → 3.0 m).
     var frameProject = projectWithResolvedHeights(wbEffectiveProject(project));
-    // Failing members draw red in the frame (#DC2626) — the design
+    // Failing members draw vermilion in the frame (#93000B) — the design
     // run is best-effort here: if the gated inputs are missing the
     // frame still draws, just without the red.
     var failBeamIds = [], failColumnIds = [];
@@ -6316,7 +6680,6 @@
     }
     try {
       frameHandle = A2S.frame3d.renderFrame(host, frameProject, layouts, {
-        lightPaper: !!wbState.lightPaper,
         failBeamIds: failBeamIds,
         failColumnIds: failColumnIds,
         verifiedIds: verifiedIds(project),
@@ -6417,7 +6780,11 @@
       // the approach in force, the traceability box and the
       // downloads stay visible.
       '<details class="a2s-details" data-report-phase><summary>Per-phase summary</summary>' +
-      '<table class="a2s-table"><thead><tr><th>Phase</th><th>Result</th><th>Worst</th></tr></thead><tbody>' +
+      // Stage H — the table scrolls inside its own wrapper on a
+      // phone (a bare table's min-content width would push the
+      // whole page sideways at 390px). Same wrap for every table
+      // on the Report + Detailing pages below.
+      '<div class="a2s-table-wrap"><table class="a2s-table"><thead><tr><th>Phase</th><th>Result</th><th>Worst</th></tr></thead><tbody>' +
       '<tr><td>Loads</td><td>Footing service total <strong>' + esc(A2S.analysis.renderTraced(run.loads.totals.footing.serviceTotal)) + '</strong> · ultimate (reduced) <strong>' + esc(A2S.analysis.renderTraced(run.loads.totals.footing.ultimateReducedTotal)) + '</strong> · wind ' + esc(run.loads.wind.state) + '</td><td>—</td></tr>' +
       '<tr><td>Beams</td><td>' + sum.beamsPass + ' of ' + sum.beams + ' pass</td><td>' + (sum.worstBeams[0] ? esc(sum.worstBeams[0].id) + ' — ratio ' + sum.worstBeams[0].ratio : '—') + '</td></tr>' +
       '<tr><td>Columns</td><td>' + sum.columnsPass + ' of ' + sum.columns + ' pass</td><td>' + (sum.worstColumns[0] ? esc(sum.worstColumns[0].id) + ' — ratio ' + sum.worstColumns[0].ratio : '—') + '</td></tr>' +
@@ -6428,7 +6795,7 @@
       '<tr><td>Stairs</td><td>' + (sum.stairsBlocked ? 'Blocked — needs storey height' : sum.stairsPass + ' of ' + sum.stairs + ' pass') + (sum.stairsUndesigned ? ' · ' + sum.stairsUndesigned + ' undesigned' : '') + '</td><td>' + (sum.worstStairs[0] ? esc(sum.worstStairs[0].id) + ' — ratio ' + sum.worstStairs[0].ratio : '—') + '</td></tr>' +
       '<tr><td>Roof</td><td>' + (sum.roofBlocked ? 'Blocked — ' + esc(sum.roofBlockedReason || '') : (sum.roofType === 'slab' ? sum.roofSlabsPass + ' of ' + sum.roofSlabs + ' roof slabs pass' : sum.roofPass + ' of ' + sum.roofMembers + ' truss members pass · ' + sum.roofTrussCount + ' trusses')) + '</td><td>' + (sum.worstRoof[0] ? esc(sum.worstRoof[0].id) + ' — ratio ' + sum.worstRoof[0].ratio : '—') + '</td></tr>' +
       '<tr><td>Transfer proposal</td><td>' + esc(wbApproachText(run.design.transferProposal)) + ' · ' + sum.transferProposalRejected + ' rejected</td><td>' + (rep.transferProposal && rep.transferProposal.total ? 'Proposal only — never assumed accepted' : '—') + '</td></tr>' +
-      '</tbody></table></details>';
+      '</tbody></table></div></details>';
 
     // Bar bending schedule summary (Phase H2) — the same BBS as
     // the Detailing page and the CSV export, from the same run.
@@ -6440,11 +6807,11 @@
         (bsum.failedWeightKg > 0 ? '<strong>' + bsum.failedWeightKg + ' kg</strong> of that is in FAILED members — designed steel, not a passing design. ' : '') +
         (bsum.toConfirmLines > 0 ? '<strong>' + bsum.toConfirmLines + ' line(s)</strong> (' + bsum.toConfirmBars + ' bars) marked “length to confirm” — see the Detailing page. ' : '') +
         'Lap lengths: BS 8110 Table 3.27, fcu ' + bsum.fcu + ' (tension ' + lapRow.lapT + 'd, compression ' + lapRow.lapC + 'd); ×1.4 top-bar factor where cover &lt; 2Φ.</p>' +
-        '<table class="a2s-table"><thead><tr><th>Bar size</th><th>Bars</th><th>Total length</th><th>Weight</th></tr></thead><tbody>' +
+        '<div class="a2s-table-wrap"><table class="a2s-table"><thead><tr><th>Bar size</th><th>Bars</th><th>Total length</th><th>Weight</th></tr></thead><tbody>' +
         bsum.totalsBySize.map(function (t) {
           return '<tr><td>' + esc(t.label) + '</td><td>' + t.barCount + '</td><td>' + t.totalLengthM + ' m</td><td>' + t.totalWeightKg + ' kg</td></tr>';
         }).join('') +
-        '</tbody></table>' +
+        '</tbody></table></div>' +
         '<p style="margin:8px 0 0"><a class="a2s-btn" href="#/app/project/' + project.id + '/detailing">Open Detailing (BBS + detail sheets) →</a></p></details>';
     } else {
       html += '<details class="a2s-details" data-report-phase><summary>Bar bending schedule (Phase H2)</summary><p class="a2s-muted">The BBS could not be built — js/bbs.js did not load.</p></details>';
@@ -6551,7 +6918,7 @@
       })() +
       reportSectionHTML(project, layouts) +
       '<div class="a2s-card"><h2 style="margin-top:0">Per-storey summary</h2>' +
-      '<table class="a2s-table"><thead><tr><th>Storey</th><th>Columns</th><th>Beams</th><th>Longest span</th><th>Shortest span</th><th>Stairs</th><th>Warnings</th></tr></thead><tbody>';
+      '<div class="a2s-table-wrap"><table class="a2s-table"><thead><tr><th>Storey</th><th>Columns</th><th>Beams</th><th>Longest span</th><th>Shortest span</th><th>Stairs</th><th>Warnings</th></tr></thead><tbody>';
     layouts.forEach(function (lay, fi) {
       var st = lay.stats || computeStats(lay.columns, lay.beams);
       var fl = (project.storeys[fi] || {}).stairs || [];
@@ -6563,7 +6930,7 @@
         '<td>' + stairCell + '</td>' +
         '<td>' + (lay.warnings || []).length + '</td></tr>';
     });
-    html += '</tbody></table></div>';
+    html += '</tbody></table></div></div>';
 
     // Continuity section
     html += '<div class="a2s-card"><h2 style="margin-top:0">Continuity</h2>';
@@ -6616,7 +6983,7 @@
 
     // Yours vs standard
     html += '<div class="a2s-card"><h2 style="margin-top:0">Yours vs the standard</h2>' +
-      '<table class="a2s-table"><thead><tr><th>Setting</th><th>Yours</th><th>Standard</th><th>Note</th></tr></thead><tbody>' +
+      '<div class="a2s-table-wrap"><table class="a2s-table"><thead><tr><th>Setting</th><th>Yours</th><th>Standard</th><th>Note</th></tr></thead><tbody>' +
       yoursRow('Max span', fmtNum(prefs.maxSpan, 1) + ' m', '6.0 m (BS 8110)', prefs.maxSpan > STANDARDS.maxSpan ? 'Beyond the standard — still allowed.' : 'Matches the standard.') +
       yoursRow('Min span', fmtNum(prefs.minSpan, 1) + ' m', '2.5 m', prefs.minSpan < STANDARDS.minSpan ? 'Below the standard — still allowed.' : 'Matches the standard.') +
       yoursRow('Column size', prefs.colSize[0] + '×' + prefs.colSize[1] + ' mm', '225×225 mm', (prefs.colSize[0] < 225 || prefs.colSize[1] < 225) ? 'Smaller than the standard — still allowed.' : 'Matches the standard.') +
@@ -6629,7 +6996,7 @@
       html += yoursRow(rt + ' weight', WEIGHT_LABEL[got] + ' (' + got + ')', WEIGHT_LABEL[std] + ' (' + std + ')',
         got < std ? 'Below the standard — still allowed.' : 'Matches the standard.');
     });
-    html += '</tbody></table></div></div>' + wbShellClose(project, 'report', ctx);
+    html += '</tbody></table></div></div></div>' + wbShellClose(project, 'report', ctx);
     rootEl.innerHTML = html;
 
     bindWorkbench(rootEl, project, 'report', ctx);
@@ -6914,6 +7281,25 @@
   // Report); Report is the final step.
   function analysisStepper(project, current) {
     var id = project.id;
+    // Stage 1 — the pipeline strip carries LIVE pass counts from
+    // the real design run (slash form, like the status bar — never
+    // "X of Y"). Loads has no pass count (it is the input stage);
+    // Stairs / Roof show a count only when the stage has members.
+    var counts = {};
+    try {
+      var cached = wbDesignRun(project);
+      var sum = cached.run ? cached.run.design.summary : null;
+      if (sum) {
+        counts = {
+          Beams: sum.beamsPass + '/' + sum.beams,
+          Columns: sum.columnsPass + '/' + sum.columns,
+          Slabs: sum.slabsPass + '/' + sum.slabs,
+          Footings: sum.footingsPass + '/' + sum.footings
+        };
+        if (sum.stairs > 0) counts.Stairs = sum.stairsPass + '/' + sum.stairs;
+        if (sum.roofMembers > 0) counts.Roof = sum.roofPass + '/' + sum.roofMembers;
+      }
+    } catch (e) { counts = {}; }
     var steps = [
       { name: 'Loads', live: true, href: '#/app/project/' + id + '/loads' },
       { name: 'Beams', live: true, href: '#/app/project/' + id + '/beams' },
@@ -6929,7 +7315,7 @@
     var out = '<ol class="a2s-stepper" aria-label="Analysis steps">';
     steps.forEach(function (s, i) {
       if (i > 0) out += '<li class="a2s-step-arrow" aria-hidden="true">→</li>';
-      var label = (s.live ? '✓ ' : '') + esc(s.name) + (s.live ? ' — live' : ' — coming next');
+      var label = (s.live ? '✓ ' : '') + esc(s.name) + (s.live ? ' — live' : ' — coming next') + (counts[s.name] ? ' · ' + counts[s.name] : '');
       if (s.name === current) out += '<li class="a2s-step" aria-current="step">' + label + '</li>';
       else if (s.live) out += '<li class="a2s-step"><a href="' + s.href + '">' + label + '</a></li>';
       else out += '<li class="a2s-step a2s-step-next">' + label + '</li>';
@@ -7382,14 +7768,14 @@
             project.storeys.map(function (f, i) {
               var v = (s.finishesByFloor && s.finishesByFloor[i] != null) ? s.finishesByFloor[i] : '';
               return '<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><span style="flex:1">' + esc(f.name || floorName(i)) + '</span>' +
-                '<input type="number" step="any" data-finishes-floor="' + i + '" value="' + v + '" inputmode="decimal" style="width:120px;min-height:44px;padding:8px 10px;border:1px solid #D1D5DB;border-radius:8px;font:inherit"></div>';
+                '<input type="number" step="any" data-finishes-floor="' + i + '" value="' + v + '" inputmode="decimal" style="width:120px;min-height:44px;padding:8px 10px;border:1px solid #E4BEB9;border-radius:4px;font:inherit"></div>';
             }).join('') + '</div>' +
             '<details class="a2s-details"><summary>Finishes + partitions per room type</summary>' +
             '<p class="a2s-muted" style="font-size:13px">A per-use value beats the per-floor value, which beats the global value. Blank means "use the floor value".</p>' +
             AN.FLOOR_USES.map(function (u) {
               var v = (s.finishesByUse && s.finishesByUse[u] != null) ? s.finishesByUse[u] : '';
               return '<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><span style="flex:1">' + esc(AN.IMPOSED[u].label) + '</span>' +
-                '<input type="number" step="any" data-finishes-use="' + esc(u) + '" value="' + v + '" inputmode="decimal" style="width:120px;min-height:44px;padding:8px 10px;border:1px solid #D1D5DB;border-radius:8px;font:inherit"></div>';
+                '<input type="number" step="any" data-finishes-use="' + esc(u) + '" value="' + v + '" inputmode="decimal" style="width:120px;min-height:44px;padding:8px 10px;border:1px solid #E4BEB9;border-radius:4px;font:inherit"></div>';
             }).join('') + '</details>' +
             selectField('Wall construction', 'wallType', s.wallType, Object.keys(AN.WALL_TYPES).map(function (k) { return [k, AN.WALL_TYPES[k].label]; }), '225 mm hollow sandcrete block wall — 3.0 kN/m² (verified)') +
             '<p class="a2s-formula">Wall weight: <strong>' + (ww.weight == null ? 'not set — enter it below' : ww.weight + ' kN/m² of wall face') + '</strong>. ' + esc(ww.type ? ww.type.derivation : '') + ' Source: ' + esc(ww.type ? ww.type.source : '') + '</p>' +
@@ -7400,7 +7786,7 @@
             project.storeys.map(function (f, i) {
               var v = (s.storeyHeightByFloor && s.storeyHeightByFloor[i] != null) ? s.storeyHeightByFloor[i] : '';
               return '<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><span style="flex:1">' + esc(f.name || floorName(i)) + '</span>' +
-                '<input type="number" step="any" data-storey-height-floor="' + i + '" value="' + v + '" inputmode="decimal" style="width:120px;min-height:44px;padding:8px 10px;border:1px solid #D1D5DB;border-radius:8px;font:inherit"></div>';
+                '<input type="number" step="any" data-storey-height-floor="' + i + '" value="' + v + '" inputmode="decimal" style="width:120px;min-height:44px;padding:8px 10px;border:1px solid #E4BEB9;border-radius:4px;font:inherit"></div>';
             }).join('') + '</div>' +
             numField('Stair waist thickness (mm) — assumption, confirm from the drawing', 'stairWaistMm', s.stairWaistMm, '150 mm (assumption)') +
             '<label class="a2s-check-row"><input type="checkbox" data-set="groundSlabCarried"' + (s.groundSlabCarried ? ' checked' : '') + '><span>Ground-floor slab is carried by the frame (not ground-bearing). By default the ground slab is ground-bearing: its load is computed and shown but excluded from the column totals.</span></label>' +
@@ -7437,7 +7823,7 @@
                       }
                     }
                     return '<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><span style="flex:1">' + esc(room.name || ('Room ' + (ri + 1))) + '</span>' +
-                      '<select data-room-use="' + i + ':' + ri + '" style="min-height:44px;border:1px solid #D1D5DB;border-radius:8px;padding:6px;font:inherit">' +
+                      '<select data-room-use="' + i + ':' + ri + '" style="min-height:44px;border:1px solid #E4BEB9;border-radius:4px;padding:6px;font:inherit">' +
                       '<option value="">' + esc(blankLabel) + '</option>' +
                       useOptions().map(function (o) {
                         return '<option value="' + esc(o[0]) + '"' + (o[0] === ru ? ' selected' : '') + '>' + esc(o[1]) + '</option>';
@@ -7742,8 +8128,13 @@
       });
       // Stage G — the load-path chain: the picker switches the
       // stack; a chain step opens that member (properties panel,
-      // plus the takedown modal on this page — the footing has no
-      // takedown row, so it opens in the panel only).
+      // plus the takedown modal on this page). Stage H — the
+      // footing step used to open the panel only: the footing has
+      // no takedown row, so it never got a modal. The Footings
+      // page already opens a footing modal from
+      // pendingMemberModal, so the footing step now goes there
+      // with the modal pending — the same one-tap full
+      // calculation as the other steps.
       rootEl.querySelectorAll('[data-load-path]').forEach(function (sel) {
         sel.addEventListener('change', function () {
           state.pathCol = sel.value || null;
@@ -7757,10 +8148,12 @@
           var kind = parts[0], fi = parseInt(parts[1], 10), id = parts.slice(2).join(':');
           if (kind === 'footing') {
             wbState.selection = { kind: 'footing', floorIndex: 0, id: id };
-          } else {
-            wbState.selection = { kind: kind === 'panel' ? 'slab' : kind, floorIndex: fi, id: id };
-            wbState.pendingMemberModal = kind + ':' + fi + ':' + id;
+            wbState.pendingMemberModal = 'footing:0:' + id;
+            go(ctx, '#/app/project/' + project.id + '/footings');
+            return;
           }
+          wbState.selection = { kind: kind === 'panel' ? 'slab' : kind, floorIndex: fi, id: id };
+          wbState.pendingMemberModal = kind + ':' + fi + ':' + id;
           wbState.pendingLoadsView = 'takedown';
           go(ctx, '#/app/project/' + project.id + '/loads');
         });
@@ -8671,7 +9064,7 @@
         // filter button is dark, and this line names the filter and
         // the row count, so the change is unmistakable even before
         // the rows are read. Failing rows are also tinted red
-        // (#FEF2F2 + #DC2626 bar) — see the stylesheet note.
+        // (#FFDAD6 + #BA1A1A bar) — see the stylesheet note.
         var filterLabel = state.filter === 'failed' ? 'Failed' : state.filter === 'passing' ? 'Passing' : state.filter === 'transfer' ? 'Transfer' : 'All';
         html += '<p class="a2s-muted" data-showing style="font-size:13px">Showing <strong>' + filterLabel + '</strong> — ' + shown.length + ' of ' + (floorMembers.length + tbs.length) + ' rows on this floor.</p>';
         if (!shown.length) {
@@ -9277,8 +9670,8 @@
     });
     points.forEach(function (p) {
       var sz = Math.max(10, 0.225 * s);
-      parts.push('<rect x="' + (px(p.x) - sz / 2).toFixed(1) + '" y="' + (py(p.y) - sz / 2).toFixed(1) + '" width="' + sz.toFixed(1) + '" height="' + sz.toFixed(1) + '" fill="#FEE2E2" stroke="#DC2626" stroke-width="2"/>');
-      parts.push('<text x="' + (px(p.x) + sz / 2 + 3).toFixed(1) + '" y="' + (py(p.y) + 4).toFixed(1) + '" font-size="10" fill="#DC2626">' + esc(p.id) + ' NEW</text>');
+      parts.push('<rect x="' + (px(p.x) - sz / 2).toFixed(1) + '" y="' + (py(p.y) - sz / 2).toFixed(1) + '" width="' + sz.toFixed(1) + '" height="' + sz.toFixed(1) + '" fill="#FFDAD6" stroke="#93000B" stroke-width="2"/>');
+      parts.push('<text x="' + (px(p.x) + sz / 2 + 3).toFixed(1) + '" y="' + (py(p.y) + 4).toFixed(1) + '" font-size="10" fill="#93000B">' + esc(p.id) + ' NEW</text>');
     });
     parts.push('</svg>');
     return '<div class="a2s-section">' + parts.join('') +
@@ -9332,8 +9725,8 @@
       var wM = (f.L || 0) / 1000, hM = (f.B || 0) / 1000;
       var x = px(f.x) - wM * s / 2, y = py(f.y) - hM * s / 2;
       var w = Math.max(6, wM * s), h = Math.max(6, hM * s);
-      var stroke = fail ? '#DC2626' : '#0F172A';
-      var fill = fail ? '#FEE2E2' : (dashed ? 'none' : '#fff');
+      var stroke = fail ? '#93000B' : '#0F172A';
+      var fill = fail ? '#FFDAD6' : (dashed ? 'none' : '#fff');
       parts.push('<g data-wb-footing="' + esc(id) + '"><rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + h.toFixed(1) + '" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + (fail ? 2 : 1.5) + '"' + (dashed ? ' stroke-dasharray="4 3"' : '') + '/>' +
         '<text x="' + (x + w / 2).toFixed(1) + '" y="' + (y - 4).toFixed(1) + '" font-size="9" fill="' + stroke + '" text-anchor="middle">' + esc(label) + '</text></g>');
     }
@@ -9350,8 +9743,8 @@
           padRect(p.footing, p.colId, p.colId + ' · accepted · ' + fmtNum(p.footing.bearingMax, 1) + '/' + fmtNum(p.footing.bearingAllowable, 1) + ' kN/m²', false, !p.footing.pass);
         } else {
           var asz = Math.max(10, 0.225 * s);
-          parts.push('<g data-wb-footing="' + esc(p.colId) + '"><rect x="' + (px(p.x) - asz / 2).toFixed(1) + '" y="' + (py(p.y) - asz / 2).toFixed(1) + '" width="' + asz.toFixed(1) + '" height="' + asz.toFixed(1) + '" fill="none" stroke="#DC2626" stroke-width="2" stroke-dasharray="4 3"/>' +
-            '<text x="' + (px(p.x) + asz / 2 + 3).toFixed(1) + '" y="' + (py(p.y) + 4).toFixed(1) + '" font-size="9" fill="#DC2626">' + esc(p.colId) + ' — accepted, no footing yet (bearing blocked)</text></g>');
+          parts.push('<g data-wb-footing="' + esc(p.colId) + '"><rect x="' + (px(p.x) - asz / 2).toFixed(1) + '" y="' + (py(p.y) - asz / 2).toFixed(1) + '" width="' + asz.toFixed(1) + '" height="' + asz.toFixed(1) + '" fill="none" stroke="#93000B" stroke-width="2" stroke-dasharray="4 3"/>' +
+            '<text x="' + (px(p.x) + asz / 2 + 3).toFixed(1) + '" y="' + (py(p.y) + 4).toFixed(1) + '" font-size="9" fill="#93000B">' + esc(p.colId) + ' — accepted, no footing yet (bearing blocked)</text></g>');
         }
         return;
       }
@@ -9359,8 +9752,8 @@
         padRect(p.footing, p.colId, p.colId + ' · proposed · ' + fmtNum(p.footing.bearingMax, 1) + '/' + fmtNum(p.footing.bearingAllowable, 1) + ' kN/m²', true, !p.footing.pass);
       } else {
         var sz = Math.max(10, 0.225 * s);
-        parts.push('<g data-wb-footing="' + esc(p.colId) + '"><rect x="' + (px(p.x) - sz / 2).toFixed(1) + '" y="' + (py(p.y) - sz / 2).toFixed(1) + '" width="' + sz.toFixed(1) + '" height="' + sz.toFixed(1) + '" fill="none" stroke="#DC2626" stroke-width="2" stroke-dasharray="4 3"/>' +
-          '<text x="' + (px(p.x) + sz / 2 + 3).toFixed(1) + '" y="' + (py(p.y) + 4).toFixed(1) + '" font-size="9" fill="#DC2626">' + esc(p.colId) + ' — no footing yet (' + esc(p.status) + ')</text></g>');
+        parts.push('<g data-wb-footing="' + esc(p.colId) + '"><rect x="' + (px(p.x) - sz / 2).toFixed(1) + '" y="' + (py(p.y) - sz / 2).toFixed(1) + '" width="' + sz.toFixed(1) + '" height="' + sz.toFixed(1) + '" fill="none" stroke="#93000B" stroke-width="2" stroke-dasharray="4 3"/>' +
+          '<text x="' + (px(p.x) + sz / 2 + 3).toFixed(1) + '" y="' + (py(p.y) + 4).toFixed(1) + '" font-size="9" fill="#93000B">' + esc(p.colId) + ' — no footing yet (' + esc(p.status) + ')</text></g>');
       }
     });
     parts.push('</svg>');
@@ -10442,7 +10835,7 @@
       var a = g.joints.filter(function (j) { return j.id === m.from; })[0];
       var b = g.joints.filter(function (j) { return j.id === m.to; })[0];
       var w = m.role === 'web' ? 1.5 : 2.5;
-      var stroke = failIds[m.id] ? '#DC2626' : (opts.selectedId === m.id ? '#2563EB' : '#0F172A');
+      var stroke = failIds[m.id] ? '#93000B' : (opts.selectedId === m.id ? '#2563EB' : '#0F172A');
       var attr = opts.selectable ? ' data-roof-member="' + esc(m.id) + '"' : '';
       var line = '<line x1="' + px(a.x).toFixed(1) + '" y1="' + py(a.y).toFixed(1) + '" x2="' + px(b.x).toFixed(1) + '" y2="' + py(b.y).toFixed(1) + '" stroke="' + stroke + '" stroke-width="' + w + '"' + attr + '/>';
       if (opts.selectable) {
@@ -11546,11 +11939,11 @@
           '<div><dt>In FAILED members</dt><dd>' + scoped.failedWeightKg + ' kg</dd></div>' +
           '<div><dt>Length to confirm</dt><dd>' + scoped.toConfirmCount + ' lines (' + scoped.toConfirmBars + ' bars)</dd></div>' +
           '</dl>' +
-          '<table class="a2s-table"><thead><tr><th>Bar size</th><th>Bars</th><th>Total length</th><th>Weight</th></tr></thead><tbody>' +
+          '<div class="a2s-table-wrap"><table class="a2s-table"><thead><tr><th>Bar size</th><th>Bars</th><th>Total length</th><th>Weight</th></tr></thead><tbody>' +
           scoped.totalsBySize.map(function (t) {
             return '<tr><td>' + esc(t.label) + '</td><td>' + t.barCount + '</td><td>' + t.totalLengthM + ' m</td><td>' + t.totalWeightKg + ' kg</td></tr>';
           }).join('') +
-          '</tbody></table>' +
+          '</tbody></table></div>' +
           // Stage G — totals by bar size as chips: the same
           // totalsBySize the table above shows, plus the project
           // total — computed from the real BBS, never typed.

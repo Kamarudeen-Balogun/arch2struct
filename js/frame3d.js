@@ -9,7 +9,7 @@
  *     height        (default 560)
  *     verifiedIds   — column ids already verified by the engineer
  *     failBeamIds   — beam ids (or 'floor:id') that FAIL the design:
- *                     drawn red (#DC2626), never colour alone — the
+ *                     drawn vermilion (#93000B), never colour alone — the
  *                     inspector / member list still names the failure
  *     failColumnIds — same, for columns
  *     onColumnClick(col, floorIdx)
@@ -29,9 +29,9 @@
  * shows the flights. Fit runs on every render (load and resize), so
  * the whole building fits the viewport on a 390px phone.
  * Returns a handle: { setLayouts, select, selectBeam, setPreset,
- *   setWireframe, setSlabs, setStairs, setLightPaper, fit, zoomBy, destroy }.
- *   setLightPaper(b) switches the canvas to light drafting paper
- *   (white background, dark members) without touching the chrome.
+ *   setWireframe, setSlabs, setStairs, fit, zoomBy, destroy }.
+ *   (Stage 1: the canvas is always light drafting paper — the
+ *   old lightPaper option / setLightPaper handle are gone.)
  *
  * Drag on the background rotates (azimuth / elevation); touch drag
  * rotates too, and a two-finger pinch zooms. Wheel zooms. Presets:
@@ -83,18 +83,17 @@
     s.id = 'a2s-frame3d-style';
     s.textContent =
       '.a2s-frame-toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}' +
-      '.a2s-frame-toolbar button{min-width:44px;min-height:44px;padding:6px 12px;border:1px solid #D1D5DB;border-radius:8px;background:#fff;color:#0F172A;font:inherit;cursor:pointer}' +
-      '.a2s-frame-toolbar button[aria-pressed="true"]{background:#0F172A;color:#fff;border-color:#0F172A}' +
+      '.a2s-frame-toolbar button{min-width:44px;min-height:44px;padding:6px 12px;border:1px solid #E4BEB9;border-radius:4px;background:#fff;color:#1E1B19;font:inherit;cursor:pointer}' +
+      '.a2s-frame-toolbar button[aria-pressed="true"]{background:#93000B;color:#fff;border-color:#93000B}' +
       '.a2s-frame-toolbar .a2s-zoom-readout{min-width:52px;text-align:center;font-variant-numeric:tabular-nums}' +
-      '.a2s-frame-svg{display:block;width:100%;background:#F3F4F6;border:1px solid #E5E7EB;border-radius:12px;touch-action:none}' +
-      '.a2s-frame-svg.a2s-frame-light{background:#fff}' +
+      '.a2s-frame-svg{display:block;width:100%;background:#FFFFFF;border:1px solid #E4BEB9;border-radius:4px;touch-action:none}' +
       '.a2s-frame-svg .a2s-f3-col{cursor:pointer}' +
-      '.a2s-inspector{margin-top:12px;border:1px solid #E5E7EB;border-radius:12px;background:#fff;padding:12px 16px}' +
-      '.a2s-inspector h3{margin:0 0 8px;font-size:16px;color:#0F172A}' +
+      '.a2s-inspector{margin-top:12px;border:1px solid #E4BEB9;border-radius:4px;background:#fff;padding:12px 16px}' +
+      '.a2s-inspector h3{margin:0 0 8px;font-size:16px;color:#1E1B19}' +
       '.a2s-inspector dl{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:0 0 8px}' +
-      '.a2s-inspector dt{color:#6B7280}' +
-      '.a2s-inspector dd{margin:0;color:#0F172A}' +
-      '.a2s-inspector button{min-height:44px;padding:8px 16px;border-radius:8px;border:1px solid #2563EB;background:#2563EB;color:#fff;font:inherit;cursor:pointer}' +
+      '.a2s-inspector dt{color:#5B403D}' +
+      '.a2s-inspector dd{margin:0;color:#1E1B19}' +
+      '.a2s-inspector button{min-height:44px;padding:8px 16px;border-radius:4px;border:1px solid #93000B;background:#93000B;color:#fff;font:inherit;cursor:pointer}' +
       '.a2s-inspector button:disabled{opacity:.55;cursor:default}';
     document.head.appendChild(s);
   }
@@ -106,8 +105,8 @@
       '<span><i style="background:#fff;border:2px dashed ' + GREY + '"></i>Discontinued — stops below (ghost)</span>' +
       '<span><i style="background:' + SLAB + ';border:1px solid ' + SLAB_EDGE + '"></i>Slab</span>' +
       '<span><i style="background:' + BLUE + '"></i>Stair flight</span>' +
-      '<span><i style="background:#475569;height:2px"></i>Beam</span>' +
-      '<span><i style="background:#DC2626"></i>Failing member (see Beams / Columns)</span>' +
+      '<span><i style="background:#00497F;height:2px"></i>Beam</span>' +
+      '<span><i style="background:#93000B"></i>Failing member (see Beams / Columns)</span>' +
       '</div>';
   }
 
@@ -129,7 +128,6 @@
       wireframe: false,
       showSlabs: true,
       showStairs: true, // stairs are visible by default
-      lightPaper: !!opts.lightPaper, // Stage F — light drafting paper canvas (white, dark members); the chrome is untouched
       failBeams: {},
       failCols: {},
       drag: null,
@@ -162,7 +160,7 @@
       '<button type="button" data-act="zoom-in" aria-label="Zoom in">+</button>' +
       '<button type="button" data-act="reset">Reset</button>';
     var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svg.setAttribute('class', 'a2s-frame-svg' + (state.lightPaper ? ' a2s-frame-light' : ''));
+    svg.setAttribute('class', 'a2s-frame-svg');
     svg.setAttribute('height', String(height));
     svg.setAttribute('role', 'img');
     svg.setAttribute('aria-label', 'Isometric 3D structural frame');
@@ -466,11 +464,11 @@
       // Wireframe: outlines only, so no filled face can hide the
       // members behind it.
       if (state.wireframe) return 'none';
-      if (isFail(f)) return f.top ? '#DC2626' : '#991B1B';
+      if (isFail(f)) return f.top ? '#93000B' : '#6E0008';
       if (f.kind === 'slab') return f.top ? SLAB : SLAB_EDGE;
       if (f.kind === 'stair') return f.top ? '#93C5FD' : BLUE;
       if (f.ghost) return 'none';
-      if (f.kind === 'beam') return f.top ? '#64748B' : '#475569';
+      if (f.kind === 'beam') return f.top ? '#0061A6' : '#00497F';
       var st = f.meta.col && f.meta.col.status;
       var base = st === 'new' ? BLUE : NAVY;
       return f.top ? base : shade(base, f.depth);
@@ -479,13 +477,13 @@
     function shade(hex, depth) { return hex; } // flat faces; depth sort gives the 3D read
 
     function faceStroke(f) {
-      if (isFail(f)) return '#991B1B';
+      if (isFail(f)) return '#6E0008';
       if (state.selected && f.kind === 'column' && f.meta.col && state.selected.col && f.meta.col.id === state.selected.col.id && f.meta.floorIdx === state.selected.floorIdx) return '#F59E0B';
       if (state.selectedBeam && f.kind === 'beam' && f.meta.beam && f.meta.beam.id === state.selectedBeam.beam.id && f.meta.floorIdx === state.selectedBeam.floorIdx) return '#2563EB';
       if (f.ghost) return GREY;
       if (f.kind === 'slab') return SLAB_EDGE;
       if (f.kind === 'stair') return '#1D4ED8';
-      if (f.kind === 'beam') return '#334155';
+      if (f.kind === 'beam') return '#00497F';
       return f.meta.col && f.meta.col.status === 'new' ? BLUE : NAVY;
     }
 
@@ -805,11 +803,6 @@
       setWireframe: function (on) { state.wireframe = !!on; render(); },
       setSlabs: function (on) { state.showSlabs = !!on; render(); },
       setStairs: function (on) { state.showStairs = !!on; render(); },
-      setLightPaper: function (on) {
-        state.lightPaper = !!on;
-        svg.setAttribute('class', 'a2s-frame-svg' + (state.lightPaper ? ' a2s-frame-light' : ''));
-        render();
-      },
       fit: function () { state.zoom = 1; state.mode = 'iso'; state.theta = 45; state.phi = 35; render(); },
       zoomBy: function (f) { state.zoom = Math.max(0.25, Math.min(4, state.zoom * (f || 1))); render(); },
       zoomPct: function () { return Math.round(state.zoom * 100); },

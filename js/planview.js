@@ -44,9 +44,9 @@
  *     rulers (default true with controls) — horizontal + vertical
  *       metre rulers that track the current pan/zoom (they are
  *       redrawn on every pan and zoom, never a fixed scale).
- *     lightPaper (default false) — light drafting-paper canvas:
- *       white background, darker grid; the workbench chrome is
- *       untouched. setLightPaper(b) switches it live.
+ *     (Stage 1: the canvas is always light drafting paper —
+ *       white background, dashed #E4BEB9 grid; the old
+ *       lightPaper option / setLightPaper handle are gone.)
  *     drawTool — 'select' | 'pan' | 'wall' | 'column' (default
  *       'select'; addMode:true is the old spelling of 'column').
  *       Wall: tap the first end, tap (or drag to) the second end —
@@ -59,10 +59,17 @@
  *       onDrawStart(kind) fires when a wall's first end is set, so
  *       the caller can say "tap the second end". Pan: drag always
  *       pans, never drags a column.
+ *     initialView — { ratio, cx, cy } (Stage H): a view saved
+ *       through onViewChange, restored on first paint so a tab
+ *       switch never resets the pan/zoom. The ratio is k/fitK and
+ *       (cx, cy) is the model point at the viewport centre, so the
+ *       restore survives a container-width change.
+ *     onViewChange(view) — (Stage H) called whenever the pan/zoom
+ *       changes, with the same { ratio, cx, cy } shape.
  *   }
  * Returns a handle: { setLayout, setSelected, setSelectedBeam,
  *   setLayers, setHighlightNew, setAddMode, setDrawTool,
- *   getDrawTool, setLightPaper, setGrid, getView, zoomIn, zoomOut,
+ *   getDrawTool, setGrid, getView, zoomIn, zoomOut,
  *   zoomPct, reset, fit, destroy }.
  *     selectedBeamId — id of the beam to highlight (like selectedId
  *       for columns).
@@ -77,10 +84,10 @@
  *       room underneath it, column wins over the beam).
  *     highlightNew (default false) — outline every new column, so the
  *       continuity chip can point at them on the plan.
- *     failBeamIds — beam ids that FAIL the design: drawn red
- *       (#DC2626), so a filtered/failed beam stands out from the
- *       normal grey beam colour — never colour alone, the member
- *       list still names the failure in words.
+ *     failBeamIds — beam ids that FAIL the design: drawn
+ *       vermilion (#93000B), so a filtered/failed beam stands out
+ *       from the normal cobalt beam colour — never colour alone,
+ *       the member list still names the failure in words.
  *     highlightBeamIds — beam ids in the current filter/selection
  *       set: drawn amber (#D97706), distinct from both normal grey
  *       and failing red. A selected beam stays blue (#2563EB).
@@ -104,8 +111,8 @@
   var NAVY = '#0F172A';
   var BLUE = '#2563EB';
   var GREY = '#9CA3AF';
-  var BEAM = '#475569';
-  var GRID = '#E5E7EB';
+  var BEAM = '#00497F';
+  var GRID = '#E4BEB9';
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -258,16 +265,15 @@
     s.id = 'a2s-planview-style';
     s.textContent =
       '.a2s-plan-toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}' +
-      '.a2s-plan-toolbar button{min-width:44px;min-height:44px;padding:6px 12px;border:1px solid #D1D5DB;border-radius:8px;background:#fff;color:#0F172A;font:inherit;cursor:pointer}' +
-      '.a2s-plan-toolbar button[aria-pressed="true"]{background:#0F172A;color:#fff;border-color:#0F172A}' +
+      '.a2s-plan-toolbar button{min-width:44px;min-height:44px;padding:6px 12px;border:1px solid #E4BEB9;border-radius:4px;background:#fff;color:#1E1B19;font:inherit;cursor:pointer}' +
+      '.a2s-plan-toolbar button[aria-pressed="true"]{background:#93000B;color:#fff;border-color:#93000B}' +
       '.a2s-plan-toolbar button:disabled{opacity:.5;cursor:default}' +
       '.a2s-zoom-readout{min-width:52px;text-align:center;font-variant-numeric:tabular-nums}' +
-      '.a2s-legend{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;margin-top:8px;font-size:13px;color:#374151}' +
+      '.a2s-legend{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;margin-top:8px;font-size:13px;color:#5B403D}' +
       '.a2s-legend span{display:inline-flex;align-items:center;gap:6px}' +
       '.a2s-legend i{display:inline-block;width:14px;height:14px;border-radius:3px;flex:none}' +
-      '.a2s-plan-svg{display:block;width:100%;background:#F3F4F6;border:1px solid #E5E7EB;border-radius:12px;touch-action:none}' +
-      '.a2s-plan-svg.a2s-plan-light{background:#fff}' +
-      '.a2s-plan-svg .pv-rulers text{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}' +
+      '.a2s-plan-svg{display:block;width:100%;background:#FFFFFF;border:1px solid #E4BEB9;border-radius:4px;touch-action:none}' +
+      '.a2s-plan-svg .pv-rulers text{font-family:"Space Mono",ui-monospace,SFMono-Regular,Menlo,monospace}' +
       '.a2s-plan-svg .pv-col{cursor:pointer}' +
       '.a2s-plan-svg .pv-beam{cursor:pointer}' +
       '.a2s-plan-svg .pv-room{cursor:pointer}' +
@@ -320,7 +326,6 @@
       k: 40, fitK: 40, tx: 0, ty: 0,
       showGrid: opts.showGrid !== false,
       showRulers: opts.rulers !== false,
-      lightPaper: !!opts.lightPaper,
       drawTool: opts.drawTool || (opts.addMode ? 'column' : 'select'),
       wallStart: null, wallDragged: false, ghost: null,
       selectedId: opts.selectedId || null,
@@ -333,7 +338,7 @@
     };
     svgEl._a2sPlan = state;
 
-    svgEl.setAttribute('class', 'a2s-plan-svg' + (state.lightPaper ? ' a2s-plan-light' : ''));
+    svgEl.setAttribute('class', 'a2s-plan-svg');
     svgEl.setAttribute('height', String(height));
     svgEl.setAttribute('role', 'img');
     svgEl.setAttribute('aria-label', 'Structural plan');
@@ -378,7 +383,7 @@
       on(toolbar.querySelector('[data-act="zoom-out"]'), 'click', function () { zoomBy(1 / 1.25); });
       on(toolbar.querySelector('[data-act="zoom-in"]'), 'click', function () { zoomBy(1.25); });
       on(toolbar.querySelector('[data-act="reset"]'), 'click', function () { resetView(); });
-      on(toolbar.querySelector('[data-act="fit"]'), 'click', function () { fit(); });
+      on(toolbar.querySelector('[data-act="fit"]'), 'click', function () { clearRestore(); fit(); });
       on(gridBtn, 'click', function () {
         state.showGrid = !state.showGrid;
         gridBtn.setAttribute('aria-pressed', state.showGrid ? 'true' : 'false');
@@ -408,8 +413,8 @@
       var s = '';
       s += '<g class="pv-viewport" transform="translate(' + fmt(state.tx, 1) + ',' + fmt(state.ty, 1) + ') scale(' + fmt(state.k, 3) + ')">';
       if (state.showGrid) {
-        var gridStroke = state.lightPaper ? '#D1D5DB' : GRID;
-        s += '<g stroke="' + gridStroke + '" stroke-width="0.02">';
+        var gridStroke = GRID;
+        s += '<g stroke="' + gridStroke + '" stroke-width="0.02" stroke-dasharray="0.12 0.12">';
         for (var gx = Math.floor(b.minX); gx <= Math.ceil(b.maxX); gx++) {
           s += '<line x1="' + gx + '" y1="' + fmt(b.minY - 1, 2) + '" x2="' + gx + '" y2="' + fmt(b.maxY + 1, 2) + '"/>';
         }
@@ -428,7 +433,7 @@
         var gys = uniqueSorted((state.layout.columns || []).map(function (c) { return c.y; }));
         if (gxs.length || gys.length) {
           var gExt = 0.6;
-          s += '<g class="pv-gridlines" stroke="#CBD5E1" stroke-width="0.015">';
+          s += '<g class="pv-gridlines" stroke="#E4BEB9" stroke-width="0.015" stroke-dasharray="0.08 0.08">';
           gxs.forEach(function (x) {
             s += '<line x1="' + fmt(x, 2) + '" y1="' + fmt(b.minY - gExt, 2) + '" x2="' + fmt(x, 2) + '" y2="' + fmt(b.maxY + gExt, 2) + '"/>';
           });
@@ -546,12 +551,12 @@
         // line is still a 44 px target; the visible line never
         // intercepts anything. data-floor is the beam's floor index.
         // Colour (never colour alone — the list names pass/fail in
-        // words): normal beam grey #475569; failing beam red #DC2626;
+        // words): normal beam cobalt #00497F; failing beam vermilion #93000B;
         // filtered-set beam amber #D97706; selected beam blue #2563EB.
         var selBm = state.selectedBeamId === bm.id;
         var failBm = (opts.failBeamIds || []).indexOf(bm.id) !== -1;
         var hiBm = (opts.highlightBeamIds || []).indexOf(bm.id) !== -1;
-        var bmStroke = selBm ? BLUE : failBm ? '#DC2626' : hiBm ? '#D97706' : BEAM;
+        var bmStroke = selBm ? BLUE : failBm ? '#93000B' : hiBm ? '#D97706' : BEAM;
         var bmWidth = selBm ? '0.14' : (failBm || hiBm) ? '0.09' : '0.05';
         s += '<g class="pv-beam" data-beam-id="' + esc(bm.id) + '" data-floor="' + (bm.floor != null ? bm.floor : '') + '">';
         s += '<line x1="' + fmt(bm.x1, 2) + '" y1="' + fmt(bm.y1, 2) + '" x2="' + fmt(bm.x2, 2) + '" y2="' + fmt(bm.y2, 2) + '" stroke="rgba(0,0,0,0)" stroke-width="' + fmt(hit, 3) + '" pointer-events="stroke"/>';
@@ -596,11 +601,11 @@
         // A column with status "discontinued" is a REAL column on this
         // floor (it exists here; it just has no column above it). Only
         // layout.ghosts entries are drawn as grey dashed ghosts.
-        // Failing column (design): red #DC2626, distinct from the
+        // Failing column (design): vermilion #93000B, distinct from the
         // normal navy/blue — the list still names the failure in words.
         var failCol = (opts.failColumnIds || []).indexOf(col.id) !== -1;
-        var fill = failCol ? '#DC2626' : col.status === 'new' ? BLUE : NAVY;
-        var stroke = failCol ? '#991B1B' : fill;
+        var fill = failCol ? '#93000B' : col.status === 'new' ? BLUE : NAVY;
+        var stroke = failCol ? '#6E0008' : fill;
         var dash = '';
         var sel = state.selectedId === col.id;
         var labelFill = NAVY;
@@ -650,6 +655,9 @@
       updateRulers();
       updateLegend();
       updateReadout();
+      // Stage H — report the live view so the host can keep it
+      // across a tab switch / re-render (see reportView below).
+      reportView();
     }
 
     // Stage F — rulers that track the view transform. The label
@@ -670,7 +678,7 @@
         if (steps[si] * state.k >= 48) { lab = steps[si]; break; }
       }
       var tick = lab >= 2 ? lab / 2 : 0.5;
-      var bg = state.lightPaper ? '#FFFFFF' : '#F3F4F6';
+      var bg = '#FFFFFF';
       var s = '';
       s += '<rect x="0" y="0" width="' + m.w + '" height="20" fill="' + bg + '"/>';
       s += '<rect x="0" y="20" width="20" height="' + Math.max(0, m.h - 20) + '" fill="' + bg + '"/>';
@@ -679,15 +687,15 @@
         t = i * tick;
         sx = state.tx + t * state.k;
         major = Math.abs(t / lab - Math.round(t / lab)) < 1e-9;
-        s += '<line x1="' + sx.toFixed(1) + '" y1="' + (major ? 8 : 13) + '" x2="' + sx.toFixed(1) + '" y2="20" stroke="#0F172A" stroke-width="1"/>';
-        if (major) s += '<text x="' + (sx + 2).toFixed(1) + '" y="13" font-size="10" fill="#0F172A">' + fmt(t, 0) + '</text>';
+        s += '<line x1="' + sx.toFixed(1) + '" y1="' + (major ? 8 : 13) + '" x2="' + sx.toFixed(1) + '" y2="20" stroke="#8F6F6C" stroke-width="1"/>';
+        if (major) s += '<text x="' + (sx + 2).toFixed(1) + '" y="13" font-size="9" fill="#8F6F6C">' + fmt(t, 0) + '</text>';
       }
       for (i = Math.ceil(y0 / tick); i * tick <= y1 + 1e-9; i++) {
         t = i * tick;
         sy = state.ty + t * state.k;
         major = Math.abs(t / lab - Math.round(t / lab)) < 1e-9;
-        s += '<line x1="' + (major ? 8 : 13) + '" y1="' + sy.toFixed(1) + '" x2="20" y2="' + sy.toFixed(1) + '" stroke="#0F172A" stroke-width="1"/>';
-        if (major) s += '<text x="13" y="' + (sy - 2).toFixed(1) + '" font-size="10" fill="#0F172A" text-anchor="middle" transform="rotate(-90 13 ' + sy.toFixed(1) + ')">' + fmt(t, 0) + '</text>';
+        s += '<line x1="' + (major ? 8 : 13) + '" y1="' + sy.toFixed(1) + '" x2="20" y2="' + sy.toFixed(1) + '" stroke="#8F6F6C" stroke-width="1"/>';
+        if (major) s += '<text x="13" y="' + (sy - 2).toFixed(1) + '" font-size="9" fill="#8F6F6C" text-anchor="middle" transform="rotate(-90 13 ' + sy.toFixed(1) + ')">' + fmt(t, 0) + '</text>';
       }
       g.innerHTML = s;
     }
@@ -720,6 +728,42 @@
       return { w: w, h: height };
     }
 
+    /* ----- Stage H — the plan pan/zoom survives a tab switch -----
+     * The host saves the view through opts.onViewChange and passes
+     * it back as opts.initialView on the next render. The view is
+     * a zoom ratio + the model point at the viewport centre, so it
+     * survives a container-width change (phone rotation, desktop
+     * resize) — raw pixels would not. The saved view applies only
+     * on the first paint sequence (the initial fit + the settle
+     * re-fit); the first user pan / zoom / fit clears it, so Fit
+     * always means fit. Pan reports on pointerup (the drag only
+     * calls applyTransform, never render). */
+    function validSavedView(v) {
+      return !!v && isFinite(v.ratio) && v.ratio >= 0.25 && v.ratio <= 8 && isFinite(v.cx) && isFinite(v.cy);
+    }
+    var restoreView = validSavedView(opts.initialView) ? opts.initialView : null;
+    function viewNow() {
+      var m = measure();
+      return { ratio: state.fitK ? state.k / state.fitK : 1, cx: (m.w / 2 - state.tx) / state.k, cy: (m.h / 2 - state.ty) / state.k };
+    }
+    var lastReportedView = null;
+    function reportView() {
+      if (!opts.onViewChange) return;
+      var v = viewNow();
+      if (lastReportedView && Math.abs(v.ratio - lastReportedView.ratio) < 0.001 && Math.abs(v.cx - lastReportedView.cx) < 0.01 && Math.abs(v.cy - lastReportedView.cy) < 0.01) return;
+      lastReportedView = v;
+      try { opts.onViewChange(v); } catch (e) { /* reporting only */ }
+    }
+    function applyRestoreView() {
+      if (!restoreView) return;
+      var m = measure();
+      var k = Math.max(state.fitK * 0.25, Math.min(state.fitK * 8, state.fitK * restoreView.ratio));
+      state.k = k;
+      state.tx = m.w / 2 - restoreView.cx * k;
+      state.ty = m.h / 2 - restoreView.cy * k;
+    }
+    function clearRestore() { restoreView = null; }
+
     function fit() {
       var m = measure();
       var b = floorBounds(state.floor);
@@ -737,10 +781,12 @@
       state.k = k;
       state.tx = (m.w - bw * k) / 2 - minX * k;
       state.ty = (m.h - bh * k) / 2 - minY * k;
+      applyRestoreView();
       render();
     }
 
     function zoomBy(factor) {
+      clearRestore();
       var m = measure();
       var cx = m.w / 2, cy = m.h / 2;
       var nk = Math.max(state.fitK * 0.25, Math.min(state.fitK * 8, state.k * factor));
@@ -751,7 +797,7 @@
       render();
     }
 
-    function resetView() { fit(); }
+    function resetView() { clearRestore(); fit(); }
 
     /* ----- Stage F — draw-tool ghost preview ----- */
     // The ghost lives INSIDE the viewport group (model coordinates,
@@ -969,6 +1015,10 @@
         if (state.pan) {
           var wasPan = state.pan.moved;
           state.pan = null;
+          // Stage H — a finished pan is a view change: clear any
+          // pending restore and report the view, or the next
+          // re-render would snap back to the pre-pan view.
+          if (wasPan) { clearRestore(); reportView(); }
           if (!wasPan) {
             var m = toMetres(e);
             if (state.addMode && opts.onAddClick) {
@@ -1039,17 +1089,12 @@
             if (k && state.layers[k] != null) b.setAttribute('aria-pressed', state.layers[k] ? 'true' : 'false');
           });
         }
-        if (refit) fit(); else render();
+        if (refit) { clearRestore(); fit(); } else render();
       },
       setHighlightNew: function (b) { state.highlightNew = !!b; render(); },
       setAddMode: function (b) { applyDrawTool(b ? 'column' : 'select'); },
       setDrawTool: function (tool) { applyDrawTool(tool); },
       getDrawTool: function () { return state.drawTool; },
-      setLightPaper: function (b) {
-        state.lightPaper = !!b;
-        svgEl.setAttribute('class', 'a2s-plan-svg' + (state.lightPaper ? ' a2s-plan-light' : ''));
-        render();
-      },
       setGrid: function (b) { state.showGrid = !!b; render(); },
       getView: function () { return { k: state.k, tx: state.tx, ty: state.ty, fitK: state.fitK }; },
       zoomIn: function () { zoomBy(1.25); },
