@@ -253,13 +253,28 @@ console.log('\n== three-storey synthetic — Table 2 reduction, beams unreduced 
   eq(gC1.reductionPct.value, 10, 'ground column: Table 2 reduction 10%');
   approx(gC1.qk.value, 18.0, 0.01, 'ground column Qk unreduced 18.0 kN (9.0 per carried floor)');
   approx(gC1.qkReduced.value, 16.2, 0.01, 'ground column Qk reduced 16.2 kN');
-  eq(fC1.floorsCarried, 2, 'first-floor column carries 2 floors');
-  eq(fC1.reductionPct.value, 10, 'first-floor column: Table 2 reduction 10%');
-  eq(sC1.floorsCarried, 1, 'second-floor column carries 1 floor');
+  // SLAB-LEVEL RULE (31 Dec 2026): a slab carries the loads of the floor
+  // that stands ON it — the z=3 ceiling carries the first floor, the z=6
+  // panels the second floor, the z=9 panels roof only. So the first-floor
+  // column carries only the second floor (1 qualifying floor, 0%) and the
+  // second-floor column carries roof only (0 qualifying floors, 0%) — the
+  // first floor's load reaches the ground column through the ceiling, not
+  // through the first-floor column. (Before the fix, every floor's panels
+  // carried that floor's own loads, so the first-floor column carried 2
+  // floors and the second-floor column 1.)
+  eq(fC1.floorsCarried, 1, 'first-floor column carries 1 qualifying floor (second only — the first floor stands on the z=3 ceiling, carried by the ground column)');
+  eq(fC1.reductionPct.value, 0, 'first-floor column: Table 2 reduction 0% (1 qualifying floor)');
+  eq(sC1.floorsCarried, 0, 'second-floor column carries 0 qualifying floors (roof only — roof imposed is never reduced)');
   eq(sC1.reductionPct.value, 0, 'second-floor column: Table 2 reduction 0%');
+  // BEAMS UNREDUCED: the first-floor beam (z=6) now carries the second
+  // floor's dwelling imposed in full (12.0 kN); the second-floor beam
+  // (z=9) carries roof only — slab imposed 0, roof imposed 6.0 kN.
+  var fBeam = first.beams.find(function (b) { return b.length.value === 6; });
+  approx(fBeam.slabImp.value, 12.0, 0.01, 'BEAMS UNREDUCED: first-floor long beam slab imposed is the full 12.0 kN (second floor dwelling)');
+  approx(fBeam.reactionLeft.ultimate.value, 77.696, 0.01, 'beam ultimate uses the FULL imposed load (moments use unreduced, cl. 6.2 NOTE)');
   var sBeam = second.beams.find(function (b) { return b.length.value === 6; });
-  approx(sBeam.slabImp.value, 12.0, 0.01, 'BEAMS UNREDUCED: second-floor long beam slab imposed is the full 12.0 kN');
-  approx(sBeam.reactionLeft.ultimate.value, 77.696, 0.01, 'beam ultimate uses the FULL imposed load (moments use unreduced, cl. 6.2 NOTE)');
+  approx(sBeam.slabImp.value, 0, 0.01, 'second-floor long beam slab imposed is 0 (it carries roof, not dwelling)');
+  approx(sBeam.roofImp.value, 6.0, 0.01, 'second-floor long beam roof imposed is the full 6.0 kN (0.75 x 8)');
   check(gC1.serviceLoad.value > fC1.serviceLoad.value && fC1.serviceLoad.value > sC1.serviceLoad.value, 'accumulation grows downward: ground > first > second');
   approx(res3.totals.balanceResidual.value, 0, 0.05, 'load balance closes to ~0');
 }
@@ -301,13 +316,27 @@ console.log('\n== three-storey synthetic — Table 2, categories A–D only (cl.
   approx(gP.ultimateLoadReduced.value, 1.4 * gP.gk.value + 1.6 * (9.0 + 15.0 + gP.qkRoof.value), 0.05, 'TABLE 2 FIX: reduced ultimate = 1.4Gk + 1.6(Qk qualifying reduced + Qk non-qualifying + roof Qk)');
   eq(fP.floorsCarried, 1, 'TABLE 2 FIX: first-floor column carries 1 qualifying floor (second)');
   approx(fP.qk.value, 9.0, 0.01, 'TABLE 2 FIX: first-floor column qualifying Qk 9.0 kN (second floor, dwelling)');
-  approx(fP.qkNonReducible.value, 15.0, 0.01, 'TABLE 2 FIX: first-floor column non-qualifying Qk 15.0 kN (its own floor is parking)');
-  approx(sP.qk.value, 9.0, 0.01, 'TABLE 2 FIX: second-floor column qualifying Qk 9.0 kN');
-  // Beams still take the FULL parking load (Table 2 never touches beams).
+  // SLAB-LEVEL RULE (31 Dec 2026): the first floor's parking load stands
+  // on the z=3 ceiling, carried by the GROUND column — the first-floor
+  // column never sees it, so its non-qualifying Qk is 0 (was 15.0 when
+  // the z=6 panels carried the first floor's own loads).
+  approx(fP.qkNonReducible.value, 0, 0.01, 'TABLE 2 FIX: first-floor column non-qualifying Qk 0 kN (the parking load is on the z=3 ceiling, carried by the ground column)');
+  // The second-floor column carries roof only now (the second floor's
+  // dwelling load is on the z=6 panels, carried by the first-floor
+  // column), so its qualifying Qk is 0 (was 9.0).
+  approx(sP.qk.value, 0, 0.01, 'TABLE 2 FIX: second-floor column qualifying Qk 0 kN (roof only — the second floor stands on the z=6 panels)');
+  eq(sP.floorsCarried, 0, 'TABLE 2 FIX: second-floor column carries 0 qualifying floors (roof only)');
+  // Beams still take the FULL load (Table 2 never touches beams) — but the
+  // parking load is now on the GROUND beam (z=3 ceiling), and the
+  // first-floor beam (z=6) carries the second floor's dwelling in full.
+  var gBeam = resP.perFloor[0].beams.find(function (b) { return b.length.value === 6; });
+  approx(gBeam.slabImp.value, 20.0, 0.01, 'TABLE 2 FIX: ground long beam slab imposed is the full parking load (2.5 x 8 = 20.0 kN, via the z=3 ceiling)');
+  approx(gBeam.slabImpNonReducible.value, 20.0, 0.01, 'TABLE 2 FIX: the beam parking load is recorded non-reducible');
+  approx(gBeam.slabImpReducible.value, 0, 0.01, 'TABLE 2 FIX: no reducible imposed on the parking (ground) beam');
   var pBeam = resP.perFloor[1].beams.find(function (b) { return b.length.value === 6; });
-  approx(pBeam.slabImp.value, 20.0, 0.01, 'TABLE 2 FIX: first-floor long beam slab imposed is the full parking load (2.5 x 8 = 20.0 kN)');
-  approx(pBeam.slabImpNonReducible.value, 20.0, 0.01, 'TABLE 2 FIX: the beam parking load is recorded non-reducible');
-  approx(pBeam.slabImpReducible.value, 0, 0.01, 'TABLE 2 FIX: no reducible imposed on the parking floor beam');
+  approx(pBeam.slabImp.value, 12.0, 0.01, 'TABLE 2 FIX: first-floor long beam slab imposed is the full dwelling load (1.5 x 8 = 12.0 kN, second floor)');
+  approx(pBeam.slabImpReducible.value, 12.0, 0.01, 'TABLE 2 FIX: the first-floor beam dwelling load is reducible');
+  approx(pBeam.slabImpNonReducible.value, 0, 0.01, 'TABLE 2 FIX: no non-reducible imposed on the first-floor beam');
   approx(resP.totals.balanceResidual.value, 0, 0.05, 'TABLE 2 FIX: load balance still closes to ~0');
 }
 
@@ -390,9 +419,35 @@ flagCont.forEach(function (lay, fi) {
 // (detectPanels opts.groundBearing) — 6 beam-closed + 9 room areas =
 // 15 panels, 0 unresolved rooms. The footing totals are unchanged:
 // the ground slab stays excluded from the frame.
-eq(flag.perFloor[0].panels.length, 15, 'ground floor: 15 panels (6 beam-closed + 9 ground-bearing room areas)');
+// Z=3 CEILING (31 Dec 2026): the ground floor ALSO carries 5 suspended
+// ceiling panels (CE1–CE5, the beam-closed faces S2–S6 minus the
+// stairwell S1) at z=3 — the first floor's floor. So the ground floor
+// has 20 panels: 15 ground-bearing (z=0) + 5 ceiling (z=3).
+eq(flag.perFloor[0].panels.length, 20, 'ground floor: 20 panels (15 ground-bearing + 5 z=3 ceiling panels CE1–CE5)');
 eq(flag.perFloor[1].panels.length, 7, 'first floor: 7 panels');
 eq(flag.perFloor[2].panels.length, 7, 'second floor: 7 panels');
+{
+  var ceil = flag.perFloor[0].panels.filter(function (p) { return p.ceiling; });
+  eq(ceil.length, 5, 'ground floor: 5 ceiling panels (6 beam-closed minus the stairwell S1)');
+  eq(ceil.map(function (p) { return p.id; }).join(','), 'CE1,CE2,CE3,CE4,CE5', 'ground floor: ceiling panels are CE1–CE5');
+  eq(ceil.map(function (p) { return p.ceilingOf; }).join(','), 'S2,S3,S4,S5,S6', 'ground floor: ceiling panels copy beam-closed faces S2–S6 (S1 is the stairwell void)');
+  approx(ceil.reduce(function (a, p) { return a + p.area; }, 0), 72.73, 0.01, 'ground floor: ceiling panels cover 72.73 m² (first floor area that beams enclose)');
+  check(ceil.every(function (p) { return !p.groundBearing && p.use === 'dwelling' && p.qk === 1.5; }),
+    'ground floor: every ceiling panel is suspended and carries first-floor dwelling loads (Qk 1.5)');
+  // Stairwell exclusion: no ceiling panel overlaps the stairwell void
+  // (x 17.5–20.7, y 6.3–11.05).
+  var sw = { x0: 17.5, x1: 20.7, y0: 6.3, y1: 11.05 };
+  check(ceil.every(function (p) {
+    var xs = p.corners.map(function (c) { return c[0]; }), ys = p.corners.map(function (c) { return c[1]; });
+    return !(Math.min.apply(null, xs) < sw.x1 && Math.max.apply(null, xs) > sw.x0 && Math.min.apply(null, ys) < sw.y1 && Math.max.apply(null, ys) > sw.y0);
+  }), 'ground floor: no ceiling panel overlaps the stairwell void (it stays open)');
+  // The z=6 panels now carry the SECOND floor (same dwelling loads, so
+  // their values are unchanged) and the z=9 panels carry roof only.
+  check(flag.perFloor[1].panels.every(function (p) { return p.use === 'dwelling' && p.qk === 1.5; }),
+    'first floor: z=6 panels carry second-floor dwelling loads (Qk 1.5)');
+  check(flag.perFloor[2].panels.every(function (p) { return p.use === 'roof-no-access' && p.qk === 0.75 && p.roomName === 'Roof'; }),
+    'second floor: z=9 panels carry roof only (Qk 0.75, room Roof)');
+}
 eq(flag.perFloor[0].unresolvedRooms.length, 0, 'ground floor: 0 unresolved rooms (the north parking band now resolves as ground-bearing room areas)');
 eq(flag.perFloor[1].unresolvedRooms.length, 1, 'first floor: 1 unresolved room (central strip)');
 eq(flag.perFloor[2].unresolvedRooms.length, 1, 'second floor: 1 unresolved room (central strip)');
@@ -420,9 +475,15 @@ check(flag.totals.footing.serviceTotal.value > 3000, 'gravity takedown still run
   var c37f1 = flag.perFloor[1].columns.find(function (c) { return c.id === 'C37'; });
   check(c37f2 && c37f1, 'C37 exists on first and second floors');
   check(c37f1.serviceLoad.value > c37f2.serviceLoad.value, 'C37 accumulates downward: first floor ' + (c37f1 && c37f1.serviceLoad.value) + ' > second floor ' + (c37f2 && c37f2.serviceLoad.value));
-  eq(c37f2.reductionPct.value, 0, 'C37 second floor: 1 floor carried -> 0%');
-  eq(c37f1.reductionPct.value, 10, 'C37 first floor: 2 floors carried -> 10%');
-  approx(c37f1.qkReduced.value, c37f1.qk.value * 0.9, 0.01, 'C37 first floor: reduced Qk = 0.9 x unreduced Qk');
+  // SLAB-LEVEL RULE (31 Dec 2026): the second-floor column carries roof
+  // only (0 qualifying floors), and the first-floor column carries the
+  // second floor only (1 qualifying floor) — the first floor's load is on
+  // the z=3 ceiling, carried by the ground column. So both are 0%.
+  eq(c37f2.floorsCarried, 0, 'C37 second floor: 0 floors carried (roof only)');
+  eq(c37f2.reductionPct.value, 0, 'C37 second floor: 0% (0 qualifying floors)');
+  eq(c37f1.floorsCarried, 1, 'C37 first floor: 1 floor carried (second only)');
+  eq(c37f1.reductionPct.value, 0, 'C37 first floor: 0% (1 qualifying floor)');
+  approx(c37f1.qkReduced.value, c37f1.qk.value, 0.01, 'C37 first floor: reduced Qk = unreduced Qk (1 floor -> 0% reduction)');
   approx(c37f1.ultimateLoadReduced.value, 1.4 * c37f1.gk.value + 1.6 * (c37f1.qkReduced.value + c37f1.qkRoof.value), 0.05, 'C37 first floor: reduced ultimate = 1.4Gk + 1.6(Qk reduced + roof Qk)');
 }
 // The takedown is honest about what has no load path: the upper grid
@@ -473,17 +534,31 @@ check(flag.totals.footing.serviceTotal.value > 3000, 'gravity takedown still run
   check(failures.length === before, 'every flagship takedown figure is traced (no bare numbers)');
 }
 approx(flag.totals.balanceResidual.value, 0, 0.05, 'flagship load balance closes to ~0');
-approx(flag.totals.footing.serviceTotal.value, 3592.9, 1.0, 'flagship footing service total ~3592.9 kN (was 3586.9 before the Phase F stair slope-factor fix — the resolved stair load flows down; see the note below)');
-approx(flag.totals.footing.ultimateReducedTotal.value, 5049.5, 1.0, 'flagship footing ultimate (reduced) total ~5049.5 kN (was 5041.2 before the Phase F stair slope-factor fix)');
+// SLAB-LEVEL RULE (31 Dec 2026): the totals moved — service
+// 3592.881 -> 3866.197 (+273.316 kN), ultimate (reduced) 5049.510 ->
+// 5442.180 (+392.670 kN). The reason is a load-path correction, not a
+// new load: the old model charged the first floor's dwelling + finishes
+// (443.653 kN service) to the z=6 panels, whose load partly sat on the
+// 19 transfer columns with no path to the footings. The z=3 ceiling
+// puts that load on the ground beams and ground columns, so it now
+// reaches the footings; the unresolved transfer load fell by 314.509 kN
+// (4880.498 -> 4565.989). Conservation: introduced load change −41.2
+// (self +262, finishes −121, dwelling imposed −182, roof 0) = footing
+// +273.3 + transfer −314.5, balance residual 0. The old footing total
+// UNDERSTATED the footings; the new one is correct.
+approx(flag.totals.footing.serviceTotal.value, 3866.197, 1.0, 'flagship footing service total ~3866.197 kN (was 3592.881 before the z=3 slab-level fix — the first-floor load now reaches the footings through the ceiling; see the note below)');
+approx(flag.totals.footing.ultimateReducedTotal.value, 5442.18, 1.0, 'flagship footing ultimate (reduced) total ~5442.180 kN (was 5049.510 before the z=3 slab-level fix)');
 // EXAMPLE'S OWN SETTINGS (31 Dec 2026): the flagship example pins
 // the loads settings that are FACTS about the building — ground floor
 // parking-F, upper floors dwelling, shared stairs — so a fresh copy
 // opened from the Examples page computes with them, not with the
 // 'dwelling everywhere' defaults. The roof dead build-up is NOT
 // pinned (engineer input), so a fresh copy with no roof entered gives
-// 3,228.359 kN, not the test-settings 3,592.881 kN — the remaining
-// 364.522 kN is exactly the unentered roof build-up. Decomposition
-// (fresh defaults -> test settings): footing +378.022 = roof build-up
+// 3,552.776 kN, not the test-settings 3,866.197 kN — the remaining
+// 313.421 kN is the resolved part of the unentered roof build-up
+// (the rest of the build-up load is stuck on transfer columns).
+// Decomposition (fresh defaults -> test settings): footing +313.421 =
+// roof build-up (resolved part);
 // 4.6 (+364.522) + shared-stair (+13.500); parking-F contributes 0 to
 // the footing total (ground-bearing ground slab). Transfer +686.554 =
 // roof (+673.054) + shared-stair (+13.500); stair +20.250 =
@@ -494,11 +569,18 @@ approx(flag.totals.footing.ultimateReducedTotal.value, 5049.5, 1.0, 'flagship fo
     'flagship example pins floor uses parking-F / dwelling / dwelling (ground floor is parking, upper floors are flats)');
   eq(exSettings.stairUse, 'shared-stair', 'flagship example pins shared stairs (stairs serve a block of flats)');
   check(exSettings.roof.deadBuildUp == null, 'flagship example does NOT pin the roof dead build-up (engineer input)');
+  // SLAB-LEVEL RULE (31 Dec 2026): fresh copy footing 3228.359 ->
+  // 3552.776 (+324.417 kN) and transfer 4207.444 -> 3987.284
+  // (−220.160 kN). The first-floor dwelling + finishes now sit on the
+  // z=3 ceiling and reach the footings through the ground beams (the
+  // same load-path correction as the test settings), and the roof
+  // imposed (0.75) is now counted even when the build-up is not entered
+  // (previously NO roof load was counted when the build-up was null).
   var freshCopy = analysis.computeLoads(flagship, flagCont, exSettings, prefs);
-  approx(freshCopy.totals.footing.serviceTotal.value, 3228.359, 0.05,
-    'fresh copy of the flagship (pinned uses, no roof entered): footing service 3,228.359 kN = fresh defaults 3,214.859 + shared-stair 13.500');
-  approx(freshCopy.totals.unresolvedTransfer.value, 4207.444, 0.05,
-    'fresh copy: transfer excluded 4,207.444 kN = fresh defaults 4,193.944 + shared-stair 13.500');
+  approx(freshCopy.totals.footing.serviceTotal.value, 3552.776, 0.05,
+    'fresh copy of the flagship (pinned uses, no roof entered): footing service 3,552.776 kN (was 3,228.359 before the z=3 slab-level fix)');
+  approx(freshCopy.totals.unresolvedTransfer.value, 3987.284, 0.05,
+    'fresh copy: transfer excluded 3,987.284 kN (was 4,207.444 before the z=3 slab-level fix)');
   approx(freshCopy.totals.unresolvedStair.value, 144.119, 0.05,
     'fresh copy: stair excluded 144.119 kN (shared-stair, matches the test settings)');
 }
@@ -546,7 +628,13 @@ approx(flag.totals.footing.ultimateReducedTotal.value, 5049.5, 1.0, 'flagship fo
   });
   approx(anyNonRed, 0, 0.01, 'TABLE 2 FIX: no non-qualifying imposed load reaches any flagship column (ground parking is on the ground-bearing slab)');
   var gC2 = flag.perFloor[0].columns.find(function (c) { return c.id === 'C2'; });
-  eq(gC2.qualifyingFloors.join(','), '1,2', 'TABLE 2 FIX: flagship ground column C2 qualifies floors 1 and 2 (first + second, dwelling)');
+  // SLAB-LEVEL RULE (31 Dec 2026): C2 qualifies only floor 1 (the
+  // second floor) now. The first floor's dwelling load is on the z=3
+  // ceiling, and C2's ground beams do not bound a ceiling panel — C2
+  // sits outside the beam-closed ceiling area, so it receives no
+  // reducible imposed from the ceiling. (Was '1,2' when the z=6 panels
+  // carried the first floor's own loads.)
+  eq(gC2.qualifyingFloors.join(','), '1', 'TABLE 2 FIX: flagship ground column C2 qualifies floor 1 only (second, dwelling — the first floor is on the z=3 ceiling, which C2 does not carry)');
 }
 // Fingerprint + confirmation gate.
 {
@@ -614,7 +702,7 @@ data.EXAMPLES.slice(1).forEach(function (ex) {
   s.roof = { deadBuildUp: 4.6, access: false };
   var res = analysis.computeLoads(hall, cont, s, prefs);
   eq(res.unresolved.transfers.length, 2, 'hall: exactly the two warned end columns are unresolved transfers');
-  approx(res.totals.unresolvedTransfer.value, 141.7, 1.0, 'hall: unresolved transfer load ~141.7 kN (the two end columns)');
+  approx(res.totals.unresolvedTransfer.value, 121.42, 1.0, 'hall: unresolved transfer load ~121.42 kN (the two end columns; was 141.7 before the z=3 slab-level fix — the roof load is no longer charged to the upper beams)');
 }
 
 console.log('\n' + passes + ' passed, ' + failures.length + ' failed.');

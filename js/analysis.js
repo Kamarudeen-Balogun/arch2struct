@@ -1090,48 +1090,170 @@
       det.unresolvedRooms.forEach(function (r) {
         unresolved.panels.push({ floorIndex: fi2, floorName: floorRec.name, room: r.name, area: r.area, reason: r.reason });
       });
+      // --- first-floor floor slab (ground-floor ceiling, z = 3 m) ---
+      // The ground floor's own panels are ground-bearing (z = 0). The
+      // slab the first floor stands on — the ground floor's ceiling at
+      // z = 3 m — is a separate suspended slab, carried by the
+      // ground-floor beams. It is built from the ground floor's
+      // beam-closed panels (the same faces the beams enclose),
+      // EXCLUDING any panel the staircase passes through: a panel whose
+      // bounding box overlaps a stair flight on this floor or the floor
+      // above stays open as the stairwell void. Room-face panels
+      // (ground-bearing room areas) are not beam-closed, so they get no
+      // ceiling copy — the ceiling only spans where beams enclose it.
+      // Single-storey buildings have no floor above the ground floor,
+      // so they get no ceiling panels (the roof module covers the top).
+      if (fi2 === 0 && n > 1) {
+        var stairBoxes = [];
+        [floors[0], floors[1]].forEach(function (fl) {
+          (fl && fl.stairs || []).forEach(function (s) {
+            if (isNum(s.x0) && isNum(s.x1) && isNum(s.y0) && isNum(s.y1)) {
+              stairBoxes.push({ x0: Math.min(s.x0, s.x1), x1: Math.max(s.x0, s.x1), y0: Math.min(s.y0, s.y1), y1: Math.max(s.y0, s.y1) });
+            }
+          });
+        });
+        var ceilN = 0;
+        det.panels.slice().forEach(function (p) {
+          if (p.roomFace) return; // room-face panels are not beam-closed
+          var xs = p.corners.map(function (c) { return c[0]; });
+          var ys = p.corners.map(function (c) { return c[1]; });
+          var bx0 = Math.min.apply(null, xs), bx1 = Math.max.apply(null, xs);
+          var by0 = Math.min.apply(null, ys), by1 = Math.max.apply(null, ys);
+          var overStair = stairBoxes.some(function (s) {
+            return bx0 < s.x1 && bx1 > s.x0 && by0 < s.y1 && by1 > s.y0;
+          });
+          if (overStair) return; // stairwell void stays open
+          ceilN++;
+          det.panels.push({
+            id: 'CE' + ceilN,
+            corners: p.corners.map(function (c) { return [c[0], c[1]]; }),
+            area: p.area, lx: p.lx, ly: p.ly, ratio: p.ratio,
+            type: p.type, rectangular: p.rectangular,
+            edges: p.edges.map(function (e) { return { beamId: e.beamId, length: e.length, condition: e.condition, reason: e.reason }; }),
+            rooms: [],
+            ceiling: true, ceilingOf: p.id,
+            use: null, qk: null
+          });
+        });
+      }
       // Per-beam panel contributions: { beamId: { dead, imp, impRoof } }
       var panelContrib = {};
       var floorPanelDead = 0, floorPanelImp = 0, floorPanelImpNonRed = 0;
+      // Roof loads on the top floor (accumulated in the panel loop below
+      // and added to the introduced totals after the floor). The build-up
+      // is engineer input (never invented).
+      var roofDead = 0, roofImp = 0;
+      var roofUseKey = settings.roof.access ? 'roof-access' : 'roof-no-access';
+      var roofQk = IMPOSED[roofUseKey].qk;
       det.panels.forEach(function (panel) {
         var c = polyCentroid(panel.corners);
+        // A slab carries the loads of the floor that stands ON it — the
+        // slab at the top of floor fi2 is the floor of fi2+1. So a panel
+        // on floor fi2 carries floor fi2+1's loads (the z=3 ceiling
+        // panels carry the first floor, the z=6 panels the second
+        // floor); the top floor's panels carry roof only. The one
+        // exception is a ground-bearing panel (z=0): it carries its own
+        // floor's loads and is excluded from the frame.
+        var isGroundBearing = (fi2 === 0 && !settings.groundSlabCarried && !panel.ceiling);
+        // Roof-only applies from the second storey up: a slab carries the
+        // floor above it, and the roof is the floor above the top storey.
+        // A SINGLE-storey building has no floor above the ground floor,
+        // so its slab carries its own floor's loads (the hand calculation
+        // pins this: a carried ground slab carries dwelling loads) and
+        // the roof build-up is added on top by the roof block below.
+        var isRoof = !isGroundBearing && (fi2 === n - 1) && (n > 1);
+        var carryFi;
+        if (isGroundBearing) carryFi = fi2;
+        else if (isRoof) carryFi = fi2; // roof (handled by the isRoof branch)
+        else if (fi2 + 1 < n) carryFi = fi2 + 1;
+        else carryFi = fi2; // single storey: no floor above, carry own floor's loads
+        var carryFloor = floors[carryFi] || floor;
         var roomHit = null;
-        // A ground-bearing room-area panel IS its room — use the room
-        // it was built from, never the centroid lookup (a concave room's
-        // centroid can fall outside its own polygon, into a neighbour).
-        if (panel.roomFace && (floor.rooms || [])[panel.roomIndex]) {
-          roomHit = { room: floor.rooms[panel.roomIndex], index: panel.roomIndex };
-        } else {
-          (floor.rooms || []).forEach(function (room, ri) {
-            if (pointInPolygon(c[0], c[1], room.polygon)) roomHit = { room: room, index: ri };
-          });
+        if (!isRoof) {
+          // A ground-bearing room-area panel IS its room — use the room
+          // it was built from, never the centroid lookup (a concave room's
+          // centroid can fall outside its own polygon, into a neighbour).
+          // The shortcut only applies when the panel carries its own
+          // floor's loads (carryFi === fi2); a panel carrying the floor
+          // above uses the centroid lookup on that floor's rooms.
+          if (panel.roomFace && carryFi === fi2 && (carryFloor.rooms || [])[panel.roomIndex]) {
+            roomHit = { room: carryFloor.rooms[panel.roomIndex], index: panel.roomIndex };
+          } else {
+            (carryFloor.rooms || []).forEach(function (room, ri) {
+              if (pointInPolygon(c[0], c[1], room.polygon)) roomHit = { room: room, index: ri };
+            });
+          }
         }
-        var useKey = roomHit ? useAt(fi2, roomHit.index) : (settings.floorUses[fi2] || 'dwelling');
-        var imp = imposedFor(useKey, settings, fi2);
+        var useKey, imp, pfin, gk, totalDead, totalImp, totalImpRoof, selfDead, buildUpDead;
+        if (isRoof) {
+          // Roof slab: self-weight + entered build-up (never invented),
+          // roof imposed (no finishes — the build-up covers the roof).
+          useKey = roofUseKey;
+          imp = imposedFor(useKey, settings, fi2);
+          pfin = 0;
+          buildUpDead = (settings.roof.deadBuildUp != null ? settings.roof.deadBuildUp : 0) * panel.area;
+          selfDead = slabSelf * panel.area;
+          gk = slabSelf + (settings.roof.deadBuildUp != null ? settings.roof.deadBuildUp : 0); // kN/m2
+          totalDead = selfDead + buildUpDead;
+          totalImp = 0;
+          totalImpRoof = (imp.qk != null ? imp.qk : 0) * panel.area;
+          panel.roomName = 'Roof';
+        } else {
+          useKey = roomHit ? useAt(carryFi, roomHit.index) : (settings.floorUses[carryFi] || 'dwelling');
+          imp = imposedFor(useKey, settings, carryFi);
+          pfin = finishesFor(carryFi, useKey);
+          gk = slabSelf + pfin; // kN/m2
+          totalDead = gk * panel.area;
+          totalImp = imp.qk != null ? imp.qk * panel.area : 0;
+          totalImpRoof = 0;
+          selfDead = totalDead; buildUpDead = 0;
+          panel.roomName = roomHit ? (roomHit.room.name || ('Room ' + (roomHit.index + 1))) : null;
+        }
         panel.use = useKey;
         panel.qk = imp.qk;
-        panel.roomName = roomHit ? (roomHit.room.name || ('Room ' + (roomHit.index + 1))) : null;
-        var pfin = finishesFor(fi2, useKey);
-        var gk = slabSelf + pfin; // kN/m2
-        var totalDead = gk * panel.area;
-        var totalImp = imp.qk != null ? imp.qk * panel.area : 0;
-        panel.gk = trace(r3(gk), 'kN/m²', 'computed',
-          'slab Gk = slab self-weight + finishes = ' + r3(slabSelf) + ' + ' + pfin,
-          'Spec §3.1 — self-weight from size × 24 kN/m³',
-          [inp('slab thickness', settings.slabThicknessMm, 'mm', 'input'), inp('unit weight', settings.unitWeight, 'kN/m³', 'standard'), inp('finishes', pfin, 'kN/m²', 'input')]);
+        if (isRoof) {
+          panel.gk = trace(r3(gk), 'kN/m²', 'computed',
+            'slab Gk = slab self-weight + roof build-up = ' + r3(slabSelf) + ' + ' + (settings.roof.deadBuildUp != null ? settings.roof.deadBuildUp : 0) + (settings.roof.deadBuildUp == null ? ' (build-up not entered — roof dead load excluded, see warning)' : ''),
+            'Spec §3.1 — self-weight from size × 24 kN/m³',
+            [inp('slab thickness', settings.slabThicknessMm, 'mm', 'input'), inp('unit weight', settings.unitWeight, 'kN/m³', 'standard'), inp('roof build-up', settings.roof.deadBuildUp != null ? settings.roof.deadBuildUp : 0, 'kN/m²', 'input')]);
+        } else {
+          panel.gk = trace(r3(gk), 'kN/m²', 'computed',
+            'slab Gk = slab self-weight + finishes = ' + r3(slabSelf) + ' + ' + pfin,
+            'Spec §3.1 — self-weight from size × 24 kN/m³',
+            [inp('slab thickness', settings.slabThicknessMm, 'mm', 'input'), inp('unit weight', settings.unitWeight, 'kN/m³', 'standard'), inp('finishes', pfin, 'kN/m²', 'input')]);
+        }
         panel.qkTraced = imp.qk != null
           ? trace(imp.qk, 'kN/m²', 'standard', 'imposed load for ' + (IMPOSED[useKey] ? IMPOSED[useKey].label : useKey), imp.def.clause, [inp('use', useKey, '', 'input')])
           : trace(0, 'kN/m²', 'assumption', 'imposed load NOT included — ' + (imp.reason || 'no value'), imp.def.clause, [inp('use', useKey, '', 'input')]);
-        panel.loadService = trace(r3(totalDead + totalImp), 'kN', 'computed', 'panel service load = (Gk + Qk) × area', 'BS 8110 Table 2.1 (serviceability 1.0)', [inp('Gk', r3(gk), 'kN/m²', 'computed'), inp('Qk', imp.qk == null ? 0 : imp.qk, 'kN/m²', 'standard'), inp('area', panel.area, 'm²', 'computed')]);
-        panel.loadUltimate = trace(r3(1.4 * totalDead + 1.6 * totalImp), 'kN', 'computed', 'panel ultimate load = (1.4Gk + 1.6Qk) × area', 'BS 8110 Table 2.1', [inp('Gk', r3(gk), 'kN/m²', 'computed'), inp('Qk', imp.qk == null ? 0 : imp.qk, 'kN/m²', 'standard'), inp('area', panel.area, 'm²', 'computed')]);
+        var loadImp = totalImp + totalImpRoof;
+        panel.loadService = trace(r3(totalDead + loadImp), 'kN', 'computed', 'panel service load = (Gk + Qk) × area', 'BS 8110 Table 2.1 (serviceability 1.0)', [inp('Gk', r3(gk), 'kN/m²', 'computed'), inp('Qk', imp.qk == null ? 0 : imp.qk, 'kN/m²', 'standard'), inp('area', panel.area, 'm²', 'computed')]);
+        panel.loadUltimate = trace(r3(1.4 * totalDead + 1.6 * loadImp), 'kN', 'computed', 'panel ultimate load = (1.4Gk + 1.6Qk) × area', 'BS 8110 Table 2.1', [inp('Gk', r3(gk), 'kN/m²', 'computed'), inp('Qk', imp.qk == null ? 0 : imp.qk, 'kN/m²', 'standard'), inp('area', panel.area, 'm²', 'computed')]);
         if (imp.missing) {
-          warnings.push('Panel ' + panel.id + ' on ' + floorRec.name + ' (' + (IMPOSED[useKey] ? IMPOSED[useKey].label : useKey) + '): ' + imp.reason + ' Its imposed load is excluded from the takedown.');
+          warnings.push('Panel ' + panel.id + ' on ' + ((carryFloor && carryFloor.name) || floorRec.name) + ' (' + (IMPOSED[useKey] ? IMPOSED[useKey].label : useKey) + '): ' + imp.reason + ' Its imposed load is excluded from the takedown.');
         }
-        if (fi2 === 0 && !settings.groundSlabCarried) {
+        if (isGroundBearing) {
           // Ground-bearing slab: computed and shown, excluded from columns.
           totals.groundSlabExcluded += totalDead;
           totals.groundSlabExcludedImp += totalImp;
           panel.groundBearing = true;
+        } else if (isRoof) {
+          // Roof slab: self-weight to the slab dead line, build-up to the
+          // roof-dead line, roof imposed to the roof-imposed line (never
+          // reduced — it is not a floor load).
+          floorPanelDead += selfDead;
+          roofDead += buildUpDead;
+          roofImp += totalImpRoof;
+          distributePanel(panel, selfDead, 0, 0, totalImpRoof).forEach(function (d) {
+            panelContrib[d.beamId] = panelContrib[d.beamId] || { dead: 0, imp: 0, impRed: 0, impNonRed: 0, impRoof: 0, roofDead: 0, kinds: [] };
+            panelContrib[d.beamId].dead += d.dead;
+            panelContrib[d.beamId].impRoof += d.impRoof;
+            if (panelContrib[d.beamId].kinds.indexOf(d.kind) === -1) panelContrib[d.beamId].kinds.push(d.kind);
+          });
+          distributePanel(panel, buildUpDead, 0, 0, 0).forEach(function (d) {
+            panelContrib[d.beamId] = panelContrib[d.beamId] || { dead: 0, imp: 0, impRed: 0, impNonRed: 0, impRoof: 0, roofDead: 0, kinds: [] };
+            panelContrib[d.beamId].roofDead += d.dead;
+            if (panelContrib[d.beamId].kinds.indexOf('roof — ' + d.kind) === -1) panelContrib[d.beamId].kinds.push('roof — ' + d.kind);
+          });
         } else {
           floorPanelDead += totalDead;
           floorPanelImp += totalImp;
@@ -1151,22 +1273,30 @@
         floorRec.panels.push(panel);
       });
 
-      // --- roof load (top floor only, from the entered build-up) ---
-      var roofDead = 0, roofImp = 0;
+      // --- roof load on unresolved top-floor area (estimate only) ---
+      // The roof build-up + roof imposed on the top floor's panels are
+      // now carried in the panel loop above (a slab carries the loads of
+      // the floor above it, and the roof is the floor above the top
+      // storey). This block only estimates the roof load on unresolved
+      // top-floor area and flags a missing build-up.
+      // EXCEPTION — single storey (n === 1): the ground floor's slab
+      // carries its own floor's loads (no floor above), so the roof
+      // build-up + roof imposed are still added on top here, as before.
       if (fi2 === n - 1) {
         if (settings.roof.deadBuildUp != null) {
-          var roofQk = settings.roof.access ? IMPOSED['roof-access'].qk : IMPOSED['roof-no-access'].qk;
-          det.panels.forEach(function (panel) {
-            var td = settings.roof.deadBuildUp * panel.area;
-            var ti = roofQk * panel.area;
-            roofDead += td; roofImp += ti;
-            distributePanel(panel, td, 0, 0, ti).forEach(function (d) {
-              panelContrib[d.beamId] = panelContrib[d.beamId] || { dead: 0, imp: 0, impRed: 0, impNonRed: 0, impRoof: 0, roofDead: 0, kinds: [] };
-              panelContrib[d.beamId].roofDead += d.dead;
-              panelContrib[d.beamId].impRoof += d.impRoof;
-              if (panelContrib[d.beamId].kinds.indexOf('roof — ' + d.kind) === -1) panelContrib[d.beamId].kinds.push('roof — ' + d.kind);
+          if (n === 1) {
+            det.panels.forEach(function (panel) {
+              var td = settings.roof.deadBuildUp * panel.area;
+              var ti = roofQk * panel.area;
+              roofDead += td; roofImp += ti;
+              distributePanel(panel, td, 0, 0, ti).forEach(function (d) {
+                panelContrib[d.beamId] = panelContrib[d.beamId] || { dead: 0, imp: 0, impRed: 0, impNonRed: 0, impRoof: 0, roofDead: 0, kinds: [] };
+                panelContrib[d.beamId].roofDead += d.dead;
+                panelContrib[d.beamId].impRoof += d.impRoof;
+                if (panelContrib[d.beamId].kinds.indexOf('roof — ' + d.kind) === -1) panelContrib[d.beamId].kinds.push('roof — ' + d.kind);
+              });
             });
-          });
+          }
           // Roof load on unresolved top-floor area: estimated, not in the takedown.
           var unresArea = 0;
           det.unresolvedRooms.forEach(function (r) { unresArea += r.area; });
@@ -1220,9 +1350,14 @@
       }
 
       // --- wall loads ---
+      // Walls are assigned against the ground-bearing panels, never the
+      // ceiling copies: a ground-floor wall stands on the ground (z=0),
+      // not on the z=3 ceiling, and a ceiling copy shares its source
+      // panel's corners, so an unfiltered lookup would steal the load
+      // onto the ceiling beams.
       var wallAssign = { perBeam: {}, perPanelSlab: {}, unresolvedSlabWall: [] };
       if (wallPerM2 != null) {
-        wallAssign = assignWalls(floor, beams, det.panels, wallPerM2, height, beamDepthM);
+        wallAssign = assignWalls(floor, beams, det.panels.filter(function (p) { return !p.ceiling; }), wallPerM2, height, beamDepthM);
       } else {
         (floor.walls || []).forEach(function (w, wi) {
           unresolved.walls.push({ floorIndex: fi2, floorName: floorRec.name, wallIndex: wi, reason: 'Wall weight has no default — enter it with its source before wall loads can be computed.' });

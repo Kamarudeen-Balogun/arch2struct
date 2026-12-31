@@ -348,8 +348,15 @@
           if (slopeM <= 0 || treads <= 0) return;
           var x0 = src.x0 != null ? src.x0 : 0, y0 = src.y0 != null ? src.y0 : 0;
           var x1 = src.x1 != null ? src.x1 : x0, y1 = src.y1 != null ? src.y1 : y0;
+          // Orientation convention (design.js runMmOf / frame3d.js
+          // stairFaces): 'h' = the flight runs along Y (run = y1-y0,
+          // width along X); 'v' = the flight runs along X (run =
+          // x1-x0, width along Y). The placement start is the low
+          // (riser) end; the axis runs up the flight in the direction
+          // of rise. (The branches were swapped before 31 Dec 2026,
+          // placing every flight 90° off in plan.)
           var sx, sy, ux, uy;
-          if (src.orientation === 'v') {
+          if (src.orientation === 'h') {
             sx = (x0 + x1) / 2; sy = (src.direction === '+y' ? y0 : y1);
             ux = 0; uy = (src.direction === '+y' ? 1 : -1);
           } else {

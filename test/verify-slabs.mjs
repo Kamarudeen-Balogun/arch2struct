@@ -244,14 +244,14 @@ flagSettings.stairUse = 'shared-stair';
 flagSettings.roof = { deadBuildUp: 4.6, access: false };
 var flagRun = runDesign(flagship, flagSettings);
 var flagSum = summarizeSlabs('flagship', flagRun);
-eq(flagSum.slabs, 14, 'flagship: 14 suspended slabs designed (7 + 7)');
-eq(flagSum.slabsPass, 6, 'flagship: 6 of 14 slabs pass at 150 mm (floors 1–2: 3/7 each — the failures are all deflection, long spans at 150 mm)');
-eq(flagSum.slabsFail, 8, 'flagship: 8 of 14 slabs fail at 150 mm');
-eq(flagRun.design.summary.worstSlabs[0].id, 'S2', 'flagship: worst slab is S2 (floor 1, ratio 1.691 — deflection L/d 45.73 vs allowable 27.03)');
-near(flagRun.design.summary.worstSlabs[0].ratio, 1.691, 0.01, 'flagship: worst slab ratio 1.691');
+eq(flagSum.slabs, 19, 'flagship: 19 suspended slabs designed (5 z=3 ceiling + 7 z=6 + 7 z=9 roof; was 14 before the z=3 slab-level fix)');
+eq(flagSum.slabsPass, 8, 'flagship: 8 of 19 slabs pass at 150 mm (floor 0 ceiling 4/5, floor 1 3/7, floor 2 roof 1/7 — the failures are all deflection, long spans at 150 mm, and the roof slabs carry the heavy 4.6 build-up)');
+eq(flagSum.slabsFail, 11, 'flagship: 11 of 19 slabs fail at 150 mm (was 8 of 14 before the z=3 slab-level fix)');
+eq(flagRun.design.summary.worstSlabs[0].id, 'S2', 'flagship: worst slab is S2 (floor 2 roof, ratio 1.813 — deflection; was floor 1 S2 at 1.691 before the z=3 slab-level fix, when the roof slabs carried dwelling loads)');
+near(flagRun.design.summary.worstSlabs[0].ratio, 1.813, 0.01, 'flagship: worst slab ratio 1.813 (was 1.691 before the z=3 slab-level fix — the roof slab now carries the 4.6 build-up)');
 eq(flagSum.slabsGroundBearing, 15, 'flagship: 15 ground-floor panels are ground-bearing, not designed (6 beam-closed + 9 ground-bearing room areas — panel closure, 2026-12-31)');
 eq(flagSum.slabsUndesigned, 2, 'flagship: 2 undesigned (the stairwell room on each upper floor — the ground floor now resolves)');
-eq(flagRun.design.summary.perFloor[0].slabs || 0, 0, 'flagship floor 0: 0 suspended slabs (all ground-bearing)');
+eq(flagRun.design.summary.perFloor[0].slabs || 0, 5, 'flagship floor 0: 5 suspended slabs (the z=3 ceiling panels; was 0 before the z=3 slab-level fix — the ground floor had no suspended slabs)');
 eq(flagRun.design.summary.perFloor[1].slabs, 7, 'flagship floor 1: 7 slabs');
 eq(flagRun.design.summary.perFloor[2].slabs, 7, 'flagship floor 2: 7 slabs');
 var flagGround = flagRun.design.slabs.filter(function (s) { return s.groundBearing; });
@@ -266,7 +266,7 @@ console.log('\n== six samples ==');
 // Exact pass counts at the 150 mm default (recorded from the run;
 // every failure below is deflection — a long span at 150 mm — never
 // flexure, shear or torsion).
-var expectedSlabPass = { bungalow: [0, 0], alagbaka: [12, 14], duplex: [5, 6], terrace: [5, 5], lshape: [0, 0], hall: [2, 4] };
+var expectedSlabPass = { bungalow: [0, 0], alagbaka: [18, 21], duplex: [10, 12], terrace: [10, 10], lshape: [0, 0], hall: [4, 8] }; // multi-storey samples gain ceiling panels + roof slabs (31 Dec 2026): alagbaka 14 -> 21, duplex 6 -> 12, terrace 5 -> 10, hall 4 -> 8
 data.EXAMPLES.slice(1).forEach(function (ex) {
   var s = analysis.defaultSettings(ex.storeys.length);
   s.roof = { deadBuildUp: 4.6, access: false };
@@ -301,26 +301,28 @@ console.log('\n== picker regression: 225 mm must fit ==');
   s225.roof = { deadBuildUp: 4.6, access: false };
   s225.slabThicknessMm = 225;
   var run225 = runDesign(flagship, s225);
-  eq(run225.design.summary.slabsPass, 14, 'flagship @ 225 mm: 14 of 14 slabs pass');
+  eq(run225.design.summary.slabsPass, 19, 'flagship @ 225 mm: 19 of 19 slabs pass (was 14 of 14 before the z=3 slab-level fix)');
   var s2_225 = run225.design.slabs.find(function (sl) { return sl.id === 'S2' && sl.floorIndex === 1; });
   check(s2_225.design.positions.yMid.bars && s2_225.design.positions.yMid.AsProv >= s2_225.design.positions.yMid.AsReq, 'flagship @ 225 mm: S2 long-span midspan bars fit (' + (s2_225.design.positions.yMid.bars ? 'H' + s2_225.design.positions.yMid.bars.dia + ' @ ' + s2_225.design.positions.yMid.bars.spacing + ' = ' + s2_225.design.positions.yMid.AsProv + ' mm²/m' : 'none') + ' ≥ As,req ' + s2_225.design.positions.yMid.AsReq + ')');
-  // The thickness curve is monotonic: 150 -> 6/14, 175 -> 6/14 with a
-  // better worst ratio, 200 -> 14/14.
+  // The thickness curve is monotonic: 150 -> 8/19, 175 -> 11/19 with a
+  // better worst ratio, 200 -> 17/19 (was 6/14, 6/14, 14/14 before the
+  // z=3 slab-level fix — the roof slabs now carry the heavy build-up, so
+  // 2 still fail at 200 mm).
   var s175 = analysis.defaultSettings(3);
   s175.floorUses = ['parking-F', 'dwelling', 'dwelling'];
   s175.stairUse = 'shared-stair';
   s175.roof = { deadBuildUp: 4.6, access: false };
   s175.slabThicknessMm = 175;
   var run175 = runDesign(flagship, s175);
-  eq(run175.design.summary.slabsPass, 6, 'flagship @ 175 mm: 6 of 14 slabs pass');
-  check(run175.design.summary.worstSlabs[0].ratio < 1.691, 'flagship @ 175 mm: worst ratio improves on 150 mm (' + run175.design.summary.worstSlabs[0].ratio + ' < 1.691)');
+  eq(run175.design.summary.slabsPass, 11, 'flagship @ 175 mm: 11 of 19 slabs pass (was 6 of 14 before the z=3 slab-level fix)');
+  check(run175.design.summary.worstSlabs[0].ratio < 1.813, 'flagship @ 175 mm: worst ratio improves on 150 mm (' + run175.design.summary.worstSlabs[0].ratio + ' < 1.813)');
   var s200 = analysis.defaultSettings(3);
   s200.floorUses = ['parking-F', 'dwelling', 'dwelling'];
   s200.stairUse = 'shared-stair';
   s200.roof = { deadBuildUp: 4.6, access: false };
   s200.slabThicknessMm = 200;
   var run200 = runDesign(flagship, s200);
-  eq(run200.design.summary.slabsPass, 14, 'flagship @ 200 mm: 14 of 14 slabs pass (thicken-25 twice from 150 mm clears the deflection failures)');
+  eq(run200.design.summary.slabsPass, 17, 'flagship @ 200 mm: 17 of 19 slabs pass (was 14 of 14 before the z=3 slab-level fix — 2 roof slabs still fail at 200 mm)');
 }
 
 /* ---------- Fix-it: thicken the slab re-runs the loads ---------- */
@@ -378,13 +380,24 @@ console.log('\n== undesigned: floor use with no imposed load ==');
   // and the qk-null path never fires there — use the two-floor duplex:
   // floor 0 is ground-bearing, floor 1's six suspended panels have no
   // imposed load and must be undesigned, never guessed.
+  // SLAB-LEVEL RULE (31 Dec 2026): the duplex now has TWO suspended
+  // sets — the z=3 ceiling panels (floor 0, carrying the first floor's
+  // 'other' use, qk null -> undesigned) and the z=6 roof panels (floor
+  // 1, carrying roof, Qk 0.75 -> designed). So 6 slabs are designed (the
+  // roof panels) and the 6 ceiling panels stay undesigned for want of
+  // an imposed load. The roof imposed is a real load, not a guess.
   var duplex = data.EXAMPLES.find(function (e) { return e.id === 'duplex'; });
   var s = analysis.defaultSettings(2);
   s.floorUses = ['other', 'other']; // 'other' with no custom Qk -> qk is null
   s.roof = { deadBuildUp: 4.6, access: false };
   var run = runDesign(duplex, s);
-  eq(run.design.summary.slabs, 0, 'duplex with use "other" and no custom Qk: 0 slabs designed');
-  check(run.design.slabs.every(function (sl) { return sl.undesigned || sl.groundBearing; }), 'duplex with use "other": every panel is undesigned or ground-bearing, none guessed');
+  eq(run.design.summary.slabs, 6, 'duplex with use "other" and no custom Qk: 6 slabs designed (the z=6 roof panels — roof Qk 0.75 is a real load; was 0 before the z=3 slab-level fix, when the top floor carried "other")');
+  check(run.design.slabs.filter(function (sl) { return sl.floorIndex === 0 && !sl.groundBearing; }).every(function (sl) { return sl.undesigned; }),
+    'duplex with use "other": every z=3 ceiling panel stays undesigned (no imposed load), none guessed');
+  check(run.design.slabs.filter(function (sl) { return sl.floorIndex === 1; }).every(function (sl) { return !sl.undesigned; }),
+    'duplex with use "other": every z=6 roof panel is designed (roof imposed 0.75 is a real load)');
+  check(run.design.slabs.every(function (sl) { return sl.undesigned || sl.groundBearing || sl.floorIndex === 1; }),
+    'duplex with use "other": every panel is undesigned, ground-bearing, or a roof panel — no load is guessed');
   var qkNull = run.design.unresolvedSlabs.filter(function (sl) { return sl.reason && sl.reason.indexOf('imposed load') !== -1; });
   eq(qkNull.length, 6, 'duplex with use "other": 6 suspended panels undesigned for want of an imposed load');
   check(run.design.unresolvedSlabs.every(function (sl) { return sl.reason && sl.reason.length > 0; }), 'duplex with use "other": every undesigned panel names its reason');

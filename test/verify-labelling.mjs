@@ -104,6 +104,20 @@ function roomWithPanels(project, result, fi) {
   }
   return -1;
 }
+// SLAB-LEVEL RULE (31 Dec 2026): a room's label drives the loads of the
+// slab BELOW that floor — the first floor's rooms drive the z=3 ceiling
+// panels on the ground floor, the second floor's rooms drive the z=6
+// panels on the first floor. So a first-floor room's label is checked
+// against the ceiling panels on floor 0 whose centroid falls inside it.
+function ceilingPanelsInRoom(result, room) {
+  var fl = result.perFloor[0];
+  if (!fl) return [];
+  return (fl.panels || []).filter(function (p) {
+    if (!p.ceiling) return false;
+    var c = polyCentroid(p.corners);
+    return geometry.pointInPolygon({ x: c[0], y: c[1] }, room.polygon) === 'inside';
+  });
+}
 
 /* ---------- typeFromName ---------- */
 console.log('\n== typeFromName: words that map, words that must not ==');
@@ -203,24 +217,26 @@ var flagBase = clone(data.EXAMPLES[0]);
 var flagBaseLayouts = flagshipLayouts(flagBase);
 var flagBaseRes = analysis.computeLoads(flagBase, flagBaseLayouts, flagshipSettings(), prefs);
 var baseFooting = flagBaseRes.totals.footing.serviceTotal.value;
-approx(baseFooting, 3592.881, 0.05, 'baseline footing service 3,592.881 kN (test settings)');
+approx(baseFooting, 3866.197, 0.05, 'baseline footing service 3,866.197 kN (test settings; was 3,592.881 before the z=3 slab-level fix)');
 var riFirst = roomWithPanels(flagBase, flagBaseRes, 1);
 check(riFirst >= 0, 'first floor has a room containing a beam-closed panel (room ' + riFirst + ')');
 var riGround = roomWithPanels(flagBase, flagBaseRes, 0);
 check(riGround >= 0, 'ground floor has a room containing a beam-closed panel (room ' + riGround + ')');
 {
-  // Stairwell on the first floor: panels inside it go from dwelling
-  // 1.5 to shared-stair 3.0, and the footing total rises.
+  // Stairwell on the first floor: the z=3 ceiling panels inside it go
+  // from dwelling 1.5 to shared-stair 3.0, and the footing total rises.
+  // (The label drives the slab BELOW the room — the first floor stands
+  // on the z=3 ceiling, so the ceiling panels on floor 0 carry it.)
   var p = clone(data.EXAMPLES[0]);
   labels.setLabel(p, 1, riFirst, 'Stairwell');
   var res = analysis.computeLoads(p, flagshipLayouts(p), flagshipSettings(), prefs);
-  var inPanels = panelsInRoom(res, 1, p.storeys[1].rooms[riFirst]);
-  check(inPanels.length > 0, 'labelled Stairwell room contains ' + inPanels.length + ' panel(s)');
+  var inPanels = ceilingPanelsInRoom(res, p.storeys[1].rooms[riFirst]);
+  check(inPanels.length > 0, 'labelled Stairwell room contains ' + inPanels.length + ' ceiling panel(s) (z=3)');
   check(inPanels.every(function (pn) { return pn.use === 'shared-stair' && pn.qk === 3.0; }),
-    'panels in the labelled Stairwell use shared-stair, Qk 3.0 (was dwelling, 1.5)');
-  var outPanels = res.perFloor[1].panels.filter(function (pn) { return inPanels.indexOf(pn) === -1; });
+    'ceiling panels in the labelled Stairwell use shared-stair, Qk 3.0 (was dwelling, 1.5)');
+  var outPanels = res.perFloor[0].panels.filter(function (pn) { return pn.ceiling && inPanels.indexOf(pn) === -1; });
   check(outPanels.length > 0 && outPanels.every(function (pn) { return pn.use === 'dwelling' && pn.qk === 1.5; }),
-    'panels outside the labelled room still use dwelling, Qk 1.5');
+    'ceiling panels outside the labelled room still use dwelling, Qk 1.5');
   check(res.totals.footing.serviceTotal.value > baseFooting,
     'footing service rises after labelling a Stairwell (' + baseFooting.toFixed(3) + ' -> ' + res.totals.footing.serviceTotal.value.toFixed(3) + ' kN)');
 }
@@ -237,16 +253,17 @@ check(riGround >= 0, 'ground floor has a room containing a beam-closed panel (ro
     'panels in the labelled Store use dwelling, Qk 1.5 (was parking-F, 2.5)');
 }
 {
-  // An explicit Loads-page room use beats the label.
+  // An explicit Loads-page room use beats the label — and it beats it
+  // on the ceiling panels, which are the ones that carry the room.
   var p = clone(data.EXAMPLES[0]);
   labels.setLabel(p, 1, riFirst, 'Stairwell');
   var s = flagshipSettings();
   s.roomUses = { '1': {} };
   s.roomUses['1'][String(riFirst)] = 'parking-F';
   var res = analysis.computeLoads(p, flagshipLayouts(p), s, prefs);
-  var inPanels = panelsInRoom(res, 1, p.storeys[1].rooms[riFirst]);
+  var inPanels = ceilingPanelsInRoom(res, p.storeys[1].rooms[riFirst]);
   check(inPanels.length > 0 && inPanels.every(function (pn) { return pn.use === 'parking-F' && pn.qk === 2.5; }),
-    'explicit room use (parking-F) beats the Stairwell label');
+    'explicit room use (parking-F) beats the Stairwell label (on the ceiling panels)');
 }
 {
   // A floor use with NO verified load ('other') beats a label: the
@@ -261,10 +278,18 @@ check(riGround >= 0, 'ground floor has a room containing a beam-closed panel (ro
   s.roof = { deadBuildUp: 4.6, access: false };
   var lays = p.storeys.map(function (f) { return engine.generateLayout(f, prefs); });
   var res = analysis.computeLoads(p, engine.checkContinuity(lays), s, prefs);
+  // SLAB-LEVEL RULE (31 Dec 2026): the duplex's top-floor panels (z=6)
+  // are now roof slabs (Qk 0.75), so they ARE designed. The panels that
+  // carry the first floor's 'other' use are the z=3 ceiling panels on
+  // the ground floor — those stay 'other' with no Qk.
   var firstPanels = res.perFloor[1].panels;
-  check(firstPanels.length === 6, 'duplex "other": 6 suspended panels on the first floor');
-  check(firstPanels.every(function (pn) { return pn.use === 'other' && pn.qk === null; }),
-    'duplex "other": every suspended panel stays "other" with no Qk, even in drawing-typed Bedroom rooms');
+  check(firstPanels.length === 6, 'duplex "other": 6 roof panels on the first floor');
+  check(firstPanels.every(function (pn) { return pn.use === 'roof-no-access' && pn.qk === 0.75; }),
+    'duplex "other": the first-floor panels are roof slabs (Qk 0.75), not "other"');
+  var ceilPanels = res.perFloor[0].panels.filter(function (pn) { return pn.ceiling; });
+  check(ceilPanels.length === 6, 'duplex "other": 6 ceiling panels on the ground floor (the first floor\'s floor)');
+  check(ceilPanels.every(function (pn) { return pn.use === 'other' && pn.qk === null; }),
+    'duplex "other": every ceiling panel stays "other" with no Qk, even in drawing-typed Bedroom rooms');
 }
 
 /* ---------- placement feed: mid-room + flagship invariance ---------- */
@@ -327,13 +352,13 @@ console.log('\n== relabel re-runs design and stales the confirmation ==');
   var p = clone(data.EXAMPLES[0]);
   labels.setLabel(p, 1, riFirst, 'Stairwell');
   var resStair = analysis.computeLoads(p, flagshipLayouts(p), flagshipSettings(), prefs);
-  var stairPanels = panelsInRoom(resStair, 1, p.storeys[1].rooms[riFirst]);
-  check(stairPanels.every(function (pn) { return pn.use === 'shared-stair'; }), 'Stairwell run: panels use shared-stair');
+  var stairPanels = ceilingPanelsInRoom(resStair, p.storeys[1].rooms[riFirst]);
+  check(stairPanels.length > 0 && stairPanels.every(function (pn) { return pn.use === 'shared-stair'; }), 'Stairwell run: ceiling panels use shared-stair');
   labels.setLabel(p, 1, riFirst, 'Bedroom');
   var resBed = analysis.computeLoads(p, flagshipLayouts(p), flagshipSettings(), prefs);
-  var bedPanels = panelsInRoom(resBed, 1, p.storeys[1].rooms[riFirst]);
-  check(bedPanels.every(function (pn) { return pn.use === 'dwelling' && pn.qk === 1.5; }),
-    'relabel to Bedroom: panels flip back to dwelling, Qk 1.5');
+  var bedPanels = ceilingPanelsInRoom(resBed, p.storeys[1].rooms[riFirst]);
+  check(bedPanels.length > 0 && bedPanels.every(function (pn) { return pn.use === 'dwelling' && pn.qk === 1.5; }),
+    'relabel to Bedroom: ceiling panels flip back to dwelling, Qk 1.5');
   approx(resBed.totals.footing.serviceTotal.value, baseFooting, 0.01,
     'relabel to Bedroom: footing service returns to the baseline ' + baseFooting.toFixed(3) + ' kN');
   check(resStair.fingerprint !== resBed.fingerprint,

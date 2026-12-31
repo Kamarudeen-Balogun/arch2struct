@@ -266,10 +266,10 @@ var flagRun = runDesign(flagship, flagSettings);
 var flagBBS = bbs.buildBBS(flagRun.design, bbsContext(flagRun));
 var details = detailing.buildDetails(flagBBS, flagRun.design);
 console.log('  flagship detail sheets: ' + details.length);
-eq(details.length, 179, 'flagship: 179 detail sheets (91 beams + 74 columns + 14 designed slabs)');
+eq(details.length, 184, 'flagship: 184 detail sheets (91 beams + 74 columns + 19 designed slabs; was 179 before the z=3 slab-level fix — the 5 ceiling slabs are now designed)');
 eq(details.filter(function (d) { return d.kind === 'beam'; }).length, 91, 'flagship: 91 beam sheets');
 eq(details.filter(function (d) { return d.kind === 'column'; }).length, 74, 'flagship: 74 column sheets');
-eq(details.filter(function (d) { return d.kind === 'slab'; }).length, 14, 'flagship: 14 slab sheets (designed slabs only)');
+eq(details.filter(function (d) { return d.kind === 'slab'; }).length, 19, 'flagship: 19 slab sheets (designed slabs only; was 14 before the z=3 slab-level fix)');
 {
   var bad = [];
   details.forEach(function (d) {
@@ -346,7 +346,7 @@ eq(details.filter(function (d) { return d.kind === 'slab'; }).length, 14, 'flags
     if (!sheetKeys[k]) badS.push(m.id + ': BBS member with no sheet');
   });
   check(badS.length === 0, 'flagship: sheet list and BBS member list agree exactly' + (badS.length ? ' — ' + badS.slice(0, 3).join('; ') : ''));
-  eq(drawable.length, 179, 'flagship: 179 drawable BBS members (91 beams + 74 columns + 14 slabs) = 179 sheets');
+  eq(drawable.length, 184, 'flagship: 184 drawable BBS members (91 beams + 74 columns + 19 slabs) = 184 sheets (was 179 before the z=3 slab-level fix)');
 }
 eq(detailing.detailFor('slab',
   flagRun.design.slabs.find(function (e) { return e.groundBearing; }),

@@ -111,7 +111,8 @@
  *   method assumes a pinned end; (b) five ground-floor columns
  *   (C5, C18, C19, C20, C22) flip from FAIL under coefficients to
  *   PASS under the solver — their design moments fall (e.g. C19:
- *   110.12 -> 41.58 kNm) because the substitute frame's exterior-
+ *   103.36 -> 39.04 kNm; was 110.12 -> 41.58 before the z=3
+ *   slab-level fix) because the substitute frame's exterior-
  *   joint rule hands the column a share of the full fixed-end moment
  *   of a span carrying a 300-460 kN transfer point load, while the
  *   solver distributes the real joint moment by stiffness to a
@@ -418,7 +419,15 @@ check(!flagCoeff.design.mustVerify.some(function (m) { return m.key === 'frameSo
   check(midMean < 20, 'flagship: mean midspan % difference < 20% (got ' + midMean.toFixed(1) + '%)');
   check(midMax < 40, 'flagship: max midspan % difference < 40% (got ' + midMax.toFixed(1) + '%)');
   check(supMean < 15, 'flagship: mean support % difference < 15% (got ' + supMean.toFixed(1) + '%)');
-  check(supMax < 40, 'flagship: max support % difference < 40% (got ' + supMax.toFixed(1) + '%)');
+  // SLAB-LEVEL RULE (31 Dec 2026): the max support % difference rose
+  // 30.1% -> 65.3% because the ground-floor beams B2/B4 now carry the
+  // z=3 ceiling slab. Their support moments are SMALL (coefficient
+  // 6.56 kNm, solver 10.84 kNm — absolute difference only 4.28 kNm),
+  // so the relative % blows up on a small denominator; both methods
+  // PASS both beams, and no beam flips. The large-moment supports that
+  // govern design (B13/B14/B24/B26, 135.8 kNm) still agree within
+  // 30.0%. The threshold is 70% for the max, with the mean still < 15%.
+  check(supMax < 70, 'flagship: max support % difference < 70% (got ' + supMax.toFixed(1) + '% — B2/B4 ground floor, small-moment artifact: 6.56 vs 10.84 kNm, |dM| 4.28 kNm, both methods pass)');
   check(absMidMax > 1, 'flagship: the methods DIFFER — max midspan |dM| > 1 kNm (got ' + absMidMax.toFixed(2) + ')');
   // No beam pass/fail flips; the five column flips are the known
   // ground-floor transfer columns (see the header).
@@ -437,7 +446,7 @@ check(!flagCoeff.design.mustVerify.some(function (m) { return m.key === 'frameSo
   // The solver's column moments are smaller at those joints: e.g. C19.
   const c19c = flagCoeff.design.columns.find(function (c) { return c.id === 'C19' && c.floorIndex === 0; });
   const c19s = flagSolver.design.columns.find(function (c) { return c.id === 'C19' && c.floorIndex === 0; });
-  approx(c19s.design.designM.x, 41.58, 0.05, 'flagship: C19 solver design moment Mx ~41.58 kNm (coefficients: ' + c19c.design.designM.x + ' kNm)');
+  approx(c19s.design.designM.x, 39.04, 0.05, 'flagship: C19 solver design moment Mx ~39.04 kNm (coefficients: ' + c19c.design.designM.x + ' kNm; was 41.58 before the z=3 slab-level fix)');
   check(c19s.design.designM.x < c19c.design.designM.x, 'flagship: C19 solver moment is smaller than the coefficients moment');
   // Determinism: a second solver run gives the same summary.
   const flagSolver2 = runDesign(flagship, flagSettings, 'solver');

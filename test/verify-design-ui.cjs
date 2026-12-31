@@ -84,9 +84,11 @@ console.log('== Beams route ==');
   // (B13/B26, floors 1–2) are now DESIGNED as CIRIA deep beams instead of
   // failing as outside scope, so 82 of 91 beams pass in this harness's
   // settings (84 in verify-design.mjs, whose settings differ slightly).
-  check('beams: summary shows 82 of 91 beams pass', html.indexOf('82 of 91 pass') !== -1);
+  // Z=3 SLAB-LEVEL RULE (31 Dec 2026): 83 of 91 now — one roof beam
+  // passes because the roof slab carries roof loads (not dwelling).
+  check('beams: summary shows 83 of 91 beams pass', html.indexOf('83 of 91 pass') !== -1);
   check('beams: summary shows 69 of 74 columns pass', html.indexOf('69 of 74 pass') !== -1);
-  check('beams: summary shows 6 of 14 slabs pass', html.indexOf('6 of 14 pass') !== -1);
+  check('beams: summary shows 8 of 19 slabs pass', html.indexOf('8 of 19 pass') !== -1);
   check('beams: worst beam B17 listed', html.indexOf('B17') !== -1);
   check('beams: member card has a drawn cross-section', html.indexOf('<svg') !== -1 && html.indexOf('Reinforced beam cross-section') !== -1);
   check('beams: checks table has PASS/FAIL words', html.indexOf('✓ PASS') !== -1 && html.indexOf('✗ FAIL') !== -1);
@@ -124,12 +126,18 @@ console.log('\n== Slabs route (Phase C) ==');
   const html = renderRoute('app/project/:id/slabs', 'p-flag');
   check('slabs: route renders without throwing', html.length > 1000);
   check('slabs: stepper shows Slabs live', html.indexOf('Slabs — live') !== -1);
-  check('slabs: summary shows 6 of 14 slabs pass', html.indexOf('6 of 14 pass') !== -1);
+  check('slabs: summary shows 8 of 19 slabs pass', html.indexOf('8 of 19 pass') !== -1);
   check('slabs: summary shows 15 ground-bearing', html.indexOf('15 panels') !== -1 && html.indexOf('Ground-bearing') !== -1);
   check('slabs: summary shows 2 undesigned', html.indexOf('Undesigned</dt><dd>2 (rooms') !== -1);
   check('slabs: worst slab S2 listed', html.indexOf('S2') !== -1 && html.indexOf('deflect too much') !== -1);
-  check('slabs: floor opens on the first floor with slabs to design', html.indexOf('3 of 7 slabs pass') !== -1);
-  check('slabs: floor lists the undesigned room', html.indexOf('UNDESIGNED') !== -1);
+  // Z=3 SLAB-LEVEL RULE (31 Dec 2026): the ground floor now HAS slabs to
+  // design (the 5 z=3 ceiling panels, 4 of 5 pass), so the page opens on
+  // the ground floor instead of the first floor (was '3 of 7 slabs pass'
+  // on the first floor). The ground floor has no undesigned room — the
+  // 2 undesigned stairwell rooms are on the upper floors — so the open
+  // floor now lists a ceiling slab (CE1) instead of UNDESIGNED.
+  check('slabs: floor opens on the ground floor with slabs to design', html.indexOf('4 of 5 slabs pass') !== -1);
+  check('slabs: floor lists a ceiling slab', html.indexOf('CE1') !== -1);
   check('slabs: ground-bearing reason names the ground', html.indexOf('bear on the ground') !== -1);
   check('slabs: plan svg drawn', html.indexOf('Slab plan') !== -1);
   check('slabs: strip section svgs drawn', html.indexOf('Slab strip section') !== -1);
@@ -196,7 +204,11 @@ console.log('\n== Footings route (Phase D) — live at the 150 kN/m² test beari
   check('footings live: checks table has PASS/FAIL words', html.indexOf('✓ PASS') !== -1);
   check('footings live: traced steps shown', html.indexOf('Full steps') !== -1);
   check('footings live: edit form present', html.indexOf('Edit this footing') !== -1);
-  check('footings live: proposal totals show the before/after', html.indexOf('3592.9') !== -1 && html.indexOf('4880.5') !== -1);
+  // Z=3 SLAB-LEVEL RULE (31 Dec 2026): the before total is now 3866.2
+  // (was 3592.9) and the unresolved transfer is 4566 kN rounded (was
+  // 4880.5) — the first-floor load now reaches the footings through the
+  // z=3 ceiling, so less is stranded on transfer columns.
+  check('footings live: proposal totals show the before/after', html.indexOf('3866.2') !== -1 && html.indexOf('4566') !== -1);
   check('footings live: no ASSUMED badge (source is a soil report)', html.indexOf('ASSUMED — treat as unverified') === -1);
   check('footings live: back to Slabs', html.indexOf('Back to Slabs') !== -1);
 }
@@ -347,7 +359,9 @@ console.log('\n== Loads route (Phase B updates) ==');
   check('loads: transfer card shows unresolved service', html.indexOf('still unresolved') !== -1);
   check('loads: transfer-columns Phase D card present', html.indexOf('Transfer columns — Phase D') !== -1);
   check('loads: Phase D card shows 19 points awaiting decision', html.indexOf('19 (0 accepted') !== -1 && html.indexOf('awaiting decision') !== -1);
-  check('loads: Phase D card shows the before/after footing totals', html.indexOf('3592.88') !== -1 && html.indexOf('4880.5') !== -1);
+  // Z=3 SLAB-LEVEL RULE (31 Dec 2026): the before total is now 3866.2
+  // (was 3592.88) and the unresolved transfer 4565.99 kN (was 4880.5).
+  check('loads: Phase D card shows the before/after footing totals', html.indexOf('3866.2') !== -1 && html.indexOf('4565.99') !== -1);
   check('loads: Phase D card links to the Footings page', html.indexOf('Review the proposal on the Footings page') !== -1);
   check('loads: Continue to Beams', html.indexOf('Continue to Beams') !== -1);
 }

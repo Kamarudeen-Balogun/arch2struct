@@ -332,17 +332,17 @@ eq(flagRun.design.footings.count, 22, 'flagship: 22 footings (one per ground col
 eq(flagRun.design.footings.passCount, 22, 'flagship: 22 of 22 footings pass at the 150 kN/m² test bearing pressure');
 eq(flagRun.design.footings.failCount, 0, 'flagship: 0 footings fail');
 eq(flagRun.design.footings.overlapCount, 0, 'flagship: 0 overlap warnings — no two pads touch at 150 kN/m²');
-eq(flagRun.design.summary.worstFootings[0].id, 'C14', 'flagship: worst footing is C14 (ratio 0.981 — bearing; was C2 at 0.979 before the Phase F stair slope-factor fix — C14 carries more of the extra stair load, C2 is unchanged at 0.979)');
+eq(flagRun.design.summary.worstFootings[0].id, 'C9', 'flagship: worst footing is C9 (ratio 0.981 — bearing; was C14 at 0.981 before the z=3 slab-level fix — the corrected load distribution shifts the worst footing to C9)');
 near(flagRun.design.summary.worstFootings[0].ratio, 0.981, 0.01, 'flagship: worst footing ratio 0.981');
 check(flagRun.design.footings.footings.every(function (f) { return f.h === 450; }), 'flagship: every footing passes at the 450 mm starting depth');
-near(flagRun.design.footings.totals.padSelfWeightService, 294.165, 0.01, 'flagship: pad self-weight totals 294.165 kN (service)');
-near(flagRun.design.footings.totals.serviceWithPads, 3887.046, 0.01, 'flagship: footing service total with pads = 3887.046 kN (3592.881 + 294.165 — the pad self-weight is unchanged, the Phase A total grew by the slope factor)');
+near(flagRun.design.footings.totals.padSelfWeightService, 317.979, 0.01, 'flagship: pad self-weight totals 317.979 kN (service; was 294.165 before the z=3 slab-level fix — the pads grew with the footing loads)');
+near(flagRun.design.footings.totals.serviceWithPads, 4184.176, 0.01, 'flagship: footing service total with pads = 4184.176 kN (3866.197 + 317.979; was 3887.046 before the z=3 slab-level fix)');
 check(flagRun.design.footings.footings.every(function (f) { return f.assumed === false; }), 'flagship: no footing is flagged ASSUMED (source is a soil report)');
 check(flagRun.design.footings.footings.every(function (f) { return f.bearingAllowable === 150; }), 'flagship: every footing is checked against the 150 kN/m² test bearing pressure');
 eq(flagRun.design.transferProposal.totalCount, 19, 'flagship: 19 transfer-column proposal points');
 eq(flagRun.design.transferProposal.acceptedCount, 0, 'flagship: 0 proposal points accepted before any decision (nothing applied silently)');
-near(flagRun.design.transferProposal.remainingService, 4880.498, 0.01, 'flagship: 4880.498 kN service still unresolved before acceptance (was 4874.528 before the Phase F stair slope-factor fix)');
-near(flagRun.design.transferProposal.totalsWithProposal.serviceTotal.value, 3592.881, 0.01, 'flagship: footing service total before acceptance = 3592.881 kN (Phase A total — was 3586.911 before the Phase F stair slope-factor fix)');
+near(flagRun.design.transferProposal.remainingService, 4565.989, 0.01, 'flagship: 4565.989 kN service still unresolved before acceptance (was 4880.498 before the z=3 slab-level fix)');
+near(flagRun.design.transferProposal.totalsWithProposal.serviceTotal.value, 3866.197, 0.01, 'flagship: footing service total before acceptance = 3866.197 kN (was 3592.881 before the z=3 slab-level fix)');
 check(flagRun.design.transferProposal.points.every(function (p) { return p.status === 'proposed'; }), 'flagship: every proposal point starts as "proposed"');
 check(flagRun.design.transferProposal.points.every(function (p) { return p.pass; }), 'flagship: all 19 proposal points pass (column + footing)');
 check(flagRun.design.transferProposal.points.every(function (p) { return p.column.b === 225 && p.column.h === 225; }), 'flagship: every proposed column is 225 × 225 mm');
@@ -361,10 +361,10 @@ console.log('\n== transfer-column proposal: accept-all and reject-one ==');
   var accRun = runDesign(accProj, flagSettings);
   eq(accRun.design.transferProposal.acceptedCount, 19, 'accept-all: 19 of 19 points accepted');
   eq(accRun.design.transferProposal.rejectedCount, 0, 'accept-all: 0 rejected');
-  near(accRun.design.transferProposal.added.service, 4880.498, 0.01, 'accept-all: accepted service = 4880.498 kN (was 4874.528 before the Phase F stair slope-factor fix)');
-  near(accRun.design.transferProposal.added.ultimateReduced, 6867.743, 0.01, 'accept-all: accepted ultimate (reduced) = 6867.743 kN (was 6859.385 before the Phase F stair slope-factor fix)');
-  near(accRun.design.transferProposal.totalsWithProposal.serviceTotal.value, 8473.379, 0.01, 'accept-all: footing service total with the proposal = 8473.379 kN (3592.881 + 4880.498)');
-  near(accRun.design.transferProposal.totalsWithProposal.ultimateReducedTotal.value, 11917.253, 0.01, 'accept-all: footing ultimate (reduced) with the proposal = 11917.253 kN (5049.510 + 6867.743)');
+  near(accRun.design.transferProposal.added.service, 4565.989, 0.01, 'accept-all: accepted service = 4565.989 kN (was 4880.498 before the z=3 slab-level fix)');
+  near(accRun.design.transferProposal.added.ultimateReduced, 6448.27, 0.01, 'accept-all: accepted ultimate (reduced) = 6448.27 kN (was 6867.743 before the z=3 slab-level fix)');
+  near(accRun.design.transferProposal.totalsWithProposal.serviceTotal.value, 8432.186, 0.01, 'accept-all: footing service total with the proposal = 8432.186 kN (3866.197 + 4565.989; was 8473.379 before the z=3 slab-level fix)');
+  near(accRun.design.transferProposal.totalsWithProposal.ultimateReducedTotal.value, 11890.45, 0.01, 'accept-all: footing ultimate (reduced) with the proposal = 11890.45 kN (5442.180 + 6448.27; was 11917.253 before the z=3 slab-level fix)');
   near(accRun.design.transferProposal.remainingService, 0, 0.01, 'accept-all: 0 kN service still unresolved');
   check(accRun.design.transferProposal.points.every(function (p) { return p.status === 'accepted' && p.decidedBy === 'B. K. Ayomide'; }), 'accept-all: every point records the engineer\u2019s name');
   // The Loads headline numbers come from the same run: the resolution
@@ -378,7 +378,7 @@ console.log('\n== transfer-column proposal: accept-all and reject-one ==');
   var rejRun = runDesign(rejProj, flagSettings);
   eq(rejRun.design.transferProposal.rejectedCount, 1, 'reject-one: 1 point rejected');
   eq(rejRun.design.transferProposal.acceptedCount, 0, 'reject-one: 0 accepted');
-  near(rejRun.design.transferProposal.remainingService, 4880.498, 0.01, 'reject-one: 4880.498 kN still unresolved — a rejected point stays unresolved (it is not subtracted, it is not resolved)');
+  near(rejRun.design.transferProposal.remainingService, 4565.989, 0.01, 'reject-one: 4565.989 kN still unresolved — a rejected point stays unresolved (it is not subtracted, it is not resolved; was 4880.498 before the z=3 slab-level fix)');
   var tc1 = rejRun.design.transferProposal.points[0];
   eq(tc1.rejectReason, 'Keep the parking bay clear', 'reject-one: TC1 keeps its rejection reason');
   eq(tc1.decidedBy, 'B. K. Ayomide', 'reject-one: TC1 records the engineer\u2019s name');
@@ -387,8 +387,8 @@ console.log('\n== transfer-column proposal: accept-all and reject-one ==');
   oneProj.analysis.transferProposal = { decisions: { TC1: { status: 'accepted', by: 'B. K. Ayomide', reason: '' } } };
   var oneRun = runDesign(oneProj, flagSettings);
   eq(oneRun.design.transferProposal.acceptedCount, 1, 'accept-one: 1 point accepted');
-  near(oneRun.design.transferProposal.added.service, 300.974, 0.01, 'accept-one: accepted service = TC1\u2019s 300.974 kN');
-  near(oneRun.design.transferProposal.totalsWithProposal.serviceTotal.value, 3893.855, 0.01, 'accept-one: footing service total = 3893.855 kN (3592.881 + 300.974)');
+  near(oneRun.design.transferProposal.added.service, 281.412, 0.01, 'accept-one: accepted service = TC1\u2019s 281.412 kN (was 300.974 before the z=3 slab-level fix)');
+  near(oneRun.design.transferProposal.totalsWithProposal.serviceTotal.value, 4147.609, 0.01, 'accept-one: footing service total = 4147.609 kN (3866.197 + 281.412; was 3893.855 before the z=3 slab-level fix)');
 }
 
 /* ---------- blocked: no bearing pressure ---------- */
@@ -462,9 +462,9 @@ console.log('\n== overlap: pads too close are flagged, not failed ==');
 console.log('\n== six samples ==');
 var expectedFootings = {
   bungalow: [15, 15, 'C7', 0.954, 0],
-  alagbaka: [15, 15, 'C3', 0.979, 0],
-  duplex: [12, 12, 'C7', 0.973, 0],
-  terrace: [11, 11, 'C6', 0.976, 0],
+  alagbaka: [15, 15, 'C7', 1.0, 0], // was C3 at 0.979 before the z=3 slab-level fix — C7 now sits exactly at the bearing limit (ratio 1.0, 2050 x 2050), still passing
+  duplex: [12, 12, 'C2', 0.972, 0], // was C7 at 0.973 before the z=3 slab-level fix
+  terrace: [11, 11, 'C7', 0.969, 0], // was C6 at 0.976 before the z=3 slab-level fix
   lshape: [13, 13, 'C5', 0.967, 0],
   hall: [9, 9, 'C5', 1, 2]
 };
@@ -488,7 +488,7 @@ data.EXAMPLES.slice(1).forEach(function (ex) {
   var s = analysis.defaultSettings(hall.storeys.length);
   s.roof = { deadBuildUp: 4.6, access: false };
   var run = runDesign(withBearing(hall), s);
-  near(run.design.transferProposal.remainingService, 141.744, 0.01, 'hall: 141.744 kN service unresolved across its 2 proposal points');
+  near(run.design.transferProposal.remainingService, 121.42, 0.01, 'hall: 121.42 kN service unresolved across its 2 proposal points (was 141.744 before the z=3 slab-level fix)');
   check(run.design.transferProposal.points.every(function (p) { return p.pass; }), 'hall: both proposal points pass (column + footing)');
 }
 
@@ -498,7 +498,7 @@ console.log('\n== Fix-it: enlarge the base, deepen the pad ==');
   // Force C13 to fail on bearing by shrinking its base to 1000 mm,
   // then enlarge-150 and re-run: the bearing ratio must improve.
   var c13 = flagRun.design.footings.footings.find(function (f) { return f.id === 'C13'; });
-  eq(c13.L, 1800, 'fix-it: C13 starts at 1800 × 1800 mm (service 426.4 kN at 150 kN/m²)');
+  eq(c13.L, 1750, 'fix-it: C13 starts at 1750 × 1750 mm (service 407.828 kN at 150 kN/m²; was 1800 x 1800, service 426.4 kN before the z=3 slab-level fix — the corrected loads shrink the pad)');
   var member = { kind: 'footing', id: 'C13', floorIndex: 0, L: c13.L, B: c13.B, h: c13.h, xFlex: c13.xFlex, yFlex: c13.yFlex, pass: c13.pass };
   var props = design.fixProposalsFor(member, flagRun.design.settings);
   check(props.some(function (p) { return p.id === 'enlarge-150'; }), 'fix-it: a footing offers "Enlarge the base by 150 mm each way"');

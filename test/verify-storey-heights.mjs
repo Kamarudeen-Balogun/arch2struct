@@ -162,10 +162,10 @@ flagCont.forEach(function (lay, fi) {
 });
 eq(JSON.stringify(uni.perFloor.map(f => f.height)), JSON.stringify([3, 3, 3]),
   'uniform: per-floor heights all 3.0 m');
-approx(uni.totals.footing.serviceTotal.value, 3592.881, 0.001,
-  'uniform: footing service total 3,592.881 kN');
-approx(uni.totals.footing.ultimateReducedTotal.value, 5049.510, 0.001,
-  'uniform: footing reduced ultimate total 5,049.510 kN');
+approx(uni.totals.footing.serviceTotal.value, 3866.197, 0.001,
+  'uniform: footing service total 3,866.197 kN (was 3,592.881 before the z=3 slab-level fix)');
+approx(uni.totals.footing.ultimateReducedTotal.value, 5442.180, 0.001,
+  'uniform: footing reduced ultimate total 5,442.180 kN (was 5,049.510 before the z=3 slab-level fix)');
 
 /* ---------- flagship MIXED: ground 4.5 m, uppers 3.0 m ---------- */
 console.log('\n== flagship mixed heights (ground 4.5 m, uppers 3.0 m) ==');
@@ -188,16 +188,16 @@ eq(JSON.stringify(mix.perFloor.map(f => f.height)), JSON.stringify([4.5, 3, 3]),
   approx(wallSum(mix, 2), wallSum(uni, 2), 0.001,
     'mixed: second-floor wall-load sum unchanged');
 }
-approx(mix.totals.footing.serviceTotal.value, 4104.178, 0.001,
-  'mixed: footing service total 4,104.178 kN');
+approx(mix.totals.footing.serviceTotal.value, 4377.493, 0.001,
+  'mixed: footing service total 4,377.493 kN (was 4,104.178 before the z=3 slab-level fix)');
 check(mix.totals.footing.serviceTotal.value > uni.totals.footing.serviceTotal.value &&
   mix.totals.footing.serviceTotal.value < 4657.314,
-  'mixed: footing total sits between uniform 3.0 m (3,592.881) and uniform 4.5 m (4,657.314)');
+  'mixed: footing total sits between uniform 3.0 m (3,866.197) and uniform 4.5 m (4,657.314)');
 approx(mix.totals.footing.serviceTotal.value - uni.totals.footing.serviceTotal.value,
   469.440 + 40.095 + 1.762, 0.01,
   'mixed: footing delta 511.297 kN = wall 469.440 + column self-weight 40.095 + stair flow-through 1.762');
-approx(mix.totals.footing.ultimateReducedTotal.value, 5765.325, 0.001,
-  'mixed: footing reduced ultimate total 5,765.325 kN');
+approx(mix.totals.footing.ultimateReducedTotal.value, 6157.995, 0.001,
+  'mixed: footing reduced ultimate total 6,157.995 kN (was 5,765.325 before the z=3 slab-level fix)');
 {
   // Only the four stair-landing columns change on the upper floors,
   // each by the taller ground flight's extra landing reaction.
@@ -232,11 +232,11 @@ console.log('\n== column slenderness per floor ==');
   });
   eq(runMix.design.summary.beamsPass + '/' + runMix.design.summary.beams, '82/91',
     'mixed: beams 82/91 pass (uniform run: 82/91 — heights change slenderness, not the beam count)');
-  eq(runMix.design.summary.columnsPass + '/' + runMix.design.summary.columns, '70/74',
-    'mixed: columns 70/74 pass (uniform run: 69/74 — one column changes verdict on slenderness)');
+  eq(runMix.design.summary.columnsPass + '/' + runMix.design.summary.columns, '71/74',
+    'mixed: columns 71/74 pass (uniform run: 69/74 — one column changes verdict on slenderness; was 70/74 before the z=3 slab-level fix)');
   const runUni = runDesign(flagship, flagSettings({}));
-  eq(runUni.design.summary.beamsPass + '/' + runUni.design.summary.beams, '82/91',
-    'uniform: beams 82/91 pass (baseline for the mixed comparison)');
+  eq(runUni.design.summary.beamsPass + '/' + runUni.design.summary.beams, '83/91',
+    'uniform: beams 83/91 pass (baseline for the mixed comparison; was 82/91 before the z=3 slab-level fix — one roof beam now passes)');
   eq(runUni.design.summary.columnsPass + '/' + runUni.design.summary.columns, '69/74',
     'uniform: columns 69/74 pass (baseline for the mixed comparison)');
 }

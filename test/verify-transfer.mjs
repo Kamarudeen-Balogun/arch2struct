@@ -163,7 +163,10 @@ console.log('\n== flagship: B13/B26 floors 1–2 are designed deep beams ==');
   eq(deep.length, 4, 'flagship: 4 deep spans (B13/B26, floors 1–2)');
   deep.forEach(function (b) {
     check(b.pass, 'flagship deep ' + b.id + ' floor ' + b.floorIndex + ' passes (ratio ' + b.design.worstRatio + ')');
-    approx(b.design.worstRatio, 0.796, 0.01, 'flagship deep ' + b.id + ' floor ' + b.floorIndex + ': worst ratio 0.796');
+    // SLAB-LEVEL RULE (31 Dec 2026): floor 2 (the roof beam) now carries
+    // roof loads, so its worst ratio rose 0.796 -> 0.901; floor 1 still
+    // carries second-floor dwelling, so it stays 0.796.
+    approx(b.design.worstRatio, b.floorIndex === 2 ? 0.901 : 0.796, 0.01, 'flagship deep ' + b.id + ' floor ' + b.floorIndex + ': worst ratio ' + (b.floorIndex === 2 ? '0.901 (roof beam, was 0.796 before the z=3 slab-level fix)' : '0.796 (second-floor dwelling, unchanged)'));
     check(b.design.deepBeamDetail && b.design.deepBeamDetail.method.indexOf('CIRIA') !== -1, 'flagship deep ' + b.id + ': method is CIRIA Guide 2');
     check(b.design.left && b.design.left.bars || b.design.right && b.design.right.bars, 'flagship deep ' + b.id + ': hogging steel at the governing end');
     check(b.design.mid.bars && b.design.mid.bars.count === 2 && b.design.mid.bars.dia === 12, 'flagship deep ' + b.id + ': bottom 2Y12 (sagging moment ~ 0)');

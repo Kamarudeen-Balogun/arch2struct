@@ -103,7 +103,7 @@ const flag = runProject(data.EXAMPLES[0], { floorUses: ['parking-F', 'dwelling',
 const flagIfc = ifc.exportIFC(flag.project, flag.layouts, prefs, { design: flag.design, loads: flag.loads });
 eq(countOcc(flagIfc, 'IFCCOLUMN'), 74, 'flagship IFC: 74 IfcColumn');
 eq(countOcc(flagIfc, 'IFCBEAM'), 91, 'flagship IFC: 91 IfcBeam');
-eq(countOcc(flagIfc, 'IFCSLAB'), 14, 'flagship IFC: 14 IfcSlab (20 panels, 6 ground-bearing)');
+eq(countOcc(flagIfc, 'IFCSLAB'), 19, 'flagship IFC: 19 IfcSlab (34 panels, 15 ground-bearing, 19 suspended incl. 5 z=3 ceiling slabs; was 14 before the z=3 slab-level fix)');
 eq(countOcc(flagIfc, 'IFCFOOTING'), 22, 'flagship IFC: 22 IfcFooting');
 eq(countOcc(flagIfc, 'IFCSTAIRFLIGHT'), 6, 'flagship IFC: 6 IfcStairFlight');
 eq(countOcc(flagIfc, 'IFCSTAIR('), 3, 'flagship IFC: 3 IfcStair (one per stair group)');
@@ -113,17 +113,28 @@ check(flagIfc.indexOf('IFCREINFORCINGBAR') === -1, 'flagship IFC: no IfcReinforc
 const flagBack = modelimport.parseIFC(flagIfc, 'flagship.ifc');
 eq(flagBack.columns.length, 74, 'flagship IFC round-trip: 74 columns back');
 eq(flagBack.beams.length, 91, 'flagship IFC round-trip: 91 beams back');
-eq(flagBack.slabs.length, 14, 'flagship IFC round-trip: 14 slabs back');
+eq(flagBack.slabs.length, 19, 'flagship IFC round-trip: 19 slabs back (was 14 before the z=3 slab-level fix)');
 eq(flagBack.footings.length, 22, 'flagship IFC round-trip: 22 footings back');
 eq(flagBack.stairs.length, 6, 'flagship IFC round-trip: 6 stair flights back');
 eq(flagBack.trussMembers.length, 48 * 13, 'flagship IFC round-trip: 624 truss members back');
 eq(flagBack.unmapped.length, 0, 'flagship IFC round-trip: nothing unmapped');
 check(flagBack.stairs.every(function (s) { return s.treads > 0; }), 'flagship IFC round-trip: every flight carries its tread count');
+// STAIR ORIENTATION (31 Dec 2026, IFC stair fix): every flight runs
+// along +Y and rises — the flight direction (x2−x, y2−y, z2−z) has a
+// large +Y component, a Z rise, and ~0 X. Before the fix the 'h'/'v'
+// branches were swapped, so every flight was placed 90° off in plan
+// (run along X). The flagship's 6 flights are all 'h'/'+y'.
+check(flagBack.stairs.every(function (s) {
+  var dx = s.x2 - s.x, dy = s.y2 - s.y, dz = s.z2 - s.z;
+  return Math.abs(dx) < 0.05 && dy > 0.5 && dz > 0.5 && Math.abs(dy) > Math.abs(dx);
+}), 'flagship IFC round-trip: every flight runs along +Y and rises (|dx| < 0.05, dy > 0.5, dz > 0.5 — the 31 Dec 2026 orientation fix)');
+check(flagBack.stairs.every(function (s) { return s.z === 0 || s.z === 3 || s.z === 6; }),
+  'flagship IFC round-trip: every flight starts at its storey level (z = 0, 3 or 6)');
 
 console.log('\n== flagship: per-floor IFC containment ==');
 [0, 1, 2].forEach(function (fi) {
   var fIfc = ifc.exportIFC(flag.project, flag.layouts, prefs, { design: flag.design, loads: flag.loads, floorIndex: fi });
-  var want = [[22, 27, 0, 22, 2, 0], [26, 32, 7, 0, 2, 0], [26, 32, 7, 0, 2, 624]][fi];
+  var want = [[22, 27, 5, 22, 2, 0], [26, 32, 7, 0, 2, 0], [26, 32, 7, 0, 2, 624]][fi]; // floor 0 slabs 0 -> 5 (the z=3 ceiling panels, 31 Dec 2026)
   eq(countOcc(fIfc, 'IFCCOLUMN'), want[0], 'floor ' + fi + ' IFC: ' + want[0] + ' columns (exactly that floor)');
   eq(countOcc(fIfc, 'IFCBEAM'), want[1], 'floor ' + fi + ' IFC: ' + want[1] + ' beams (exactly that floor)');
   eq(countOcc(fIfc, 'IFCSLAB'), want[2], 'floor ' + fi + ' IFC: ' + want[2] + ' slabs (exactly that floor)');
@@ -226,7 +237,7 @@ eq(flagXlsx.sheets['StructuralStorey'].length, 4, 'flagship SAF: StructuralStore
 eq(flagXlsx.sheets['StructuralStorey'].slice(1).map(function (r) { return r[0] + '@' + r[1]; }).join(','), 'Ground floor@0,First floor@3,Second floor@6', 'flagship SAF: storey names and height levels are Ground/First/Second floor at 0/3/6 m');
 // Counts unchanged by the format fix.
 eq(flagXlsx.sheets['StructuralCurveMember'].length, 1 + 74 + 91 + 624, 'flagship SAF: StructuralCurveMember has header + 789 members');
-eq(flagXlsx.sheets['StructuralSurfaceMember'].length, 1 + 14, 'flagship SAF: StructuralSurfaceMember has header + 14 slabs');
+eq(flagXlsx.sheets['StructuralSurfaceMember'].length, 1 + 19, 'flagship SAF: StructuralSurfaceMember has header + 19 slabs (was header + 14 before the z=3 slab-level fix — the 5 ceiling slabs are surface members)');
 eq(flagXlsx.sheets['StructuralPointSupport'].length, 1 + 22, 'flagship SAF: StructuralPointSupport has header + 22 supports');
 eq(flagXlsx.sheets['StructuralPointSupport'].slice(1).filter(function (r) { return r[3] === 'Rigid' && r[4] === 'Rigid' && r[5] === 'Rigid'; }).length, 22, 'flagship SAF: all 22 supports are Rigid in ux/uy/uz');
 check(flagSaf.omitted.join(' ').indexOf('RelConnectsStructuralMember') !== -1, 'flagship SAF: RelConnectsStructuralMember omission is stated');
@@ -238,7 +249,7 @@ console.log('\n== flagship: SAF round-trip (import) ==');
 const flagSafBack = modelimport.parseSAF(flagSaf.bytes, inflateRawSync, 'flagship.saf.xlsx');
 eq(flagSafBack.columns.length, 74, 'flagship SAF round-trip: 74 columns back');
 eq(flagSafBack.beams.length, 91, 'flagship SAF round-trip: 91 beams back');
-eq(flagSafBack.slabs.length, 14, 'flagship SAF round-trip: 14 slabs back');
+eq(flagSafBack.slabs.length, 19, 'flagship SAF round-trip: 19 slabs back (was 14 before the z=3 slab-level fix)');
 eq(flagSafBack.trussMembers.length, 48 * 13, 'flagship SAF round-trip: 624 truss members back');
 eq(flagSafBack.unmapped.length, 0, 'flagship SAF round-trip: nothing unmapped');
 eq(flagSafBack.storeys.length, 3, 'flagship SAF round-trip: 3 storeys derived from node elevations');
@@ -249,7 +260,7 @@ console.log('\n== flagship: per-floor SAF + DXF containment ==');
   var fWb = xlsx.parseWorkbook(fSaf.bytes, inflateRawSync);
   var wantCurve = [22 + 27, 26 + 32, 26 + 32 + 624][fi];
   eq(fWb.sheets['StructuralCurveMember'].length, 1 + wantCurve, 'floor ' + fi + ' SAF: ' + wantCurve + ' curve members (exactly that floor)');
-  eq(fWb.sheets['StructuralSurfaceMember'].length, 1 + [0, 7, 7][fi], 'floor ' + fi + ' SAF: ' + [0, 7, 7][fi] + ' surface members');
+  eq(fWb.sheets['StructuralSurfaceMember'].length, 1 + [5, 7, 7][fi], 'floor ' + fi + ' SAF: ' + [5, 7, 7][fi] + ' surface members (floor 0: 0 -> 5, the z=3 ceiling panels)');
   eq(fWb.sheets['StructuralPointSupport'].length, 1 + (fi === 0 ? 22 : 0), 'floor ' + fi + ' SAF: supports only on the ground floor');
   var fDxf = dxfexport.exportProtaDXF(flag.project, flag.layouts, prefs, { floorIndex: fi });
   var colPolys = (fDxf.match(/LWPOLYLINE\n  8\nCOLUMNS/g) || []).length;
@@ -263,8 +274,8 @@ console.log('\n== flagship: report JSON ==');
 const flagRep = reportMod.buildReport(flag.project, flag.layouts, flag.loads, flag.design, null);
 eq(flagRep.scope, 'whole-project', 'flagship report: whole-project scope');
 eq(flagRep.verdict, 'fail', 'flagship report: verdict fail (stairs fail on geometry at H = 3000 mm)');
-approx(flagRep.totals.serviceTotal.value, 3592.881, 0.01, 'flagship report: footing service total 3,592.881 kN (traced)');
-approx(flagRep.totals.ultimateReducedTotal.value, 5049.510, 0.01, 'flagship report: footing ultimate (reduced) 5,049.510 kN (traced)');
+approx(flagRep.totals.serviceTotal.value, 3866.197, 0.01, 'flagship report: footing service total 3,866.197 kN (traced; was 3,592.881 before the z=3 slab-level fix)');
+approx(flagRep.totals.ultimateReducedTotal.value, 5442.180, 0.01, 'flagship report: footing ultimate (reduced) 5,442.180 kN (traced; was 5,049.510 before the z=3 slab-level fix)');
 check(reportMod.isTraced(flagRep.totals.serviceTotal), 'flagship report: footing service total is a traced value');
 eq(reportMod.walkTraced(flagRep).length, 0, 'flagship report: every number traced (no bare numbers)');
 eq(flagRep.unresolved.transfers.length, 19, 'flagship report: 19 unresolved transfer points');
@@ -279,10 +290,10 @@ check(!!p0, 'flagship report: first transfer point matches a design point by sou
 approx(t0.serviceLoad.value, p0.serviceN, 0.01, 'flagship report: first transfer point service load matches the design point');
 approx(t0.ultimateLoad.value, p0.ultN, 0.01, 'flagship report: first transfer point ultimate load matches the design point');
 approx(t0.ultimateReducedLoad.value, p0.ultNRed, 0.01, 'flagship report: first transfer point reduced ultimate matches the design point');
-approx(flagRep.unresolved.transfers.reduce(function (s, t) { return s + t.serviceLoad.value; }, 0), 4880.498, 0.01, 'flagship report: the 19 per-point service loads sum to the transfer total');
-approx(flagRep.unresolved.transfers.reduce(function (s, t) { return s + t.ultimateReducedLoad.value; }, 0), 6867.743, 0.01, 'flagship report: the 19 per-point reduced ultimates sum to 6,867.743 kN');
+approx(flagRep.unresolved.transfers.reduce(function (s, t) { return s + t.serviceLoad.value; }, 0), 4565.989, 0.01, 'flagship report: the 19 per-point service loads sum to the transfer total (was 4,880.498 before the z=3 slab-level fix)');
+approx(flagRep.unresolved.transfers.reduce(function (s, t) { return s + t.ultimateReducedLoad.value; }, 0), 6448.27, 0.01, 'flagship report: the 19 per-point reduced ultimates sum to 6,448.27 kN (was 6,867.743 before the z=3 slab-level fix)');
 check(flagRep.transferProposal.points.every(function (p) { return reportMod.isTraced(p.serviceLoad); }), 'flagship report: transfer-proposal points carry traced loads too');
-check(flagRep.footingTotalsAfterProposal && flagRep.footingTotalsAfterProposal.serviceTotal.value === 3592.881, 'flagship report: footing totals after proposal present (nothing accepted yet, so equal to before)');
+check(flagRep.footingTotalsAfterProposal && flagRep.footingTotalsAfterProposal.serviceTotal.value === 3866.197, 'flagship report: footing totals after proposal present (nothing accepted yet, so equal to before; was 3,592.881 before the z=3 slab-level fix)');
 // NOTE (Phase G, 2026-12-31): the handoff figure for the unresolved
 // transfer total was 4,874.528 kN, but the live engine computes
 // 4,880.498 kN with the canonical settings (verify-analysis.mjs pins
@@ -290,7 +301,7 @@ check(flagRep.footingTotalsAfterProposal && flagRep.footingTotalsAfterProposal.s
 // stair load (144.119) and both footing totals reproduce exactly, so
 // the 4,874.528 was stale, not the engine. Asserted here against the
 // live value, cross-checked against loads.totals below.
-approx(flagRep.unresolved.transferLoadTotal.value, 4880.498, 0.01, 'flagship report: unresolved transfer load 4,880.498 kN (traced)');
+approx(flagRep.unresolved.transferLoadTotal.value, 4565.989, 0.01, 'flagship report: unresolved transfer load 4,565.989 kN (traced; was 4,880.498 before the z=3 slab-level fix)');
 approx(flagRep.unresolved.transferLoadTotal.value, flag.loads.totals.unresolvedTransfer.value, 0.001, 'flagship report: transfer total matches the loads object it came from');
 approx(flagRep.unresolved.stairLoadTotal.value, 144.119, 0.01, 'flagship report: unresolved stair load 144.119 kN (traced)');
 check(flagRep.mustVerify.some(function (m) { return m.key === 'corner125'; }), 'flagship report: must-verify includes the Phase D corner-pressure item');

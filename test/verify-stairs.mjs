@@ -503,7 +503,7 @@ console.log('\n== Fix-it (thicken waist / bars / accept) ==');
     check(!s.pass, 'fix-it re-run ' + s.id + ': still fails overall — geometry at H = 3000 mm is unchanged by thickening');
   });
   eq(sr2.passCount, 0, 'fix-it re-run: 0 of 6 pass overall — the Fix-it fixes the structure, not the drawing');
-  near(run2.loads.totals.footing.serviceTotal.value, 3631.251, 0.01, 'fix-it re-run: footing service total rises to 3631.251 kN (heavier stairs — was 3619.311 before the Phase F slope-factor fix)');
+  near(run2.loads.totals.footing.serviceTotal.value, 3904.567, 0.01, 'fix-it re-run: footing service total rises to 3904.567 kN (heavier stairs — was 3631.251 before the z=3 slab-level fix)');
   near(run2.loads.totals.unresolvedStair.value, 204.105, 0.01, 'fix-it re-run: unresolved stair load rises to 204.105 kN (was 181.332 before the Phase F slope-factor fix) — still excluded, still not resolved into the footings');
   check(run.loads.fingerprint !== run2.loads.fingerprint, 'fix-it re-run: the loads fingerprint changed (waist is fingerprinted) — the loads confirmation goes stale until re-confirmed');
   // larger-bars stores an override and increases the provision.

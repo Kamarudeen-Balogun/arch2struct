@@ -3566,8 +3566,10 @@
         }
         // Designed intensity: the panel ultimate load per m², INCLUDING
         // wall-on-slab and stair extras (Phase A adds them into
-        // loadUltimate). Roof load is NOT on the top slab — it goes to
-        // the beams — so the top-floor slab carries its own floor load.
+        // loadUltimate). A slab carries the loads of the floor above it
+        // (Phase A, 31 Dec 2026): the top-floor slab IS the roof slab,
+        // so it is designed for roof loads (self-weight + build-up +
+        // roof imposed), and the z=3 ceiling panels for first-floor loads.
         var nSlab = (panel.loadUltimate && panel.loadUltimate.value != null) ? panel.loadUltimate.value / panel.area : 1.4 * panel.gk.value + 1.6 * panel.qk;
         var ctx3 = { n: nSlab, gk: panel.gk.value, qk: panel.qk, h: settings.slabThicknessMm, fcu: settings.fcu, fy: settings.fy, coverMm: coverMm };
         var design3 = designSlabPanel(panel, ctx3, ov3);

@@ -297,7 +297,7 @@ console.log('\n== HC4: flagship lateral (BS 6399-2), Vb 33 m/s, Sb 1.64 ==');
   check(lat.directions.x.pass, 'HC4: overturning x passes');
   approx(lat.directions.y.baseShearKN, 315.98, 0.5, 'HC4: base shear y = 315.98 kN');
   approx(lat.directions.y.overturningKNm, 1706.31, 1, 'HC4: overturning y = 1,706.31 kNm');
-  approx(lat.directions.y.ratio, 0.118, 0.005, 'HC4: overturning ratio y = 0.118');
+  approx(lat.directions.y.ratio, 0.107, 0.005, 'HC4: overturning ratio y = 0.107 (was 0.118 before the z=3 slab-level fix — the corrected load distribution changes the overturning)');
   check(lat.directions.y.pass, 'HC4: overturning y passes');
   eq(lat.directions.x.forces.length, 3, 'HC4: one wind force per floor (3 floors)');
   approx(lat.directions.x.forces[0].forceKN, 41.98, 0.05, 'HC4: ground-floor wind force x = 41.98 kN (tributary 3 m)');
