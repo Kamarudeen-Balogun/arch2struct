@@ -37,6 +37,29 @@
  * spot (it dropped PlacementRelTo), so the round-trip never caught
  * it; modelimport now resolves the full placement chain.
  *
+ * Solid Position rule (31 Dec 2026 — the geometry-doubling fix):
+ * the swept solid's Position (IFCAXIS2PLACEMENT3D) is in the
+ * PRODUCT's local system (origin at the ObjectPlacement point), NOT
+ * in storey coordinates. The writer used to reuse the SAME placement
+ * entity for the solid's Position and for the ObjectPlacement's
+ * RelativePlacement, so a conformant reader added the offset twice
+ * and every member's geometry sat at 2x its position (beams at
+ * Z 5.10/8.10/11.10 instead of 2.55/5.55/8.55, so Prota piled 90
+ * of 91 beams onto the top storey; slabs shifted a storey up, 5 on
+ * St: 2 and 14 on St: 3; stair flights placed outside the building
+ * footprint, so Prota showed no stairs at all; the 3D looked
+ * scattered). The solid now gets its own placement at the
+ * product-local origin (0,0,0) with the same Axis/RefDirection.
+ * The site's own reader never saw this either — it reads a member's
+ * position from the ObjectPlacement only and ignores the solid's
+ * Position — so the round-trip passed while Prota read doubled
+ * geometry. The Phase G tests now pin the solid Position at (0,0,0).
+ * (Known minor offset, not fixed here: a beam's rectangular profile
+ * is centred on the product origin, which is the soffit, so in Prota
+ * the beam sits bd/2 = 0.225 m low — top at 2.775 not 3.00. It stays
+ * inside its storey band, so storey assignment and the cross-check
+ * are unaffected.)
+ *
  * Discontinued ghosts are NEVER IfcColumn entities: ghost entries live in
  * GlobalIds are deterministic: derived from project id + member id
  * (no randomness, no Date in ids) via a 128-bit FNV hash encoded as a
@@ -196,7 +219,13 @@
       var pl = ent('IFCAXIS2PLACEMENT3D(' + ref(pt) + ',' + ref(axE) + ',' + ref(rdE) + ')');
       var prof = ent('IFCRECTANGLEPROFILEDEF(.AREA.,$,$,' + fmt(profX) + ',' + fmt(profY) + ')');
       var dir = ent('IFCDIRECTION((' + fmt(ex[0]) + ',' + fmt(ex[1]) + ',' + fmt(ex[2]) + '))');
-      var solid = ent('IFCEXTRUDEDAREASOLID(' + ref(prof) + ',' + ref(pl) + ',' + ref(dir) + ',' + fmt(depth) + ')');
+      // Solid Position is product-local (origin at the ObjectPlacement
+      // point) — it must NOT reuse `pl`, which carries the storey-
+      // relative (px,py,pz). Reusing it doubled the geometry offset
+      // for conformant readers (see header note).
+      var pt0 = ent('IFCCARTESIANPOINT((0.,0.,0.))');
+      var plSolid = ent('IFCAXIS2PLACEMENT3D(' + ref(pt0) + ',' + ref(axE) + ',' + ref(rdE) + ')');
+      var solid = ent('IFCEXTRUDEDAREASOLID(' + ref(prof) + ',' + ref(plSolid) + ',' + ref(dir) + ',' + fmt(depth) + ')');
       var rep = ent("IFCSHAPEREPRESENTATION(" + ref(context) + ",'Body','SweptSolid',(" + ref(solid) + '))');
       var shape = ent('IFCPRODUCTDEFINITIONSHAPE($,$,(' + ref(rep) + '))');
       var locPl = ent('IFCLOCALPLACEMENT(' + ref(storeyPl) + ',' + ref(pl) + ')');
@@ -252,7 +281,12 @@
         var pl = ent('IFCAXIS2PLACEMENT3D(' + ref(pt) + ',' + ref(ax) + ',' + ref(rd) + ')');
         var prof = ent('IFCRECTANGLEPROFILEDEF(.AREA.,$,$,' + fmt(w) + ',' + fmt(d) + ')');
         var dir = ent('IFCDIRECTION((0.,0.,1.))');
-        var solid = ent('IFCEXTRUDEDAREASOLID(' + ref(prof) + ',' + ref(pl) + ',' + ref(dir) + ',' + fmt(h) + ')');
+        // Solid Position is product-local (0,0,0) — do not reuse `pl`
+        // (it carries the storey-relative point; reusing it doubled
+        // the geometry offset for conformant readers).
+        var pt0c = ent('IFCCARTESIANPOINT((0.,0.,0.))');
+        var plSolidC = ent('IFCAXIS2PLACEMENT3D(' + ref(pt0c) + ',' + ref(ax) + ',' + ref(rd) + ')');
+        var solid = ent('IFCEXTRUDEDAREASOLID(' + ref(prof) + ',' + ref(plSolidC) + ',' + ref(dir) + ',' + fmt(h) + ')');
         var rep = ent("IFCSHAPEREPRESENTATION(" + ref(context) + ",'Body','SweptSolid',(" + ref(solid) + '))');
         var shape = ent('IFCPRODUCTDEFINITIONSHAPE($,$,(' + ref(rep) + '))');
         var locPl = ent('IFCLOCALPLACEMENT(' + ref(storeyPl) + ',' + ref(pl) + ')');
@@ -283,7 +317,12 @@
         // 2026-12-31 (Phase G round-trip): the profile plane is
         // perpendicular to the beam axis, XDim = depth (vertical).
         var dir = ent('IFCDIRECTION((' + fmt(ux) + ',' + fmt(uy) + ',0.))');
-        var solid = ent('IFCEXTRUDEDAREASOLID(' + ref(prof) + ',' + ref(pl) + ',' + ref(dir) + ',' + fmt(span) + ')');
+        // Solid Position is product-local (0,0,0) — do not reuse `pl`
+        // (it carries the storey-relative point; reusing it doubled
+        // the geometry offset for conformant readers).
+        var pt0b = ent('IFCCARTESIANPOINT((0.,0.,0.))');
+        var plSolidB = ent('IFCAXIS2PLACEMENT3D(' + ref(pt0b) + ',' + ref(ax) + ',' + ref(rd) + ')');
+        var solid = ent('IFCEXTRUDEDAREASOLID(' + ref(prof) + ',' + ref(plSolidB) + ',' + ref(dir) + ',' + fmt(span) + ')');
         var rep = ent("IFCSHAPEREPRESENTATION(" + ref(context) + ",'Body','SweptSolid',(" + ref(solid) + '))');
         var shape = ent('IFCPRODUCTDEFINITIONSHAPE($,$,(' + ref(rep) + '))');
         var locPl = ent('IFCLOCALPLACEMENT(' + ref(storeyPl) + ',' + ref(pl) + ')');

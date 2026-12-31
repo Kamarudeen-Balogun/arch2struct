@@ -415,6 +415,24 @@ necessity rule in js/engine.js. Test: `node test/dwg-smoke.mjs`.
   dropped PlacementRelTo), so the round-trip never caught it; the reader
   now resolves the full placement chain, and phase-g pins the absolute
   Z per floor (max 11.08 m).
+  SOLID POSITION RULE (31 Dec 2026, geometry-doubling fix): the swept
+  solid's Position is in the PRODUCT's local system (origin at the
+  ObjectPlacement point), NOT in storey coordinates. The writer used
+  to reuse the same IFCAXIS2PLACEMENT3D for the solid's Position and
+  for the ObjectPlacement's RelativePlacement, so a conformant reader
+  added the offset twice and every member's geometry sat at 2x its
+  position — beams at Z 5.10/8.10/11.10 (90 of 91 piled onto the top
+  storey), slabs a storey up, stair flights outside the building
+  (Prota showed no stairs), the 3D scattered. The solid now gets its
+  own placement at the product-local origin (0,0,0). The site's own
+  reader ignores the solid Position (it reads position from the
+  ObjectPlacement only), so the round-trip never caught this either;
+  phase-g now pins every solid Position at (0,0,0) and the full
+  geometry position (placement + solid Position) against the intended
+  coordinates. Known minor offset: a beam's profile is centred on the
+  product origin (the soffit), so in Prota the beam sits bd/2 = 0.225 m
+  low — it stays inside its storey band, so storey assignment and the
+  cross-check are unaffected.
   IfcReinforcingBar is deliberately NOT emitted: whether ProtaStructure
   imports it usefully is still must-verify. Include a header comment
   stating the file is a proposal, not a design.

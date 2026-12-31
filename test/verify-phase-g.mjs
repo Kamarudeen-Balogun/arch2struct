@@ -230,6 +230,107 @@ check(flagBack.columns.filter(function (c) { return c.storey === 2; }).every(fun
 check(flagBack.beams.filter(function (b) { return b.storey === 1; }).every(function (b) { return Math.abs(b.z1 - 5.55) < 0.01; }), 'flagship IFC round-trip (reader): first-floor beams at z 5.55');
 check(Math.max.apply(null, flagBack.trussMembers.map(function (t) { return Math.max(t.z1, t.z2); })) <= 11.1, 'flagship IFC round-trip (reader): truss apex at most 11.1 m');
 
+/* ---------- IFC solid Position (31 Dec 2026, geometry-doubling fix) ----------
+ * The writer used to reuse the SAME IFCAXIS2PLACEMENT3D for the swept
+ * solid's Position and for the ObjectPlacement's RelativePlacement, so
+ * a conformant reader (Prota) added the offset twice and every
+ * member's geometry sat at 2x its position — beams at Z 5.10/8.10/
+ * 11.10 instead of 2.55/5.55/8.55 (90 of 91 piled onto the top
+ * storey), slabs a storey up (5 on St: 2, 14 on St: 3), stair
+ * flights outside the building footprint (Prota showed no stairs),
+ * the 3D scattered. The solid's Position is in the PRODUCT's local
+ * system (origin at the ObjectPlacement point), so it must be
+ * (0,0,0). These pins resolve the FULL geometry position
+ * (ObjectPlacement absolute + solid Position) independently from the
+ * raw IFC text and assert it equals the intended position. The
+ * site's own reader ignores the solid Position, so its round-trip
+ * never caught this — hence the independent pins. */
+function ifcSolidGeometry(text) {
+  var ents = {};
+  text.split('\n').forEach(function (line) {
+    var m = line.match(/^#(\d+)=(IFC[A-Z0-9_]+)\((.*)\);$/);
+    if (m) ents[m[1]] = { type: m[2], args: m[3] };
+  });
+  function sArgs(s) {
+    var out = [], depth = 0, cur = '';
+    for (var i = 0; i < s.length; i++) {
+      var ch = s[i];
+      if (ch === '(') depth++;
+      if (ch === ')') depth--;
+      if (ch === ',' && depth === 0) { out.push(cur.trim()); cur = ''; } else cur += ch;
+    }
+    if (cur.trim() !== '') out.push(cur.trim());
+    return out;
+  }
+  function rid(s) { var m = /#(\d+)/.exec(s || ''); return m ? m[1] : null; }
+  function ptOf(id) {
+    var e = ents[id];
+    if (!e || e.type !== 'IFCCARTESIANPOINT') return null;
+    var ns = e.args.replace(/[()]/g, ' ').split(',').map(function (v) { return parseFloat(v); });
+    return ns.length >= 3 ? [ns[0], ns[1], ns[2]] : null;
+  }
+  function absOf(locId) {
+    var x = 0, y = 0, z = 0, cur = locId, guard = 0;
+    while (cur && ents[cur] && ents[cur].type === 'IFCLOCALPLACEMENT' && guard++ < 10) {
+      var a = sArgs(ents[cur].args);
+      var rel = ents[rid(a[1])];
+      if (rel && rel.type === 'IFCAXIS2PLACEMENT3D') {
+        var p = ptOf(rid(sArgs(rel.args)[0]));
+        if (p) { x += p[0]; y += p[1]; z += p[2]; }
+      }
+      cur = rid(a[0]);
+    }
+    return [x, y, z];
+  }
+  function solidPosOf(productId) {
+    var a = sArgs(ents[productId].args);
+    var repId = rid(a[6]);
+    if (!repId || !ents[repId]) return null;
+    var ra = sArgs(ents[repId].args);
+    var reps = (ra[2].match(/#\d+/g) || []).map(function (s) { return s.slice(1); });
+    for (var i = 0; i < reps.length; i++) {
+      var sa = sArgs(ents[reps[i]].args);
+      var items = (sa[3].match(/#\d+/g) || []).map(function (s) { return s.slice(1); });
+      for (var j = 0; j < items.length; j++) {
+        var e = ents[items[j]];
+        if (!e || e.type !== 'IFCEXTRUDEDAREASOLID') continue;
+        var ea = sArgs(e.args);
+        var posId = rid(ea[1]);
+        if (!posId || !ents[posId]) return null;
+        return ptOf(rid(sArgs(ents[posId].args)[0]));
+      }
+    }
+    return null;
+  }
+  var out = [];
+  Object.keys(ents).forEach(function (id) {
+    var e = ents[id];
+    if (!/^(IFCCOLUMN|IFCBEAM|IFCSLAB|IFCSTAIRFLIGHT|IFCFOOTING|IFCMEMBER)$/.test(e.type)) return;
+    var a = sArgs(e.args);
+    var abs = absOf(rid(a[5]));
+    var sp = solidPosOf(id);
+    out.push({ type: e.type, name: (a[2] || '').replace(/'/g, ''), abs: abs, solidPos: sp,
+      geom: sp ? [abs[0] + sp[0], abs[1] + sp[1], abs[2] + sp[2]] : null });
+  });
+  return out;
+}
+var geomRows = ifcSolidGeometry(flagIfc);
+check(geomRows.length === 836, 'flagship IFC solid Position: 836 members carry a swept solid (74 cols + 91 beams + 19 slabs + 6 flights + 22 footings + 624 truss)');
+check(geomRows.every(function (r) { return r.solidPos && Math.abs(r.solidPos[0]) < 1e-9 && Math.abs(r.solidPos[1]) < 1e-9 && Math.abs(r.solidPos[2]) < 1e-9; }),
+  'flagship IFC solid Position: every swept solid Position is (0,0,0) — product-local origin, not the storey-relative point (the doubling bug)');
+check(geomRows.every(function (r) { return r.geom && Math.abs(r.geom[2] - r.abs[2]) < 1e-9; }),
+  'flagship IFC solid Position: geometry Z equals placement Z for every member (no doubling — beams at 2.55/5.55/8.55, not 5.10/8.10/11.10)');
+var gB1 = geomRows.find(function (r) { return r.type === 'IFCBEAM' && r.name === 'B1' && Math.abs(r.abs[2] - 2.55) < 0.01; });
+check(gB1 && Math.abs(gB1.geom[0] - 5.55) < 0.01 && Math.abs(gB1.geom[1] - 4.95) < 0.01 && Math.abs(gB1.geom[2] - 2.55) < 0.01,
+  'flagship IFC solid Position: ground beam B1 geometry at (5.55, 4.95, 2.55) — not doubled to (11.10, 9.90, 5.10)');
+var gStair = geomRows.find(function (r) { return r.type === 'IFCSTAIRFLIGHT' && r.name === 'ST1-F1'; });
+check(gStair && Math.abs(gStair.geom[0] - 19.84) < 0.01 && Math.abs(gStair.geom[1] - 10.98) < 0.01 && Math.abs(gStair.geom[2] - 0) < 0.01,
+  'flagship IFC solid Position: stair flight ST1-F1 geometry at (19.84, 10.98, 0) — inside the building, not doubled to (39.68, 21.96, 0) outside it');
+check(geomRows.every(function (r) { return r.geom && r.geom[0] >= 4.0 && r.geom[0] <= 34.0 && r.geom[1] >= 3.5 && r.geom[1] <= 16.5; }),
+  'flagship IFC solid Position: every member geometry sits inside the building envelope (x 4.0–34.0, y 3.5–16.5 — footing pad corners reach x 4.83 / y 4.08, just outside the column grid) — nothing placed outside it by doubling');
+check(Math.max.apply(null, geomRows.map(function (r) { return r.geom[2]; })) <= 11.1,
+  'flagship IFC solid Position: no geometry above 11.1 m (truss apex 11.08)');
+
 console.log('\n== flagship: per-floor IFC containment ==');
 [0, 1, 2].forEach(function (fi) {
   var fIfc = ifc.exportIFC(flag.project, flag.layouts, prefs, { design: flag.design, loads: flag.loads, floorIndex: fi });
@@ -477,7 +578,10 @@ function buildSampleIFC() {
     return pl;
   }
   function solid(w, d, px, py, pz, ax, rd, ex, depth) {
-    var pl = placement(px, py, pz, ax, rd);
+    // Solid Position is product-local (0,0,0); the caller's `loc`
+    // ObjectPlacement carries (px,py,pz). (Same doubling rule as the
+    // writer — reusing the product point here would double it.)
+    var pl = placement(0, 0, 0, ax, rd);
     var prof = ent('IFCRECTANGLEPROFILEDEF(.AREA.,$,,' + w + ',' + d + ')');
     var dr = dir(ex[0], ex[1], ex[2]);
     var s = ent('IFCEXTRUDEDAREASOLID(#' + prof + ',#' + pl + ',#' + dr + ',' + depth + ')');
