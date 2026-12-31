@@ -4100,6 +4100,214 @@ console.log('\n== Stage 3 (worksheet visible on first load: collapsed chrome, co
   key3('Escape');
 }
 
+
+console.log('\n== Stage 3b (mobile workspace: bottom nav, back-link top bar, phone sheets/tabs/tree/cmd) ==');
+{
+  function renderNav3b(route, id) {
+    const root = fakeRoot();
+    const navs = [];
+    const toasts = [];
+    const ctx = { params: { id: id }, navigate: (r) => { navs.push(r); }, toast: (m) => { toasts.push(m); } };
+    A2S.routes[route](root, ctx);
+    return { root: root, html: root.innerHTML, ctx: ctx, navs: navs, toasts: toasts };
+  }
+  function key3b(key, opts) {
+    var ev = { key: key, target: bodyEl };
+    if (opts) { if (opts.ctrlKey) ev.ctrlKey = true; if (opts.shiftKey) ev.shiftKey = true; if (opts.target) ev.target = opts.target; }
+    (globalThis.document._listeners.keydown || []).slice().forEach(function (fn) { fn(ev); });
+  }
+  function runCommand3b(root, text) {
+    const input = root.querySelector('[data-wb-cmd-input]');
+    input.value = text;
+    (input._listeners.keydown || []).forEach(function (fn) { fn({ key: 'Enter', target: input, preventDefault: function () {} }); });
+  }
+  function fireEvent3b(el, type, ev) {
+    ev = ev || {};
+    ev.currentTarget = el; ev.target = ev.target || el;
+    if (!ev.preventDefault) ev.preventDefault = function () { ev._prevented = true; };
+    (el._listeners[type] || []).slice().forEach(function (fn) { fn(ev); });
+    return ev;
+  }
+  function elText3b(root, sel) { var el = root.querySelector(sel); return el ? (el.textContent || '') : ''; }
+  function descIcons3b(el) { return el ? el.querySelectorAll('.material-symbols-outlined').length : 0; }
+  function firstLoad3b(route, id) { key3b('Escape'); return renderNav3b(route, id); }
+  function mnav3b(root, stage) { return root.querySelector('[data-wb-mnav="' + stage + '"]'); }
+
+  var styleText3b = '';
+  (headEl.children || []).forEach(function (c) { if (c.tagName === 'STYLE') styleText3b += c.textContent || ''; });
+
+  // --- CSS: nav hidden on desktop, 56px five-stage grid on the phone.
+  check('stage3b: bottom nav is hidden on desktop', styleText3b.indexOf('.a2s-wb-mnav{display:none') !== -1);
+  check('stage3b: bottom nav is a 56px five-column grid on the phone', styleText3b.indexOf('.a2s-wb-mnav{flex:none;display:grid;grid-template-columns:repeat(5,1fr);height:56px') !== -1);
+  check('stage3b: nav items are 56px touch targets', styleText3b.indexOf('.a2s-wb-mnav-item{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:56px') !== -1);
+  check('stage3b: the active stage is red + bold', styleText3b.indexOf('.a2s-wb-mnav-item[aria-current="page"]{color:#93000B') !== -1);
+  check('stage3b: back link is hidden on desktop', styleText3b.indexOf('.a2s-topbar-back{display:none') !== -1);
+  check('stage3b: back link is a flex-1 truncated row on the phone', styleText3b.indexOf('.a2s-topbar-back{display:inline-flex;flex:1;min-width:0') !== -1);
+  check('stage3b: compact role control is hidden on desktop', styleText3b.indexOf('.a2s-role-toggle-m{display:none') !== -1);
+  check('stage3b: compact role control shows on the phone', styleText3b.indexOf('.a2s-role-toggle-m{display:inline-flex') !== -1);
+  check('stage3b: phone hides the desktop logo, role toggle and header-collapse', styleText3b.indexOf('.a2s-topbar .a2s-logo{display:none') !== -1 && styleText3b.indexOf('.a2s-topbar .a2s-role-toggle{display:none') !== -1 && styleText3b.indexOf('.a2s-topbar [data-wb-topbar-collapse]{display:none') !== -1);
+  check('stage3b: phone panel is a fixed bottom sheet', styleText3b.indexOf('.a2s-wb-panel{display:none;position:fixed;left:0;right:0;bottom:0') !== -1);
+  check('stage3b: phone modals are bottom sheets (88vh max)', styleText3b.indexOf('max-height:88vh') !== -1);
+  check('stage3b: drawing tabs scroll horizontally', styleText3b.indexOf('.a2s-ws-tabs{flex:none;display:flex;gap:4px;overflow-x:auto') !== -1);
+  check('stage3b: 3D nav widget is hidden on the phone', styleText3b.indexOf('.a2s-navcube{display:none') !== -1);
+  check('stage3b: worksheet is the fixed 100dvh flex column', styleText3b.indexOf('.a2s-wb{display:flex;flex-direction:column;height:100vh;height:100dvh') !== -1 && styleText3b.indexOf('.a2s-wb-body{flex:1;') !== -1);
+
+  // --- Bottom nav on every project route (desktop render).
+  var ed3b = firstLoad3b('app/project/:id/editor', 'p-stageF-flag');
+  var navItems3b = ed3b.root.querySelectorAll('.a2s-wb-mnav-item');
+  check('stage3b: bottom nav has five stages', navItems3b.length === 5, 'got ' + navItems3b.length);
+  check('stage3b: nav labels are Projects / Editor / Checks / Detail / Settings', ed3b.html.indexOf('>Projects<') !== -1 && ed3b.html.indexOf('>Editor<') !== -1 && ed3b.html.indexOf('>Checks<') !== -1 && ed3b.html.indexOf('>Detail<') !== -1 && ed3b.html.indexOf('>Settings<') !== -1);
+  check('stage3b: every nav item has a Material Symbol icon', (function () { for (var i = 0; i < navItems3b.length; i++) if (descIcons3b(navItems3b[i]) < 1) return false; return navItems3b.length === 5; })());
+  check('stage3b: Editor is the active stage on the editor route', (mnav3b(ed3b.root, 'editor') || { getAttribute: function () { return ''; } }).getAttribute('aria-current') === 'page');
+  check('stage3b: nav hrefs point at the stages (Checks goes to the beams schedule)', (mnav3b(ed3b.root, 'projects') || { getAttribute: function () { return ''; } }).getAttribute('href') === '#/app' && (mnav3b(ed3b.root, 'checks') || { getAttribute: function () { return ''; } }).getAttribute('href') === '#/app/project/p-stageF-flag/beams');
+  var rep3b = firstLoad3b('app/project/:id/report', 'p-stageF-flag');
+  check('stage3b: report routes swap Detail for Report (fourth stage)', !!mnav3b(rep3b.root, 'report') && !mnav3b(rep3b.root, 'detail') && (mnav3b(rep3b.root, 'report') || { getAttribute: function () { return ''; } }).getAttribute('aria-current') === 'page');
+  var bm3b = firstLoad3b('app/project/:id/beams', 'p-stageF-flag');
+  check('stage3b: Checks is the active stage on the beams route', (mnav3b(bm3b.root, 'checks') || { getAttribute: function () { return ''; } }).getAttribute('aria-current') === 'page');
+  var dash3b = renderNav3b('app', 'x');
+  check('stage3b: the dashboard keeps the site shell (no workspace nav there)', dash3b.html.indexOf('a2s-wb-mnav') === -1);
+  // --- Back link + compact role control (desktop render).
+  check('stage3b: back link shows the short project name (no invented label)', ed3b.html.indexOf('data-wb-back') !== -1 && ed3b.html.indexOf('2-Storey Apartment Block</span>') !== -1 && ed3b.html.indexOf('Ground-Floor Parking</span>') === -1);
+  check('stage3b: back link has the arrow icon and points at Projects', descIcons3b(mnav3b(ed3b.root, 'editor') ? ed3b.root.querySelector('[data-wb-back]') : null) >= 1 && (ed3b.root.querySelector('[data-wb-back]') || { getAttribute: function () { return ''; } }).getAttribute('href') === '#/app');
+  check('stage3b: compact role control has Eng + Chk', !!ed3b.root.querySelector('[data-wb-role-m="engineer"]') && !!ed3b.root.querySelector('[data-wb-role-m="checker"]'));
+  check('stage3b: the desktop role toggle still counts exactly 2', ed3b.root.querySelectorAll('[data-wb-role]').length === 2);
+
+  // --- 390px: stage switches keep the selection and the storey.
+  globalThis.innerWidth = 390;
+  var edP3b = firstLoad3b('app/project/:id/editor', 'p-stageF-flag');
+  check('stage3b: bottom nav renders at 390px', edP3b.root.querySelectorAll('.a2s-wb-mnav-item').length === 5);
+  runCommand3b(edP3b.root, 'B17');
+  var edSel3b = renderNav3b('app/project/:id/editor', 'p-stageF-flag');
+  check('stage3b: B17 is selected on the editor (panel open)', edSel3b.root.querySelector('.a2s-wb-panel').className.indexOf('a2s-wb-panel-open') !== -1);
+  mnav3b(edSel3b.root, 'checks').click();
+  check('stage3b: tapping Checks switches the stage to the beams schedule', edSel3b.navs.some(function (r) { return r.indexOf('/beams') !== -1; }), edSel3b.navs.join(' | '));
+  var bmP3b = renderNav3b('app/project/:id/beams', 'p-stageF-flag');
+  mnav3b(bmP3b.root, 'editor').click();
+  check('stage3b: tapping Editor switches back to the editor', bmP3b.navs.some(function (r) { return r.indexOf('/editor') !== -1; }), bmP3b.navs.join(' | '));
+  var edBack3b = renderNav3b('app/project/:id/editor', 'p-stageF-flag');
+  check('stage3b: the selection survives the round trip (panel still open on B17)', edBack3b.root.querySelector('.a2s-wb-panel').className.indexOf('a2s-wb-panel-open') !== -1);
+  key3b('Escape');
+  // Settings opens the modal in place — no stage switch.
+  var edSet3b = renderNav3b('app/project/:id/editor', 'p-stageF-flag');
+  var sheetsBeforeSet = openSheets().length;
+  mnav3b(edSet3b.root, 'settings').click();
+  check('stage3b: tapping Settings opens the Settings modal in place (no navigation)', edSet3b.navs.length === 0 && openSheets().length === sheetsBeforeSet + 1 && sheetHTML().indexOf('Design conditions') !== -1);
+  closeTopSheet();
+  // Projects leaves the workspace.
+  mnav3b(edSet3b.root, 'projects').click();
+  check('stage3b: tapping Projects goes to the dashboard', edSet3b.navs.some(function (r) { return r === '#/app'; }), edSet3b.navs.join(' | '));
+  // A nav tap closes the tree drawer.
+  var edDrawer3b = renderNav3b('app/project/:id/editor', 'p-stageF-flag');
+  edDrawer3b.root.querySelector('[data-wb-tree-pill]').click();
+  check('stage3b: tree pill opens the drawer at 390px', edDrawer3b.root.querySelector('[data-wb-tree]').className.indexOf('a2s-wb-tree-sheet-open') !== -1);
+  mnav3b(edDrawer3b.root, 'editor').click();
+  check('stage3b: a nav tap closes the tree drawer', edDrawer3b.root.querySelector('[data-wb-tree]').className.indexOf('a2s-wb-tree-sheet-open') === -1);
+  // Compact role control switches the role and syncs the desktop toggle.
+  var edRole3b = renderNav3b('app/project/:id/editor', 'p-stageF-flag');
+  edRole3b.root.querySelector('[data-wb-role-m="checker"]').click();
+  check('stage3b: Eng/Chk switches the role and syncs both controls', edRole3b.navs.some(function (r) { return r.indexOf('/editor') !== -1; }) && (edRole3b.root.querySelector('[data-wb-role-m="checker"]') || { getAttribute: function () { return ''; } }).getAttribute('aria-pressed') === 'true' && (edRole3b.root.querySelector('[data-wb-role="checker"]') || { getAttribute: function () { return ''; } }).getAttribute('aria-pressed') === 'true');
+  edRole3b.root.querySelector('[data-wb-role-m="engineer"]').click();
+
+  // --- 390px: panel as a bottom sheet over the plan.
+  var edPan3b = firstLoad3b('app/project/:id/editor', 'p-stageF-flag');
+  runCommand3b(edPan3b.root, 'B17');
+  var edPan2 = renderNav3b('app/project/:id/editor', 'p-stageF-flag');
+  check('stage3b: panel opens as a bottom sheet over the plan (open class + drag handle)', edPan2.root.querySelector('.a2s-wb-panel').className.indexOf('a2s-wb-panel-open') !== -1 && !!edPan2.root.querySelector('[data-wb-panel-drag]'));
+  check('stage3b: the plan stays in the DOM behind the open sheet', !!edPan2.root.querySelector('[data-plan]'));
+  edPan2.root.querySelector('[data-wb-panel-collapse]').click();
+  var edPan3 = renderNav3b('app/project/:id/editor', 'p-stageF-flag');
+  check('stage3b: Collapse hides the bottom sheet and the plan is still there', edPan3.root.querySelector('.a2s-wb-panel').className.indexOf('a2s-wb-panel-open') === -1 && !!edPan3.root.querySelector('[data-plan]'));
+  key3b('Escape');
+
+  // --- 390px: modals as bottom sheets (scrim + Esc close, never two).
+  var edMod3b = renderNav3b('app/project/:id/editor', 'p-stageF-flag');
+  var sheetsBeforeMod = openSheets().length;
+  mnav3b(edMod3b.root, 'settings').click();
+  check('stage3b: Settings opens as a bottom sheet (dialog, aria-modal)', openSheets().length === sheetsBeforeMod + 1 && sheetEl().getAttribute('role') === 'dialog' && sheetEl().getAttribute('aria-modal') === 'true');
+  var overlay3b = openSheets()[openSheets().length - 1];
+  fireEvent3b(overlay3b, 'click', { target: overlay3b });
+  check('stage3b: scrim tap closes the sheet', openSheets().length === sheetsBeforeMod);
+  mnav3b(edMod3b.root, 'settings').click();
+  key3b('Escape');
+  check('stage3b: Esc closes the sheet', openSheets().length === sheetsBeforeMod);
+  mnav3b(edMod3b.root, 'settings').click();
+  edMod3b.root.querySelector('[data-wb-tab="Design"]').click();
+  var failBtn3b = edMod3b.root.querySelector('[data-wb-act="failures-sheet"]');
+  if (failBtn3b) failBtn3b.click();
+  check('stage3b: never two sheets at once (Failures replaces Settings)', openSheets().length === 1 && sheetHTML().indexOf('Failing members') !== -1);
+  closeTopSheet();
+
+  // --- 390px: tabs as a scrollable strip, in sync with the storeys.
+  // wsTabs persist across the suite (the Stage 2 flows leave a
+  // frame tab open), so close down to one tab first — the sequence
+  // below is hermetic from there.
+  var edTab3b = renderNav3b('app/project/:id/editor', 'p-stageF-flag');
+  for (var ti3b = 0; ti3b < 6; ti3b++) {
+    var keys3b = edTab3b.root.querySelectorAll('[data-ws-tab]');
+    if (keys3b.length <= 1) break;
+    var lastKey3b = keys3b[keys3b.length - 1].getAttribute('data-ws-tab');
+    var x3b = edTab3b.root.querySelector('[data-ws-tab-close="' + lastKey3b + '"]');
+    if (!x3b) break;
+    x3b.click();
+  }
+  check('stage3b: tabs start from a single open tab', edTab3b.root.querySelectorAll('[data-ws-tab]').length === 1);
+  edTab3b.root.querySelector('[data-floor="1"]').click();
+  check('stage3b: tapping the 2nd storey opens its tab and makes it active', (edTab3b.root.querySelector('[data-ws-tab="plan:1"]') || { getAttribute: function () { return ''; } }).getAttribute('aria-selected') === 'true');
+  check('stage3b: two tabs are open (plan:0 + plan:1)', !!edTab3b.root.querySelector('[data-ws-tab="plan:0"]') && !!edTab3b.root.querySelector('[data-ws-tab="plan:1"]'));
+  edTab3b.root.querySelector('[data-ws-tab-close="plan:0"]').click();
+  check('stage3b: the × closes a background tab', !edTab3b.root.querySelector('[data-ws-tab="plan:0"]') && !!edTab3b.root.querySelector('[data-ws-tab="plan:1"]'));
+  check('stage3b: the last tab cannot close (its × is hidden)', (function () {
+    var xs = edTab3b.root.querySelectorAll('[data-ws-tab-close]');
+    for (var i = 0; i < xs.length; i++) if ((xs[i].style.display || '') !== 'none') return false;
+    return true;
+  })());
+  edTab3b.root.querySelector('[data-floor="0"]').click();
+  check('stage3b: tapping Ground reopens plan:0 and makes it active', (edTab3b.root.querySelector('[data-ws-tab="plan:0"]') || { getAttribute: function () { return ''; } }).getAttribute('aria-selected') === 'true');
+  edTab3b.root.querySelector('[data-ws-tab-close="plan:1"]').click();
+  check('stage3b: cleanup leaves one tab (plan:0)', !!edTab3b.root.querySelector('[data-ws-tab="plan:0"]') && !edTab3b.root.querySelector('[data-ws-tab="plan:1"]'));
+
+  // --- 390px: tree drawer (real counts, member → select).
+  var edTree3b = renderNav3b('app/project/:id/editor', 'p-stageF-flag');
+  edTree3b.root.querySelector('[data-wb-tree-pill]').click();
+  check('stage3b: tree drawer shows real engine members (B17 in the tree)', edTree3b.html.indexOf('B17') !== -1);
+  edTree3b.root.querySelector('[data-wb-member="beam:0:B17"]').click();
+  check('stage3b: a tree member tap selects it into the Checks stage', edTree3b.navs.some(function (r) { return r.indexOf('/beams') !== -1; }), edTree3b.navs.join(' | '));
+  var edTree2 = renderNav3b('app/project/:id/editor', 'p-stageF-flag');
+  edTree2.root.querySelector('[data-wb-tree-pill]').click();
+  var centre3b = edTree2.root.querySelector('.a2s-wb-centre');
+  if (centre3b) centre3b.click();
+  check('stage3b: tapping the worksheet outside closes the drawer', edTree2.root.querySelector('[data-wb-tree]').className.indexOf('a2s-wb-tree-sheet-open') === -1);
+
+  // --- 390px: command line docks above status above nav; commands work.
+  var edCmd3b = renderNav3b('app/project/:id/editor', 'p-stageF-flag');
+  check('stage3b: command sits above the status bar, status above the nav', edCmd3b.html.indexOf('a2s-wb-cmd') !== -1 && edCmd3b.html.indexOf('a2s-wb-cmd') < edCmd3b.html.indexOf('a2s-wb-status') && edCmd3b.html.indexOf('a2s-wb-status') < edCmd3b.html.indexOf('a2s-wb-mnav'));
+  runCommand3b(edCmd3b.root, 'help');
+  check('stage3b: help answers on the command line', elText3b(edCmd3b.root, '[data-wb-cmd-msg]').length > 0);
+  runCommand3b(edCmd3b.root, 'loads');
+  check('stage3b: the loads command switches to the Loads stage', edCmd3b.navs.some(function (r) { return r.indexOf('/loads') !== -1; }), edCmd3b.navs.join(' | '));
+
+  // --- 390px: 3D widget hidden; worksheet holds only the drawing.
+  var frP3b = firstLoad3b('app/project/:id/frame', 'p-stageF-flag');
+  check('stage3b: the 3D nav widget is not rendered usable on the phone (CSS hides it)', !!frP3b.root.querySelector('[data-navcube]') && styleText3b.indexOf('.a2s-navcube{display:none') !== -1);
+  var edWs3b = firstLoad3b('app/project/:id/editor', 'p-stageF-flag');
+  check('stage3b: the worksheet holds only the drawing (no buttons on the sheet)', edWs3b.root.querySelectorAll('.a2s-ws-sheet .a2s-btn').length === 0);
+  delete globalThis.innerWidth;
+
+  // --- Desktop regression: nav / back / role-m stay hidden; desktop role works.
+  var edDesk3b = renderNav3b('app/project/:id/editor', 'p-stageF-flag');
+  check('stage3b: desktop still hides the nav, back link and compact role control (CSS)', styleText3b.indexOf('.a2s-wb-mnav{display:none') !== -1 && styleText3b.indexOf('.a2s-topbar-back{display:none') !== -1 && styleText3b.indexOf('.a2s-role-toggle-m{display:none') !== -1);
+  edDesk3b.root.querySelector('[data-wb-role="checker"]').click();
+  check('stage3b: desktop role toggle still switches (and back)', edDesk3b.navs.some(function (r) { return r.indexOf('/editor') !== -1; }));
+  edDesk3b.root.querySelector('[data-wb-role="engineer"]').click();
+
+  // --- Cleanup: engineer role, no selection, one tab, ribbon closed.
+  key3b('Escape');
+  var edEnd3b = renderNav3b('app/project/:id/editor', 'p-stageF-flag');
+  var ribEnd3b = edEnd3b.root.querySelector('.a2s-ribbon');
+  if (ribEnd3b && ribEnd3b.className.indexOf('a2s-ribbon-collapsed') === -1) edEnd3b.root.querySelector('[data-wb-ribbon-toggle]').click();
+  key3b('Escape');
+}
+
 // The export download above runs on a timer — wait for it before
 // the final tally, or the anchor check would run after the summary.
 setTimeout(function () {

@@ -1123,6 +1123,27 @@
       '.a2s-wb-status [data-wb-cursor],.a2s-wb-status [data-wb-zoom]{display:none}' +
       // Stage D: the viewport tab row scrolls edge-to-edge on a phone.
       '.a2s-vp-tabs{margin-left:-16px;margin-right:-16px;padding-left:16px;padding-right:16px}' +
+      // Stage 3 — the mobile bottom nav: five stages in a 56px
+      // grid, the last fixed child of the 100dvh shell (command
+      // above status above nav). The active stage is red + bold;
+      // every item is a 56px touch target with its Material Symbol.
+      '.a2s-wb-mnav{flex:none;display:grid;grid-template-columns:repeat(5,1fr);height:56px;background:#fff;border-top:1px solid #E4BEB9}' +
+      '.a2s-wb-mnav-item{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:56px;padding:4px 0;background:none;border:none;font:inherit;font-size:11px;line-height:1.2;color:#5B403D;text-decoration:none;cursor:pointer}' +
+      '.a2s-wb-mnav-item .material-symbols-outlined{font-size:20px}' +
+      '.a2s-wb-mnav-item[aria-current="page"]{color:#93000B;font-weight:700}' +
+      // Stage 3 — the mobile back-link top bar: back link (flex-1,
+      // truncated) + compact Eng/Chk role control + tree /
+      // Properties / Export. The desktop logo, crumb, nav, role
+      // toggle and header-collapse button hide on the phone.
+      '.a2s-topbar-back{display:inline-flex;flex:1;min-width:0;align-items:center;gap:4px;font-size:12px;font-weight:700;color:#1E1B19;text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+      '.a2s-topbar-back .material-symbols-outlined{font-size:16px;flex:0 0 auto}' +
+      '.a2s-topbar-back-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+      '.a2s-role-toggle-m{display:inline-flex;flex:0 0 auto;border:1px solid #E4BEB9;border-radius:4px;overflow:hidden}' +
+      '.a2s-role-btn-m{flex:0 0 auto;min-height:32px;padding:4px 8px;border:none;background:#fff;color:#5B403D;font:inherit;font-size:11px;font-weight:700;cursor:pointer}' +
+      '.a2s-role-btn-m.a2s-role-btn-on{background:#93000B;color:#fff}' +
+      '.a2s-topbar .a2s-logo{display:none}' +
+      '.a2s-topbar .a2s-role-toggle{display:none}' +
+      '.a2s-topbar [data-wb-topbar-collapse]{display:none}' +
       '}' +
       // Stage G — import steps + 3-box report, takedown chain, BBS
       // chips, slab trial, export progress + stamp, check dock,
@@ -1169,6 +1190,13 @@
       // wordmark + Export, 48px rail with 32px icon buttons
       // (Stitch w-8 h-8), pressed = solid primary.
       '.a2s-topbar{display:flex;align-items:center;gap:16px;min-height:48px;background:#FFFFFF;border-bottom:1px solid #E4BEB9;padding:0 24px;flex:none}' +
+      // Stage 3 — the mobile-only chrome: the back-link top bar,
+      // the compact role control and the bottom nav are hidden on
+      // desktop (their phone rules live in the max-width:899px
+      // block below).
+      '.a2s-topbar-back{display:none}' +
+      '.a2s-role-toggle-m{display:none}' +
+      '.a2s-wb-mnav{display:none}' +
       '.a2s-topbar .a2s-logo{display:inline-flex;align-items:center;gap:8px;font-family:"Space Grotesk","Geist",sans-serif;font-weight:700;font-size:18px;color:#1E1B19;text-decoration:none;white-space:nowrap;min-height:32px}' +
       '.a2s-topbar .a2s-logo .material-symbols-outlined{color:#93000B}' +
       '.a2s-topbar-crumb{font-family:"Space Mono",ui-monospace,monospace;font-size:12px;color:#5B403D;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}' +
@@ -1296,7 +1324,7 @@
       '.a2s-num{font-family:"Space Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}' +
       // Material Symbols Outlined (ligatures, outline style).
       '.material-symbols-outlined{font-family:"Material Symbols Outlined";font-weight:normal;font-style:normal;font-size:24px;line-height:1;letter-spacing:normal;text-transform:none;display:inline-block;white-space:nowrap;word-wrap:normal;direction:ltr;-webkit-font-smoothing:antialiased;font-variation-settings:"FILL" 0,"wght" 400,"GRAD" 0,"opsz" 24}' +
-      '@media print{.a2s-topbar,.a2s-tool-rail,.a2s-ribbon,.a2s-wb-tree,.a2s-wb-panel,.a2s-wb-cmd,.a2s-wb-status,.a2s-tree-pill,.a2s-wb-panel-fab,.a2s-wb-stepper,.a2s-vp-tabs{display:none!important}.a2s-wb-body{display:block}.a2s-wb-centre .a2s-wrap{max-width:none;padding:0}}' +
+      '@media print{.a2s-topbar,.a2s-tool-rail,.a2s-ribbon,.a2s-wb-tree,.a2s-wb-panel,.a2s-wb-cmd,.a2s-wb-status,.a2s-tree-pill,.a2s-wb-panel-fab,.a2s-wb-stepper,.a2s-vp-tabs,.a2s-wb-mnav{display:none!important}.a2s-wb-body{display:block}.a2s-wb-centre .a2s-wrap{max-width:none;padding:0}}' +
       // Fixed-layout collapse (31 Dec): a collapsed panel hides
       // (the grid column closes, the worksheet grows); the
       // Properties FAB reopens it. A collapsed rail hides and the
@@ -2379,6 +2407,25 @@
   function wbPanelFabStyle() {
     return (wbState.selection && !wbState.panelCollapsed) ? ' style="display:none"' : ' style="display:inline-flex"';
   }
+  // Stage 3 — the phone's back link shows the short project
+  // name: the " with …" suffix is dropped ("2-Storey Apartment
+  // Block with Ground-Floor Parking" → "2-Storey Apartment
+  // Block"); the link itself truncates with an ellipsis. Never
+  // an invented name — the full name stays in the header crumb
+  // on desktop.
+  function wbShortName(name) {
+    var n = String(name || '');
+    var i = n.indexOf(' with ');
+    if (i > 0) n = n.slice(0, i);
+    return n.trim() || 'Project';
+  }
+  function wbRoleToggleMobileHTML() {
+    var role = wbState.role || 'engineer';
+    return '<div class="a2s-role-toggle-m" role="group" aria-label="Role">' +
+      '<button type="button" class="a2s-role-btn-m' + (role === 'engineer' ? ' a2s-role-btn-on' : '') + '" data-wb-role-m="engineer" aria-pressed="' + (role === 'engineer') + '" title="Engineer">Eng</button>' +
+      '<button type="button" class="a2s-role-btn-m' + (role === 'checker' ? ' a2s-role-btn-on' : '') + '" data-wb-role-m="checker" aria-pressed="' + (role === 'checker') + '" title="Checker">Chk</button>' +
+      '</div>';
+  }
   function wbTopBarHTML(project, active) {
     var id = project.id;
     var P = '#/app/project/' + id + '/';
@@ -2391,6 +2438,10 @@
     }
     return '<header class="a2s-topbar">' +
       '<a class="a2s-logo" href="#/app"><span class="material-symbols-outlined" aria-hidden="true">architecture</span>Arch2Struct</a>' +
+      // Stage 3 — the mobile back-link top bar (Stitch mobile):
+      // back to Projects + the short project name, shown on the
+      // phone only (CSS); the desktop logo + crumb + nav stay.
+      '<a class="a2s-topbar-back" href="#/app" data-wb-back title="Back to Projects"><span class="material-symbols-outlined" aria-hidden="true">arrow_back</span><span class="a2s-topbar-back-name">' + esc(wbShortName(project.name)) + '</span></a>' +
       '<span class="a2s-topbar-crumb">' + esc(crumb) + '</span>' +
       '<nav class="a2s-topbar-nav" aria-label="Project">' +
       navItem('dashboard', 'Dashboard', '#/app') +
@@ -2399,6 +2450,10 @@
       navItem('detailing', 'Detailing', P + 'detailing') +
       '</nav>' +
       wbRoleToggleHTML() +
+      // Stage 3 — the phone's compact role control (Eng/Chk,
+      // data-wb-role-m — a different attribute from the desktop
+      // data-wb-role, so the desktop count check still reads 2).
+      wbRoleToggleMobileHTML() +
       // Stage 3 — the tree pill and the Properties FAB are compact
       // icon buttons in the fixed top bar, never floating over the
       // worksheet or the status bar (the live site's floating red
@@ -4706,6 +4761,33 @@
       '<div class="a2s-wb-centre' + (wsRoute ? ' a2s-wb-centre-ws' : '') + '">' +
       '<div class="a2s-wrap' + (wsRoute ? ' a2s-wrap-ws' : '') + '">';
   }
+  // Stage 3 — the mobile bottom nav switches the STAGE within
+  // the same fixed workspace (never a page reload of the
+  // worksheet): Projects / Editor / Checks / Detail (or Report
+  // on the report routes) / Settings. On the report routes the
+  // fourth stage is Report (Stitch's report mobile nav); everywhere
+  // else it is Detail. Settings is a button — it opens the
+  // Settings (conditions) modal in place, no stage switch.
+  function wbMobileNavHTML(project, active) {
+    var id = project.id;
+    var P = '#/app/project/' + id + '/';
+    var stage = { editor: 'editor', frame: 'editor', loads: 'checks', beams: 'checks', columns: 'checks', slabs: 'checks', footings: 'checks', lateral: 'checks', stairs: 'checks', roof: 'checks', detailing: 'detail', report: 'report', export: 'report', issue: 'report', audit: 'report' }[active] || '';
+    var showReport = ['report', 'export', 'issue', 'audit'].indexOf(active) >= 0;
+    function item(key, icon, label, href) {
+      var on = stage === key;
+      return '<a class="a2s-wb-mnav-item" href="' + href + '" data-wb-mnav="' + key + '"' + (on ? ' aria-current="page"' : '') + '><span class="material-symbols-outlined" aria-hidden="true">' + icon + '</span>' + label + '</a>';
+    }
+    var fourth = showReport
+      ? item('report', 'description', 'Report', P + 'report')
+      : item('detail', 'view_in_ar', 'Detail', P + 'detailing');
+    return '<nav class="a2s-wb-mnav" aria-label="Workspace stages">' +
+      item('projects', 'folder', 'Projects', '#/app') +
+      item('editor', 'architecture', 'Editor', P + 'editor') +
+      item('checks', 'analytics', 'Checks', P + 'beams') +
+      fourth +
+      '<button type="button" class="a2s-wb-mnav-item" data-wb-mnav="settings" title="Project settings"><span class="material-symbols-outlined" aria-hidden="true">settings</span>Settings</button>' +
+      '</nav>';
+  }
   function wbShellClose(project, active, ctx, opts) {
     opts = opts || {};
     // Stage 3 — the panel is hidden by default (no selection, or
@@ -4735,6 +4817,10 @@
       // The status bar's collapse control: hiding it leaves this
       // slim strip (fixed chrome, never floating) to bring it back.
       '<div class="a2s-status-expand"><button type="button" class="a2s-btn" data-wb-status-expand title="Show status bar" aria-label="Show status bar"><span class="material-symbols-outlined" aria-hidden="true">keyboard_arrow_up</span>Status</button></div>' +
+      // Stage 3 — the mobile bottom nav: the last fixed child of
+      // the 100dvh shell (command above status above nav on the
+      // phone). Hidden on desktop by CSS.
+      wbMobileNavHTML(project, active) +
       '</div>'; // .a2s-wb
   }
   // ---- binding ----
@@ -6566,19 +6652,65 @@
     // Stage E — the Engineer / Checker role toggle: switching
     // roles re-renders the current page, so the properties panel
     // swaps its controls (Quick Fix + editing in Engineer mode,
-    // comment + Accept/Reject in Checker mode) at once.
+    // comment + Accept/Reject in Checker mode) at once. Stage 3 —
+    // the phone has its own compact segmented control
+    // (data-wb-role-m, Eng/Chk) in the mobile top bar; both
+    // controls stay in sync through the one setRole.
+    function wbSetRole(role) {
+      if (!role || role === (wbState.role || 'engineer')) return;
+      wbState.role = role;
+      rootEl.querySelectorAll('[data-wb-role]').forEach(function (t) {
+        var on = t.getAttribute('data-wb-role') === role;
+        t.setAttribute('aria-pressed', String(on));
+        if (on) wbAddClass(t, 'a2s-role-btn-on'); else wbRemoveClass(t, 'a2s-role-btn-on');
+      });
+      rootEl.querySelectorAll('[data-wb-role-m]').forEach(function (t) {
+        var on = t.getAttribute('data-wb-role-m') === role;
+        t.setAttribute('aria-pressed', String(on));
+        if (on) wbAddClass(t, 'a2s-role-btn-on'); else wbRemoveClass(t, 'a2s-role-btn-on');
+      });
+      toast(ctx, role === 'checker' ? 'Checker role — review-only: comment + accept/reject. Editing stays with the Engineer role.' : 'Engineer role — editing controls restored.');
+      go(ctx, '#/app/project/' + project.id + '/' + wbRouteFor(active));
+    }
     rootEl.querySelectorAll('[data-wb-role]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        var role = b.getAttribute('data-wb-role');
-        if (!role || role === (wbState.role || 'engineer')) return;
-        wbState.role = role;
-        rootEl.querySelectorAll('[data-wb-role]').forEach(function (t) {
-          var on = t.getAttribute('data-wb-role') === role;
-          t.setAttribute('aria-pressed', String(on));
-          if (on) wbAddClass(t, 'a2s-role-btn-on'); else wbRemoveClass(t, 'a2s-role-btn-on');
-        });
-        toast(ctx, role === 'checker' ? 'Checker role — review-only: comment + accept/reject. Editing stays with the Engineer role.' : 'Engineer role — editing controls restored.');
-        go(ctx, '#/app/project/' + project.id + '/' + wbRouteFor(active));
+      b.addEventListener('click', function () { wbSetRole(b.getAttribute('data-wb-role')); });
+    });
+    rootEl.querySelectorAll('[data-wb-role-m]').forEach(function (b) {
+      b.addEventListener('click', function () { wbSetRole(b.getAttribute('data-wb-role-m')); });
+    });
+    // Stage 3 — the mobile bottom nav switches the STAGE within
+    // the same fixed workspace (never a reload of the worksheet):
+    // the member stays selected, the storey stays put
+    // (pendingFloor), and the plan pan/zoom survives in
+    // wbState.planViews. Route items are plain anchors — the hash
+    // navigation proceeds after the pending state is set. Settings
+    // opens the Settings (conditions) modal in place, no switch.
+    // Any tap also closes the tree drawer on the phone.
+    rootEl.querySelectorAll('[data-wb-mnav]').forEach(function (b) {
+      b.addEventListener('click', function (e) {
+        var treeEl2 = rootEl.querySelector('[data-wb-tree]');
+        if (treeEl2) wbRemoveClass(treeEl2, 'a2s-wb-tree-sheet-open');
+        if (wbState.selection) {
+          wbState.pendingSelection = { kind: wbState.selection.kind, id: wbState.selection.id, floorIndex: wbState.selection.floorIndex };
+          if (isFinite(wbState.selection.floorIndex)) wbState.pendingFloor = wbState.selection.floorIndex;
+        } else if (wbState.wsActiveTab && wbState.wsActiveTab.indexOf('plan:') === 0) {
+          var fi = parseInt(wbState.wsActiveTab.slice(5), 10);
+          if (isFinite(fi)) wbState.pendingFloor = fi;
+          wbState.pendingSelection = null;
+        }
+        var mstage = b.getAttribute('data-wb-mnav');
+        if (mstage === 'settings') {
+          if (e) e.preventDefault();
+          openConditionsModal(project, ctx, active);
+        } else if (b.getAttribute('href')) {
+          // Route items are real links (middle-click / new-tab
+          // still work), but the primary tap goes through the app
+          // router — the same go() the tree and the ribbon use —
+          // so the stage switch is one workspace transition and
+          // the harness can observe it.
+          if (e) e.preventDefault();
+          go(ctx, b.getAttribute('href'));
+        }
       });
     });
     // Tree: rail expand, group expand/collapse, floor + member rows.
