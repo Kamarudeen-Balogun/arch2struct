@@ -1,10 +1,14 @@
 /* Arch2Struct MVP — project report builder (Phase G, spec §6).
  *
- * buildReport(project, layouts, loads, design, opts) -> report object
+ * buildReport(project, layouts, loads, design, opts, bbsWhole) -> report object
  *   opts: { floorIndex: number|null } — null = whole project,
  *   a floor index = that floor only (its members + its share of the
  *   loads; the column/footing takedown that spans floors is whole-
  *   project only and is marked as such on a per-floor report).
+ *   bbsWhole (optional, Phase H2): the whole-project BBS from
+ *   js/bbs.js buildBBS() on the same design — the report carries
+ *   its summary as plain numbers (bbsSummary); a per-floor report
+ *   takes that floor's slice of the same BBS.
  *
  * The report is JSON-serialisable and carries the traced design:
  * every number that comes from the engine is a trace object
@@ -122,9 +126,15 @@
     });
   }
 
-  function buildReport(project, layouts, loads, design, opts) {
-    opts = opts || {};
-    var floorIndex = (opts.floorIndex == null) ? null : opts.floorIndex;
+  function buildReport(project, layouts, loads, design, opts, bbsWhole) {
+    // A bare 0 is a real floor index (ground floor) — never let the
+    // falsy-value guard swallow it: only null/undefined mean "no opts".
+    opts = (opts == null) ? {} : opts;
+    // opts is a bare floor number (the live call sites pass floorIdx
+    // straight through) or the object form { floorIndex }; both mean
+    // "this floor only". null / {} means the whole project. A bare
+    // number used to read as null (whole project) — fixed 31 Dec 2026.
+    var floorIndex = (typeof opts === 'number') ? opts : ((opts.floorIndex == null) ? null : opts.floorIndex);
     var storeys = (project && project.storeys) || [];
     var settings = (loads && loads.settings) || {};
     var sum = (design && design.summary) || {};
@@ -135,14 +145,36 @@
 
     var verdict = 'pass';
     ['beams', 'columns', 'slabs', 'footings', 'stairs', 'roof'].forEach(function () {});
+    // Phase H3 members fail the whole project too: a failed combined
+    // footing, raft, pile cap or shear wall is a failed member, and a
+    // blocked lateral check (no wind speed / no Sb) fails the lateral
+    // phase — it is not a pass.
+    var h3 = (design && design.h3) || null;
+    var h3Fail = 0;
+    if (h3) {
+      h3Fail = (h3.combinedFootings || []).filter(function (m) { return !m.pass; }).length +
+        (h3.rafts || []).filter(function (m) { return !m.pass; }).length +
+        (h3.pileCaps || []).filter(function (m) { return !m.pass; }).length +
+        (h3.shearWalls || []).filter(function (m) { return !m.pass; }).length +
+        ((h3.lateral && h3.lateral.blocked) ? 1 : 0);
+    }
     var failCount = (sum.beams - sum.beamsPass) + (sum.columns - sum.columnsPass) +
-      (sum.slabs - sum.slabsPass) + (sum.footingsFail || 0) + (sum.stairsFail || 0) + (sum.roofFail || 0);
+      (sum.slabs - sum.slabsPass) + (sum.footingsFail || 0) + (sum.stairsFail || 0) + (sum.roofFail || 0) + h3Fail;
     if (floorIndex != null) {
       // Per-floor verdict counts only that floor's members.
       var fb = onlyFloor(design.beams || []).filter(function (m) { return !m.pass; }).length;
       var fc = onlyFloor(design.columns || []).filter(function (m) { return !m.pass; }).length;
       var fs = onlyFloor(design.slabs || []).filter(function (m) { return m.design && !m.pass; }).length;
-      failCount = fb + fc + fs;
+      var fh = 0;
+      if (h3) {
+        if (floorIndex === 0) {
+          fh += (h3.combinedFootings || []).filter(function (m) { return !m.pass; }).length;
+          fh += (h3.rafts || []).filter(function (m) { return !m.pass; }).length;
+          fh += (h3.pileCaps || []).filter(function (m) { return !m.pass; }).length;
+        }
+        fh += (h3.shearWalls || []).filter(function (m) { return m.floorIndex === floorIndex && !m.pass; }).length;
+      }
+      failCount = fb + fc + fs + fh;
     }
     if (failCount > 0) verdict = 'fail';
     else if (((sum.worstBeams || [])[0] || {}).ratio > 0.85 || ((sum.worstColumns || [])[0] || {}).ratio > 0.85) verdict = 'close';
@@ -157,6 +189,13 @@
     var wind = (loads && loads.wind) || {};
     var windSpeedMs = (windIn.speedMs != null) ? windIn.speedMs : wind.speedMs;
     var windSource = windIn.source || wind.source || 'no source stated';
+    // ONE project height (31 Dec 2026): the Stairs-page override
+    // (stored on the project) wins; else the Loads-page height; else
+    // the 3.0 m default for loads/columns with stairs blocked.
+    var rawStairsH = (project && project.analysis && project.analysis.designSettings && project.analysis.designSettings.storeyHeightMm != null) ? project.analysis.designSettings.storeyHeightMm : null;
+    var storeyHeightValue = rawStairsH != null ? (rawStairsH / 1000) + ' m (Stairs page — overrides the project height)'
+      : (settings.storeyHeightM != null ? settings.storeyHeightM + ' m (Loads page — the project height)'
+      : '3.0 m default for loads/columns — stair design blocked until a height is entered');
     var assumptions = [
       { item: 'Design code', value: 'BS 8110-1:1997', source: 'Owner decision 30 Dec 2026 — BS 8110 remains the accepted concrete code in Nigeria', assumed: false },
       { item: 'Design stress', value: '0.95·fy = ' + r3(0.95 * (settings.fy || 460)) + ' N/mm²', source: 'BS 8110-1:1997, γm,steel = 1.05', assumed: false },
@@ -166,7 +205,11 @@
         source: bearing.source || 'no source stated', assumed: !!bearing.assumed },
       { item: 'Basic wind speed', value: (windSpeedMs != null ? windSpeedMs + ' m/s' : 'NOT ENTERED — wind checks blocked'),
         source: windSource, assumed: false },
-      { item: 'Storey height', value: (settings.storeyHeightMm != null ? settings.storeyHeightMm + ' mm' : 'NOT ENTERED — stair design blocked'),
+      { item: 'Wind site factor Sb', value: (design && design.settings && design.settings.windSb != null ? 'Sb = ' + design.settings.windSb : 'NOT ENTERED — lateral check blocked'),
+        source: 'BS 6399-2 Table 4 (site altitude and distance from the sea) — engineer-entered, the site does not reproduce Table 4', assumed: false },
+      { item: 'Pile capacity', value: (design && design.settings && design.settings.pileCapacityKN != null ? design.settings.pileCapacityKN + ' kN (' + (design.settings.pileSource || 'no source stated') + ')' : 'NOT ENTERED — pile-cap design blocked'),
+        source: 'Piling engineer / load test / geotechnical report — engineer-entered, never invented', assumed: false },
+      { item: 'Storey height', value: storeyHeightValue,
         source: 'Engineer-entered (the drawing is 2D plans — no height can be read from it)', assumed: false },
       { item: 'Roof covering', value: (design && design.roof && design.roof.coveringLabel) || 'not stated',
         source: (design && design.roof && design.roof.coveringOrigin) || 'no source stated', assumed: false },
@@ -232,6 +275,28 @@
       { phase: 'Columns', summary: memberSummary(onlyFloor(design.columns || []), 'column') },
       { phase: 'Slabs', summary: memberSummary(onlyFloor(design.slabs || []), 'slab') },
       { phase: 'Footings', summary: floorIndex == null ? { total: sum.footings || 0, pass: sum.footingsPass || 0, fail: sum.footingsFail || 0, blocked: !!sum.footingsBlocked, overlap: sum.footingsOverlap || 0 } : { total: 0, pass: 0, fail: 0, note: 'Footings belong to the ground floor — see the whole-project report for the footing takedown.' } },
+      { phase: 'Foundations (H3)', summary: floorIndex == null ? {
+          byType: (h3 && h3.footingsByType) || { pad: 0, combined: 0, raft: 0, piles: 0 },
+          combined: (h3 && h3.combinedFootings.length) || 0,
+          combinedPass: (h3 && h3.combinedFootings.filter(function (m) { return m.pass; }).length) || 0,
+          raft: (h3 && h3.rafts.length) || 0,
+          raftPass: (h3 && h3.rafts.filter(function (m) { return m.pass; }).length) || 0,
+          pileCaps: (h3 && h3.pileCaps.length) || 0,
+          pileCapsPass: (h3 && h3.pileCaps.filter(function (m) { return m.pass; }).length) || 0,
+          noPartner: (h3 && h3.combinedNoPartner.length) || 0
+        } : { total: 0, pass: 0, fail: 0, note: 'H3 foundations belong to the ground floor — see the whole-project report.' } },
+      { phase: 'Lateral (H3)', summary: floorIndex == null ? {
+          blocked: !!(h3 && h3.lateral && h3.lateral.blocked),
+          blockedReason: (h3 && h3.lateral && h3.lateral.blockedReason) || null,
+          frameOnly: !!(h3 && h3.lateral && h3.lateral.frameOnly),
+          baseShearX: (h3 && h3.lateral && h3.lateral.directions && h3.lateral.directions.x) ? h3.lateral.directions.x.baseShearKN : null,
+          baseShearY: (h3 && h3.lateral && h3.lateral.directions && h3.lateral.directions.y) ? h3.lateral.directions.y.baseShearKN : null,
+          overturningRatioX: (h3 && h3.lateral && h3.lateral.directions && h3.lateral.directions.x) ? h3.lateral.directions.x.ratio : null,
+          overturningRatioY: (h3 && h3.lateral && h3.lateral.directions && h3.lateral.directions.y) ? h3.lateral.directions.y.ratio : null,
+          shearWalls: (h3 && h3.shearWalls.length) || 0,
+          shearWallsPass: (h3 && h3.shearWalls.filter(function (m) { return m.pass; }).length) || 0,
+          seismic: 'note only — no seismic design (see the seismic note)'
+        } : { total: 0, pass: 0, fail: 0, note: 'Lateral is a whole-building check — see the whole-project report.' } },
       { phase: 'Stairs', summary: floorIndex == null ? { total: sum.stairs || 0, pass: sum.stairsPass || 0, fail: sum.stairsFail || 0, blocked: !!sum.stairsBlocked, undesigned: sum.stairsUndesigned || 0 } : { total: 0, pass: 0, fail: 0, note: 'See the whole-project report for the stair summary; this floor’s flights are in the members section below.' } },
       { phase: 'Roof', summary: floorIndex == null || floorIndex === layouts.length - 1 ? { type: sum.roofType || null, blocked: !!sum.roofBlocked, trusses: sum.roofTrussCount || 0, members: sum.roofMembers || 0, pass: sum.roofPass || 0, fail: sum.roofFail || 0, worstRatio: sum.roofWorstRatio || 0 } : { type: sum.roofType || null, note: 'The roof sits on the top floor — see the whole-project report.' } }
     ];
@@ -244,6 +309,7 @@
       }),
       columns: onlyFloor(design.columns || []).map(function (m) {
         return { kind: 'column', id: m.id, floorIndex: m.floorIndex, x: m.x, y: m.y,
+          method: m.method || 'substitute-frame',
           sizeMm: [m.design.b, m.design.h], pass: m.pass, worstRatio: m.design.worstRatio,
           failReasons: m.design.failReasons || [], checks: checksOf(m) };
       }),
@@ -271,8 +337,72 @@
       roofMembers: (floorIndex == null || floorIndex === layouts.length - 1) ? ((design.roof && design.roof.members) || []).map(function (m) {
         return { kind: 'roof-member', id: m.id, role: m.role, pass: m.pass, worstRatio: m.worstRatio,
           failReasons: m.design ? (m.design.failReasons || []) : [], checks: checksOf(m) };
-      }) : []
+      }) : [],
+      // Phase H3 members. Plain numbers/strings only (walkTraced:
+      // no bare {value} traces) — the same shape as the other member
+      // lists. Per-floor reports keep only that floor's walls;
+      // footings are ground-floor (floor 0) only.
+      h3: h3 ? {
+        combined: onlyFloor((h3.combinedFootings || []).map(function (f) { return { kind: 'combined-footing', id: f.id, floorIndex: 0, columns: f.columns || [], sizeMm: f.L != null && f.B != null ? [Math.round(f.L * 1000), Math.round(f.B * 1000)] : null, depthMm: f.h, pass: f.pass, worstRatio: f.worstRatio, failReasons: f.failReasons || [], outsideScope: f.outsideScope || null, checks: checksOf({ design: f }) }; })),
+        raft: (floorIndex == null || floorIndex === 0) ? (h3.rafts || []).map(function (f) { return { kind: 'raft', id: f.id, floorIndex: 0, sizeMm: f.L != null && f.B != null ? [Math.round(f.L * 1000), Math.round(f.B * 1000)] : null, depthMm: f.h, pass: f.pass, worstRatio: f.worstRatio, failReasons: f.failReasons || [], outsideScope: f.outsideScope || null, checks: checksOf({ design: f }) }; }) : [],
+        pileCaps: (floorIndex == null || floorIndex === 0) ? (h3.pileCaps || []).map(function (f) { return { kind: 'pile-cap', id: f.id, floorIndex: 0, colId: f.colId, nPiles: f.nPiles, sizeMm: f.L != null && f.B != null ? [Math.round(f.L * 1000), Math.round(f.B * 1000)] : null, depthMm: f.h, pass: f.pass, worstRatio: f.worstRatio, failReasons: f.failReasons || [], blocked: !!f.blocked, blockedReason: f.blockedReason || null, outsideScope: f.outsideScope || null, checks: checksOf({ design: f }) }; }) : [],
+        shearWalls: onlyFloor(h3.shearWalls || []).map(function (w) { return { kind: 'shear-wall', id: w.id, floorIndex: w.floorIndex, lengthMm: w.lengthMm, thicknessMm: w.thicknessMm, pass: w.pass, worstRatio: w.worstRatio, failReasons: w.failReasons || [], blocked: !!w.blocked, blockedReason: w.blockedReason || null, outsideScope: w.outsideScope || null, checks: checksOf({ design: w }) }; }),
+        lateral: floorIndex == null ? (h3.lateral || null) : null,
+        seismic: floorIndex == null ? (h3.seismic || null) : null
+      } : null
     };
+
+    // Bar bending schedule summary (Phase H2). The BBS is built
+    // by js/bbs.js from the same design and passed in as bbsWhole
+    // by the caller (the UI builds it once per render from the
+    // same run as this report). Plain numbers only — never {value}
+    // trace objects — so walkTraced stays clean. A per-floor
+    // report takes that floor's slice of the same BBS. The slice
+    // is computed here from the filtered lines (the same
+    // arithmetic as js/bbs.js bbsForFloor, cross-checked by
+    // test/verify-bbs.mjs) so the report never depends on the
+    // browser global carrying A2S.bbs.
+    function sliceBBS(whole, floorIndex) {
+      var fl = whole.lines.filter(function (l) { return l.floorIndex === floorIndex; });
+      var fm = whole.members.filter(function (m) { return m.floorIndex === floorIndex; });
+      var totals = {};
+      var totalWeightKg = 0, totalBars = 0, failedWeightKg = 0, toConfirmCount = 0, toConfirmBars = 0;
+      fl.forEach(function (l) {
+        totalBars += l.count;
+        if (l.toConfirm) { toConfirmCount++; toConfirmBars += l.count; }
+        if (l.lengthMm == null || l.weightKg == null) return;
+        var t = totals[l.sizeLabel] || (totals[l.sizeLabel] = { diaMm: l.diaMm, label: l.sizeLabel, barCount: 0, totalLengthM: 0, totalWeightKg: 0 });
+        t.barCount += l.count;
+        t.totalLengthM = r3(t.totalLengthM + l.count * l.lengthMm / 1000);
+        t.totalWeightKg = r3(t.totalWeightKg + l.weightKg);
+        totalWeightKg = r3(totalWeightKg + l.weightKg);
+        if (l.failed) failedWeightKg = r3(failedWeightKg + l.weightKg);
+      });
+      return {
+        scope: 'floor', floorIndex: floorIndex, fcu: whole.fcu, fy: whole.fy, coverMm: whole.coverMm,
+        lines: fl, members: fm, totalsBySize: Object.keys(totals).sort(function (a, b) {
+          return totals[a].diaMm - totals[b].diaMm || (a < b ? -1 : 1);
+        }).map(function (k) { return totals[k]; }),
+        totalWeightKg: totalWeightKg, totalBars: totalBars, failedWeightKg: failedWeightKg,
+        toConfirmCount: toConfirmCount, toConfirmBars: toConfirmBars, notes: whole.notes
+      };
+    }
+    var bbsSummary = null;
+    if (bbsWhole) {
+      var scoped = floorIndex != null ? sliceBBS(bbsWhole, floorIndex) : bbsWhole;
+      bbsSummary = {
+        scope: scoped.scope, floorIndex: scoped.floorIndex,
+        fcu: scoped.fcu, fy: scoped.fy, coverMm: scoped.coverMm,
+        lines: scoped.lines.length, members: scoped.members.length,
+        totalWeightKg: scoped.totalWeightKg, totalBars: scoped.totalBars,
+        failedWeightKg: scoped.failedWeightKg,
+        toConfirmLines: scoped.toConfirmCount, toConfirmBars: scoped.toConfirmBars,
+        totalsBySize: (scoped.totalsBySize || []).map(function (t) {
+          return { label: t.label, diaMm: t.diaMm, barCount: t.barCount, totalLengthM: t.totalLengthM, totalWeightKg: t.totalWeightKg };
+        }),
+        notes: (scoped.notes || []).slice()
+      };
+    }
 
     var report = {
       format: 'arch2struct-report/1',
@@ -290,6 +420,7 @@
       phases: phases,
       totals: footingTotals,
       footingTotalsAfterProposal: proposalTotals,
+      bbsSummary: bbsSummary,
       assumptions: assumptions,
       mustVerify: ((design && design.mustVerify) || []).map(function (mv) { return { key: mv.key, note: mv.note }; }),
       unresolved: unresolved,
@@ -310,8 +441,20 @@
       } : null,
       members: members,
       methods: {
-        beams: 'BS 8110 Table 3.5 coefficients where the conditions hold, else the substitute frame (cl. 3.2.1.2).',
-        columns: 'Substitute frame (cl. 3.2.1.2); short/slender per cl. 3.8.1/3.8.3; axial + bending by stress-block interaction (cl. 3.8.4).',
+        // Phase H1: the method actually used is named — a force with no
+        // named method is a bug (spec §4.2 rule). With the solver, the
+        // live ProtaStructure cross-check is still owed (must-verify
+        // frameSolverProta) and the report says so.
+        analysisMethod: (design && design.settings && design.settings.analysisMethod) || 'coefficients',
+        frameSolverNote: ((design && design.settings && design.settings.analysisMethod) === 'solver')
+          ? 'Frame solver (Phase H1) — matrix stiffness, validated against hand calculations and published worked examples (test/verify-solver.mjs). A live ProtaStructure cross-check on the samples is still OWED (needs a trial import — not done). Until it lands, solver results are a proposal to be checked in ProtaStructure.'
+          : null,
+        beams: ((design && design.settings && design.settings.analysisMethod) === 'solver')
+          ? 'Frame solver — matrix stiffness (Phase H1), per beam line with pattern loading; column stubs above/below, pinned base by default.'
+          : 'BS 8110 Table 3.5 coefficients where the conditions hold, else the substitute frame (cl. 3.2.1.2).',
+        columns: ((design && design.settings && design.settings.analysisMethod) === 'solver')
+          ? 'Frame solver — matrix stiffness (Phase H1); column moments are the solved stub moments. Short/slender per cl. 3.8.1/3.8.3; axial + bending by stress-block interaction (cl. 3.8.4).'
+          : 'Substitute frame (cl. 3.2.1.2); short/slender per cl. 3.8.1/3.8.3; axial + bending by stress-block interaction (cl. 3.8.4).',
         slabs: 'BS 8110 Tables 3.13/3.14 (two-way) and 3.12 (one-way).',
         footings: 'BS 8110 §3.11 (bearing from service loads, thickness/steel from ultimate); punching cl. 3.7.7 at 1.5d.',
         stairs: 'BS 8110 §3.10 — flight + landing as a simply supported one-way slab strip.',

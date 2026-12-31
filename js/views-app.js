@@ -279,6 +279,8 @@
       '.a2s-check-row input{width:20px;height:20px;flex:none;margin-top:2px}' +
       '.a2s-details{border:1px solid #E5E7EB;border-radius:8px;padding:10px 12px;margin:8px 0}' +
       '.a2s-details summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600}' +
+      '.a2s-bbs-line{border-top:1px solid #E5E7EB;padding:8px 0;font-size:13px;line-height:1.5}' +
+      '.a2s-detail-svg svg{max-width:100%;height:auto;display:block}' +
       '.a2s-loads-big{font-size:20px;font-weight:700}';
       '.a2s-room-row .a2s-room-name{flex:1}' +
       '.a2s-room-row select{min-height:44px;border:1px solid #D1D5DB;border-radius:8px;padding:6px;font:inherit}';
@@ -565,8 +567,16 @@
       });
     }
     var layouts = [];
+    // ONE project-level height (31 Dec 2026): the Loads-page
+    // storeyHeightM governs every layout; blank falls back to the
+    // floor's own height (3.0 m in the samples). Imported layouts
+    // keep their own heights (returned above).
+    var effH = null;
+    try { var lsH = loadsSettings(project); if (lsH && typeof lsH.storeyHeightM === 'number' && isFinite(lsH.storeyHeightM)) effH = lsH.storeyHeightM; } catch (e) { effH = null; }
     for (var i = 0; i < project.storeys.length; i++) {
       var lay = genLayout(project, prefs, i) || {};
+      if (effH != null) lay.height = effH;
+      else if (!(typeof lay.height === 'number' && isFinite(lay.height))) lay.height = (project.storeys[i] && typeof project.storeys[i].height === 'number' && isFinite(project.storeys[i].height)) ? project.storeys[i].height : 3.0;
       lay.columns = lay.columns || [];
       lay.beams = lay.beams || [];
       lay.warnings = lay.warnings || [];
@@ -627,7 +637,9 @@
       ['columns', 'Columns', '#/app/project/' + id + '/columns'],
       ['slabs', 'Slabs', '#/app/project/' + id + '/slabs'],
       ['footings', 'Footings', '#/app/project/' + id + '/footings'],
+      ['lateral', 'Lateral', '#/app/project/' + id + '/lateral'],
       ['frame', 'Frame view', '#/app/project/' + id + '/frame'],
+      ['detailing', 'Detailing', '#/app/project/' + id + '/detailing'],
       ['report', 'Review & report', '#/app/project/' + id + '/report'],
       ['export', 'Export', '#/app/project/' + id + '/export']
     ];
@@ -1821,8 +1833,18 @@
       '<p class="a2s-muted">Drag the frame to rotate it. Select a column to inspect it; new columns can be verified against the beam below.</p></div>';
     rootEl.innerHTML = html;
     var host = rootEl.querySelector('[data-frame]');
+    // ONE project height (31 Dec 2026): the frame draws storey
+    // elevations from the project heights, so pass the Loads-page
+    // height through when the engineer has entered one.
+    var frameProject = project;
     try {
-      A2S.frame3d.renderFrame(host, project, layouts, {
+      var flsH = loadsSettings(project);
+      if (flsH && typeof flsH.storeyHeightM === 'number' && isFinite(flsH.storeyHeightM)) {
+        frameProject = Object.assign({}, project, { storeys: project.storeys.map(function (f) { var c = Object.assign({}, f); c.height = flsH.storeyHeightM; return c; }) });
+      }
+    } catch (e) { frameProject = project; }
+    try {
+      A2S.frame3d.renderFrame(host, frameProject, layouts, {
         verifiedIds: verifiedIds(project),
         onColumnClick: function (col, floorIdx) { /* inspector lives inside the frame */ },
         onVerifyBeam: function (col) {
@@ -1858,12 +1880,15 @@
     if (!A2S.report || !A2S.report.buildReport) {
       return '<div class="a2s-card"><h2 style="margin-top:0">Full report (Phase G)</h2><div class="a2s-error">The report builder is not loaded (js/report.js).</div></div>';
     }
-    var rep = A2S.report.buildReport(project, layouts, run.loads, run.design, null);
+    var rep = A2S.report.buildReport(project, layouts, run.loads, run.design, null, buildBBSForRun(run));
     var sum = run.design.summary;
     var floors = project.storeys || [];
+    var methodName = (rep.methods && rep.methods.analysisMethod === 'solver') ? 'Frame solver — matrix stiffness (Phase H1)' : 'BS 8110 Table 3.5 coefficients (default — substitute frame where the conditions do not hold)';
     var html = '<div class="a2s-card"><h2 style="margin-top:0">Full report (Phase G)</h2>' +
       '<p style="margin:0"><strong>' + esc(verdictWords(rep.verdict)) + '</strong></p>' +
       '<p class="a2s-muted" style="margin:8px 0 0">PROPOSAL — design proposal for the engineer of record to check and sign. Not stamped, not permit-ready, not construction-ready. Code: BS 8110-1:1997 · loads BS 6399-1/-2 · timber BS 5268-2 (WITHDRAWN — see must-verify). Design stress 0.95·fy.</p>' +
+      '<p style="margin:8px 0 0"><strong>Analysis method:</strong> ' + esc(methodName) + ' — ' + esc(rep.methods.beams) + ' ' + esc(rep.methods.columns) + '</p>' +
+      (rep.methods.frameSolverNote ? '<div class="a2s-mustverify"><strong>Must verify:</strong> ' + esc(rep.methods.frameSolverNote) + '</div>' : '') +
       '<h3>Per-phase summary</h3>' +
       '<table class="a2s-table"><thead><tr><th>Phase</th><th>Result</th><th>Worst</th></tr></thead><tbody>' +
       '<tr><td>Loads</td><td>Footing service total <strong>' + esc(A2S.analysis.renderTraced(run.loads.totals.footing.serviceTotal)) + '</strong> · ultimate (reduced) <strong>' + esc(A2S.analysis.renderTraced(run.loads.totals.footing.ultimateReducedTotal)) + '</strong> · wind ' + esc(run.loads.wind.state) + '</td><td>—</td></tr>' +
@@ -1871,10 +1896,32 @@
       '<tr><td>Columns</td><td>' + sum.columnsPass + ' of ' + sum.columns + ' pass</td><td>' + (sum.worstColumns[0] ? esc(sum.worstColumns[0].id) + ' — ratio ' + sum.worstColumns[0].ratio : '—') + '</td></tr>' +
       '<tr><td>Slabs</td><td>' + sum.slabsPass + ' of ' + sum.slabs + ' pass · ' + sum.slabsGroundBearing + ' ground-bearing · ' + sum.slabsUndesigned + ' undesigned</td><td>' + (sum.worstSlabs[0] ? esc(sum.worstSlabs[0].id) + ' — ratio ' + sum.worstSlabs[0].ratio : '—') + '</td></tr>' +
       '<tr><td>Footings</td><td>' + (sum.footingsBlocked ? 'Blocked — needs bearing pressure' : sum.footingsPass + ' of ' + sum.footings + ' pass') + (sum.footingsOverlap ? ' · ' + sum.footingsOverlap + ' overlap warning(s)' : '') + '</td><td>' + (sum.worstFootings[0] ? esc(sum.worstFootings[0].id) + ' — ratio ' + sum.worstFootings[0].ratio : '—') + '</td></tr>' +
+      '<tr><td>Foundations (H3)</td><td>' + (sum.h3FootingsByType ? (sum.h3FootingsByType.pad + ' pad · ' + sum.h3FootingsByType.combined + ' combined · ' + sum.h3FootingsByType.raft + ' raft · ' + sum.h3FootingsByType.piles + ' pile caps') : '—') + '</td><td>' + (sum.h3Combined || sum.h3Raft || sum.h3PileCaps ? 'see the Footings page' : '—') + '</td></tr>' +
+      '<tr><td>Lateral (H3)</td><td>' + (rep.phases && rep.phases.filter(function (ph) { return ph.phase === 'Lateral (H3)'; })[0] && rep.phases.filter(function (ph) { return ph.phase === 'Lateral (H3)'; })[0].summary.blocked ? 'Blocked — ' + esc(rep.phases.filter(function (ph) { return ph.phase === 'Lateral (H3)'; })[0].summary.blockedReason || '') : 'Base shear x ' + (rep.phases.filter(function (ph) { return ph.phase === 'Lateral (H3)'; })[0].summary.baseShearX || 0) + ' kN · y ' + (rep.phases.filter(function (ph) { return ph.phase === 'Lateral (H3)'; })[0].summary.baseShearY || 0) + ' kN' + (rep.phases.filter(function (ph) { return ph.phase === 'Lateral (H3)'; })[0].summary.frameOnly ? ' · frame-only (no shear walls)' : '')) + '</td><td>' + (rep.phases.filter(function (ph) { return ph.phase === 'Lateral (H3)'; })[0].summary.shearWalls ? rep.phases.filter(function (ph) { return ph.phase === 'Lateral (H3)'; })[0].summary.shearWallsPass + ' of ' + rep.phases.filter(function (ph) { return ph.phase === 'Lateral (H3)'; })[0].summary.shearWalls + ' walls pass' : '—') + '</td></tr>' +
       '<tr><td>Stairs</td><td>' + (sum.stairsBlocked ? 'Blocked — needs storey height' : sum.stairsPass + ' of ' + sum.stairs + ' pass') + (sum.stairsUndesigned ? ' · ' + sum.stairsUndesigned + ' undesigned' : '') + '</td><td>' + (sum.worstStairs[0] ? esc(sum.worstStairs[0].id) + ' — ratio ' + sum.worstStairs[0].ratio : '—') + '</td></tr>' +
       '<tr><td>Roof</td><td>' + (sum.roofBlocked ? 'Blocked — ' + esc(sum.roofBlockedReason || '') : (sum.roofType === 'slab' ? sum.roofSlabsPass + ' of ' + sum.roofSlabs + ' roof slabs pass' : sum.roofPass + ' of ' + sum.roofMembers + ' truss members pass · ' + sum.roofTrussCount + ' trusses')) + '</td><td>' + (sum.worstRoof[0] ? esc(sum.worstRoof[0].id) + ' — ratio ' + sum.worstRoof[0].ratio : '—') + '</td></tr>' +
       '<tr><td>Transfer proposal</td><td>' + sum.transferProposalAccepted + ' of ' + sum.transferProposal + ' accepted · ' + sum.transferProposalRejected + ' rejected</td><td>' + (rep.transferProposal && rep.transferProposal.total ? 'Proposal only — never assumed accepted' : '—') + '</td></tr>' +
       '</tbody></table>';
+
+    // Bar bending schedule summary (Phase H2) — the same BBS as
+    // the Detailing page and the CSV export, from the same run.
+    if (rep.bbsSummary) {
+      var bsum = rep.bbsSummary;
+      var lapRow = (A2S.bbs && A2S.bbs.LAP_TABLE && A2S.bbs.LAP_TABLE[bsum.fcu]) || { lapT: 44, lapC: 36 };
+      html += '<h3>Bar bending schedule (Phase H2)</h3>' +
+        '<p style="margin:0"><strong>' + bsum.totalWeightKg + ' kg</strong> of reinforcement in ' + bsum.lines + ' bar lines (' + bsum.totalBars + ' bars) across ' + bsum.members + ' members. ' +
+        (bsum.failedWeightKg > 0 ? '<strong>' + bsum.failedWeightKg + ' kg</strong> of that is in FAILED members — designed steel, not a passing design. ' : '') +
+        (bsum.toConfirmLines > 0 ? '<strong>' + bsum.toConfirmLines + ' line(s)</strong> (' + bsum.toConfirmBars + ' bars) marked “length to confirm” — see the Detailing page. ' : '') +
+        'Lap lengths: BS 8110 Table 3.27, fcu ' + bsum.fcu + ' (tension ' + lapRow.lapT + 'd, compression ' + lapRow.lapC + 'd); ×1.4 top-bar factor where cover &lt; 2Φ.</p>' +
+        '<table class="a2s-table"><thead><tr><th>Bar size</th><th>Bars</th><th>Total length</th><th>Weight</th></tr></thead><tbody>' +
+        bsum.totalsBySize.map(function (t) {
+          return '<tr><td>' + esc(t.label) + '</td><td>' + t.barCount + '</td><td>' + t.totalLengthM + ' m</td><td>' + t.totalWeightKg + ' kg</td></tr>';
+        }).join('') +
+        '</tbody></table>' +
+        '<p style="margin:8px 0 0"><a class="a2s-btn" href="#/app/project/' + project.id + '/detailing">Open Detailing (BBS + detail sheets) →</a></p>';
+    } else {
+      html += '<h3>Bar bending schedule (Phase H2)</h3><p class="a2s-muted">The BBS could not be built — js/bbs.js did not load.</p>';
+    }
 
     // Assumptions box.
     html += '<h3>Assumptions</h3><dl class="a2s-kv">';
@@ -2038,7 +2085,7 @@
         setTimeout(function () {
           try {
             var run = computeDesignFor(project);
-            var rep = A2S.report.buildReport(project, layouts, run.loads, run.design, floorIdx);
+            var rep = A2S.report.buildReport(project, layouts, run.loads, run.design, floorIdx, buildBBSForRun(run));
             var name = slug(project.name) + '-' + (floorIdx == null ? 'whole' : floorSlug(floorIdx)) + '-report.json';
             downloadFile(name, JSON.stringify(rep, null, 2), 'application/json');
             toast(ctx, 'Downloaded ' + name + '.');
@@ -2074,8 +2121,9 @@
   }
 
   // Visible stepper: Loads → Beams → Columns → Slabs → Footings →
-  // Stairs → Roof → Report. All eight steps are live (Phase G
-  // completes the stepper); Report is the final step.
+  // Stairs → Roof → Detailing → Report. All nine steps are live
+  // (Phase H2 adds Detailing, a real page, after Roof and before
+  // Report); Report is the final step.
   function analysisStepper(project, current) {
     var id = project.id;
     var steps = [
@@ -2084,8 +2132,10 @@
       { name: 'Columns', live: true, href: '#/app/project/' + id + '/columns' },
       { name: 'Slabs', live: true, href: '#/app/project/' + id + '/slabs' },
       { name: 'Footings', live: true, href: '#/app/project/' + id + '/footings' },
+      { name: 'Lateral', live: true, href: '#/app/project/' + id + '/lateral' },
       { name: 'Stairs', live: true, href: '#/app/project/' + id + '/stairs' },
       { name: 'Roof', live: true, href: '#/app/project/' + id + '/roof' },
+      { name: 'Detailing', live: true, href: '#/app/project/' + id + '/detailing' },
       { name: 'Report', live: true, href: '#/app/project/' + id + '/report' }
     ];
     var out = '<ol class="a2s-stepper" aria-label="Analysis steps">';
@@ -2249,6 +2299,7 @@
           loadsStatusItem(result.totals.unresolvedWall.value > 0 ? '⚠' : '✓', 'Wall loads with no path: ' + AN.renderTraced(result.totals.unresolvedWall)) +
           loadsStatusItem(result.totals.unresolvedStair.value > 0 ? '⚠' : '✓', 'Stair loads with no path: ' + AN.renderTraced(result.totals.unresolvedStair)) +
           loadsStatusItem(result.wind.blocked ? '⚠' : '✓', windText) +
+          loadsStatusItem('✓', 'Storey height: ' + (result.perFloor[0] ? result.perFloor[0].height : 3.0) + ' m' + (s.storeyHeightM != null ? ' (entered)' : ' (3.0 m default — enter the real height below)')) +
           loadsStatusItem(confState.confirmed ? '✓' : (confState.stale ? '⚠' : '—'), confText) +
           '</div>' +
           (result.totals.unresolvedTransfer.value > 0
@@ -2291,6 +2342,7 @@
           '<p class="a2s-formula">Wall weight: <strong>' + (ww.weight == null ? 'not set — enter it below' : ww.weight + ' kN/m² of wall face') + '</strong>. ' + esc(ww.type ? ww.type.derivation : '') + ' Source: ' + esc(ww.type ? ww.type.source : '') + '</p>' +
           numField('Wall weight override (kN/m²) — blank uses the wall type above', 'wallWeightOverride', s.wallWeightOverride, 'none (use the wall type weight)') +
           selectField('Stair use', 'stairUse', s.stairUse, [['dwelling', 'Within one dwelling — 1.5 kN/m²'], ['shared-stair', 'Shared stair in a block of flats — 3.0 kN/m²']], '1.5 kN/m² dwelling / 3.0 kN/m² shared (BS 6399-1 Table 1)') +
+          numField('Floor-to-floor height (m)', 'storeyHeightM', s.storeyHeightM, '3.0 m (default when blank)', 'The one project height — wall loads, column slenderness and stairs all use it. Enter the real height from the drawings.') +
           numField('Stair waist thickness (mm) — assumption, confirm from the drawing', 'stairWaistMm', s.stairWaistMm, '150 mm (assumption)') +
           '<label class="a2s-check-row"><input type="checkbox" data-set="groundSlabCarried"' + (s.groundSlabCarried ? ' checked' : '') + '><span>Ground-floor slab is carried by the frame (not ground-bearing). By default the ground slab is ground-bearing: its load is computed and shown but excluded from the column totals.</span></label>' +
           '</div>';
@@ -2697,6 +2749,33 @@
     return { layouts: layouts, loads: loads, design: design };
   }
 
+  // Phase H2 — the BBS context for a run. The storey heights are
+  // the heights the design itself used: the layout height with the
+  // AN.STANDARDS.storeyHeight fallback (computeDesign line 3128).
+  // A column length from any other height would not match the
+  // column that was designed.
+  function bbsContextFor(layouts, design) {
+    var AN = A2S.analysis;
+    var stdH = (AN && AN.STANDARDS && AN.STANDARDS.storeyHeight) || 3.0;
+    return {
+      storeyHeightMm: layouts.map(function (l) {
+        var h = (typeof l.height === 'number' && isFinite(l.height)) ? l.height : stdH;
+        return h * 1000;
+      }),
+      fcu: design.settings.fcu, fy: design.settings.fy, coverMm: design.coverMm
+    };
+  }
+  // Build the BBS for a fresh run (computeDesignFor). The BBS is
+  // computed live from the design on every render and every export,
+  // so a design change marks the whole-project and per-floor files
+  // stale together by construction — there is no stored copy to
+  // go stale. Returns null when js/bbs.js did not load.
+  function buildBBSForRun(run) {
+    if (!run || !A2S.bbs || !A2S.bbs.buildBBS) return null;
+    try { return A2S.bbs.buildBBS(run.design, bbsContextFor(run.layouts, run.design)); }
+    catch (e) { return null; }
+  }
+
   function parseBars(text) {
     var m = /^\s*(\d+)\s*[Yy]\s*(\d+)\s*$/.exec(String(text || ''));
     if (!m) return null;
@@ -2830,8 +2909,9 @@
 
   function beamCard(member, DS, AN, settings) {
     var d = member.design;
+    var methodLabel = (DS.METHOD_LABELS_SHORT && DS.METHOD_LABELS_SHORT[member.method]) || (member.method === 'coefficients' ? 'Table 3.5 coefficients (BS 8110 3.4.3)' : 'Substitute frame (BS 8110 3.2.1.2)');
     var html = '<article class="a2s-member' + (member.pass ? '' : ' a2s-member-fail') + '">' +
-      '<div class="a2s-member-head"><div><strong>' + esc(member.id) + '</strong> · ' + fmtNum(member.L, 2) + ' m · ' + esc(member.method === 'coefficients' ? 'Table 3.5 coefficients (BS 8110 3.4.3)' : 'Substitute frame (BS 8110 3.2.1.2)') +
+      '<div class="a2s-member-head"><div><strong>' + esc(member.id) + '</strong> · ' + fmtNum(member.L, 2) + ' m · ' + esc(methodLabel) +
       (member.override ? ' · <span class="a2s-muted">edited by ' + esc(member.override.by || 'engineer') + '</span>' : '') + '</div>' +
       '<div>' + verdictBadge(member) + ' <span class="a2s-muted">worst ratio ' + (d.worstRatio >= 99 ? '—' : fmtNum(d.worstRatio, 2)) + '</span></div></div>' +
       '<div class="a2s-member-body">' +
@@ -2862,8 +2942,9 @@
   function columnCard(member, DS, AN, settings) {
     var d = member.design;
     var ax = d.perAxis || {};
+    var methodLabel = (DS.METHOD_LABELS_SHORT && DS.METHOD_LABELS_SHORT[member.method]) || 'Substitute frame (BS 8110 3.2.1.2)';
     var html = '<article class="a2s-member' + (member.pass ? '' : ' a2s-member-fail') + '">' +
-      '<div class="a2s-member-head"><div><strong>' + esc(member.id) + '</strong> · ' + fmtNum(member.x, 2) + ' m, ' + fmtNum(member.y, 2) + ' m · N = ' + fmtNum(d.N, 1) + ' kN' +
+      '<div class="a2s-member-head"><div><strong>' + esc(member.id) + '</strong> · ' + fmtNum(member.x, 2) + ' m, ' + fmtNum(member.y, 2) + ' m · N = ' + fmtNum(d.N, 1) + ' kN · ' + esc(methodLabel) +
       (member.override ? ' · <span class="a2s-muted">edited by ' + esc(member.override.by || 'engineer') + '</span>' : '') + '</div>' +
       '<div>' + verdictBadge(member) + ' <span class="a2s-muted">worst ratio ' + (d.worstRatio >= 99 ? '—' : fmtNum(d.worstRatio, 2)) + '</span></div></div>' +
       '<div class="a2s-member-body">' +
@@ -3160,7 +3241,7 @@
       var html = '<div class="a2s-wrap">' + projectTabs(project, kind) +
         '<h1>' + esc(project.name) + ' — ' + title + '</h1>' +
         analysisStepper(project, title) +
-        '<p class="a2s-muted" style="font-size:13px">Phase B: ' + (isBeams ? 'every beam span designed to BS 8110 — Table 3.5 coefficients where the conditions hold, else the substitute frame (cl. 3.2.1.2).' : 'every column segment designed to BS 8110 — moments from the substitute frame, short/slender per axis, axial + moment by stress-block interaction.') + ' Design stress 0.95·fy = ' + (0.95 * (run && run.loads.settings.fy || 460)) + ' N/mm² (1997 edition).</p>' +
+        '<p class="a2s-muted" style="font-size:13px">Phase B: ' + (isBeams ? 'every beam span designed to BS 8110 — ' + (s.analysisMethod === 'solver' ? 'frame solver (matrix stiffness, Phase H1) — the solver is validated against hand calculations, but a live ProtaStructure cross-check is still owed.' : 'Table 3.5 coefficients where the conditions hold, else the substitute frame (cl. 3.2.1.2).') : 'every column segment designed to BS 8110 — moments from the ' + (s.analysisMethod === 'solver' ? 'frame solver (matrix stiffness, Phase H1) — the solver is validated against hand calculations, but a live ProtaStructure cross-check is still owed.' : 'substitute frame') + ', short/slender per axis, axial + moment by stress-block interaction.') + ' Design stress 0.95·fy = ' + (0.95 * (run && run.loads.settings.fy || 460)) + ' N/mm² (1997 edition).</p>' +
         (runError ? '<div class="a2s-error">Could not run the design: ' + esc(runError) + '</div>' : '');
 
       if (run) {
@@ -3172,6 +3253,7 @@
           '<div><dt>Columns</dt><dd>' + sum.columnsPass + ' of ' + sum.columns + ' pass</dd></div>' +
           '<div><dt>Slabs</dt><dd><a href="#/app/project/' + project.id + '/slabs">' + sum.slabsPass + ' of ' + sum.slabs + ' pass</a> · ' + sum.slabsGroundBearing + ' ground-bearing · ' + sum.slabsUndesigned + ' undesigned</dd></div>' +
           '<div><dt>Transfer beams</dt><dd>' + sum.transferPass + ' of ' + sum.transferBeams + ' pass · ' + sum.transferNoGeometry + ' no geometry · ' + sum.resolvedCount + ' resolved, ' + sum.unresolvedCount + ' unresolved</dd></div>' +
+          '<div><dt>Deep beams</dt><dd>' + (d.beams || []).filter(function (b) { return b.design && b.design.deepBeam; }).length + ' deep spans designed by CIRIA Guide 2 (BS 8110) — see the Beams page; nominal horizontal web steel is not scheduled, add it at detailing</dd></div>' +
           '<div><dt>Footings</dt><dd><a href="#/app/project/' + project.id + '/footings">' + (sum.footingsBlocked ? 'blocked — needs bearing pressure' : sum.footingsPass + ' of ' + sum.footings + ' pass') + '</a>' + (sum.footingsOverlap ? ' · ' + sum.footingsOverlap + ' overlap warning' + (sum.footingsOverlap > 1 ? 's' : '') : '') + '</dd></div>' +
           '<div><dt>Stairs</dt><dd><a href="#/app/project/' + project.id + '/stairs">' + (sum.stairsBlocked ? 'blocked — needs storey height' : sum.stairsPass + ' of ' + sum.stairs + ' pass') + '</a>' + (sum.stairsUndesigned ? ' · ' + sum.stairsUndesigned + ' undesigned' : '') + '</dd></div>' +
           '<div><dt>Roof</dt><dd><a href="#/app/project/' + project.id + '/roof">' + (sum.roofBlocked ? 'blocked — ' + (sum.roofType === 'slab' ? 'needs build-up' : 'needs pitch') : (sum.roofType === 'slab' ? sum.roofSlabsPass + ' of ' + sum.roofSlabs + ' roof slabs pass' : sum.roofPass + ' of ' + sum.roofMembers + ' truss members pass · ' + sum.roofTrussCount + ' trusses')) + '</a></dd></div>' +
@@ -3204,8 +3286,10 @@
 
         // ---- design settings ----
         html += '<div class="a2s-card"><h2 style="margin-top:0">Design settings</h2>' +
-          '<p class="a2s-muted" style="font-size:13px">Every setting is editable. The standard sits beside it; a deviation is flagged by name and always allowed.</p>' +
+          '<p class="a2s-muted" style="font-size:13px">Every setting is editable. The standard sits beside it; a deviation is flagged by name and always allowed. The analysis method is stored per project — switching it re-runs the design.</p>' +
           '<div class="a2s-edit-grid">' +
+          '<div><label>Analysis method</label><select data-dset="analysisMethod"><option value="coefficients"' + (s.analysisMethod === 'coefficients' ? ' selected' : '') + '>Table 3.5 coefficients (default)</option><option value="solver"' + (s.analysisMethod === 'solver' ? ' selected' : '') + '>Frame solver — matrix stiffness (Phase H1)</option></select><div class="a2s-std">Standard: coefficients (the shipped method until the solver is validated). The solver is validated against hand calculations; a live ProtaStructure cross-check is still owed — see the must-verify note below.</div></div>' +
+          '<div><label>Base fixity (frame solver only)</label><select data-dset="baseFixity"><option value="pinned"' + (s.baseFixity === 'pinned' ? ' selected' : '') + '>Pinned base (default)</option><option value="fixed"' + (s.baseFixity === 'fixed' ? ' selected' : '') + '>Fixed base</option></select><div class="a2s-std">Standard: pinned (pad footing on soil, BS 8110 §4.1). Only the frame solver uses this — the coefficients method is unaffected.</div></div>' +
           '<div><label>Maximum beam depth (mm)</label><input type="number" data-dset="maxBeamDepthMm" value="' + s.maxBeamDepthMm + '"><div class="a2s-std">Standard: 600 mm (site limit for Fix-it deepening)</div></div>' +
           '<div><label>Maximum column size (mm)</label><input type="number" data-dset="maxColSizeMm" value="' + s.maxColSizeMm + '"><div class="a2s-std">Standard: 300 mm square (site limit for Fix-it enlargement)</div></div>' +
           '<div><label>Maximum slab thickness (mm)</label><input type="number" data-dset="maxSlabThicknessMm" value="' + s.maxSlabThicknessMm + '"><div class="a2s-std">Standard: 250 mm (site limit for Fix-it thickening — one thickness for all slabs)</div></div>' +
@@ -3860,6 +3944,7 @@
               '<div><dt>Pad self-weight (service)</dt><dd>' + fmtNum(fs.totals.padSelfWeightService, 1) + ' kN — the pads add this to the service load they carry</dd></div>' +
               '<div><dt>Footing service total with pads</dt><dd>' + fmtNum(fs.totals.serviceWithPads, 1) + ' kN</dd></div>') +
           '<div><dt>Overlap warnings</dt><dd>' + fs.overlapCount + (fs.overlapCount ? ' — pads overlap or come within 100 mm; a combined footing (Phase H) may be needed' : '') + '</dd></div>' +
+          '<div><dt>Footings by type</dt><dd>' + (d.h3 ? d.h3.footingsByType.pad + ' pad · ' + d.h3.footingsByType.combined + ' combined · ' + d.h3.footingsByType.raft + ' raft · ' + d.h3.footingsByType.piles + ' pile caps' : '—') + '</dd></div>' +
           '<div><dt>Transfer-column proposal</dt><dd>' + tp.totalCount + ' points · ' + tp.acceptedCount + ' accepted · ' + tp.rejectedCount + ' rejected · ' + tp.proposedCount + ' awaiting decision · ' + fmtNum(tp.remainingService, 1) + ' kN service still unresolved</dd></div>' +
           '</dl>';
         if (sum.worstFootings && sum.worstFootings.length) {
@@ -3919,6 +4004,71 @@
           html += '<div class="a2s-card"><h2 style="margin-top:0">Transfer columns — proposed fix</h2><p>None — every transfer load already has a path to the footings.</p></div>';
         }
 
+        // ---- Phase H3 foundations: type choice + designed H3 footings ----
+        var h3 = d.h3 || null;
+        if (h3) {
+          var h3Replaced = {};
+          h3.combinedFootings.forEach(function (cf) { (cf.columns || []).forEach(function (c) { h3Replaced[c] = 'combined footing ' + cf.id; }); });
+          if (h3.rafts.length) fs.footings.forEach(function (f) { h3Replaced[f.id] = 'raft RF1'; });
+          h3.pileCaps.forEach(function (pc) { h3Replaced[pc.colId] = 'pile cap ' + pc.id; });
+          var overlapWith = {};
+          fs.overlapPairs.forEach(function (pr) { overlapWith[pr.a] = pr.b; overlapWith[pr.b] = pr.a; });
+          html += '<div class="a2s-card"><h2 style="margin-top:0">Foundations (Phase H3) — footing type per column</h2>' +
+            '<p class="a2s-muted" style="font-size:13px">Pad is the default. A combined footing is the answer where two pads overlap (not a fail of either pad); a raft replaces every pad; a pile cap needs the pile capacity entered below — the site never invents it. Changing a type re-runs the design.</p>' +
+            '<div class="a2s-edit-grid">' +
+            '<div><label>Pile capacity (kN) — required for pile caps</label><input type="number" step="any" data-dset="pileCapacityKN" value="' + (s.pileCapacityKN == null ? '' : s.pileCapacityKN) + '" inputmode="decimal"><div class="a2s-std">Standard: none — the piling engineer / load test / geotech report enters it. Leave blank to block pile-cap design.</div></div>' +
+            '<div><label>Pile diameter (mm)</label><select data-dset="pileDiaMm"><option value="300"' + (s.pileDiaMm === 300 ? ' selected' : '') + '>300 mm</option><option value="450"' + (s.pileDiaMm === 450 ? ' selected' : '') + '>450 mm</option><option value="600"' + (s.pileDiaMm === 600 ? ' selected' : '') + '>600 mm</option></select><div class="a2s-std">Standard: 450 mm. Spacing 3D, centre-to-edge 1D (BS 8110 cl. 3.11.4 practice).</div></div>' +
+            '<div><label>Pile capacity source</label><input type="text" data-dset="pileSource" value="' + esc(s.pileSource || '') + '" placeholder="e.g. Load test LT-2026-03"><div class="a2s-std">Recorded on every pile-cap card</div></div>' +
+            '<div><label>Raft edge margin (mm)</label><input type="number" data-dset="raftEdgeMm" value="' + s.raftEdgeMm + '"><div class="a2s-std">Standard: 500 mm beyond the outer columns</div></div>' +
+            '<div><label>Maximum combined-footing length (mm)</label><input type="number" data-dset="maxCombinedLengthMm" value="' + s.maxCombinedLengthMm + '"><div class="a2s-std">Standard: 8000 mm — longer is outside scope (ProtaStructure)</div></div>' +
+            '</div>';
+          // Per-column type choice.
+          html += '<h3>Footing type — ground-floor columns</h3><div class="a2s-edit-grid">';
+          fs.footings.forEach(function (f) {
+            var cur = (s.footingTypes && s.footingTypes[f.id]) || 'pad';
+            var rec = 'Pad (default)';
+            if (overlapWith[f.id]) rec = 'Combined recommended — this pad overlaps ' + overlapWith[f.id];
+            else if (!f.pass && f.failReasons && f.failReasons.some(function (r) { return r.indexOf('bearing') !== -1; })) rec = 'Piles or raft recommended — bearing fails on the pad';
+            html += '<div><label>Column ' + esc(f.id) + ' — ' + esc(rec) + '</label><select data-dset="footingType:' + esc(f.id) + '">' +
+              '<option value="pad"' + (cur === 'pad' ? ' selected' : '') + '>Pad</option>' +
+              '<option value="combined"' + (cur === 'combined' ? ' selected' : '') + '>Combined</option>' +
+              '<option value="raft"' + (cur === 'raft' ? ' selected' : '') + '>Raft (whole building)</option>' +
+              '<option value="piles"' + (cur === 'piles' ? ' selected' : '') + '>Piles (pile cap)</option></select></div>';
+          });
+          html += '</div>';
+          // Designed H3 footings.
+          function h3Card(title, rec, extra) {
+            var badge = rec.pass ? '<span class="a2s-verdict a2s-verdict-pass">✓ PASS</span>' : '<span class="a2s-verdict a2s-verdict-fail">✗ FAIL</span>';
+            var out = '<article class="a2s-member' + (rec.pass ? '' : ' a2s-member-fail') + '"><div class="a2s-member-head"><div><strong>' + esc(title) + '</strong></div><div>' + badge + ' <span class="a2s-muted">worst ratio ' + (rec.worstRatio >= 99 ? '—' : fmtNum(rec.worstRatio, 2)) + '</span></div></div><div class="a2s-member-body">';
+            if (rec.blocked) out += '<div class="a2s-error"><strong>Blocked.</strong> ' + esc(rec.blockedReason || '') + '</div>';
+            if (rec.outsideScope) out += '<div class="a2s-warn"><strong>Outside scope — design in ProtaStructure.</strong> ' + esc(rec.outsideScope) + '</div>';
+            if (extra) out += extra;
+            if (rec.failReasons && rec.failReasons.length) out += '<div class="a2s-warn"><strong>Problem:</strong> ' + rec.failReasons.map(esc).join('; ') + '</div>';
+            if (rec.checks && rec.checks.length) out += checksTable(rec.checks);
+            out += mustVerifyNotes((rec.mustVerify || []).map(function (mv) { return typeof mv === 'string' ? mv : mv.key; }), DS) + stepsDetails(rec.steps, AN) + '</div></article>';
+            return out;
+          }
+          h3.combinedFootings.forEach(function (cf) {
+            html += h3Card('Combined footing ' + cf.id + ' (columns ' + (cf.columns || []).join(' + ') + ')', cf,
+              cf.outsideScope ? '' : '<p class="a2s-formula">' + Math.round(cf.L * 1000) + ' × ' + Math.round(cf.B * 1000) + ' × ' + cf.h + ' mm · pad weight ' + fmtNum(cf.selfWeight, 1) + ' kN · bearing ' + fmtNum(cf.bearingMax, 1) + ' kN/m² vs allowable ' + cf.bearingAllowable + ' kN/m²' + (cf.assumed ? ' (ASSUMED)' : '') + ' · bottom ' + (cf.xFlex && cf.xFlex.bars ? cf.xFlex.bars.count + 'Y' + cf.xFlex.bars.dia : '—') + ' · top ' + (cf.topFlex && cf.topFlex.bars ? cf.topFlex.bars.count + 'Y' + cf.topFlex.bars.dia + ' over ' + cf.topLengthMm + ' mm' : '—') + ' · transverse ' + (cf.yFlex && cf.yFlex.bars ? cf.yFlex.bars.dia + ' mm @ ' + cf.yFlex.bars.spacingBand + ' mm' : '—') + '</p>');
+          });
+          h3.combinedNoPartner.forEach(function (np) {
+            html += '<div class="a2s-warn"><strong>Column ' + esc(np.colId) + ' is set to combined footing, but no other pad overlaps it.</strong> ' + esc(np.reason) + '</div>';
+          });
+          h3.rafts.forEach(function (rf) {
+            html += h3Card('Raft RF1', rf,
+              rf.outsideScope ? '' : '<p class="a2s-formula">' + Math.round(rf.L * 1000) + ' × ' + Math.round(rf.B * 1000) + ' × ' + rf.h + ' mm · self weight ' + fmtNum(rf.selfWeight, 1) + ' kN · bearing max ' + fmtNum(rf.bearingMax, 1) + ' kN/m², min ' + fmtNum(rf.bearingMin, 1) + ' kN/m² vs allowable ' + rf.bearingAllowable + ' kN/m²' + (rf.assumed ? ' (ASSUMED)' : '') + ' · rigid (conventional) strip method — the engineer must confirm the raft is rigid (see must-verify).</p>');
+          });
+          h3.pileCaps.forEach(function (pc) {
+            html += h3Card('Pile cap ' + pc.id + ' (column ' + pc.colId + ')', pc,
+              (pc.blocked || pc.outsideScope) ? '' : '<p class="a2s-formula">' + pc.nPiles + ' × ' + pc.pileDiaMm + ' mm piles · ' + Math.round(pc.L * 1000) + ' × ' + Math.round(pc.B * 1000) + ' × ' + pc.h + ' mm · cap weight ' + fmtNum(pc.selfWeight, 1) + ' kN · max pile reaction ' + fmtNum(pc.maxPileReactionSer, 1) + ' kN vs capacity ' + pc.pileCapacityKN + ' kN' + (pc.pileSource ? ' (' + esc(pc.pileSource) + ')' : '') + ' · tie steel x ' + (pc.xFlex && pc.xFlex.bars ? pc.xFlex.bars.count + 'Y' + pc.xFlex.bars.dia : '—') + ' · y ' + (pc.yFlex && pc.yFlex.bars ? pc.yFlex.bars.count + 'Y' + pc.yFlex.bars.dia : '—') + '</p>' + (pc.punchingNote ? '<p class="a2s-muted" style="font-size:13px">' + esc(pc.punchingNote) + '</p>' : ''));
+          });
+          if (!h3.combinedFootings.length && !h3.rafts.length && !h3.pileCaps.length && !h3.combinedNoPartner.length) {
+            html += '<p>No combined footings, rafts or pile caps on this project — every column is on a pad. Choose a type above to design one.</p>';
+          }
+          html += '</div>';
+        }
+
         // ---- footing cards, worst first ----
         if (fs.blocked) {
           html += '<div class="a2s-card"><h2 style="margin-top:0">Footings</h2><div class="a2s-error">Needs bearing pressure — enter the allowable bearing pressure above. The loads still run; the footing design is blocked, not guessed.</div></div>';
@@ -3926,7 +4076,13 @@
           var sorted = fs.footings.slice().sort(function (a, b) { return (b.worstRatio || 0) - (a.worstRatio || 0); });
           html += '<div class="a2s-card"><h2 style="margin-top:0">Pad footings (' + fs.count + ')</h2>';
           if (!sorted.length) html += '<p>No ground-floor columns.</p>';
-          sorted.forEach(function (f) { html += footingCard(f, DS, AN, s); });
+          sorted.forEach(function (f) {
+            if (h3 && h3Replaced[f.id]) {
+              html += '<div class="a2s-warn"><strong>Footing ' + esc(f.id) + ' is replaced by the ' + esc(h3Replaced[f.id]) + ' above</strong> — the pad is not built and its steel is not scheduled. The pad design is still shown in the report totals for reference.</div>';
+              return;
+            }
+            html += footingCard(f, DS, AN, s);
+          });
           html += '</div>';
         }
 
@@ -4172,6 +4328,13 @@
     function render() {
       try { run = computeDesignFor(project); runError = ''; } catch (e) { run = null; runError = e.message; }
       var s = designSettingsFor(project);
+      // ONE project height (31 Dec 2026): the input below is pre-filled
+      // from the Loads-page height; the stored Stairs-page value stays
+      // null unless the engineer types a different height (an explicit
+      // override, flagged by the reconciliation warning).
+      var projHmm = null;
+      try { var lsH = loadsSettings(project); if (lsH && typeof lsH.storeyHeightM === 'number' && isFinite(lsH.storeyHeightM)) projHmm = lsH.storeyHeightM * 1000; } catch (e) { projHmm = null; }
+      var stairsHeightShown = (s.storeyHeightMm != null ? s.storeyHeightMm : projHmm);
       var html = '<div class="a2s-wrap">' + projectTabs(project, 'stairs') +
         '<h1>' + esc(project.name) + ' — Stairs</h1>' +
         analysisStepper(project, 'Stairs') +
@@ -4223,9 +4386,9 @@
           (sr.blocked
             ? '<div class="a2s-error"><strong>Stair design is blocked.</strong> ' + esc(sr.blockedReason) + '</div>'
             : '<p>Storey height <strong>' + sr.storeyHeightMm + ' mm</strong> — entered by the engineer.</p>') +
-          '<p class="a2s-muted" style="font-size:13px">The site never invents a storey height — not even a "typical 3.0 m". The drawing is 2D plans, so the floor-to-floor height cannot be read from it. Enter it here; every riser, going check and load below is derived from it. If the drawn geometry and the entered height cannot be reconciled (riser outside 150–175 mm, or 2R+T outside 550–600 mm), the card says so plainly with the numbers — the drawing is never silently adjusted.</p>' +
+          '<p class="a2s-muted" style="font-size:13px">The site never invents a storey height — not even a "typical 3.0 m". The drawing is 2D plans, so the floor-to-floor height cannot be read from it. It is pre-filled from the project height on the Loads page; every riser, going check and load below is derived from it. If the drawn geometry and the entered height cannot be reconciled (riser outside 150–175 mm, or 2R+T outside 550–600 mm), the card says so plainly with the numbers — the drawing is never silently adjusted.</p>' +
           '<div class="a2s-edit-grid">' +
-          '<div><label>Storey height — floor to floor (mm)</label><input type="number" data-dset="storeyHeightMm" value="' + (s.storeyHeightMm == null ? '' : s.storeyHeightMm) + '" inputmode="numeric"><div class="a2s-std">Standard: none — the engineer enters it. Leave blank to block the stair design.</div></div>' +
+          '<div><label>Storey height — floor to floor (mm)</label><input type="number" data-dset="storeyHeightMm" value="' + (stairsHeightShown == null ? '' : stairsHeightShown) + '" inputmode="numeric"><div class="a2s-std">Pre-filled from the project height on the Loads page' + (projHmm != null ? ' (' + projHmm + ' mm)' : '') + '. Change it here only if the stairs rise a different height — the report flags the difference. Blank uses the project height; stairs block only when no height is entered anywhere.</div></div>' +
           '<div><label>Maximum stair waist (mm)</label><input type="number" data-dset="maxStairWaistMm" value="' + s.maxStairWaistMm + '"><div class="a2s-std">Standard: 400 mm (site limit for Fix-it thickening — one waist for all stairs)</div></div>' +
           '<div><label>Engineer name (recorded on every change)</label><input type="text" data-dset="engineerName" value="' + esc(s.engineerName || '') + '" placeholder="e.g. B. K. Ayomide"><div class="a2s-std">Required before any Fix-it or edit</div></div>' +
           '</div>' +
@@ -4694,12 +4857,359 @@
     render();
   }
 
+  /* ---------- Lateral (Phase H3) ---------- */
+  // Shear walls + wind/lateral analysis + the seismic note.
+  // Walls are ENGINEER-designated: the engineer ticks the walls on
+  // the plan that act as shear walls — ordinary walls are never
+  // treated as shear walls. Wind uses the project's entered wind
+  // speed (Phase A) and the site factor Sb entered here; neither is
+  // ever invented, so a missing value blocks the check with the
+  // reason, it does not guess.
+  function lateralRoute(rootEl, ctx) {
+    injectStyle();
+    var AN = A2S.analysis, DS = A2S.design;
+    var project = loadProjectOrError(rootEl, ctx, 'lateral');
+    if (!project) return;
+    if (!AN || !DS) {
+      rootEl.innerHTML = '<div class="a2s-wrap"><div class="a2s-error">Lateral analysis is unavailable — js/analysis.js or js/design.js did not load.</div>' +
+        '<p><a class="a2s-btn" href="#/app">← Back to My projects</a></p></div>';
+      return;
+    }
+    var run = null, runError = '';
+
+    function getShearWalls() {
+      return (project.analysis && project.analysis.shearWalls) || [];
+    }
+    function saveShearWalls(walls) {
+      project.analysis = project.analysis || {};
+      project.analysis.shearWalls = walls;
+      saveProject(project);
+    }
+    function wallId(fi, wi) { return 'WALL-' + fi + '-' + wi; }
+    function findWall(fi, wi) {
+      var found = null;
+      getShearWalls().forEach(function (w) { if (w.floorIndex === fi && w.wallIndex === wi) found = w; });
+      return found;
+    }
+
+    function onDesignSettingChange(ev) {
+      var el = ev.target;
+      var key = el.getAttribute('data-dset');
+      if (!key) return;
+      var st = designSettingsFor(project);
+      var val;
+      if (el.type === 'checkbox') val = el.checked;
+      else if (el.type === 'number') val = el.value === '' ? null : parseFloat(el.value);
+      else val = el.value;
+      st[key] = val;
+      saveDesignSettings(project, st);
+      render();
+    }
+
+    function onWallToggle(ev) {
+      var el = ev.currentTarget;
+      var parts = el.getAttribute('data-wall').split(':');
+      var fi = parseInt(parts[0], 10), wi = parseInt(parts[1], 10);
+      var walls = getShearWalls();
+      var existing = findWall(fi, wi);
+      if (el.checked && !existing) {
+        var src = (project.storeys[fi] && project.storeys[fi].walls && project.storeys[fi].walls[wi]) || null;
+        if (!src) { toast(ctx, 'That wall is no longer on the plan.'); return; }
+        walls.push({ id: wallId(fi, wi), floorIndex: fi, wallIndex: wi, x1: src.x1, y1: src.y1, x2: src.x2, y2: src.y2, thicknessMm: 225, axialKN: 0 });
+        saveShearWalls(walls);
+        toast(ctx, wallId(fi, wi) + ' designated as a shear wall — lateral design re-run.');
+      } else if (!el.checked && existing) {
+        saveShearWalls(walls.filter(function (w) { return !(w.floorIndex === fi && w.wallIndex === wi); }));
+        toast(ctx, wallId(fi, wi) + ' is no longer a shear wall.');
+      }
+      render();
+    }
+
+    function onWallInput(ev) {
+      var el = ev.target;
+      var parts = el.getAttribute('data-wall-field').split(':');
+      var fi = parseInt(parts[0], 10), wi = parseInt(parts[1], 10), field = parts[2];
+      var walls = getShearWalls();
+      var w = null;
+      walls.forEach(function (ww) { if (ww.floorIndex === fi && ww.wallIndex === wi) w = ww; });
+      if (!w) return;
+      var v = el.value === '' ? null : parseFloat(el.value);
+      if (field === 'thicknessMm') w.thicknessMm = (v != null && !isNaN(v)) ? Math.max(100, Math.round(v)) : 225;
+      if (field === 'axialKN') w.axialKN = (v != null && !isNaN(v)) ? v : 0;
+      saveShearWalls(walls);
+      render();
+    }
+
+    function render() {
+      try { run = computeDesignFor(project); runError = ''; } catch (e) { run = null; runError = e.message; }
+      var st = designSettingsFor(project);
+      var html = '<div class="a2s-wrap">' + projectTabs(project, 'lateral') +
+        '<h1>' + esc(project.name) + ' — Lateral (wind + shear walls)</h1>' +
+        analysisStepper(project, 'Lateral') +
+        '<p class="a2s-muted" style="font-size:13px">Phase H3: wind loads to BS 6399-2 (basic wind speed from the Loads page, site factor Sb entered below), distributed to the shear walls you designate by stiffness; whole-building overturning; storey shear per floor. Where no shear walls are designated the check says so plainly — the frame-only demand is shown, but the frame\u2019s lateral resistance is NOT checked here. Seismic is a note, not a design.</p>' +
+        (runError ? '<div class="a2s-error">Could not run the design: ' + esc(runError) + '</div>' : '');
+
+      if (run) {
+        var d = run.design, h3 = d.h3 || {}, lat = h3.lateral || {};
+        if (!d.h3) {
+          html += '<div class="a2s-card"><div class="a2s-error">Lateral analysis is unavailable — js/lateral.js did not load. The gravity design above still ran; only the Phase H3 lateral checks are missing.</div></div>';
+        }
+        var wind = run.loads.settings.wind || {};
+
+        // ---- wind inputs ----
+        html += '<div class="a2s-card"><h2 style="margin-top:0">Wind inputs — required</h2>' +
+          '<p>Basic wind speed <strong>' + (wind.speedMs != null ? wind.speedMs + ' m/s' : 'NOT ENTERED') + '</strong>' + (wind.source ? ' — source: ' + esc(wind.source) : '') + ' (set on the <a href="#/app/project/' + project.id + '/loads">Loads page</a>). The site never invents a wind speed.</p>' +
+          '<div class="a2s-edit-grid">' +
+          '<div><label>Site wind factor Sb — required</label><input type="number" step="any" data-dset="windSb" value="' + (st.windSb == null ? '' : st.windSb) + '" inputmode="decimal"><div class="a2s-std">Standard: none — BS 6399-2 Table 4 (site altitude and distance from the sea). Leave blank to block the lateral check.</div></div>' +
+          '<div><label>Site altitude above sea level (m)</label><input type="number" data-dset="windAltitudeM" value="' + (st.windAltitudeM || 0) + '"><div class="a2s-std">Standard: 0 m. Sa = 1 + 0.001·ΔS.</div></div>' +
+          '<div><label>Pressure coefficient, windward Cpe</label><input type="number" step="any" data-dset="windCpeW" value="' + st.windCpeW + '"><div class="a2s-std">Standard: +0.7 (simplified — see must-verify windCpTable5).</div></div>' +
+          '<div><label>Pressure coefficient, leeward Cpe</label><input type="number" step="any" data-dset="windCpeL" value="' + st.windCpeL + '"><div class="a2s-std">Standard: −0.3 (simplified — see must-verify windCpTable5).</div></div>' +
+          '</div>' +
+          '<p class="a2s-muted" style="font-size:13px">Sd = Ss = Sp = 1.0 (no direction, season or probability factor applied). Ca = 1.0. Net pressure = 0.85·qs·(CpeW − CpeL)·Ca·(1 + Cr), BS 6399-2 Eq. 7.</p>' +
+          '</div>';
+
+        // ---- shear-wall designation ----
+        html += '<div class="a2s-card"><h2 style="margin-top:0">Shear walls — engineer-designated</h2>' +
+          '<p class="a2s-muted" style="font-size:13px">Tick the walls that act as shear walls. Only ticked walls are designed and take lateral load — ordinary walls are never treated as shear walls. A wall must be longer than 4 × its thickness (BS 8110 cl. 1.2.4). Walls run the full building height: designate them on the ground floor; the same wall is used at every floor.</p>';
+        var designated = getShearWalls();
+        if (!designated.length) html += '<p>No shear walls designated — the lateral check below is frame-only.</p>';
+        (project.storeys || []).forEach(function (floor, fi) {
+          var walls = floor.walls || [];
+          if (!walls.length) return;
+          html += '<h3>' + esc(floor.name || floorName(fi)) + ' — ' + walls.length + ' walls</h3>';
+          walls.forEach(function (w, wi) {
+            var lenM = Math.hypot(w.x2 - w.x1, w.y2 - w.y1);
+            var des = findWall(fi, wi);
+            var along = Math.abs(w.y2 - w.y1) < 0.01 ? 'along x' : 'along y';
+            html += '<div class="a2s-check-row"><label class="a2s-check-row"><input type="checkbox" data-wall="' + fi + ':' + wi + '"' + (des ? ' checked' : '') + '><span>Wall ' + wallId(fi, wi) + ' · ' + fmtNum(lenM, 2) + ' m long, ' + along + ', from (' + fmtNum(w.x1, 2) + ', ' + fmtNum(w.y1, 2) + ') to (' + fmtNum(w.x2, 2) + ', ' + fmtNum(w.y2, 2) + ')</span></label></div>';
+            if (des) {
+              html += '<div class="a2s-edit-grid"><div><label>Thickness (mm)</label><input type="number" data-wall-field="' + fi + ':' + wi + ':thicknessMm" value="' + (des.thicknessMm || 225) + '"><div class="a2s-std">Standard: 225 mm</div></div>' +
+                '<div><label>Axial load on the wall (kN, optional)</label><input type="number" step="any" data-wall-field="' + fi + ':' + wi + ':axialKN" value="' + (des.axialKN || 0) + '"><div class="a2s-std">Service axial load, if known — walls are not in the Phase A takedown, so this is entered, not computed. Leave 0 if unknown.</div></div></div>';
+            }
+          });
+        });
+        html += '</div>';
+
+        // ---- lateral results ----
+        html += '<div class="a2s-card"><h2 style="margin-top:0">Lateral results</h2>';
+        if (lat.blocked) {
+          html += '<div class="a2s-error"><strong>Lateral check blocked.</strong> ' + esc(lat.blockedReason || '') + '</div>';
+        } else {
+          html += '<p>Vs = ' + lat.Vs + ' m/s · Ve = ' + lat.Ve + ' m/s · qs = ' + lat.qs + ' kN/m² · net pressure = ' + lat.pNet + ' kN/m² · Cr = ' + lat.Cr + '.</p>';
+          ['x', 'y'].forEach(function (dir) {
+            var dd = lat.directions[dir];
+            html += '<h3>Wind in the ' + dir + ' direction</h3>' +
+              '<dl class="a2s-kv">' +
+              '<div><dt>Base shear</dt><dd>' + dd.baseShearKN + ' kN</dd></div>' +
+              '<div><dt>Overturning moment</dt><dd>' + dd.overturningKNm + ' kNm</dd></div>' +
+              '<div><dt>Resisting moment (W·B/2)</dt><dd>' + dd.resistingKNm + ' kNm</dd></div>' +
+              '<div><dt>Overturning ratio</dt><dd>' + dd.ratio + ' — ' + (dd.pass ? '✓ PASS (≤ 1.0)' : '✗ FAIL (> 1.0 — the building would overturn)') + '</dd></div>' +
+              '</dl>' +
+              '<div class="a2s-table-wrap"><table class="a2s-checks"><thead><tr><th>Floor</th><th>Height (m)</th><th>Tributary (m)</th><th>Wind force (kN)</th><th>Storey shear (kN)</th></tr></thead><tbody>' +
+              dd.forces.map(function (f, i) {
+                return '<tr><td>' + esc((project.storeys[f.floorIndex] || {}).name || floorName(f.floorIndex)) + '</td><td>' + f.z + '</td><td>' + f.tributaryM + '</td><td>' + f.forceKN + '</td><td>' + dd.storeyShears[i].shearKN + '</td></tr>';
+              }).join('') + '</tbody></table></div>';
+            if (dd.walls.length) {
+              html += '<p>Shear taken by the walls (shares by stiffness, I = t·L³/12):</p><div class="a2s-table-wrap"><table class="a2s-checks"><thead><tr><th>Wall</th><th>Share</th><th>Shear V (kN)</th><th>Moment M (kNm)</th></tr></thead><tbody>' +
+                dd.walls.map(function (w) { return '<tr><td>' + esc(w.wallId) + '</td><td>' + w.share + '</td><td>' + w.V + '</td><td>' + w.M + '</td></tr>'; }).join('') + '</tbody></table></div>';
+            }
+          });
+          html += '<p class="a2s-muted" style="font-size:13px">' + esc(lat.frameNote || '') + '</p>';
+        }
+        html += '</div>';
+
+        // ---- shear-wall cards ----
+        if ((h3.shearWalls || []).length) {
+          html += '<div class="a2s-card"><h2 style="margin-top:0">Shear walls (' + h3.shearWalls.length + ')</h2>';
+          h3.shearWalls.forEach(function (w) {
+            var badge = w.pass ? '<span class="a2s-verdict a2s-verdict-pass">✓ PASS</span>' : '<span class="a2s-verdict a2s-verdict-fail">✗ FAIL</span>';
+            html += '<article class="a2s-member' + (w.pass ? '' : ' a2s-member-fail') + '"><div class="a2s-member-head"><div><strong>Shear wall ' + esc(w.id) + '</strong> · ' + w.lengthMm + ' mm long × ' + w.thicknessMm + ' mm thick</div><div>' + badge + ' <span class="a2s-muted">worst ratio ' + (w.worstRatio >= 99 ? '—' : fmtNum(w.worstRatio, 2)) + '</span></div></div><div class="a2s-member-body">';
+            if (w.blocked) html += '<div class="a2s-error"><strong>Blocked.</strong> ' + esc(w.blockedReason || '') + '</div>';
+            if (w.outsideScope) html += '<div class="a2s-warn"><strong>Outside scope — design in ProtaStructure.</strong> ' + esc(w.outsideScope) + '</div>';
+            if (!w.blocked && !w.outsideScope) {
+              html += '<p class="a2s-formula">V = ' + w.V + ' kN · M = ' + w.M + ' kNm · N = ' + w.N + ' kN · end-zone steel ' + (w.endBars ? w.endBars.count + 'Y' + w.endBars.dia + ' each end (' + w.endZoneMm + ' mm zones)' : '—') + ' · distributed vertical ' + (w.distBars ? w.distBars.count + 'Y' + w.distBars.dia + ' @ ' + w.distBars.spacingMm + ' mm' : '—') + ' · horizontal ' + (w.horizBars ? w.horizBars.dia + ' mm @ ' + w.horizBars.spacingMm + ' mm' : '—') + '</p>';
+              if (w.outOfPlaneNote) html += '<p class="a2s-muted" style="font-size:13px">' + esc(w.outOfPlaneNote) + '</p>';
+            }
+            if (w.failReasons && w.failReasons.length) html += '<div class="a2s-warn"><strong>Problem:</strong> ' + w.failReasons.map(esc).join('; ') + '</div>';
+            if (w.checks && w.checks.length) html += checksTable(w.checks);
+            html += mustVerifyNotes((w.mustVerify || []).map(function (mv) { return typeof mv === 'string' ? mv : mv.key; }), DS) + stepsDetails(w.steps, AN) + '</div></article>';
+          });
+          html += '</div>';
+        }
+
+        // ---- seismic note ----
+        var sn = h3.seismic || {};
+        html += '<div class="a2s-card"><h2 style="margin-top:0">' + esc(sn.title || 'Seismic — note only') + '</h2>' +
+          (sn.lines || []).map(function (l) { return '<p>' + esc(l) + '</p>'; }).join('') +
+          ((sn.sources || []).length ? '<p class="a2s-muted" style="font-size:13px">Sources: ' + sn.sources.map(esc).join(' ') + '</p>' : '') +
+          mustVerifyNotes((sn.mustVerify || []).map(function (mv) { return typeof mv === 'string' ? mv : mv.key; }), DS) +
+          '</div>';
+
+        // ---- H3 must-verify ----
+        if ((h3.mustVerify || []).length) {
+          html += '<div class="a2s-card"><h2 style="margin-top:0">Must-verify (Phase H3)</h2>' +
+            h3.mustVerify.map(function (mv) { return '<div class="a2s-mustverify"><strong>' + esc(mv.key) + ':</strong> ' + esc(mv.note) + '</div>'; }).join('') + '</div>';
+        }
+      }
+
+      html += '<p><a class="a2s-btn a2s-btn-primary" href="#/app/project/' + project.id + '/footings">← Back to Footings</a> <a class="a2s-btn" href="#/app/project/' + project.id + '/report">Report →</a></p></div>';
+      rootEl.innerHTML = html;
+
+      rootEl.querySelectorAll('[data-dset]').forEach(function (el) {
+        el.addEventListener('change', onDesignSettingChange);
+      });
+      rootEl.querySelectorAll('[data-wall]').forEach(function (el) {
+        el.addEventListener('change', onWallToggle);
+      });
+      rootEl.querySelectorAll('[data-wall-field]').forEach(function (el) {
+        el.addEventListener('change', onWallInput);
+      });
+    }
+
+    render();
+  }
+
+  A2S.routes['app/project/:id/lateral'] = function (rootEl, ctx) { lateralRoute(rootEl, ctx); };
   A2S.routes['app/project/:id/beams'] = function (rootEl, ctx) { designRoute(rootEl, ctx, 'beams'); };
   A2S.routes['app/project/:id/columns'] = function (rootEl, ctx) { designRoute(rootEl, ctx, 'columns'); };
   A2S.routes['app/project/:id/slabs'] = function (rootEl, ctx) { slabRoute(rootEl, ctx); };
   A2S.routes['app/project/:id/footings'] = function (rootEl, ctx) { footingRoute(rootEl, ctx); };
   A2S.routes['app/project/:id/stairs'] = function (rootEl, ctx) { stairRoute(rootEl, ctx); };
   A2S.routes['app/project/:id/roof'] = function (rootEl, ctx) { roofRoute(rootEl, ctx); };
+
+  /* ---------- Detailing (Phase H2): BBS + detail sheets ---------- */
+  A2S.routes['app/project/:id/detailing'] = function (rootEl, ctx) {
+    injectStyle();
+    var project = loadProjectOrError(rootEl, ctx, 'detailing');
+    if (!project) return;
+    var state = { floor: null, type: 'all' }; // floor null = whole project
+    var run = null, runError = '', bbs = null, details = [];
+
+    var TYPE_LABELS = { all: 'All members', beam: 'Beams', column: 'Columns', slab: 'Slabs', footing: 'Footings', stair: 'Stairs' };
+    function typeOf(m) {
+      if (m.kind === 'transfer-beam') return 'beam';
+      if (m.kind === 'roof-slab') return 'slab';
+      return m.kind;
+    }
+    function memberWeight(m) {
+      var w = 0;
+      m.lines.forEach(function (l) { if (l.weightKg != null) w += l.weightKg; });
+      return Math.round(w * 100) / 100;
+    }
+    function lineCard(l) {
+      var status = (l.failed ? '✗ FAILED' : '✓ PASS') + (l.toConfirm ? ' · TO CONFIRM' : '');
+      return '<div class="a2s-bbs-line"><strong>' + esc(l.mark) + '</strong> · ' + esc(l.sizeLabel) + ' · shape ' + esc(l.shape) +
+        ' (' + esc(l.shapeName) + ') · ' +
+        (l.lengthMm == null ? '<strong>length to confirm</strong>' : esc(String(l.lengthMm)) + ' mm') + ' × ' + l.count + ' · ' +
+        (l.weightKg == null ? 'weight not known' : l.weightKg + ' kg') + ' · ' + esc(status) +
+        (l.note ? '<br><span class="a2s-muted">' + esc(l.note) + '</span>' : '') + '</div>';
+    }
+    function floorTabs() {
+      var tabs = '<button type="button" class="a2s-tab" role="tab" aria-selected="' + (state.floor == null) + '" data-detail-floor="whole"' + (state.floor == null ? ' aria-current="page"' : '') + '>Whole project</button>';
+      tabs += project.storeys.map(function (f, i) {
+        return '<button type="button" class="a2s-tab" role="tab" aria-selected="' + (state.floor === i) + '" data-detail-floor="' + i + '"' + (state.floor === i ? ' aria-current="page"' : '') + '>' + esc(f.name || floorName(i)) + '</button>';
+      }).join('');
+      return '<div class="a2s-tabs a2s-storey-tabs" role="tablist" aria-label="Floors">' + tabs + '</div>';
+    }
+    function typeTabs(counts) {
+      return '<div class="a2s-tabs" role="tablist" aria-label="Member types">' + Object.keys(TYPE_LABELS).map(function (t) {
+        return '<button type="button" class="a2s-tab" role="tab" aria-selected="' + (state.type === t) + '" data-detail-type="' + t + '"' + (state.type === t ? ' aria-current="page"' : '') + '>' + esc(TYPE_LABELS[t]) + ' (' + (counts[t] || 0) + ')</button>';
+      }).join('') + '</div>';
+    }
+
+    function render() {
+      try { run = computeDesignFor(project); runError = ''; } catch (e) { run = null; runError = e.message; }
+      bbs = run ? buildBBSForRun(run) : null;
+      details = (bbs && A2S.detailing && A2S.detailing.buildDetails) ? A2S.detailing.buildDetails(bbs, run.design) : [];
+      var detailByKey = {};
+      details.forEach(function (d) { detailByKey[d.kind + '|' + d.id + '|' + d.floorIndex] = d; });
+
+      var html = '<div class="a2s-wrap">' + projectTabs(project, 'detailing') +
+        '<h1>' + esc(project.name) + ' — Detailing</h1>' + analysisStepper(project, 'Detailing') +
+        warningsBanner(normPrefs(project.prefs)) +
+        '<p class="a2s-muted" style="font-size:13px">Phase H2: the bar bending schedule (BBS) and the RC detail sheets — beam elevations, column elevations + sections, slab plans. Bar marks are unique per floor and member and are the same marks used in the report and in the CSV export. A member whose design FAILED is shown as FAILED with the reason — never drawn as if it passed. Lap lengths: BS 8110 Table 3.27. The BBS is computed live from the design on every render, so it can never go stale.</p>' +
+        (runError ? '<div class="a2s-error">Could not run the design: ' + esc(runError) + '</div>' : '') +
+        (!bbs ? '<div class="a2s-error">The BBS could not be built — js/bbs.js did not load.</div>' : '');
+
+      if (bbs) {
+        var scoped = bbs;
+        if (state.floor != null && A2S.bbs.bbsForFloor) scoped = A2S.bbs.bbsForFloor(bbs, state.floor);
+        var counts = { all: scoped.members.length };
+        scoped.members.forEach(function (m) { var t = typeOf(m); counts[t] = (counts[t] || 0) + 1; });
+        // ---- totals ----
+        html += '<div class="a2s-card"><h2 style="margin-top:0">Bar bending schedule — ' + (state.floor == null ? 'whole project' : esc(project.storeys[state.floor].name || floorName(state.floor))) + '</h2>' +
+          '<dl class="a2s-kv">' +
+          '<div><dt>Total steel</dt><dd>' + scoped.totalWeightKg + ' kg</dd></div>' +
+          '<div><dt>Bar lines</dt><dd>' + scoped.lines.length + '</dd></div>' +
+          '<div><dt>Bars</dt><dd>' + scoped.totalBars + '</dd></div>' +
+          '<div><dt>Members</dt><dd>' + scoped.members.length + '</dd></div>' +
+          '<div><dt>In FAILED members</dt><dd>' + scoped.failedWeightKg + ' kg</dd></div>' +
+          '<div><dt>Length to confirm</dt><dd>' + scoped.toConfirmCount + ' lines (' + scoped.toConfirmBars + ' bars)</dd></div>' +
+          '</dl>' +
+          '<table class="a2s-table"><thead><tr><th>Bar size</th><th>Bars</th><th>Total length</th><th>Weight</th></tr></thead><tbody>' +
+          scoped.totalsBySize.map(function (t) {
+            return '<tr><td>' + esc(t.label) + '</td><td>' + t.barCount + '</td><td>' + t.totalLengthM + ' m</td><td>' + t.totalWeightKg + ' kg</td></tr>';
+          }).join('') +
+          '</tbody></table>' +
+          '<p style="margin:8px 0 0"><a class="a2s-btn" href="#/app/project/' + project.id + '/export">Download the BBS as CSV (whole project or one floor) →</a></p></div>';
+        // ---- notes ----
+        html += '<div class="a2s-card"><h2 style="margin-top:0">Notes — read before cutting steel</h2><ul>' +
+          scoped.notes.map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') +
+          '</ul></div>';
+        // ---- filters + print ----
+        html += floorTabs() + typeTabs(counts) +
+          '<div class="a2s-fix-row"><button type="button" class="a2s-btn" data-detail-expand="1">Expand all</button>' +
+          '<button type="button" class="a2s-btn" data-detail-expand="0">Collapse all</button>' +
+          '<button type="button" class="a2s-btn a2s-btn-primary" data-print="1">Print / Save as PDF</button></div>' +
+          '<p class="a2s-muted" style="font-size:13px">Printing: expand the sheets you want in the printout first — a closed sheet does not print — then Print → “Save as PDF” in your browser’s print dialog. No HTML file is ever served with a .pdf name.</p>';
+        // ---- members ----
+        var shown = scoped.members.filter(function (m) { return state.type === 'all' || typeOf(m) === state.type; });
+        if (!shown.length) html += '<div class="a2s-card"><p style="margin:0">No members of this type' + (state.floor == null ? '' : ' on this floor') + '.</p></div>';
+        shown.forEach(function (m) {
+          var sheet = detailByKey[m.kind + '|' + m.id + '|' + m.floorIndex] || null;
+          var verdict = m.pass ? '✓ PASS' : '✗ FAILED';
+          var summary = '<span>' + esc(m.title) + ' — ' + esc(verdict) + (m.pass ? '' : ' — ' + esc((m.failReasons[0] || ''))) + ' · ' + m.lines.length + ' bar line(s)' + (m.lines.length ? ' · ' + memberWeight(m) + ' kg' : '') + '</span>';
+          html += '<details class="a2s-details"><summary>' + summary + '</summary>';
+          if (m.noSteelReason) html += '<p class="a2s-muted">' + esc(m.noSteelReason) + '</p>';
+          m.lines.forEach(function (l) { html += lineCard(l); });
+          if (sheet) {
+            html += '<h3 style="margin:16px 0 8px">Detail sheet</h3><div class="a2s-detail-svg">' + sheet.svg + '</div>';
+            sheet.notes.forEach(function (n) { html += '<p class="a2s-muted" style="font-size:13px">' + esc(n) + '</p>'; });
+          } else if (m.lines.length && (m.kind === 'footing' || m.kind === 'stair')) {
+            html += '<p class="a2s-muted" style="font-size:13px">No drawn detail sheet for ' + esc(m.kind) + 's in Phase H2 — the bars above are the schedule; the detail is drawn on the general arrangement.</p>';
+          }
+          html += '</details>';
+        });
+        html += '<p><a class="a2s-btn" href="#/app/project/' + project.id + '/roof">← Back to Roof</a> <a class="a2s-btn a2s-btn-primary" href="#/app/project/' + project.id + '/report">Continue to Report →</a></p>';
+      }
+      html += '</div>';
+      rootEl.innerHTML = html;
+
+      rootEl.querySelectorAll('[data-detail-floor]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          var v = b.getAttribute('data-detail-floor');
+          state.floor = v === 'whole' ? null : parseInt(v, 10);
+          render();
+        });
+      });
+      rootEl.querySelectorAll('[data-detail-type]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          state.type = b.getAttribute('data-detail-type');
+          render();
+        });
+      });
+      rootEl.querySelectorAll('[data-detail-expand]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          var open = b.getAttribute('data-detail-expand') === '1';
+          rootEl.querySelectorAll('details.a2s-details').forEach(function (d) { d.open = open; });
+        });
+      });
+      rootEl.querySelectorAll('[data-print]').forEach(function (b) {
+        b.addEventListener('click', function () { window.print(); });
+      });
+    }
+    render();
+  };
 
   /* ---------- Export ---------- */
   A2S.routes['app/project/:id/export'] = function (rootEl, ctx) {
@@ -4755,6 +5265,13 @@
       '<p>The traced design: every number with value + source + formula + clause + inputs, per-phase pass/fail, worst members, loads + footing totals, assumptions, must-verify list, unresolved items.</p>' +
       '<p class="a2s-muted">Files: ' + esc(base) + '-whole-report.json' + (multiFloor ? ' · ' + esc(base) + '-ground-floor-report.json …' : '') + '</p>' +
       '<div class="a2s-fix-row"><button type="button" class="a2s-btn a2s-btn-primary" data-export="report-json" data-floor="whole">Download JSON — whole project</button></div>' + floorButtons('report-json') + '</article>' +
+      '<article class="a2s-card"><h2 style="margin-top:0">Bar bending schedule (CSV)</h2>' +
+      '<p>The bar bending schedule (Phase H2): bar mark, member, shape (BS 8666), size, length, count and weight per bar, plus totals by bar size. Bar marks are the same marks used on the detail sheets and in the report. ' + (run ? 'Lap lengths: BS 8110 Table 3.27. Lines marked “length to confirm” carry no invented length.' : 'The design must run first — open the Report page and check the design error.') + '</p>' +
+      '<p class="a2s-muted">Files: ' + esc(base) + '-whole-bbs.csv' + (multiFloor ? ' · ' + esc(base) + '-ground-floor-bbs.csv …' : '') + '</p>' +
+      '<div class="a2s-fix-row"><button type="button" class="a2s-btn a2s-btn-primary" data-export="bbs" data-floor="whole">Download CSV — whole project</button></div>' + floorButtons('bbs') + '</article>' +
+      '<article class="a2s-card"><h2 style="margin-top:0">Detail sheets (print)</h2>' +
+      '<p>Beam elevations, column elevations + sections, and slab plans (Phase H2), with bar marks, laps and curtailment. FAILED members are drawn as FAILED with the reason — never as passing. Print from the Detailing page: expand the sheets you want in the printout, then Print → “Save as PDF” in your browser’s print dialog. No HTML file is ever served with a .pdf name.</p>' +
+      '<p><a class="a2s-btn a2s-btn-primary" href="#/app/project/' + project.id + '/detailing">Open the Detailing page →</a></p></article>' +
       '<article class="a2s-card"><h2 style="margin-top:0">Printable report (PDF)</h2>' +
       '<p>The full report on the Report page, with the print stylesheet. Save as PDF from your browser\u2019s print dialog — the page says so plainly, and no HTML file is ever served with a .pdf name.</p>' +
       '<p><a class="a2s-btn a2s-btn-primary" href="#/app/project/' + project.id + '/report">Open the Report page →</a></p></article>' +
@@ -4807,8 +5324,20 @@
               if (!A2S.report || !A2S.report.buildReport) throw new Error('The report builder is not loaded.');
               if (!run) throw new Error('The report needs the design to run first — open the Report page and check the design error.');
               name = base + '-' + floorPart + '-report.json';
-              var rep = A2S.report.buildReport(project, layouts, run.loads, run.design, floorIdx);
+              var rep = A2S.report.buildReport(project, layouts, run.loads, run.design, floorIdx, buildBBSForRun(run));
               downloadFile(name, JSON.stringify(rep, null, 2), 'application/json');
+            } else if (kind === 'bbs') {
+              // Phase H2 — the BBS as a real CSV file (never a .pdf
+              // name for anything that is not a PDF). Whole-project
+              // and per-floor files come from the same BBS built in
+              // this run, so they always agree.
+              if (!A2S.bbs || !A2S.bbs.buildBBS || !A2S.bbs.bbsToCSV) throw new Error('The BBS builder is not loaded.');
+              if (!run) throw new Error('The BBS needs the design to run first — open the Report page and check the design error.');
+              var wholeBBS = buildBBSForRun(run);
+              if (!wholeBBS) throw new Error('The BBS could not be built from this design.');
+              var scopedBBS = floorIdx == null ? wholeBBS : A2S.bbs.bbsForFloor(wholeBBS, floorIdx);
+              name = base + '-' + floorPart + '-bbs.csv';
+              downloadFile(name, A2S.bbs.bbsToCSV(scopedBBS, project.name), 'text/csv');
             } else {
               throw new Error('Unknown export "' + kind + '".');
             }
@@ -4875,7 +5404,7 @@
           html += '<div class="a2s-card"><h2 style="margin-top:0">Fixes applied</h2><ul>' + state.fixedLog.map(function (f) { return '<li>' + esc(f) + '</li>'; }).join('') + '</ul><p class="a2s-muted">A fix is only a fix after the re-run passes — the checks above are the re-run.</p></div>';
         }
         html += '<div class="a2s-card"><h2 style="margin-top:0">Design checks on the imported model</h2>' +
-          '<p style="margin:0">Create the project, then run the site\u2019s own design checks on it (Loads → Beams → … → Report). Loads need the same gated inputs as any project — bearing pressure, wind speed, storey height — entered on the Loads/Footings/Stairs pages. The site re-runs its own checks (coefficient method + substitute frame); it does not reproduce ProtaStructure\u2019s analysis results, so a model that passes here still needs its ProtaStructure analysis re-run after re-import.</p>' +
+          '<p style="margin:0">Create the project, then run the site\u2019s own design checks on it (Loads → Beams → … → Report). Loads need the same gated inputs as any project — bearing pressure, wind speed, storey height — entered on the Loads/Footings/Stairs pages. The site re-runs its own checks (coefficient method + substitute frame, or the frame solver where the project selects it); it does not reproduce ProtaStructure\u2019s analysis results, so a model that passes here still needs its ProtaStructure analysis re-run after re-import.</p>' +
           '<div class="a2s-fix-row"><button type="button" class="a2s-btn a2s-btn-primary" data-create-project="1">Create project from this model</button></div></div>';
       }
       html += '</div>';

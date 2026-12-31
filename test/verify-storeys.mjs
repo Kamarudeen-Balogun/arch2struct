@@ -178,6 +178,20 @@ const names = viewsAppSrc.match(/var FLOOR_NAMES = \[([\s\S]*?)\];/);
 check(!!names && (names[1].match(/'/g) || []).length >= 20,
   'no-cap: named floor list runs Ground–Ninth (10 names)');
 
+// -- One project height reaches the layouts --------------------------
+// (31 Dec 2026): computeLayouts must carry the Loads-page
+// storeyHeightM into every layout, so design.js slenderness and
+// analysis.js wall loads both use the entered height.
+console.log('\n== one-height guards (js/views-app.js source) ==');
+check(/function computeLayouts\(project\) \{[\s\S]*?storeyHeightM/.test(viewsAppSrc),
+  'one-height: computeLayouts reads the Loads-page storeyHeightM');
+check(/lay\.height = effH/.test(viewsAppSrc),
+  'one-height: computeLayouts sets layout.height from the entered height');
+check(/Floor-to-floor height \(m\)', 'storeyHeightM'/.test(viewsAppSrc),
+  'one-height: Loads page has a floor-to-floor height input');
+check(/Pre-filled from the project height on the Loads page/.test(viewsAppSrc),
+  'one-height: Stairs page pre-fills from the Loads-page height');
+
 // -- Picker mapping (counting rule, owner 31 Dec 2026) ---------------------
 // STOREYS count floors above the ground only. The number picked is
 // storeys above ground; the floor list created is Ground + that many

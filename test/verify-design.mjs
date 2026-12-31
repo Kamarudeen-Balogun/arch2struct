@@ -448,8 +448,19 @@ check(flagRun.design.columns.every(function (c) { return c.design.bars && c.desi
 var flagRun2 = runDesign(flagship, flagSettings);
 eq(JSON.stringify(flagRun2.design.summary), JSON.stringify(flagSum), 'flagship: design is deterministic (second run, same summary)');
 // Must-verify flags travel with the result.
-check(flagRun.design.mustVerify.some(function (m) { return m.key === 'linkDia6'; }), 'flagship: link-diameter must-verify is flagged');
+check(!flagRun.design.mustVerify.some(function (m) { return m.key === 'linkDia6'; }), 'flagship: link-diameter must-verify is NOT flagged (6 mm verified, Phase H2)');
 check(flagRun.design.mustVerify.some(function (m) { return m.key === 'betaA'; }), 'flagship: βa must-verify is flagged');
+// ONE project height (31 Dec 2026): a Loads-page storeyHeightM of
+// 4.5 m drives column slenderness — lo = 4500 − 450 = 4050 mm —
+// while the default (no height entered) stays at 3.0 m (lo 2550).
+{
+  var st45d = Object.assign({}, flagSettings, { storeyHeightM: 4.5 });
+  var run45 = runDesign(flagship, st45d);
+  var c45 = run45.design.columns.find(function (c) { return c.floorIndex === 0; });
+  eq(c45.design.lo, 4050, '4.5 m: ground column lo = 4050 mm (4500 − 450 beam depth)');
+  var c0 = flagRun.design.columns.find(function (c) { return c.floorIndex === 0; });
+  eq(c0.design.lo, 2550, 'default: ground column lo = 2550 mm (3000 − 450) when no height entered');
+}
 check(flagRun.design.windNote.indexOf('gravity-only') !== -1, 'flagship: wind note states column moments are gravity-only');
 
 /* ---------- Fix-it on the flagship ---------- */

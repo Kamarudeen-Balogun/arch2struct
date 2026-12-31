@@ -328,6 +328,7 @@
       customQk: {}, // { floorIndex: kN/m2 } for use 'other'
       stairUse: 'dwelling', // 'dwelling' 1.5 | 'shared-stair' 3.0
       stairWaistMm: 150, // assumption — confirm from the drawing
+      storeyHeightM: null, // m — floor-to-floor height, engineer-entered on the Loads page; null = not entered, 3.0 m default applies
       roof: { deadBuildUp: null, access: false }, // dead kN/m2 — REQUIRED entry, no default
       wind: { speedMs: null, source: '', notGoverning: false },
       groundSlabCarried: false // ground slab is ground-bearing by default
@@ -355,6 +356,7 @@
       if (input.customQk && typeof input.customQk === 'object') s.customQk = clone(input.customQk);
       if (input.stairUse === 'shared-stair' || input.stairUse === 'dwelling') s.stairUse = input.stairUse;
       if (isNum(input.stairWaistMm)) s.stairWaistMm = input.stairWaistMm;
+      if (isNum(input.storeyHeightM) && input.storeyHeightM > 0) s.storeyHeightM = input.storeyHeightM;
       if (input.roof && typeof input.roof === 'object') {
         if (isNum(input.roof.deadBuildUp)) s.roof.deadBuildUp = input.roof.deadBuildUp;
         if (typeof input.roof.access === 'boolean') s.roof.access = input.roof.access;
@@ -753,7 +755,10 @@
   function stairPointLoads(floor, floorIdx, topIdx, layouts, settings, finishes) {
     var out = []; // { floorIdx, x, y, dead, imp, source }
     var unresolved = [];
-    var height = (floor && isNum(floor.height) ? floor.height : STANDARDS.storeyHeight);
+    // ONE project height (31 Dec 2026): the Loads-page storeyHeightM
+    // governs; the floor height (3.0 m in the samples) and the 3.0 m
+    // standard are fallbacks only.
+    var height = isNum(settings.storeyHeightM) ? settings.storeyHeightM : (floor && isNum(floor.height) ? floor.height : STANDARDS.storeyHeight);
     var flights = (floor && floor.stairs) || [];
     var stairQk = (IMPOSED[settings.stairUse] || IMPOSED.dwelling).qk;
     flights.forEach(function (f, fi) {
@@ -943,7 +948,10 @@
       var layout = layouts[fi2] || {};
       var beams = layout.beams || [];
       var columns = layout.columns || [];
-      var height = isNum(floor.height) ? floor.height : STANDARDS.storeyHeight;
+      // ONE project height (31 Dec 2026): the Loads-page storeyHeightM
+      // governs; the floor height (3.0 m in the samples) and the 3.0 m
+      // standard are fallbacks only.
+      var height = isNum(settings.storeyHeightM) ? settings.storeyHeightM : (isNum(floor.height) ? floor.height : STANDARDS.storeyHeight);
       var floorRec = {
         floorIndex: fi2, name: floor.name || ('Floor ' + (fi2 + 1)),
         height: height, panels: [], unresolvedRooms: [],

@@ -520,6 +520,27 @@ approx(flag.totals.footing.ultimateReducedTotal.value, 5049.5, 1.0, 'flagship fo
   check(!st3.confirmed && !st3.stale, 'no confirmation yet -> "not confirmed", not stale');
 }
 
+/* ---------- flagship at 4.5 m storey height ---------- */
+// ONE project height (31 Dec 2026): a Loads-page storeyHeightM of
+// 4.5 m governs every floor — wall loads scale with (height − beam
+// depth), and the 3.0 m default applies when nothing is entered.
+console.log('\n== flagship at 4.5 m storey height ==');
+{
+  var st45 = analysis.defaultSettings(3);
+  st45.floorUses = ['parking-F', 'dwelling', 'dwelling'];
+  st45.stairUse = 'shared-stair';
+  st45.roof = { deadBuildUp: 4.6, access: false };
+  st45.storeyHeightM = 4.5;
+  var flag45 = analysis.computeLoads(flagship, flagCont, st45, prefs);
+  eq(flag45.perFloor[0].height, 4.5, '4.5 m: ground per-floor height 4.5');
+  eq(flag45.perFloor[1].height, 4.5, '4.5 m: first per-floor height 4.5');
+  eq(flag45.perFloor[2].height, 4.5, '4.5 m: second per-floor height 4.5');
+  var b1base = flag.perFloor[0].beams.find(function (b) { return b.id === 'B1'; });
+  var b145 = flag45.perFloor[0].beams.find(function (b) { return b.id === 'B1'; });
+  approx(b145.wallDead.value, b1base.wallDead.value * (4.5 - 0.45) / (3.0 - 0.45), 0.01, '4.5 m: ground B1 wall load scales with (height − beam depth)');
+  eq(flag.perFloor[0].height, 3, 'default: ground per-floor height 3.0 when no height entered');
+}
+
 /* ---------- six samples ---------- */
 console.log('\n== six samples ==');
 data.EXAMPLES.slice(1).forEach(function (ex) {

@@ -261,7 +261,10 @@ Design & analysis lights up once a project has design output
 (`hasDesignOutput()` in `js/views-public.js`); the analysis stepper
 inside a project shows Loads, Beams, Columns, Slabs, Footings, Stairs
 and Roof and Report all live — the stepper is complete since Phase G
-(Loads → Beams → Columns → Slabs → Footings → Stairs → Roof → Report).
+(Loads → Beams → Columns → Slabs → Footings → Stairs → Roof → Report),
+with a Detailing step added by Phase H2 after Roof, before Report
+(Loads → Beams → Columns → Slabs → Footings → Stairs → Roof →
+Detailing → Report).
 
 Six examples, each openable as a full project (editor, 3D frame, report,
 export). Store only wall segments + room polygons + labels; the engine
@@ -660,8 +663,11 @@ refuses bare numbers.
   support/2; waist trial span/20; loads per m² of horizontal area; M = wl²/8,
   V = wl/2; flexure, shear Table 3.8, deflection Tables 3.9/3.10, distribution
   steel Table 3.25). The storey height is a REQUIRED engineer input (no
-  invented default) — the design is blocked until entered, exactly like the
-  bearing pressure. Flagship at the 3000 mm test height: 0/6 pass (geometry
+  invented default) — enter it once on the Loads page (Materials &
+  preferences); the Stairs page pre-fills from it, and the stair design
+  is blocked until a height is entered anywhere. Loads and columns use
+  the same height, falling back to the 3.0 m default when blank.
+  Flagship at the 3000 mm test height: 0/6 pass (geometry
   fails; structure passes at a 300 mm waist). Must-verify: the ×1.15
   span/depth enhancement (not applied) and the transverse landing (not
   designed). Route `#/app/project/:id/stairs`.
@@ -676,9 +682,10 @@ refuses bare numbers.
   K7 h>300 branch. Route `#/app/project/:id/roof`.
 - **Phase G — Reports + Exports (`js/report.js`, `js/saf.js`, `js/xlsx.js`,
   `js/modelimport.js`, `js/ifc.js` + `js/dxfexport.js` extensions,
-  `test/verify-phase-g.mjs`):** the last analysis phase. The stepper is
-  complete (Loads → Beams → Columns → Slabs → Footings → Stairs → Roof →
-  Report). Routes `#/app/project/:id/report` (full report + JSON downloads,
+  `test/verify-phase-g.mjs`):** the last analysis phase. The stepper
+  was complete at Phase G (Loads → Beams → Columns → Slabs → Footings
+  → Stairs → Roof → Report); Phase H2 added a Detailing step after
+  Roof, before Report. Routes `#/app/project/:id/report` (full report + JSON downloads,
   print-to-PDF) and `#/app/import` (IFC/SAF import with model checks and
   Fix-it); the export page (`#/app/project/:id/export`) offers whole-file
   and one-floor-on-its-own for every format. See the Exports section above
@@ -693,7 +700,35 @@ refuses bare numbers.
   verify-design, verify-slabs, verify-footings, verify-stairs, verify-roof,
   verify-phase-g, verify-design-ui, dwg-smoke, plus
   `~/workspace/arch2struct/a2s-integration-test.cjs`.
-- **Not built (Phase H, LATER):** frame solver, detailing, shear walls/cores,
-  piles/raft, transfer/deep beams, seismic note. BBS collation was listed
-  under Phase G in spec §10 but deferred to a later phase by spec §6.2 —
-  the tension is recorded, not resolved here.
+- **Phase H1 — Frame solver (`js/solver.js`, `test/verify-solver.mjs`,
+  100 checks):** matrix-stiffness 2D plane-frame solver, a method
+  toggle inside Beams/Columns; 'coefficients' stays the default.
+  The solver's governing moments feed the same design checks
+  (designBeamLine/designColumn). A live ProtaStructure cross-check is
+  still owed (must-verify frameSolverProta).
+- **Phase H2 — Detailing + BBS (`js/bbs.js`, `js/detailing.js`,
+  `test/verify-bbs.mjs`, 197 checks, `test/verify-detailing.mjs`,
+  63 checks):** BBS collation from the design output (bar mark, BS 8666
+  shape, size, length, count, weight; project totals by bar size;
+  marks F<floor>-<member>-<role><n>, unique, stable, the same on the
+  detail sheets, the report and the CSV exports) and SVG detail sheets
+  (beam elevations, column section + elevation, slab plans drawn from
+  the panel's real corner coordinates). Route
+  `#/app/project/:id/detailing` (BBS table + sheets, per member type,
+  expandable per member, whole + per-floor); the Report page gains a
+  BBS summary (`bbsSummary`, plain numbers, walkTraced stays clean);
+  the Export page gains a BBS CSV card (whole + per-floor, real .csv)
+  and a detail-sheets print card. Bar weights verified against BS 4449
+  tables; laps per BS 8110 Table 3.27; curtailment per cl. 3.12.9 /
+  3.12.10.3; shapes per BS 8666:2020. Lengths that cannot be derived
+  are "length to confirm", never invented; FAILED members are flagged
+  FAILED, never drawn as passing. The BBS is computed live from the
+  design on every render/export (whole + per-floor from the same
+  buildBBS call), so it cannot go stale. Flagship: 581 lines,
+  10,659.51 kg, 6,278 bars; 179 detail sheets. See
+  `../analysis-factcheck.md`, Phase H2. The BBS tension is resolved
+  here: §10 listed BBS collation under Phase G and §6.2 deferred it —
+  BBS belongs in Phase H, and it is built here, not in Phase G.
+- **Not built (Phase H3, LATER):** shear walls/cores, piles/raft,
+  transfer/deep beams, lateral, seismic note. Also still owed: the
+  ProtaStructure cross-check of the solver (frameSolverProta).

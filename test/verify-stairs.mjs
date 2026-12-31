@@ -363,6 +363,16 @@ console.log('\n== storey-height gate ==');
   eq(design.storeyHeightStatus({ storeyHeightMm: null }).blocked, true, 'gate: storeyHeightStatus(null) is blocked');
   eq(design.storeyHeightStatus({ storeyHeightMm: 3000 }).blocked, false, 'gate: storeyHeightStatus(3000) is not blocked');
   eq(design.storeyHeightStatus({ storeyHeightMm: 3000 }).heightMm, 3000, 'gate: storeyHeightStatus returns the entered height');
+  // Loads-page height unblocks stairs too (31 Dec 2026): no height
+  // on the Stairs page, but 4.5 m entered on the Loads page.
+  var st45 = flagshipSettings();
+  st45.storeyHeightM = 4.5;
+  var p45 = JSON.parse(JSON.stringify(flagship));
+  p45.analysis = { designSettings: Object.assign({}, TEST_BEARING) };
+  var r45 = runDesign(p45, st45);
+  eq(r45.design.stairs.blocked, false, 'gate: Loads-page height 4.5 m unblocks the stair design (no Stairs-page height)');
+  eq(r45.design.stairs.storeyHeightMm, 4500, 'gate: Loads-page height 4.5 m -> stairs use 4500 mm');
+  eq(r45.design.stairs.count, 6, 'gate: Loads-page height 4.5 m -> 6 flights designed');
 }
 
 /* ---------- flagship first ---------- */

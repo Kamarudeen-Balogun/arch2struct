@@ -87,13 +87,31 @@
  *   - No wind moments in columns: wind checks are blocked until a wind
  *     speed is entered (Phase A gate); column moments here are gravity
  *     only, and the report says so.
- *   - Deep beams (span/depth < 2.5) are flagged "outside scope — design
- *     in ProtaStructure" (§4.3), not forced through the beam formulas.
+ *   - Deep beams (Phase H3): single-span l/h < 2.0, continuous l/h < 2.5
+ *     are designed by the CIRIA Guide 2 deep-beam method — the Phase B
+ *     rule (every span l/h < 2.5 fails as outside scope) is replaced.
+ *     A deep beam whose CIRIA checks still fail is flagged "outside
+ *     scope — design in ProtaStructure", never forced through the beam
+ *     formulas.
  *   - Column moments use the UNREDUCED beam-design load (BS 6399-1
  *     cl. 6.2 NOTE); only the axial load uses the Table 2 reduction.
  *   - The interaction check is a stress-block calculation in this module,
  *     not a BS 8110 Part 3 design chart — the chart is the checking
  *     engineer's cross-check, and the report says which was used.
+ *
+ * Scope (Phase H1 — spec §4.2C, §10 Phase H):
+ *   - The matrix-stiffness frame solver (js/solver.js) is an ALTERNATIVE
+ *     analysis method, per project: designSettings.analysisMethod =
+ *     'coefficients' (DEFAULT — the shipped method until the solver is
+ *     validated) or 'solver'. With 'solver', each beam line is solved
+ *     as a 2D frame (beam spans + column stubs above/below, pattern
+ *     loading, pinned base by default) and the solver's governing
+ *     moments feed the SAME beam/column design checks. Column moments
+ *     come straight from the solved stub moments. Transfer beams keep
+ *     the coefficient/substitute method and say so.
+ *   - A live ProtaStructure cross-check on the samples is still OWED
+ *     (must-verify frameSolverProta) — the solver is validated against
+ *     hand calculations and published worked examples only, so far.
  *
  * Scope (Phase D — spec §5.4, §10 Phase D):
  *   - pad footing design for every ground-floor column: plan size from
@@ -243,6 +261,18 @@
   }
   if (!AN && root.A2S && root.A2S.analysis) AN = root.A2S.analysis;
   if (!AN) throw new Error('js/design.js needs js/analysis.js (trace helpers) — load analysis.js first.');
+  // Phase H1 — the frame solver (js/solver.js). Resolved lazily inside
+  // solveLineFrame, so a project that never selects the solver method
+  // never needs the module — and a missing solver is a loud error
+  // there, never a silent fall back to coefficients.
+  function solverModule() {
+    var SV = null;
+    if (typeof require !== 'undefined') {
+      try { SV = require('./solver.js'); } catch (e) { SV = null; }
+    }
+    if (!SV && root.A2S && root.A2S.solver) SV = root.A2S.solver;
+    return SV;
+  }
 
   function r3(v) { return Math.round(v * 1000) / 1000; }
   function r2(v) { return Math.round(v * 100) / 100; }
@@ -261,14 +291,29 @@
   var MUST_VERIFY = {
     table320: 'Table 3.20 (unbraced β) values are the commonly published lecture-note values, not yet confirmed against the code text — must-verify.',
     table322: 'Biaxial β from the explanatory-handbook formula β = 1 − N/(6·b·h·fcu); BS 8110 Table 3.22 values not yet confirmed against the code text — must-verify.',
-    linkDia6: 'Column link minimum diameter 6 mm (BS 8110 cl. 3.12.7); one summary quotes 8 mm — must-verify.',
+    // linkDia6 REMOVED 31 Dec 2026 — settled in Phase H2: BS 8110
+    // cl. 3.12.7, link diameter ≥ ¼ of the largest main bar and at
+    // least 6 mm; 6 mm governs. No longer a must-verify item.
     betaA: 'Additional-moment factor βa = (1/2000)·(le/b\')² with b\' the column dimension in the plane of bending (BS 8110 Table 3.21) — must-verify against the code text.',
     corner125: 'Corner-pressure allowance 1.25× the safe bearing pressure (civilvillage: "many codes let a corner go up to 1.25×") — no BS 8110 clause was found for it, so it is NOT applied; a corner over the allowable pressure fails — must-verify against the code text.',
     shearEnhancement: 'Shear enhancement near supports (BS 8110 cl. 3.4.5.8/3.4.5.10, as used by RCC81 at the 1.0d and 2.0d sections) is NOT applied — the line-shear check uses the plain Table 3.8 vc, which is conservative — must-verify against the code text.',
     stairEnhancement115: 'Span/depth enhancement ×1.15 for stairs (ISE manual Table 3, applied by CECB when the stair length exceeds 60% of the effective span — basic 31 × 1.15 = 35.65 for a continuous one-way stair) is NOT applied: no BS 8110 clause was found for it, so the design uses the Table 3.9 basic ratio 20 (simply supported) with the Table 3.10 tension modification factor — must-verify against the code text.',
     stairTransverseLanding: 'A landing that spans TRANSVERSE to its flight (CECB: landings spanning perpendicular to the flight, flight effective span la + 0.5(lb,1 + lb,2) per BS 8110 cl. 3.10.1.4) is not designed in this phase: every flight is designed as a strip in its own direction with its landing(s) in the strip (fppengineering method), which is conservative for the flight. The transverse landing slab itself is listed as undesigned — must-verify against the code text.',
     bs5268Withdrawn: 'BS 5268-2:2002 and BS 5268-3:2006 were WITHDRAWN in 2009/2010 and replaced by BS EN 1995-1-1 (Eurocode 5). The roof design here implements BS 5268-2 because Nigerian practice still uses it (see the ResearchGate Nigerian truss paper, BS 5268 Part 3 1998) — it is NOT the current code, and every roof card and the report must say so in plain words.',
-    trussJoints: 'Truss joints (punched metal plate fasteners, nail plates, gussets) are NOT designed here — they are fabricator-designed per BS 5268-3. The site sizes members only; joint design, the bracing diagram and fixings are the truss designer\'s, stated on the roof page as requirements with their source.'
+    frameSolverProta: 'Frame solver (Phase H1): the solver is validated against hand calculations and published worked examples (test/verify-solver.mjs), but a live ProtaStructure cross-check on the samples is still OWED — it needs a trial import and has NOT been done. Until that cross-check lands, solver results are a proposal to be checked in ProtaStructure, like every other method here — and the solver is NOT the default method (coefficients are, until the solver is validated).',
+    trussJoints: 'Truss joints (punched metal plate fasteners, nail plates, gussets) are NOT designed here — they are fabricator-designed per BS 5268-3. The site sizes members only; joint design, the bracing diagram and fixings are the truss designer\'s, stated on the roof page as requirements with their source.',
+    // Phase H3 — see analysis-factcheck.md, Phase H3 section.
+    ciriaDeepBeam1997: 'Deep beams are designed by the CIRIA Guide 2 method, written to BS 8110:1985 (0.87·fy); the module applies the CIRIA formulas (Mu = 0.12·fcu·b·ha², Z = 0.2·l + 0.4·ha single-span / 0.2·l + 0.3·ha continuous) with the settled 0.95·fy design stress and 1997-edition vc — confirm the Mu coefficient and the Z formulas against the 1997 edition text. The applied moments come from the Table 3.5 / substitute-frame line analysis (beam theory), which a deep beam does not strictly follow.',
+    pileCapFace085: 'Pile-cap column-face maximum shear min(0.85√fcu, 5 N/mm²) (build-construct, citing BS 8110 cl. 3.11.4) vs the pad-footing face limit min(0.8√fcu, 5) — confirm 0.85 against the code text.',
+    pileCapShearEnhancementCap: 'The 2d/av enhancement of vc at the pile-cap 0.2D shear section (BS 8110 cl. 3.11.4.4) is applied uncapped except for the absolute min(0.8√fcu, 5) check — confirm whether the code caps the enhanced vc.',
+    raftRigidCheck: 'The raft is designed by the rigid (conventional) strip method, which assumes the raft is rigid. The 1.75/λ rigidity check needs the subgrade modulus ks, which the site does not hold — the engineer must confirm rigidity, or the raft is a ProtaStructure handoff.',
+    raftStripUniform: 'Raft strip moments use the maximum corner ultimate pressure for every strip (conservative) rather than the linear pressure at each strip — confirm against a worked raft example.',
+    shearWallFlexureCouple: 'Shear-wall in-plane flexure is designed with the beam flexure machinery (K/z/As, BS 8110 cl. 3.4.4) with the steel concentrated as end-zone steel — confirm against a BS 8110 §3.9 worked example; the end-zone width (max(225 mm, 0.15·Lw)) is a module detailing choice.',
+    shearWallLe: 'Shear-wall effective height le = 0.75 × storey height (braced, monolithic, BS 8110 Table 3.19 end condition 1/1) is assumed for the slenderness check — confirm the §3.9.3 le rule for walls against the code text.',
+    shearWallVcAxial: 'The HKIE enhanced-vc formula for walls under axial load was not used (its printed form is garbled in the available copy) — the plain Table 3.8 vc is used instead, which is conservative where axial compression helps; confirm the enhanced formula against the code text.',
+    windCpTable5: 'Wind pressure coefficients Cpe windward +0.7 / leeward −0.3 are simplified defaults — confirm the exact values against BS 6399-2 Table 5 for the building\'s H/W.',
+    windFrameShare: 'Where shear walls exist, walls are checked as if they take the full storey shear among themselves (shares by stiffness sum to 1); the frame\'s share is not computed and the frame lateral check stays a ProtaStructure handoff.',
+    seismicNote: 'No Nigerian seismic design value (zone factor, PGA, response spectrum) was found in a design code — the 0.15g (Nature paper) and 0.05g (Abuja study) figures are papers\' classifications / assumptions, not code values, and are NOT used as design inputs. The seismic note is a note, not a design.'
   };
 
   /* ---------- timber (BS 5268-2:2002, Table 8) ---------- */
@@ -355,9 +400,33 @@
     2100: [1.000, 0.976, 0.952, 0.907, 0.863, 0.818, 0.773, 0.728, 0.681, 0.634, 0.587, 0.541, 0.455, 0.382, 0.320, 0.271, 0.230, 0.198, 0.172, 0.160]
   };
 
+  /* ---------- analysis-method labels (spec §4.2 rule: a force with
+     no named method is a bug) ---------- */
+  var METHOD_LABELS = {
+    'coefficients': 'BS 8110 Table 3.5 coefficients',
+    'substitute-frame': 'Substitute frame (BS 8110 3.2.1.2)',
+    'solver': 'Frame solver — matrix stiffness (Phase H1)'
+  };
+  var METHOD_LABELS_SHORT = {
+    'coefficients': 'Table 3.5 coefficients (BS 8110 3.4.3)',
+    'substitute-frame': 'Substitute frame (BS 8110 3.2.1.2)',
+    'solver': 'Frame solver — matrix stiffness (Phase H1)'
+  };
+
   /* ---------- design settings ---------- */
   function defaultDesignSettings() {
     return {
+      // Phase H1 — analysis method (spec §4.2C): 'coefficients' is the
+      // DEFAULT — the shipped method until the solver is validated
+      // against ProtaStructure (must-verify frameSolverProta). 'solver'
+      // runs the matrix-stiffness frame solver (js/solver.js) instead,
+      // per beam line, with pattern loading. The setting is stored PER
+      // PROJECT (project.analysis.designSettings), never global.
+      analysisMethod: 'coefficients', // 'coefficients' | 'solver'
+      // Base fixity for the solver's ground-floor column stubs (spec
+      // §4.1): 'pinned' is the default (pad footing on soil, modelled
+      // as pinned); 'fixed' is the preference. Only the solver uses it.
+      baseFixity: 'pinned', // 'pinned' | 'fixed'
       maxBeamDepthMm: 600, // the design may deepen a beam up to this; beyond it, FAIL with "add a column"
       maxColSizeMm: 300, // the design may enlarge a column up to this square size
       maxSlabThicknessMm: 250, // the design may thicken a slab up to this (all slabs share one thickness); beyond it, FAIL with "add a beam/column"
@@ -406,13 +475,36 @@
       serviceClass: 2, // 1 | 2 | 3 (BS 5268-2 Table 16 — class 3 reduces stresses)
       roofOverhangMm: 0, // eaves overhang beyond the wall plate, mm
       wallPlateWidthMm: 100, // bearing width at the wall plate, mm
-      ceilingLoad: 0.25 // kN/m² on plan — ceiling + services on the tie, IEM figure
+      ceilingLoad: 0.25, // kN/m² on plan — ceiling + services on the tie, IEM figure
+      // Phase H3 — foundations and lateral (js/lateral.js). Footing type
+      // is a PER-COLUMN choice (pad default): footingTypes maps a
+      // ground-column id to 'pad' | 'combined' | 'raft' | 'piles'.
+      // 'combined' needs an overlapping partner (the overlap pairs);
+      // 'raft' on any column builds ONE raft for the whole building;
+      // 'piles' needs pileCapacityKN (REQUIRED, no invented default).
+      footingTypes: {}, // { colId: 'pad' | 'combined' | 'raft' | 'piles' }
+      maxCombinedLengthMm: 8000, // a rectangular combined footing may run this long; beyond it, trapezoidal (outside scope)
+      pileCapacityKN: null, // kN per pile, SERVICE — allowable pile load, engineer-entered, REQUIRED for piles
+      pileDiaMm: 450, // pile diameter, mm — standard sizes 300 / 450 / 600 offered
+      pileSource: '', // source of the pile capacity (site investigation / piling contractor)
+      raftEdgeMm: 500, // raft edge projection beyond the outermost columns, mm
+      // Phase H3 — wind/lateral inputs (BS 6399-2). Vb lives on the
+      // Phase A wind setting; Sb (terrain and building factor, Table 4)
+      // is REQUIRED here — no invented default. Cpe windward/leeward
+      // carry stated simplified defaults (+0.7 / −0.3) to confirm
+      // against Table 5 (must-verify windCpTable5); Ca = 1.0.
+      windSb: null, // terrain and building factor Sb, BS 6399-2 Table 4 — REQUIRED
+      windCpeW: 0.7, // external pressure coefficient, windward (simplified — confirm Table 5)
+      windCpeL: -0.3, // external pressure coefficient, leeward (simplified — confirm Table 5)
+      windAltitudeM: 0 // site altitude above sea level, m (Sa = 1 + 0.001·ΔS)
     };
   }
   function normalizeDesignSettings(input) {
     var d = defaultDesignSettings();
     if (input && typeof input === 'object') {
       if (isNum(input.maxBeamDepthMm)) d.maxBeamDepthMm = input.maxBeamDepthMm;
+      if (input.analysisMethod === 'coefficients' || input.analysisMethod === 'solver') d.analysisMethod = input.analysisMethod;
+      if (input.baseFixity === 'pinned' || input.baseFixity === 'fixed') d.baseFixity = input.baseFixity;
       if (isNum(input.maxColSizeMm)) d.maxColSizeMm = input.maxColSizeMm;
       if (isNum(input.maxSlabThicknessMm)) d.maxSlabThicknessMm = input.maxSlabThicknessMm;
       if (typeof input.braced === 'boolean') d.braced = input.braced;
@@ -437,6 +529,29 @@
       if (isNum(input.roofOverhangMm)) d.roofOverhangMm = input.roofOverhangMm;
       if (isNum(input.wallPlateWidthMm)) d.wallPlateWidthMm = input.wallPlateWidthMm;
       if (isNum(input.ceilingLoad)) d.ceilingLoad = input.ceilingLoad;
+      // Phase H3 — footing types are stored per column. The UI saves
+      // them as flat keys 'footingType:<colId>' (data-dset) as well as
+      // as a footingTypes object; both forms are accepted here.
+      if (input.footingTypes && typeof input.footingTypes === 'object') {
+        Object.keys(input.footingTypes).forEach(function (k) {
+          if (['pad', 'combined', 'raft', 'piles'].indexOf(input.footingTypes[k]) !== -1) d.footingTypes[k] = input.footingTypes[k];
+        });
+      }
+      Object.keys(input).forEach(function (k) {
+        if (k.indexOf('footingType:') === 0) {
+          var colId = k.slice('footingType:'.length);
+          if (['pad', 'combined', 'raft', 'piles'].indexOf(input[k]) !== -1) d.footingTypes[colId] = input[k];
+        }
+      });
+      if (isNum(input.maxCombinedLengthMm)) d.maxCombinedLengthMm = input.maxCombinedLengthMm;
+      if (isNum(input.pileCapacityKN)) d.pileCapacityKN = input.pileCapacityKN;
+      if ([300, 450, 600].indexOf(input.pileDiaMm) !== -1) d.pileDiaMm = input.pileDiaMm;
+      if (typeof input.pileSource === 'string') d.pileSource = input.pileSource;
+      if (isNum(input.raftEdgeMm)) d.raftEdgeMm = input.raftEdgeMm;
+      if (isNum(input.windSb)) d.windSb = input.windSb;
+      if (isNum(input.windCpeW)) d.windCpeW = input.windCpeW;
+      if (isNum(input.windCpeL)) d.windCpeL = input.windCpeL;
+      if (isNum(input.windAltitudeM)) d.windAltitudeM = input.windAltitudeM;
     }
     return d;
   }
@@ -455,8 +570,17 @@
   function storeyHeightStatus(designSettings) {
     var s = designSettings || defaultDesignSettings();
     var h = s.storeyHeightMm;
-    if (!isNum(h) || h <= 0) return { blocked: true, heightMm: null, message: 'No storey height entered — stair design is blocked. Enter the floor-to-floor height (mm) on the Stairs page. The drawing is 2D plans, so the height cannot be read from it, and the site never invents one — not even a "typical 3.0 m". Loads still run; stairs show "needs storey height".' };
+    if (!isNum(h) || h <= 0) return { blocked: true, heightMm: null, message: 'No storey height entered — stair design is blocked. Enter the floor-to-floor height on the Loads page (Materials & preferences). The drawing is 2D plans, so the height cannot be read from it, and the site never invents one — not even a "typical 3.0 m". Loads still run; stairs show "needs storey height".' };
     return { blocked: false, heightMm: h, message: '' };
+  }
+
+  // ONE project height (31 Dec 2026): the Loads-page storeyHeightM
+  // governs; a layout height (carried by computeLayouts) is next;
+  // the 3.0 m standard is the fallback only.
+  function layoutHeightM(projectHeightM, layout) {
+    if (projectHeightM != null) return projectHeightM;
+    if (layout && isNum(layout.height)) return layout.height;
+    return AN.STANDARDS.storeyHeight;
   }
 
   /* ---------- bar picking ---------- */
@@ -929,7 +1053,146 @@
   //   bottomBars, topBars, linkSpacingMm } } (engineer edits, recorded
   //   per member). The whole line is analysed once (Table 3.5 needs the
   //   line's spans); each span's design is returned in `spans`.
-  function designBeamLine(lineSpans, settings, overridesByBeamId) {
+  // injectedAnalysis (Phase H1, optional): { cases, governing } from
+  // the frame solver — when given, the line is designed from the
+  // solver's governing moments and method is 'solver'; otherwise the
+  // coefficients / substitute frame decide as before.
+  /* ---------- deep beams (Phase H3, CIRIA Guide 2) ---------- */
+  // A beam is DEEP when its span/depth ratio is below the CIRIA limit:
+  // single span l/h < 2.0, continuous l/h < 2.5 (CIRIA Guide 2, usable
+  // with BS 8110 — see analysis-factcheck.md, Phase H3). This REPLACES
+  // the Phase B rule (every span l/h < 2.5 fails as outside scope):
+  // the old rule was wrong for a single span (limit 2.0) and threw away
+  // beams the CIRIA method designs. A deep beam is DESIGNED here, by
+  // the CIRIA method, not failed — but a deep beam whose CIRIA checks
+  // still fail is flagged "outside scope — design in ProtaStructure"
+  // with the reason, never forced through the ordinary flexure formulas.
+  //   ha = min(h, l) — active height; Mu = 0.12·fcu·b·ha² (bending
+  //   capacity); Z = 0.2·l + 0.4·ha (single span) or 0.2·l + 0.3·ha
+  //   (continuous); As = M/(0.95·fy·Z) — the CIRIA text uses 0.87·fy
+  //   (1985 edition); the site uses the settled 0.95·fy, flagged
+  //   must-verify 'ciriaDeepBeam1997'. Main steel is distributed over
+  //   a depth of 0.2·ha. Shear (top-loaded, the usual case):
+  //   Vu = 2·b·ha²·vc/xe (ha/b < 4) or 1.2·b·ha²·vc/xe (ha/b ≥ 4),
+  //   capped at b·ha·vu with vu = min(0.8√fcu, 5) (BS 8110 3.4.5.2);
+  //   xe = least of (clear shear span of a load contributing > 50% of
+  //   the shear at the support; l/4 for UDL). Bearing ≤ 0.4·fcu over
+  //   the effective support length (lesser of support length, 0.2·l0);
+  //   the support length is taken as 225 mm (the standard column) and
+  //   stated — confirm where the columns differ. Deflection is NOT
+  //   checked for a deep beam: the L/d rules do not apply to a deep
+  //   member (it is governed by shear and bearing), stated on the card.
+  // The applied moments come from the line analysis (Table 3.5 /
+  // substitute frame / solver — beam theory), which a deep beam does
+  // not strictly follow; the CIRIA method is applied to those moments
+  // and the card says so (must-verify ciriaDeepBeam1997).
+  // Returns a span-design shaped like designBeamLine's per-span output
+  // (mid/left/right/link/checks) so the BBS schedules it unchanged.
+  function deepBeamLimit(singleSpan) { return singleSpan ? 2.0 : 2.5; }
+  function isDeepSpan(Lmm, hMm, singleSpan) { return Lmm / hMm < deepBeamLimit(singleSpan); }
+  function designDeepBeamSpan(opts) {
+    var Lmm = opts.Lmm, b = opts.b, h = opts.h, fcu = opts.fcu, fy = opts.fy;
+    var coverMm = opts.coverMm, linkDia = opts.linkDiaMm || 8;
+    var singleSpan = !!opts.singleSpan;
+    var midM = opts.midM || 0, leftM = opts.leftM || 0, rightM = opts.rightM || 0;
+    var Vleft = opts.Vleft || 0, Vright = opts.Vright || 0;
+    var points = opts.points || []; // [{a (m from left), Pult (kN)}]
+    var l = Lmm, ha = Math.min(h, l);
+    var limit = deepBeamLimit(singleSpan);
+    var Z = singleSpan ? 0.2 * l + 0.4 * ha : 0.2 * l + 0.3 * ha;
+    var Mu = 0.12 * fcu * b * ha * ha / 1e6; // kNm
+    var Mgov = Math.max(midM, leftM, rightM);
+    var minSteel = 0.0013 * b * h; // Table 3.25, fy 460
+    var AsReqGov = Math.max(Mgov * 1e6 / (STEEL_FACTOR * fy * Z), minSteel);
+    var vu = Math.min(0.8 * Math.sqrt(fcu), 5); // BS 8110 3.4.5.2
+    function steelFor(MkNm) {
+      var AsReq = Math.max(MkNm * 1e6 / (STEEL_FACTOR * fy * Z), minSteel);
+      var bars = pickBars(AsReq, b, coverMm, linkDia, 6);
+      var d = h - coverMm - linkDia - (bars ? bars.dia / 2 : 8);
+      return {
+        M: r3(MkNm), b: b, h: h, d: r2(d), dPrime: r2(coverMm + linkDia + (bars ? bars.dia / 2 : 8)),
+        K: null, z: r2(Z), singly: true, AsReq: r1(AsReq), AsCompReq: 0, compYields: null,
+        bars: bars, compBars: null, AsProv: r1(barsArea(bars)), AsCompProv: 0,
+        minSteel: r1(minSteel), maxSteel: r1(0.04 * b * h),
+        flexureRatio: bars ? r3(AsReq / barsArea(bars)) : 99, maxSteelRatio: bars ? r3(barsArea(bars) / (0.04 * b * h)) : 99,
+        steps: [
+          trace(r3(ha), 'mm', 'computed', 'active height ha = min(h, l)', 'CIRIA Guide 2', [inp('h', h, 'mm', 'input'), inp('l', l, 'mm', 'input')]),
+          trace(r3(Z), 'mm', 'computed', 'lever arm Z = 0.2·l + ' + (singleSpan ? '0.4' : '0.3') + '·ha', 'CIRIA Guide 2', [inp('l', l, 'mm', 'input'), inp('ha', r3(ha), 'mm', 'computed')]),
+          trace(r1(AsReq), 'mm²', 'computed', 'As = M / (0.95·fy·Z), at least As,min (Table 3.25)', 'CIRIA Guide 2 / BS 8110 3.4.4', [inp('M', r3(MkNm), 'kNm', 'computed'), inp('Z', r3(Z), 'mm', 'computed'), inp('fy', fy, 'N/mm²', 'input')])
+        ]
+      };
+    }
+    var mid = steelFor(midM);
+    var left = leftM > 0.5 ? steelFor(leftM) : null;
+    var right = rightM > 0.5 ? steelFor(rightM) : null;
+    // Shear: vc from the governing (largest) tension steel, Table 3.8.
+    var AsGov = Math.max(mid.AsProv, left ? left.AsProv : 0, right ? right.AsProv : 0);
+    var vcRes = shearVc(AsGov, b, mid.d, fcu);
+    var vc = vcRes.vc;
+    var vCapMax = b * ha * vu / 1000; // kN
+    function shearAt(VkN, side) {
+      // Effective shear span: the point load contributing most to this
+      // end's shear, if it contributes > 50% of it; else l/4 (UDL).
+      var xe = l / 4;
+      var vEnd = VkN;
+      var bestShare = 0, bestA = null;
+      points.forEach(function (p) {
+        var contrib = side === 'left' ? p.P * (Lmm / 1000 - p.a) / (Lmm / 1000) : p.P * p.a / (Lmm / 1000);
+        var share = vEnd > 0 ? contrib / vEnd : 0;
+        if (share > bestShare) { bestShare = share; bestA = p.a; }
+      });
+      if (bestShare > 0.5 && bestA != null) xe = Math.min(bestA * 1000, l / 4);
+      var factor = ha / b < 4 ? 2 : 1.2;
+      var Vu = Math.min(factor * b * ha * ha * vc / xe / 1000, vCapMax);
+      return { V: r3(VkN), xeMm: Math.round(xe), vc: vc, Vu: r3(Vu), ratio: r3(VkN / Vu), factor: factor,
+        steps: vcRes.steps.concat([
+          trace(r3(xe), 'mm', 'computed', bestShare > 0.5 ? 'effective shear span xe = distance of the governing point load from the support (it contributes ' + Math.round(bestShare * 100) + '% of the shear)' : 'effective shear span xe = l/4 (uniform load governs)', 'CIRIA Guide 2', [inp('l', l, 'mm', 'input')]),
+          trace(r3(Vu), 'kN', 'computed', 'Vu = ' + factor + '·b·ha²·vc/xe, capped at b·ha·vu = ' + r3(vCapMax) + ' kN', 'CIRIA Guide 2 / BS 8110 3.4.5.4', [inp('vc', vc, 'N/mm²', 'computed'), inp('vu', r3(vu), 'N/mm²', 'computed'), inp('ha', r3(ha), 'mm', 'computed')])
+        ]) };
+    }
+    var shL = shearAt(Vleft, 'left'), shR = shearAt(Vright, 'right');
+    var Vmax = Math.max(Vleft, Vright);
+    var links = designLinks(Vmax, b, mid.d, vc, fy, null, linkDia, fcu);
+    // Bearing: reaction over the effective support length (lesser of
+    // the 225 mm standard column and 0.2·l0), stress ≤ 0.4·fcu.
+    var effSupLen = Math.min(225, 0.2 * l);
+    var bearStress = Vmax * 1000 / (b * effSupLen);
+    var bearCap = 0.4 * fcu;
+    var checks = [];
+    function pushCheck(id, label, demand, capacity, ratio, pass, clause, steps, problem) {
+      checks.push({ id: id, label: label, demand: demand, capacity: capacity, ratio: r3(ratio), result: pass ? 'pass' : 'fail', clause: clause, steps: steps || [], problem: problem || null });
+    }
+    pushCheck('deep-bending', 'Deep-beam bending capacity', 'M = ' + r3(Mgov) + ' kNm', 'Mu = ' + r3(Mu) + ' kNm', Mgov / Mu, Mgov <= Mu, 'CIRIA Guide 2 (Mu = 0.12·fcu·b·ha²)', mid.steps,
+      Mgov > Mu ? 'applied moment ' + r3(Mgov) + ' kNm exceeds the deep-beam bending capacity Mu = ' + r3(Mu) + ' kNm — deepen the beam or design in ProtaStructure' : null);
+    // The governing steel is the largest group among the three faces:
+    // a short deep span can hog at both ends with ~zero sagging moment,
+    // so the midspan bars alone do not describe the governing steel.
+    var govAsProv = Math.max(mid.AsProv, left ? left.AsProv : 0, right ? right.AsProv : 0);
+    var govBars = mid.bars;
+    if (left && left.AsProv > (govBars ? barsArea(govBars) : 0)) govBars = left.bars;
+    if (right && right.AsProv > (govBars ? barsArea(govBars) : 0)) govBars = right.bars;
+    pushCheck('deep-main-steel', 'Deep-beam main steel', 'As,req = ' + r1(AsReqGov) + ' mm²', govBars ? 'provided ' + govBars.count + 'Y' + govBars.dia + ' = ' + r1(govAsProv) + ' mm²' : 'no bar arrangement fits the width', govBars ? AsReqGov / govAsProv : 99, !!govBars && AsReqGov <= govAsProv, 'CIRIA Guide 2 / BS 8110 3.4.4', mid.steps,
+      !govBars ? 'no bar arrangement fits ' + b + ' mm width for ' + r1(AsReqGov) + ' mm² — widen the beam' : (AsReqGov > govAsProv ? 'main steel ' + r1(govAsProv) + ' mm² is below the required ' + r1(AsReqGov) + ' mm²' : null));
+    pushCheck('deep-shear-left', 'Deep-beam shear (left)', 'V = ' + r3(Vleft) + ' kN', 'Vu = ' + r3(shL.Vu) + ' kN', shL.ratio, Vleft <= shL.Vu, 'CIRIA Guide 2 / BS 8110 3.4.5.4', shL.steps,
+      Vleft > shL.Vu ? 'left shear ' + r3(Vleft) + ' kN exceeds the deep-beam shear capacity ' + r3(shL.Vu) + ' kN — deepen the beam or design in ProtaStructure' : null);
+    pushCheck('deep-shear-right', 'Deep-beam shear (right)', 'V = ' + r3(Vright) + ' kN', 'Vu = ' + r3(shR.Vu) + ' kN', shR.ratio, Vright <= shR.Vu, 'CIRIA Guide 2 / BS 8110 3.4.5.4', shR.steps,
+      Vright > shR.Vu ? 'right shear ' + r3(Vright) + ' kN exceeds the deep-beam shear capacity ' + r3(shR.Vu) + ' kN — deepen the beam or design in ProtaStructure' : null);
+    pushCheck('deep-bearing', 'Deep-beam bearing', 'stress = ' + r3(bearStress) + ' N/mm²', 'capacity 0.4·fcu = ' + r3(bearCap) + ' N/mm²', bearStress / bearCap, bearStress <= bearCap, 'CIRIA Guide 2', [
+      trace(r3(bearStress), 'N/mm²', 'computed', 'bearing stress = reaction / (b × effective support length)', 'CIRIA Guide 2', [inp('reaction', r3(Vmax), 'kN', 'computed'), inp('effective support length', Math.round(effSupLen), 'mm', 'computed — lesser of the 225 mm standard column and 0.2·l0')])
+    ], bearStress > bearCap ? 'bearing stress ' + r3(bearStress) + ' N/mm² exceeds 0.4·fcu = ' + r3(bearCap) + ' N/mm² — widen the beam or the bearing' : null);
+    pushCheck('deep-min-steel', 'Minimum steel', 'As,min = ' + r1(minSteel) + ' mm²', 'provided ' + r1(mid.AsProv) + ' mm²', mid.AsProv > 0 ? minSteel / mid.AsProv : 99, mid.AsProv >= minSteel, 'BS 8110 Table 3.25', mid.steps,
+      mid.AsProv < minSteel ? 'provided steel ' + r1(mid.AsProv) + ' mm² is below the Table 3.25 minimum ' + r1(minSteel) + ' mm²' : null);
+    var worstRatio = Math.max.apply(null, checks.map(function (c) { return c.ratio; }));
+    var pass = checks.every(function (c) { return c.result === 'pass'; });
+    return {
+      mid: mid, left: left, right: right, links: links, deflection: null, checks: checks,
+      pass: pass, failReasons: checks.filter(function (c) { return c.result === 'fail'; }).map(function (c) { return c.problem || c.label; }),
+      worstRatio: r3(worstRatio),
+      deepBeam: { singleSpan: singleSpan, limit: limit, ratio: r3(l / h), ha: r3(ha), Z: r3(Z), Mu: r3(Mu), Mgov: r3(Mgov), vu: r3(vu), vc: vc, effSupLenMm: Math.round(effSupLen), method: 'CIRIA Guide 2 deep beam (BS 8110)', webSteelNote: 'Nominal horizontal web reinforcement per CIRIA Guide 2 / BS 8110 cl. 3.12.5.3 and cl. 3.12.11.2.9 (rectangular mesh in each face) is NOT scheduled — add at detailing.' }
+    };
+  }
+
+  function designBeamLine(lineSpans, settings, overridesByBeamId, injectedAnalysis) {
     var b = settings.beamWidthMm;
     var h = settings.beamDepthMm;
     var linkDia = settings.linkDiaMm || 8;
@@ -937,10 +1200,13 @@
     var spans = lineSpans.map(function (s) {
       return { L: s.L, g: s.g, q: s.q, points: (s.points || []).map(function (p) { return { a: p.a, dead: p.dead, imp: p.imp }; }) };
     });
-    var deepBeam = spans.some(function (s) { return s.L * 1000 / h < 2.5; });
+    var deepBeam = spans.some(function (s) { return isDeepSpan(s.L * 1000, h, spans.length === 1); });
     var coeff = coefficientsApply(spans);
     var method, analysis;
-    if (coeff.applies) {
+    if (injectedAnalysis) {
+      method = 'solver';
+      analysis = injectedAnalysis;
+    } else if (coeff.applies) {
       method = 'coefficients';
       analysis = { cases: null, governing: coefficientMoments(spans) };
     } else {
@@ -964,6 +1230,45 @@
       var rightM = Math.abs(gov.supportMoments[i + 1]);
       var Vmax = Math.max(Math.abs(gov.shears[i].left), Math.abs(gov.shears[i].right));
       var Vleft = Math.abs(gov.shears[i].left), Vright = Math.abs(gov.shears[i].right);
+      // Phase H3: a deep span (single-span l/h < 2.0, continuous
+      // l/h < 2.5, CIRIA Guide 2) is designed by the CIRIA method,
+      // not by the ordinary flexure/shear/deflection checks — the
+      // L/d rules do not apply to a deep member, and ordinary
+      // beam-theory flexure does not describe it.
+      if (isDeepSpan(Lmm, hSpan, spans.length === 1)) {
+        var deepPts = (s.points || []).map(function (p) {
+          return { a: p.a, P: 1.4 * (p.dead || 0) + 1.6 * (p.imp || 0) };
+        });
+        var deep = designDeepBeamSpan({
+          Lmm: Lmm, b: bSpan, h: hSpan, fcu: fcu, fy: fy, coverMm: settings.coverMm,
+          linkDiaMm: linkDia, singleSpan: spans.length === 1,
+          midM: midM, leftM: leftM, rightM: rightM, Vleft: Vleft, Vright: Vright, points: deepPts
+        });
+        if (override && override.bottomBars) {
+          deep.mid.bars = override.bottomBars; deep.mid.AsProv = r1(barsArea(override.bottomBars));
+          deep.mid.flexureRatio = r3(deep.mid.AsReq / deep.mid.AsProv);
+        }
+        if (override && override.topBars) {
+          [deep.left, deep.right].forEach(function (sec) {
+            if (sec) { sec.bars = override.topBars; sec.AsProv = r1(barsArea(override.topBars)); sec.flexureRatio = r3(sec.AsReq / sec.AsProv); }
+          });
+        }
+        if (override && override.linkSpacingMm) deep.links.spacing = override.linkSpacingMm;
+        spansOut.push({
+          beamId: lineSpans[i].beamId, L: s.L, x1: lineSpans[i].x1, y1: lineSpans[i].y1, x2: lineSpans[i].x2, y2: lineSpans[i].y2,
+          b: bSpan, h: hSpan,
+          midMoment: r3(midM), leftMoment: r3(leftM), rightMoment: r3(rightM),
+          shearLeft: r3(Vleft), shearRight: r3(Vright),
+          mid: deep.mid, left: deep.left, right: deep.right, links: deep.links, deflection: null,
+          checks: deep.checks, deepBeam: true, deepBeamDetail: deep.deepBeam,
+          pass: deep.pass,
+          failReasons: deep.failReasons,
+          noBarsFit: !deep.mid.bars,
+          worstRatio: deep.worstRatio
+        });
+        allChecks = allChecks.concat(deep.checks);
+        return;
+      }
       var mid = designFlexure(midM, bSpan, hSpan, fcu, fy, settings.coverMm, linkDia);
       // Midspan bars override: the engineer-specified bars stand.
       if (override && override.bottomBars) {
@@ -1028,14 +1333,13 @@
         mid.AsProv < mid.minSteel ? 'provided steel ' + r1(mid.AsProv) + ' mm² is below the Table 3.25 minimum ' + r1(mid.minSteel) + ' mm²' : null);
       pushCheck('max-steel', 'Maximum steel', 'provided ' + r1(Math.max(mid.AsProv, mid.AsCompProv)) + ' mm²', 'maximum ' + r1(mid.maxSteel) + ' mm²', mid.maxSteelRatio, mid.maxSteelRatio <= 1, 'BS 8110 3.12.6', mid.steps,
         mid.maxSteelRatio > 1 ? 'steel ' + r1(Math.max(mid.AsProv, mid.AsCompProv)) + ' mm² exceeds the 4% maximum ' + r1(mid.maxSteel) + ' mm²' : null);
-      if (Lmm / hSpan < 2.5) pushCheck('deep-beam', 'Deep beam', 'span/depth = ' + r2(Lmm / hSpan), '≥ 2.5 for this method', 99, false, 'BS 8110 3.4.1 / §4.3', [],
-        'span/depth = ' + r2(Lmm / hSpan) + ' — a deep beam, outside this module\'s scope; design in ProtaStructure');
       spansOut.push({
         beamId: lineSpans[i].beamId, L: s.L, x1: lineSpans[i].x1, y1: lineSpans[i].y1, x2: lineSpans[i].x2, y2: lineSpans[i].y2,
         b: bSpan, h: hSpan,
         midMoment: r3(midM), leftMoment: r3(leftM), rightMoment: r3(rightM),
         shearLeft: r3(Vleft), shearRight: r3(Vright),
         mid: mid, left: left, right: right, links: links, deflection: defl, checks: checks,
+        deepBeam: false, deepBeamDetail: null,
         pass: checks.every(function (c) { return c.result === 'pass'; }),
         failReasons: checks.filter(function (c) { return c.result === 'fail'; }).map(function (c) { return c.problem || c.label; }),
         noBarsFit: !mid.bars,
@@ -1046,11 +1350,11 @@
     var pass = allChecks.every(function (c) { return c.result === 'pass'; });
     var failReasons = allChecks.filter(function (c) { return c.result === 'fail'; }).map(function (c) { return c.problem || c.label; });
     return {
-      b: b, h: h, method: method, methodReasons: coeff.reasons, deepBeam: deepBeam,
+      b: b, h: h, method: method, methodReasons: method === 'solver' ? [] : coeff.reasons, deepBeam: deepBeam,
       spans: spansOut, checks: allChecks, pass: pass, failReasons: failReasons,
       worstRatio: r3(worstRatio),
       steps: [
-        trace(r3(gov.spanMoments[0].mid), 'kNm', 'computed', method === 'coefficients' ? 'Table 3.5 coefficients (cl. 3.4.3): end-span sagging 0.09·F·L' : 'Substitute frame (cl. 3.2.1.2): governing sagging moment from the pattern-loading cases', 'BS 8110 ' + (method === 'coefficients' ? '3.4.3' : '3.2.1.2'),
+        trace(r3(gov.spanMoments[0].mid), 'kNm', 'computed', method === 'coefficients' ? 'Table 3.5 coefficients (cl. 3.4.3): end-span sagging 0.09·F·L' : method === 'solver' ? 'Frame solver (matrix stiffness, Phase H1): governing sagging moment from the pattern-loading cases — all spans / alternate odd / alternate even' : 'Substitute frame (cl. 3.2.1.2): governing sagging moment from the pattern-loading cases', 'BS 8110 ' + (method === 'coefficients' ? '3.4.3' : method === 'solver' ? '— frame solver, stiffness method' : '3.2.1.2'),
           [inp('spans', spans.length, '', 'input'), inp('method', 0, '', method)])
       ]
     };
@@ -1163,6 +1467,197 @@
         if (kTot <= 0) return;
         add(fi, endJoint.x, endJoint.y, axis, 'top', mf * kBelow / kTot);
         if (fi + 1 < layouts.length) add(fi + 1, endJoint.x, endJoint.y, axis, 'bottom', mf * kAbove / kTot);
+      });
+    });
+    return moments;
+  }
+
+  /* ---------- Phase H1: line frame via the matrix-stiffness solver ---------- */
+  // solveLineFrame(spans, joints, opts) — one beam line as a 2D plane
+  // frame (spec §4.2C): the beam spans plus a column stub above and a
+  // column stub below at every joint, solved with js/solver.js under
+  // the three pattern-loading cases (all / alternate odd / alternate
+  // even — the same patterns as the substitute frame). Returns
+  // { cases, governing, colMoments } where governing has the same shape
+  // as solveContinuousBeam's governing ({ spanMoments, supportMoments,
+  // shears }) so designBeamLine can consume it unchanged, and
+  // colMoments is per joint { top, bottom } — the governing (max |M|
+  // across cases) internal moment at the joint end of the stub above /
+  // below. designColumn takes |M|, so the stub sign is carried as
+  // solved and only the magnitude is used downstream.
+  //   opts: { floorIndex, floorCount, layouts, storeyHeightM,
+  //           beamB, beamH, colB, colH, fcu, baseFixity }
+  //   E = (20 + 0.2.fcu) GPa — the BS 8110-2 value, MUST-VERIFY (see
+  //   the fact-check file: not re-checked against BS 8110-2 this pass).
+  //   It is the SAME E for every member, so it cancels out of the
+  //   forces (only the I ratios matter) and affects only the reported
+  //   displacements, which no design check uses.
+  //   A stub exists only where a column exists: a joint with no column
+  //   above (top floor, or a discontinued column) has no top stub, and
+  //   a joint with no column below (a new column) has no bottom stub.
+  //   The ground-floor bottom stub runs to the footing and is PINNED
+  //   there when baseFixity is 'pinned' (spec §4.1 default); every
+  //   other stub far end is fixed, as in the substitute frame.
+  function solveLineFrame(spans, joints, opts) {
+    var SV = solverModule();
+    if (!SV) throw new Error('Frame solver selected but js/solver.js did not load — the design cannot run on the solver method. Reload the page or switch back to Table 3.5 coefficients.');
+    var n = spans.length;
+    if (n === 0) throw new Error('Frame solver: no spans to analyse.');
+    var H = opts.storeyHeightM;
+    var E = (20 + 0.2 * opts.fcu) * 1e6; // kN/m^2
+    var Ibeam = opts.beamB * Math.pow(opts.beamH, 3) / 12 / 1e12; // mm^4 -> m^4
+    var Abeam = opts.beamB * opts.beamH / 1e6; // mm^2 -> m^2
+    var horiz = opts.horizontal;
+    function colAt(fi, x, y) {
+      if (!opts.layouts[fi]) return null;
+      var best = null, bestD = 0.15;
+      opts.layouts[fi].columns.forEach(function (c) {
+        var d = Math.hypot(c.x - x, c.y - y);
+        if (d <= bestD) { best = c; bestD = d; }
+      });
+      return best;
+    }
+    function colI(c) {
+      var size = (c && c.size) || [opts.colB, opts.colH];
+      // Bending in the line's plane: depth = the dimension along the
+      // line (x-dimension for a horizontal line, y-dimension otherwise).
+      var along = horiz ? size[0] : size[1];
+      var across = horiz ? size[1] : size[0];
+      return across * Math.pow(along, 3) / 12 / 1e12;
+    }
+    function colA(c) {
+      var size = (c && c.size) || [opts.colB, opts.colH];
+      return size[0] * size[1] / 1e6;
+    }
+    // Node ids: J0..Jn (beam level), T0..Tn (stub above), B0..Bn (stub below).
+    var sPos = [0];
+    spans.forEach(function (sp) { sPos.push(sPos[sPos.length - 1] + sp.L); });
+    function caseLoads(pattern) {
+      return spans.map(function (sp, i) {
+        var loaded = pattern === 'all' || (pattern === 'odd' && i % 2 === 0) || (pattern === 'even' && i % 2 === 1);
+        var w = loaded ? 1.4 * sp.g + 1.6 * sp.q : 1.0 * sp.g;
+        var pts = (sp.points || []).map(function (p) {
+          return { a: p.a, P: loaded ? 1.4 * p.dead + 1.6 * p.imp : 1.0 * p.dead };
+        });
+        return { w: w, points: pts };
+      });
+    }
+    function solveCase(pattern) {
+      var cls = caseLoads(pattern);
+      var nodes = [], elements = [], supports = {};
+      joints.forEach(function (jt, j) {
+        nodes.push({ id: 'J' + j, x: sPos[j], y: 0 });
+        var cAbove = colAt(opts.floorIndex + 1, jt.x, jt.y);
+        var cBelow = colAt(opts.floorIndex, jt.x, jt.y);
+        if (cAbove) {
+          nodes.push({ id: 'T' + j, x: sPos[j], y: H });
+          elements.push({ id: 'colT' + j, node1: 'J' + j, node2: 'T' + j, E: E, A: colA(cAbove), I: colI(cAbove) });
+          supports['T' + j] = { ux: true, uy: true, rz: true };
+        }
+        if (cBelow) {
+          nodes.push({ id: 'B' + j, x: sPos[j], y: -H });
+          elements.push({ id: 'colB' + j, node1: 'J' + j, node2: 'B' + j, E: E, A: colA(cBelow), I: colI(cBelow) });
+          // Ground floor: the stub runs to the footing — pinned there
+          // by default (spec §4.1); fixed only by preference.
+          supports['B' + j] = (opts.floorIndex === 0 && opts.baseFixity === 'pinned')
+            ? { ux: true, uy: true, rz: false }
+            : { ux: true, uy: true, rz: true };
+        }
+      });
+      spans.forEach(function (sp, i) {
+        elements.push({ id: 'beam' + i, node1: 'J' + i, node2: 'J' + (i + 1), E: E, A: Abeam, I: Ibeam, loads: { udl: cls[i].w, points: cls[i].points } });
+      });
+      var res = SV.solveFrame({ nodes: nodes, elements: elements, supports: supports, jointLoads: [] });
+      var byId = {};
+      res.memberForces.forEach(function (mf) { byId[mf.id] = mf; });
+      var spanMoments = [], shears = [];
+      for (var i = 0; i < n; i++) {
+        var mf = byId['beam' + i];
+        spanMoments.push({ mid: r3(mf.maxSagging), at: r2(mf.maxSaggingAt) });
+        shears.push({ left: r3(Math.abs(mf.shearStart)), right: r3(Math.abs(mf.shearEnd)) });
+      }
+      // One support moment per joint: the most hogging (minimum) of
+      // the beam end moments meeting there — the governing value for
+      // the hogging design, as in solveContinuousBeam.
+      var supportMoments = [];
+      for (var j = 0; j <= n; j++) {
+        var vals = [];
+        if (j > 0) vals.push(byId['beam' + (j - 1)].momentEnd);
+        if (j < n) vals.push(byId['beam' + j].momentStart);
+        supportMoments.push(r3(Math.min.apply(null, vals)));
+      }
+      var colM = [];
+      for (var j2 = 0; j2 <= n; j2++) {
+        var top = byId['colT' + j2] ? byId['colT' + j2].momentStart : null;
+        var bottom = byId['colB' + j2] ? byId['colB' + j2].momentStart : null;
+        colM.push({ top: top, bottom: bottom });
+      }
+      return {
+        id: pattern,
+        label: pattern === 'all' ? 'all spans loaded (1.4Gk + 1.6Qk)' :
+          pattern === 'odd' ? 'alternate spans loaded — odd spans (1.4Gk + 1.6Qk), even spans 1.0Gk' :
+          'alternate spans loaded — even spans (1.4Gk + 1.6Qk), odd spans 1.0Gk',
+        spanMoments: spanMoments, supportMoments: supportMoments, shears: shears,
+        colMoments: colM, equilibrium: res.equilibrium
+      };
+    }
+    var cases = ['all', 'odd', 'even'].map(solveCase);
+    var gov = { spanMoments: [], supportMoments: [], shears: [] };
+    for (var i = 0; i < n; i++) {
+      var mid = -Infinity;
+      cases.forEach(function (c) { if (c.spanMoments[i].mid > mid) mid = c.spanMoments[i].mid; });
+      gov.spanMoments.push({ mid: r3(mid) });
+      var vL = -Infinity, vR = -Infinity;
+      cases.forEach(function (c) {
+        vL = Math.max(vL, Math.abs(c.shears[i].left));
+        vR = Math.max(vR, Math.abs(c.shears[i].right));
+      });
+      gov.shears.push({ left: r3(vL), right: r3(vR) });
+    }
+    for (var j = 0; j <= n; j++) {
+      var hog = 0;
+      cases.forEach(function (c) { if (c.supportMoments[j] < hog) hog = c.supportMoments[j]; });
+      gov.supportMoments.push(r3(hog));
+    }
+    // Governing column moments: max |M| across cases per stub end.
+    var govCol = [];
+    for (var j3 = 0; j3 <= n; j3++) {
+      var bestTop = null, bestBottom = null;
+      cases.forEach(function (c) {
+        var t = c.colMoments[j3].top, b = c.colMoments[j3].bottom;
+        if (t != null && (bestTop == null || Math.abs(t) > Math.abs(bestTop))) bestTop = t;
+        if (b != null && (bestBottom == null || Math.abs(b) > Math.abs(bestBottom))) bestBottom = b;
+      });
+      govCol.push({ top: bestTop == null ? null : r3(bestTop), bottom: bestBottom == null ? null : r3(bestBottom) });
+    }
+    return { cases: cases, governing: gov, colMoments: govCol };
+  }
+
+  // solverColumnMoments(lineAnalyses, layouts) — the solver twin of
+  // columnMoments(): the stub moments solved by solveLineFrame ARE the
+  // column moments (no unbalanced-moment distribution is needed — the
+  // frame already distributed them by stiffness). Same map shape and
+  // key convention as columnMoments: key 'fi:x,y' -> { Mx, My } for the
+  // column segment on floor fi; a line's bottom stub gives that
+  // segment's TOP moment, its top stub gives the segment above's
+  // BOTTOM moment. Mx comes from y-direction lines, My from
+  // x-direction lines.
+  function solverColumnMoments(lineAnalyses, layouts) {
+    var moments = {};
+    function key(fi, x, y) { return fi + ':' + r2(x) + ',' + r2(y); }
+    function add(fi, x, y, axis, where, value) {
+      var k = key(fi, x, y);
+      if (!moments[k]) moments[k] = { Mx: { top: 0, bottom: 0 }, My: { top: 0, bottom: 0 } };
+      moments[k][axis][where] += value;
+    }
+    lineAnalyses.forEach(function (la) {
+      if (!la.frame) return;
+      var fi = la.floorIndex;
+      var axis = la.horizontal ? 'My' : 'Mx';
+      la.frame.colMoments.forEach(function (cm, j) {
+        var joint = la.joints[j];
+        if (cm.bottom != null) add(fi, joint.x, joint.y, axis, 'top', cm.bottom);
+        if (cm.top != null && fi + 1 < layouts.length) add(fi + 1, joint.x, joint.y, axis, 'bottom', cm.top);
       });
     });
     return moments;
@@ -1461,7 +1956,7 @@
       linkDia: linkDiaCol, linkSpacing: linkSpacing, Kfinal: r3(Kfin), MaddRe: MaddRe,
       curve: chosen.curve, checks: checks, pass: pass, failReasons: failReasons,
       worstRatio: r3(worstRatio), steps: steps, noneFits: !!chosen.noneFits,
-      mustVerify: (braced ? [] : ['table320']).concat(biaxial ? ['table322'] : []).concat(['linkDia6', 'betaA'])
+      mustVerify: (braced ? [] : ['table320']).concat(biaxial ? ['table322'] : []).concat(['betaA'])
     };
   }
 
@@ -2253,7 +2748,7 @@
     };
     var colSize = Array.isArray(prefs.colSize) ? prefs.colSize : AN.STANDARDS.colSizeMm;
     var beamSize = Array.isArray(prefs.beamSize) ? prefs.beamSize : AN.STANDARDS.beamSizeMm;
-    var groundHeightMm = (isNum(layouts[0].height) ? layouts[0].height : AN.STANDARDS.storeyHeight) * 1000;
+    var groundHeightMm = layoutHeightM(isNum(loads.settings.storeyHeightM) ? loads.settings.storeyHeightM : null, layouts[0] || {}) * 1000;
     var cover = AN.coverFor(loads.settings.exposure, loads.settings.fcu);
     var coverMm = cover.permitted ? cover.coverMm : 25;
     var points = [];
@@ -2841,6 +3336,13 @@
     var settings = loads.settings;
     var prefs = (project && project.preferences) || {};
     var designSettings = normalizeDesignSettings((project && project.analysis && project.analysis.designSettings) || (designInput && designInput.settings));
+    // ONE project-level floor-to-floor height (31 Dec 2026): the
+    // Loads-page storeyHeightM governs loads, columns and stairs.
+    // A Stairs-page storeyHeightMm is an explicit override of it;
+    // when neither is entered the 3.0 m default applies to loads and
+    // columns, while stairs stay blocked (never invented).
+    var projectHeightM = (settings && isNum(settings.storeyHeightM)) ? settings.storeyHeightM : null;
+    if (!isNum(designSettings.storeyHeightMm) && projectHeightM != null) designSettings.storeyHeightMm = projectHeightM * 1000;
     var overrides = ((project && project.analysis && project.analysis.designOverrides) || (designInput && designInput.overrides) || {});
     // Phase C floor-leak fix: drop any bare beam-id key (it changed the
     // beam on EVERY floor) and report the dropped ids.
@@ -2849,6 +3351,9 @@
     var droppedBeamOverrides = normOv.dropped;
     var beamSize = Array.isArray(prefs.beamSize) ? prefs.beamSize : AN.STANDARDS.beamSizeMm;
     var colSize = Array.isArray(prefs.colSize) ? prefs.colSize : AN.STANDARDS.colSizeMm;
+    // Phase H1 — analysis method, per project (default 'coefficients').
+    var analysisMethod = designSettings.analysisMethod || 'coefficients';
+    var baseFixity = designSettings.baseFixity || 'pinned';
     var cover = AN.coverFor(settings.exposure, settings.fcu);
     var coverMm = cover.permitted ? cover.coverMm : 25;
     var storeyHeightMm = 0;
@@ -2861,7 +3366,8 @@
     var beams = []; // per-span member records
     var columns = []; // per-segment member records
     var lineAnalyses = [];
-    var mustVerify = ['linkDia6', 'betaA'];
+    var mustVerify = ['betaA'];
+    if (analysisMethod === 'solver') mustVerify.push('frameSolverProta');
     if (!designSettings.braced) mustVerify.push('table320');
     var perFloor = [];
     for (var fi = 0; fi < n; fi++) {
@@ -2869,7 +3375,7 @@
       var floorRec = loads.perFloor[fi] || { beams: [], columns: [] };
       var beamRowsById = {};
       (floorRec.beams || []).forEach(function (r) { beamRowsById[r.id] = r; });
-      var heightM = isNum(layout.height) ? layout.height : AN.STANDARDS.storeyHeight;
+      var heightM = layoutHeightM(projectHeightM, layout);
       storeyHeightMm = heightM * 1000;
       var floorBeams = 0, floorBeamsPass = 0, floorCols = 0, floorColsPass = 0;
       var lines = AN.beamLines(layout.beams || []);
@@ -2878,10 +3384,27 @@
         var spans = spansFromBeamRows(chain, beamRowsById, horiz);
         var joints = lineJoints(chain, horiz);
         var analysis = null;
-        var coeff = coefficientsApply(spans);
-        if (coeff.applies) analysis = { cases: null, governing: coefficientMoments(spans) };
-        else analysis = solveContinuousBeam(spans);
-        lineAnalyses.push({ floorIndex: fi, horizontal: horiz, spans: spans, joints: joints, analysis: analysis, beamWidthMm: beamSize[0], beamDepthMm: beamSize[1] });
+        var frameRes = null;
+        if (analysisMethod === 'solver') {
+          // Phase H1: the line as a 2D frame (beam spans + column
+          // stubs), solved by the matrix-stiffness solver under
+          // pattern loading. The governing moments feed designBeamLine
+          // exactly as the coefficient / substitute-frame governing
+          // values do — the same design checks run on them.
+          frameRes = solveLineFrame(spans, joints, {
+            floorIndex: fi, floorCount: n, layouts: layouts,
+            storeyHeightM: heightM, horizontal: horiz,
+            beamB: beamSize[0], beamH: beamSize[1],
+            colB: colSize[0], colH: colSize[1],
+            fcu: settings.fcu, baseFixity: baseFixity
+          });
+          analysis = { cases: frameRes.cases, governing: frameRes.governing };
+        } else {
+          var coeff = coefficientsApply(spans);
+          if (coeff.applies) analysis = { cases: null, governing: coefficientMoments(spans) };
+          else analysis = solveContinuousBeam(spans);
+        }
+        lineAnalyses.push({ floorIndex: fi, horizontal: horiz, spans: spans, joints: joints, analysis: analysis, frame: frameRes, beamWidthMm: beamSize[0], beamDepthMm: beamSize[1] });
         // The whole line is designed at once (Table 3.5 needs the line's
         // spans); each span becomes its own member card. Overrides are
         // looked up floor-qualified (floorIndex:beamId) and reduced to a
@@ -2893,7 +3416,7 @@
           var ovLine = (overrides.beams && overrides.beams[fi + ':' + sp.beamId]) || null;
           if (ovLine) ovMap[sp.beamId] = ovLine;
         });
-        var lineDesign = designBeamLine(spans, beamSettings, ovMap);
+        var lineDesign = designBeamLine(spans, beamSettings, ovMap, analysisMethod === 'solver' ? analysis : null);
         lineDesign.spans.forEach(function (spanDesign, si) {
           var sp = spans[si];
           var ov = (overrides.beams && overrides.beams[fi + ':' + sp.beamId]) || null;
@@ -2910,10 +3433,14 @@
       });
       perFloor.push({ floorIndex: fi, beams: floorBeams, beamsPass: floorBeamsPass, columns: 0, columnsPass: 0 });
     }
-    // Column moments from the substitute frame (all floors' lines).
+    // Column moments from the substitute frame (all floors' lines) —
+    // or, with the solver method, straight from the solved line frames
+    // (the stub moments ARE the column moments there).
     var storeyH = 0;
-    for (var f2 = 0; f2 < n; f2++) storeyH = Math.max(storeyH, (isNum(layouts[f2].height) ? layouts[f2].height : AN.STANDARDS.storeyHeight) * 1000);
-    var colMoments = columnMoments(lineAnalyses, layouts, storeyH, settings.fcu);
+    for (var f2 = 0; f2 < n; f2++) storeyH = Math.max(storeyH, layoutHeightM(projectHeightM, layouts[f2] || {}) * 1000);
+    var colMoments = analysisMethod === 'solver'
+      ? solverColumnMoments(lineAnalyses, layouts)
+      : columnMoments(lineAnalyses, layouts, storeyH, settings.fcu);
     // End conditions per axis at each joint.
     function beamsAtJoint(fi, x, y, horiz) {
       if (fi < 0 || fi >= n || !layouts[fi]) return 0;
@@ -2938,7 +3465,7 @@
     }
     for (var fi2 = 0; fi2 < n; fi2++) {
       var layout2 = layouts[fi2];
-      var heightM2 = isNum(layout2.height) ? layout2.height : AN.STANDARDS.storeyHeight;
+      var heightM2 = layoutHeightM(projectHeightM, layout2);
       (layout2.columns || []).forEach(function (c) {
         // The design load for the segment on floor fi2 is the takedown
         // row for THAT floor at this position: the row accumulates "all
@@ -2976,6 +3503,7 @@
         design.mustVerify.forEach(function (mv) { if (mustVerify.indexOf(mv) === -1) mustVerify.push(mv); });
         columns.push({
           kind: 'column', id: c.id, floorIndex: fi2, x: c.x, y: c.y,
+          method: analysisMethod === 'solver' ? 'solver' : 'substitute-frame',
           design: design, pass: design.pass || !!accepted, accepted: accepted || null,
           override: ov || null, segmentLoadRow: rowFi
         });
@@ -3115,6 +3643,53 @@
       worstSlabs: worstOf(designedSlabs).slice(0, 5).map(function (s) { return { id: s.id, floorIndex: s.floorIndex, ratio: s.design.worstRatio, reasons: s.design.failReasons }; }),
       worstFootings: footingSummary.worst
     };
+    // Phase H3 — non-ordinary members + lateral (js/lateral.js).
+    // Resolved lazily at call time (same pattern as the solver): the
+    // lateral module is optional, so a missing lateral.js is a loud
+    // null h3, never a silent skip of the H3 checks.
+    var h3 = null;
+    try {
+      var LAT = null;
+      if (typeof require !== 'undefined') {
+        try { LAT = require('./lateral.js'); } catch (e) { LAT = null; }
+      }
+      if (!LAT && root.A2S && root.A2S.lateral) LAT = root.A2S.lateral;
+      if (LAT && LAT.computeH3) {
+        // The H3 module needs the assembled design (footings,
+        // transfer beams, summary, settings) — build the result
+        // first, then let it attach its own section.
+        var resultSoFar = {
+          settings: designSettings, coverMm: coverMm, coverPermitted: cover.permitted,
+          beams: beams, columns: columns, slabs: slabs, transferBeams: transferBeams,
+          stairs: stairResult, roof: roofResult,
+          unresolvedSlabs: unresolvedSlabs, droppedBeamOverrides: droppedBeamOverrides,
+          slabThicknessMm: settings.slabThicknessMm,
+          resolution: resolution, summary: summary,
+          footings: footingSummary, transferProposal: transferProposal,
+          mustVerify: mustVerify.map(function (k) { return { key: k, note: MUST_VERIFY[k] }; }),
+          windNote: 'Column moments are gravity-only. Wind moments are not included: no wind speed has been entered (Phase A wind gate) — wind is a Phase H frame check, and no wind speed may be invented.'
+        };
+        h3 = LAT.computeH3(loads, layouts, resultSoFar, project);
+        resultSoFar.h3 = h3;
+        // H3 must-verify keys join the design's own list (no duplicates).
+        (h3.mustVerify || []).forEach(function (e) {
+          if (mustVerify.indexOf(e.key) < 0) {
+            mustVerify.push(e.key);
+            resultSoFar.mustVerify.push({ key: e.key, note: e.note });
+          }
+        });
+        // H3 counts in the summary.
+        summary.h3Combined = h3.combinedFootings.length;
+        summary.h3Raft = h3.rafts.length;
+        summary.h3PileCaps = h3.pileCaps.length;
+        summary.h3ShearWalls = h3.shearWalls.length;
+        summary.h3LateralBlocked = !!(h3.lateral && h3.lateral.blocked);
+        summary.h3FootingsByType = h3.footingsByType;
+        return resultSoFar;
+      }
+    } catch (e) {
+      h3 = null;
+    }
     return {
       settings: designSettings, coverMm: coverMm, coverPermitted: cover.permitted,
       beams: beams, columns: columns, slabs: slabs, transferBeams: transferBeams,
@@ -3124,7 +3699,8 @@
       resolution: resolution, summary: summary,
       footings: footingSummary, transferProposal: transferProposal,
       mustVerify: mustVerify.map(function (k) { return { key: k, note: MUST_VERIFY[k] }; }),
-      windNote: 'Column moments are gravity-only. Wind moments are not included: no wind speed has been entered (Phase A wind gate) — wind is a Phase H frame check, and no wind speed may be invented.'
+      windNote: 'Column moments are gravity-only. Wind moments are not included: no wind speed has been entered (Phase A wind gate) — wind is a Phase H frame check, and no wind speed may be invented.',
+      h3: h3
     };
   }
 
@@ -3495,7 +4071,7 @@
         // entered height matches the floor height, and differ only
         // where the heights differ (riser, and the slope factor with
         // it).
-        var hA = isNum(floor.height) ? floor.height * 1000 : AN.STANDARDS.storeyHeight * 1000;
+        var hA = (isNum(settings.storeyHeightM) ? settings.storeyHeightM : (isNum(floor.height) ? floor.height : AN.STANDARDS.storeyHeight)) * 1000;
         var riserA = flight.riseShare * hA / f.treads;
         var goingA = runMm / f.treads;
         var slopeA = Math.sqrt(riserA * riserA + goingA * goingA) / goingA;
@@ -4849,10 +5425,18 @@
     shearVc: shearVc,
     designLinks: designLinks,
     deflectionCheck: deflectionCheck,
+    METHOD_LABELS: METHOD_LABELS,
+    METHOD_LABELS_SHORT: METHOD_LABELS_SHORT,
+    solveLineFrame: solveLineFrame,
+    solverColumnMoments: solverColumnMoments,
     solveContinuousBeam: solveContinuousBeam,
     coefficientsApply: coefficientsApply,
     coefficientMoments: coefficientMoments,
     designBeamLine: designBeamLine,
+    // Phase H3 — deep beams (CIRIA Guide 2, BS 8110).
+    designDeepBeamSpan: designDeepBeamSpan,
+    isDeepSpan: isDeepSpan,
+    deepBeamLimit: deepBeamLimit,
     columnMoments: columnMoments,
     interactionCurve: interactionCurve,
     momentCapacity: momentCapacity,

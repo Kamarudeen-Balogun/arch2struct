@@ -28,7 +28,16 @@ require('/home/hatch/workspace/arch2struct/mvp/js/analysis.js');
 require('/home/hatch/workspace/arch2struct/mvp/js/design.js');
 require('/home/hatch/workspace/arch2struct/mvp/js/data.js');
 require('/home/hatch/workspace/arch2struct/mvp/js/store.js');
+require('/home/hatch/workspace/arch2struct/mvp/js/report.js');
 require('/home/hatch/workspace/arch2struct/mvp/js/views-app.js');
+// Phase H2 modules are UMD: in Node they take the module.exports
+// branch, so they do not attach to the shared A2S global on their
+// own — attach them here, as the browser script order does.
+const A2S0 = globalThis.A2S;
+A2S0.bbs = require('/home/hatch/workspace/arch2struct/mvp/js/bbs.js');
+A2S0.detailing = require('/home/hatch/workspace/arch2struct/mvp/js/detailing.js');
+// Phase H3 module (UMD, same pattern as bbs/detailing above).
+A2S0.lateral = require('/home/hatch/workspace/arch2struct/mvp/js/lateral.js');
 
 const A2S = globalThis.A2S;
 let failures = 0, passes = 0;
@@ -71,7 +80,11 @@ console.log('== Beams route ==');
   check('beams: stepper links to Columns', html.indexOf('/columns') !== -1);
   check('beams: stepper shows Slabs live (Phase C)', html.indexOf('Slabs — live') !== -1);
   check('beams: stepper links to Slabs', html.indexOf('/slabs') !== -1);
-  check('beams: summary shows 78 of 91 beams pass', html.indexOf('78 of 91 pass') !== -1);
+  // H3 re-pin, 31 Dec 2026: was '78 of 91 pass' — the four 0.6 m flagship spans
+  // (B13/B26, floors 1–2) are now DESIGNED as CIRIA deep beams instead of
+  // failing as outside scope, so 82 of 91 beams pass in this harness's
+  // settings (84 in verify-design.mjs, whose settings differ slightly).
+  check('beams: summary shows 82 of 91 beams pass', html.indexOf('82 of 91 pass') !== -1);
   check('beams: summary shows 69 of 74 columns pass', html.indexOf('69 of 74 pass') !== -1);
   check('beams: summary shows 6 of 14 slabs pass', html.indexOf('6 of 14 pass') !== -1);
   check('beams: worst beam B17 listed', html.indexOf('B17') !== -1);
@@ -150,6 +163,20 @@ console.log('\n== Footings route (Phase D) — blocked, no bearing pressure ==')
   check('footings: no footing card is drawn while blocked', html.indexOf('Pad footing plan') === -1);
 }
 
+console.log('\n== Lateral route (Phase H3) ==');
+{
+  const html = renderRoute('app/project/:id/lateral', 'p-flag');
+  check('lateral: route renders without throwing', html.length > 1000);
+  check('lateral: stepper shows Lateral live', html.indexOf('Lateral — live') !== -1);
+  check('lateral: stepper links to Footings', html.indexOf('/footings') !== -1);
+  check('lateral: Sb input present (required, no default)', html.indexOf('Site wind factor Sb') !== -1);
+  check('lateral: blocked without Sb', html.indexOf('Lateral check blocked') !== -1);
+  check('lateral: shear-wall designation present', html.indexOf('Shear walls — engineer-designated') !== -1);
+  check('lateral: no wall is designated by default', html.indexOf('No shear walls designated') !== -1);
+  check('lateral: seismic note present', html.indexOf('Seismic — note only') !== -1);
+  check('lateral: seismic note says no code value exists', html.indexOf('No Nigerian design code gives') !== -1);
+}
+
 console.log('\n== Footings route (Phase D) — live at the 150 kN/m² test bearing pressure ==');
 {
   flagship.analysis.designSettings = { bearingPressure: 150, bearingSource: 'soil-report', bearingSourceNote: 'TEST INPUT' };
@@ -158,6 +185,10 @@ console.log('\n== Footings route (Phase D) — live at the 150 kN/m² test beari
   check('footings live: route renders without throwing', html.length > 1000);
   check('footings live: summary shows 22 of 22 pass', html.indexOf('22 of 22 pass') !== -1);
   check('footings live: worst footing C2 listed', html.indexOf('Footing C2') !== -1);
+  check('footings live: H3 foundations card present', html.indexOf('Foundations (Phase H3)') !== -1);
+  check('footings live: footing-type choice per column present', html.indexOf('Footing type — ground-floor columns') !== -1);
+  check('footings live: pile capacity input present (required, no default)', html.indexOf('Pile capacity (kN)') !== -1);
+  check('footings live: footings by type shown (22 pad by default)', html.indexOf('22 pad') !== -1);
   check('footings live: footing card draws the plan with bars', html.indexOf('Pad footing plan') !== -1);
   check('footings live: footing card draws the section', html.indexOf('Pad footing section') !== -1);
   check('footings live: footing card shows the bearing check', html.indexOf('Bearing pressure') !== -1);
@@ -319,6 +350,53 @@ console.log('\n== Loads route (Phase B updates) ==');
   check('loads: Phase D card shows the before/after footing totals', html.indexOf('3592.88') !== -1 && html.indexOf('4880.5') !== -1);
   check('loads: Phase D card links to the Footings page', html.indexOf('Review the proposal on the Footings page') !== -1);
   check('loads: Continue to Beams', html.indexOf('Continue to Beams') !== -1);
+}
+
+console.log('\n== Detailing route (Phase H2) ==');
+{
+  // Bearing pressure is set (footings live); no storey height, so
+  // stairs are blocked here — the BBS says so instead of inventing
+  // stair steel. Exact totals are pinned in verify-bbs.mjs; here
+  // the route structure is asserted.
+  const html = renderRoute('app/project/:id/detailing', 'p-flag');
+  check('detailing: route renders without throwing', html.length > 1000);
+  check('detailing: stepper shows Detailing live', html.indexOf('Detailing — live') !== -1);
+  check('detailing: the current step is Detailing (no self-link on its own page)', html.indexOf('aria-current="step">✓ Detailing — live') !== -1);
+  check('detailing: stepper shows Report live after Detailing', html.indexOf('Report — live') !== -1);
+  check('detailing: BBS totals card present', html.indexOf('Bar bending schedule — whole project') !== -1);
+  check('detailing: totals show total steel in kg', html.indexOf('Total steel') !== -1 && html.indexOf('kg') !== -1);
+  check('detailing: totals table has bar sizes', html.indexOf('R8') !== -1 && html.indexOf('Y16') !== -1);
+  check('detailing: bar marks are drawn (floor-prefixed)', html.indexOf('F0-') !== -1);
+  check('detailing: FAILED members are flagged in words', html.indexOf('✗ FAILED') !== -1);
+  check('detailing: TO CONFIRM lines are flagged in words', html.indexOf('TO CONFIRM') !== -1);
+  check('detailing: detail sheets are drawn (beam elevation SVG)', html.indexOf('Detail sheet') !== -1 && html.indexOf('<svg') !== -1);
+  check('detailing: curtailment is dimensioned on a beam sheet', html.indexOf('0.25L') !== -1);
+  check('detailing: notes card tells the engineer to read before cutting steel', html.indexOf('read before cutting steel') !== -1);
+  check('detailing: hanger-bar note present', html.indexOf('hanger bars') !== -1);
+  check('detailing: stairs-blocked note present (no invented stair steel)', html.indexOf('Stairs blocked') !== -1);
+  check('detailing: floor tabs present (whole + named floors)', html.indexOf('Whole project') !== -1 && html.indexOf('Ground floor') !== -1);
+  check('detailing: member-type tabs present', html.indexOf('Beams (') !== -1 && html.indexOf('Columns (') !== -1 && html.indexOf('Slabs (') !== -1);
+  check('detailing: Expand all / Collapse all buttons present', html.indexOf('Expand all') !== -1 && html.indexOf('Collapse all') !== -1);
+  check('detailing: print button present with the expand-first warning', html.indexOf('Print / Save as PDF') !== -1 && html.indexOf('expand the sheets you want') !== -1);
+  check('detailing: no fake PDF — the print note names Save as PDF from the browser dialog', html.indexOf('Save as PDF') !== -1);
+  check('detailing: link to the CSV export present', html.indexOf('Download the BBS as CSV') !== -1);
+  check('detailing: Continue to Report', html.indexOf('Continue to Report') !== -1);
+  check('detailing: Back to Roof', html.indexOf('Back to Roof') !== -1);
+  // Discoverability: the Detailing tab and stepper step appear on
+  // the other pages too.
+  const beams = renderRoute('app/project/:id/beams', 'p-flag');
+  check('beams: Detailing tab present in the project tabs', beams.indexOf('/detailing') !== -1);
+  check('beams: stepper shows Detailing live', beams.indexOf('Detailing — live') !== -1);
+  // Report page gains the BBS summary with a link to Detailing.
+  const reportHtml = renderRoute('app/project/:id/report', 'p-flag');
+  check('report: BBS summary card present', reportHtml.indexOf('Bar bending schedule (Phase H2)') !== -1);
+  check('report: BBS summary shows total steel', reportHtml.indexOf('of reinforcement in') !== -1);
+  check('report: BBS summary links to Detailing', reportHtml.indexOf('/detailing') !== -1);
+  // Export page gains the BBS CSV card and the detail-sheets card.
+  const exportHtml = renderRoute('app/project/:id/export', 'p-flag');
+  check('export: BBS CSV card present', exportHtml.indexOf('Bar bending schedule (CSV)') !== -1);
+  check('export: BBS CSV file named .csv, never .pdf', exportHtml.indexOf('-bbs.csv') !== -1);
+  check('export: detail-sheets print card present', exportHtml.indexOf('Detail sheets (print)') !== -1);
 }
 
 console.log('\n' + passes + ' passed, ' + failures + ' failed.');

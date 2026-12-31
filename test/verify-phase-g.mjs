@@ -213,7 +213,11 @@ check(flagRep.mustVerify.some(function (m) { return m.key === 'corner125'; }), '
 check(flagRep.mustVerify.some(function (m) { return m.key === 'bs5268Withdrawn'; }), 'flagship report: must-verify includes the BS 5268-2 withdrawal');
 check(flagRep.assumptions.some(function (a) { return a.item === 'Allowable bearing pressure' && a.value.indexOf('150') !== -1 && !a.assumed; }), 'flagship report: bearing pressure 150 kN/m² from a soil report (not ASSUMED)');
 check(flagRep.assumptions.some(function (a) { return a.item === 'Basic wind speed' && a.value.indexOf('33') !== -1; }), 'flagship report: wind speed 33 m/s recorded with its source');
-check(flagRep.phases.length === 7, 'flagship report: 7 phases (Loads → Roof)');
+// H3 re-pin, 31 Dec 2026: was 7 phases — Phase H3 adds 'Foundations (H3)'
+// and 'Lateral (H3)' after Footings, so the flagship report now has 9.
+check(flagRep.phases.length === 9, 'flagship report: 9 phases (Loads → Roof, incl. Foundations (H3) + Lateral (H3))');
+check(flagRep.phases.some(function (ph) { return ph.phase === 'Foundations (H3)'; }), 'flagship report: Foundations (H3) phase is present');
+check(flagRep.phases.some(function (ph) { return ph.phase === 'Lateral (H3)'; }), 'flagship report: Lateral (H3) phase is present');
 const flagRepF1 = reportMod.buildReport(flag.project, flag.layouts, flag.loads, flag.design, { floorIndex: 1 });
 eq(flagRepF1.scope, 'floor', 'per-floor report: scope floor');
 eq(flagRepF1.members.beams.length, 32, 'per-floor report (first floor): 32 beams');
@@ -222,6 +226,16 @@ eq(flagRepF1.members.slabs.length, 7, 'per-floor report (first floor): 7 slabs')
 eq(flagRep.unresolved.rooms.length, 11, 'flagship report: 11 unresolved rooms listed (9 ground + 1 + 1), not counted as slab members');
 check(flagRep.unresolved.rooms.every(function (r) { return r.floorIndex != null; }), 'flagship report: every unresolved room carries its floor');
 eq(reportMod.walkTraced(flagRepF1).length, 0, 'per-floor report: every number traced');
+// Bare-number form (the live call sites pass floorIdx straight
+// through): must return exactly the per-floor report, not the whole
+// project — a bare number used to read as null (fixed 31 Dec 2026).
+const flagRepF1bare = reportMod.buildReport(flag.project, flag.layouts, flag.loads, flag.design, 1);
+eq(flagRepF1bare.scope, 'floor', 'per-floor report (bare number): scope floor');
+eq(JSON.stringify(flagRepF1bare.members), JSON.stringify(flagRepF1.members), 'per-floor report (bare number): same members as the object form');
+eq(JSON.stringify(flagRepF1bare.phases), JSON.stringify(flagRepF1.phases), 'per-floor report (bare number): same phase summaries as the object form');
+const flagRepF0bare = reportMod.buildReport(flag.project, flag.layouts, flag.loads, flag.design, 0);
+eq(flagRepF0bare.scope, 'floor', 'per-floor report (bare 0): scope floor');
+eq(flagRepF0bare.members.columns.length, 22, 'per-floor report (bare 0): ground floor 22 columns, not the whole project');
 
 /* ---------- samples ---------- */
 console.log('\n== samples: IFC + SAF + report ==');

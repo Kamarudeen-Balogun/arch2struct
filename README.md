@@ -34,7 +34,8 @@ Project page with a before/after and a removal report by category, and
 Generate stays disabled until the user taps "go ahead" on every
 uploaded floor. The upload limit is 50 MB (the owner's converted DXF
 is 33 MB). Stairs are drawn in the plan view and as flights in the 3D
-frame, rising one storey height (3.0 m) per floor.
+frame, rising one storey height per floor (3.0 m default; the height
+entered on the Loads page when set).
 
 ## What v1 does
 
@@ -185,9 +186,10 @@ items and interpretation decisions: `../analysis-factcheck.md`.
   stair); M = wl²/8, V = wl/2; flexure, shear Table 3.8, deflection
   Table 3.9/3.10, distribution steel Table 3.25. The storey height is
   a REQUIRED engineer input with no invented default — the drawing is
-  2D plans, so the height cannot be read from it; the stair design is
-  blocked until it is entered, exactly like the bearing pressure in
-  Phase D. One waist thickness per project (the loads setting); a
+  2D plans, so the height cannot be read from it; enter it once on the
+  Loads page (Materials & preferences) and the Stairs page pre-fills
+  from it; the stair design is blocked until it is entered anywhere,
+  exactly like the bearing pressure in Phase D. One waist thickness per project (the loads setting); a
   waist Fix-it re-runs the loads and marks the confirmation stale.
   Flagship at the 3000 mm test height: 0 of 6 flights pass — every
   flight fails deflection at the 150 mm waist and at least one
@@ -203,8 +205,9 @@ items and interpretation decisions: `../analysis-factcheck.md`.
   asserted; see `../analysis-factcheck.md`, Phase E, and
   `test/verify-stairs.mjs`.)
 - **Phase G — reports + exports (live, the last analysis phase):**
-  the stepper is complete (Loads → Beams → Columns → Slabs → Footings
-  → Stairs → Roof → Report). The Report page
+  the stepper was complete at Phase G (Loads → Beams → Columns →
+  Slabs → Footings → Stairs → Roof → Report); Phase H2 added a
+  Detailing step after Roof, before Report. The Report page
   (`#/app/project/:id/report`) shows the verdict, per-phase pass/fail
   with worst members, footing totals before/after the transfer
   proposal, the assumptions box (bearing, wind, storey height,
@@ -238,15 +241,48 @@ items and interpretation decisions: `../analysis-factcheck.md`.
   columns / 91 beams / 14 slabs / 22 footings / 6 flights / 624 truss
   members; flagship SAF parses back to the same counts. See
   `../analysis-factcheck.md`, Phase G, and `test/verify-phase-g.mjs`.
-- **Not yet built:** Phase H (frame solver + detailing + shear
-  walls/cores + piles/raft + transfer/deep beams + seismic note) —
-  LATER, not this phase. The analysis phase (A–G) is complete.
+  The Report page also carries a BBS summary (Phase H2 — total steel,
+  totals by bar size, FAILED weight, lines to confirm) with a link to
+  the Detailing page.
+- **Phase H1 — frame solver (live):** matrix-stiffness 2D plane-frame
+  solver (`js/solver.js`, `test/verify-solver.mjs`, 100 checks), a
+  method toggle inside Beams/Columns (coefficients stay the default);
+  the solver's governing moments feed the same design checks. A live
+  ProtaStructure cross-check is still owed (must-verify
+  frameSolverProta). See `../analysis-factcheck.md`, Phase H1.
+- **Phase H2 — detailing + BBS (live):** bar bending schedule collation
+  (`js/bbs.js`, `test/verify-bbs.mjs`, 197 checks) and detail sheets
+  (`js/detailing.js`, `test/verify-detailing.mjs`, 63 checks) — beam
+  elevations, column sections + elevations, slab plans, all drawn as
+  SVG with the same bar marks as the BBS, the report and the CSV.
+  Route `#/app/project/:id/detailing`, a real Detailing step in the
+  stepper after Roof, before Report. Bar weights verified against
+  BS 4449 tables (Y8 0.395, Y10 0.617, Y12 0.888, Y16 1.578, Y20 2.466,
+  Y25 3.854 kg/m); laps per BS 8110 Table 3.27 (44d tension / 36d
+  compression at C30, ×1.4 top-bar factor where cover < 2φ);
+  curtailment per cl. 3.12.9/3.12.10.3; bending shapes per BS 8666
+  shape codes. Lengths that cannot be derived are marked "length to
+  confirm", never invented. FAILED members are drawn as FAILED with
+  the reason, never as if they passed. Exports: BBS as a real CSV
+  (whole-project and one-floor-on-its-own, from the same engine run)
+  and detail sheets via the print stylesheet (browser print-to-PDF,
+  no fake PDF). The BBS is computed live from the design on every
+  render/export, so it cannot go stale. Flagship BBS: 581 lines,
+  243 members, 10,659.51 kg, 6,278 bars (R8 1,277.23 kg, Y8 611.89,
+  Y10 1,681.99, Y12 2,431.63, Y16 1,987.44, Y20 1,211.73,
+  Y25 1,457.60); 52 lines to confirm; FAILED members carry
+  4,872.61 kg. See `../analysis-factcheck.md`, Phase H2, and
+  `test/verify-bbs.mjs` / `test/verify-detailing.mjs`.
+- **Not yet built:** Phase H3 (transfer/deep beams, piles/raft, shear
+  walls/cores, lateral, seismic note) — LATER, not this phase. The
+  analysis phase (A–G) plus the frame solver (H1) and detailing + BBS
+  (H2) are complete.
 
 ## What v1 does NOT do
 
-No final sizing or detailing — that stays in ProtaStructure. The
-analysis phase is a checked design aid, not a substitute for the
-checking engineer.
+No final sizing — that stays in ProtaStructure. Detailing drawings +
+BBS are produced by the site (Phase H2) as a checked design aid, not a
+substitute for the checking engineer.
 
 ## Samples (all figures computed by the engine from the drawn geometry)
 
