@@ -738,7 +738,23 @@
       '.a2s-details summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600}' +
       '.a2s-bbs-line{border-top:1px solid #E5E7EB;padding:8px 0;font-size:13px;line-height:1.5}' +
       '.a2s-detail-svg svg{max-width:100%;height:auto;display:block}' +
-      '.a2s-loads-big{font-size:20px;font-weight:700}';
+      '.a2s-loads-big{font-size:20px;font-weight:700}' +
+      // Member list + modals (ui-redesign-spec §3.7, Piece 2): rows
+      // are full-width tap targets (56px min-height, >=44px), never
+      // colour alone — the verdict words travel with the badge.
+      '.a2s-summary-line{font-size:16px;font-weight:700;margin:0 0 8px}' +
+      '.a2s-page-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:12px}' +
+      '.a2s-page-head h1{margin:0}' +
+      '.a2s-filter-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px}' +
+      '.a2s-filter[aria-pressed="true"]{background:#0F172A;color:#fff;border-color:#0F172A}' +
+      '.a2s-member-row{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;justify-content:space-between;width:100%;min-height:56px;text-align:left;padding:12px 14px;border:1px solid #E5E7EB;border-radius:10px;background:#fff;font:inherit;cursor:pointer;margin-bottom:8px;color:#0F172A}' +
+      '.a2s-member-row:hover{border-color:#2563EB}' +
+      '.a2s-member-row:focus-visible{outline:2px solid #2563EB;outline-offset:2px}' +
+      '.a2s-member-row-fail{border-color:#FCA5A5}' +
+      '.a2s-member-row-id{font-weight:700}' +
+      '.a2s-member-row-sub{color:#6B7280;font-size:13px}' +
+      '.a2s-member-row-why{flex-basis:100%;font-size:13px;color:#374151}' +
+      '.a2s-worst-row{display:block;width:100%;text-align:left;min-height:44px;padding:10px 12px;border:1px solid #F59E0B;border-radius:8px;background:#FFFBEB;color:#92400E;font:inherit;cursor:pointer;margin-bottom:8px}';
       '.a2s-room-row .a2s-room-name{flex:1}' +
       '.a2s-room-row select{min-height:44px;border:1px solid #D1D5DB;border-radius:8px;padding:6px;font:inherit}';
     document.head.appendChild(s);
@@ -4046,7 +4062,13 @@
         '<p><a class="a2s-btn" href="#/app">← Back to My projects</a></p></div>';
       return;
     }
-    var state = { floor: 0 };
+    // Piece 2 (ui-redesign-spec §3.7, Q1): the page is a list, not
+    // a dump. Passing members are hidden by default — the engineer
+    // is here for the failures — with counts always visible and the
+    // passing ones one tap away. Nothing is removed: every member
+    // opens in a modal with its full calculation.
+    var isBeams = kind === 'beams';
+    var state = { floor: 0, filter: 'failed' };
     var run = null, runError = '';
 
     function findMember(key) {
@@ -4079,21 +4101,206 @@
       return s ? (s.engineerName || '').trim() : '';
     }
 
-    function onFix(ev) {
+    // Worst check in words, for the row's one-line summary: the
+    // first fail reason when it fails, else the worst-ratio check.
+    function worstCheckText(member) {
+      var d = member.design;
+      if (!d) return '';
+      if (!member.pass && d.failReasons && d.failReasons.length) return d.failReasons[0];
+      var worst = null;
+      (d.checks || []).forEach(function (c) { if (!worst || (c.ratio || 0) > (worst.ratio || 0)) worst = c; });
+      if (worst) return worst.label + ' — ratio ' + (worst.ratio >= 99 ? '—' : fmtNum(worst.ratio, 2));
+      return '';
+    }
+
+    // Worst ratio for ordering a mixed list of members and transfer
+    // beams. A transfer beam with no geometry has no ratio — it
+    // sorts first among the failures (there is nothing to design).
+    function rowRatio(m) {
+      if (!m.design) return 99;
+      if (typeof m.design.worstRatio === 'number') return m.design.worstRatio;
+      if (m.design.spans && m.design.spans[0]) return m.design.spans[0].worstRatio || 0;
+      return 0;
+    }
+
+    function memberRow(member) {
+      var d = member.design;
+      var sub = member.kind === 'column'
+        ? fmtNum(member.x, 2) + ' m, ' + fmtNum(member.y, 2) + ' m · N = ' + fmtNum(d.N, 1) + ' kN · ' + d.b + ' × ' + d.h + ' mm'
+        : fmtNum(member.L, 2) + ' m · ' + d.b + ' × ' + d.h + ' mm';
+      var why = worstCheckText(member);
+      return '<button type="button" class="a2s-member-row' + (member.pass ? '' : ' a2s-member-row-fail') + '" data-member="' + esc(member.kind + ':' + member.floorIndex + ':' + member.id) + '">' +
+        '<span class="a2s-member-row-id">' + esc(member.id) + (member.override ? ' · edited by ' + esc(member.override.by || 'engineer') : '') + '</span>' +
+        '<span class="a2s-member-row-sub">' + esc(sub) + '</span>' +
+        '<span>' + verdictBadge(member) + ' <span class="a2s-muted">worst ratio ' + (d.worstRatio >= 99 ? '—' : fmtNum(d.worstRatio, 2)) + '</span></span>' +
+        (why ? '<span class="a2s-member-row-why">' + esc(why) + '</span>' : '') +
+        '</button>';
+    }
+
+    function transferRow(tb) {
+      var sp = (tb.design && tb.design.spans) ? tb.design.spans[0] : null;
+      var badge = tb.status === 'pass' ? '<span class="a2s-verdict a2s-verdict-pass">✓ PASS</span>' :
+        tb.status === 'fail' ? '<span class="a2s-verdict a2s-verdict-fail">✗ FAIL</span>' :
+        '<span class="a2s-verdict a2s-verdict-nogeo">NO GEOMETRY</span>';
+      var ratio = sp ? sp.worstRatio : 99;
+      var why = tb.status === 'no-geometry' ? (tb.reason || 'No transfer beam can be drawn.') :
+        tb.status === 'fail' ? (tb.reason || '') :
+        (sp ? worstCheckText({ kind: 'transfer', pass: true, design: sp }) : '');
+      return '<button type="button" class="a2s-member-row' + (tb.status === 'pass' ? '' : ' a2s-member-row-fail') + '" data-member="transfer:' + tb.floorIndex + ':' + esc(tb.id) + '">' +
+        '<span class="a2s-member-row-id">' + esc(tb.id) + ' · Transfer beam</span>' +
+        '<span class="a2s-member-row-sub">at ' + fmtNum(tb.x, 2) + ' m, ' + fmtNum(tb.y, 2) + ' m · span ' + fmtNum(tb.L, 2) + ' m</span>' +
+        '<span>' + badge + ' <span class="a2s-muted">worst ratio ' + (ratio >= 99 ? '—' : fmtNum(ratio, 2)) + '</span></span>' +
+        (why ? '<span class="a2s-member-row-why">' + esc(why) + '</span>' : '') +
+        '</button>';
+    }
+
+    // The member modal (Piece 2): the row opens the FULL card —
+    // beamCard / columnCard / transferCard, unchanged — inside the
+    // shared bottom-sheet modal. Same steps, same clauses, same
+    // Fix-it buttons and edit form; only the disclosure changed.
+    function openMemberModal(key) {
+      var member = findMember(key);
+      if (!member) { toast(ctx, 'That member is no longer in the design.'); return; }
+      var s = designSettingsFor(project);
+      var title = member.id + (member.kind === 'transfer' ? ' — Transfer beam' : member.kind === 'column' ? ' — Column' : ' — Beam');
+      var bodyHTML;
+      if (member.kind === 'transfer') {
+        var tb = null;
+        run.design.transferBeams.forEach(function (t) { if (t.id === member.id) tb = t; });
+        bodyHTML = tb ? transferCard(tb, DS, AN, s) : '';
+      } else {
+        bodyHTML = member.kind === 'column' ? columnCard(member, DS, AN, s) : beamCard(member, DS, AN, s);
+      }
+      openA2sModal({
+        title: title,
+        wide: true,
+        bodyHTML: bodyHTML,
+        actions: [{ label: 'Close', kind: 'primary' }],
+        onOpen: function (sheet, close) {
+          sheet.querySelectorAll('[data-fix]').forEach(function (b) {
+            b.addEventListener('click', function (ev) { onFix(ev, { container: sheet, closeModal: close, reopenKey: key }); });
+          });
+          sheet.querySelectorAll('[data-apply-edit]').forEach(function (b) {
+            b.addEventListener('click', function (ev) { onApplyEdit(ev, { container: sheet, closeModal: close, reopenKey: key }); });
+          });
+        }
+      });
+    }
+
+    // Design settings move to a modal (spec §3.7, R4): opening it
+    // never re-runs anything; Apply saves once and re-runs once;
+    // Cancel leaves the design untouched. The five layout fields
+    // (max/min span, column/beam size, code) do NOT live here — they
+    // belong to the shared layoutSettingsModal (Q2); a button below
+    // opens that modal instead.
+    function openDesignSettingsModal() {
+      var s = designSettingsFor(project);
+      var d = run ? run.design : null;
+      var bodyHTML =
+        '<p class="a2s-muted" style="font-size:13px">Every setting is editable. The standard sits beside it; a deviation is flagged by name and always allowed. The analysis method is stored per project — switching it re-runs the design.</p>' +
+        '<div class="a2s-field"><label for="a2s-ds-method">Analysis method</label><select id="a2s-ds-method" data-dset="analysisMethod"><option value="coefficients"' + (s.analysisMethod === 'coefficients' ? ' selected' : '') + '>Table 3.5 coefficients (default)</option><option value="solver"' + (s.analysisMethod === 'solver' ? ' selected' : '') + '>Frame solver — matrix stiffness (Phase H1)</option></select><div class="a2s-std">Standard: coefficients (the shipped method until the solver is validated). The solver is validated against hand calculations; a live ProtaStructure cross-check is still owed — see the must-verify note below.</div></div>' +
+        '<div class="a2s-field"><label for="a2s-ds-fixity">Base fixity (frame solver only)</label><select id="a2s-ds-fixity" data-dset="baseFixity"><option value="pinned"' + (s.baseFixity === 'pinned' ? ' selected' : '') + '>Pinned base (default)</option><option value="fixed"' + (s.baseFixity === 'fixed' ? ' selected' : '') + '>Fixed base</option></select><div class="a2s-std">Standard: pinned (pad footing on soil, BS 8110 §4.1). Only the frame solver uses this — the coefficients method is unaffected.</div></div>' +
+        '<div class="a2s-field"><label for="a2s-ds-maxdepth">Maximum beam depth (mm)</label><input id="a2s-ds-maxdepth" type="number" data-dset="maxBeamDepthMm" value="' + s.maxBeamDepthMm + '"><div class="a2s-std">Standard: 600 mm (site limit for Fix-it deepening)</div></div>' +
+        '<div class="a2s-field"><label for="a2s-ds-maxcol">Maximum column size (mm)</label><input id="a2s-ds-maxcol" type="number" data-dset="maxColSizeMm" value="' + s.maxColSizeMm + '"><div class="a2s-std">Standard: 300 mm square (site limit for Fix-it enlargement)</div></div>' +
+        '<div class="a2s-field"><label for="a2s-ds-maxslab">Maximum slab thickness (mm)</label><input id="a2s-ds-maxslab" type="number" data-dset="maxSlabThicknessMm" value="' + s.maxSlabThicknessMm + '"><div class="a2s-std">Standard: 250 mm (site limit for Fix-it thickening — one thickness for all slabs)</div></div>' +
+        '<div class="a2s-field"><label for="a2s-ds-linkdia">Link diameter (mm)</label><input id="a2s-ds-linkdia" type="number" data-dset="linkDiaMm" value="' + s.linkDiaMm + '"><div class="a2s-std">Standard: 8 mm (BS 8110 cl. 3.12.7) — minimum diameter must-verify</div></div>' +
+        '<div class="a2s-field"><label for="a2s-ds-name">Engineer name (recorded on every change)</label><input id="a2s-ds-name" type="text" data-dset="engineerName" value="' + esc(s.engineerName || '') + '" placeholder="e.g. B. K. Ayomide"><div class="a2s-std">Required before any Fix-it or edit</div></div>' +
+        '<label class="a2s-check-row"><input type="checkbox" data-dset="braced"' + (s.braced ? ' checked' : '') + '><span>Frame is braced (Table 3.19 β). Unbraced uses Table 3.20 β — must-verify.</span></label>' +
+        (d && d.mustVerify ? d.mustVerify.map(function (mv) {
+          return '<div class="a2s-mustverify"><strong>Must verify:</strong> ' + esc(mv.note) + '</div>';
+        }).join('') : '') +
+        (isBeams ? '' : '<p class="a2s-formula">' + esc((d && d.windNote) || '') + '</p>') +
+        '<p><button type="button" class="a2s-btn" data-act="layout-settings">Layout settings (spans, sizes, code)…</button></p>' +
+        '<p class="a2s-muted" style="font-size:13px">Layout settings (max/min span, column/beam size, design code) live in the shared Layout settings modal — the same fields the Editor uses — not here.</p>';
+      openA2sModal({
+        title: 'Design settings',
+        wide: true,
+        bodyHTML: bodyHTML,
+        actions: [
+          { label: 'Cancel' },
+          // Apply is wired in onOpen below (it must read the live
+          // field values, go busy while it saves + re-runs, and
+          // close only when that run is done) — close:false here so
+          // the generic action handler never closes it first.
+          { label: 'Apply', kind: 'primary', close: false }
+        ],
+        onOpen: function (sheet, close) {
+          var layoutBtn = sheet.querySelector('[data-act="layout-settings"]');
+          if (layoutBtn) layoutBtn.addEventListener('click', function () {
+            close();
+            layoutSettingsModal(project, normPrefs(project.prefs), {
+              onApply: function (newPrefs) {
+                project.prefs = clone(newPrefs);
+                saveProject(project);
+                toast(ctx, 'Layout settings saved — open the Editor and tap Regenerate to apply them to the layout.');
+              }
+            });
+          });
+          // The Apply button is wired here (not in the actions
+          // array) because it must read the live field values, go
+          // busy while the caller re-runs, and close only when that
+          // run is done.
+          var applyBtn = sheet.querySelector('[data-modal-act="1"]');
+          if (applyBtn) applyBtn.addEventListener('click', function () {
+            if (applyBtn._a2sBusy) return;
+            function readVal(key) {
+              var el = sheet.querySelector('[data-dset="' + key + '"]');
+              if (!el) return undefined;
+              if (el.type === 'checkbox') return el.checked;
+              if (el.type === 'number') return el.value === '' ? null : parseFloat(el.value);
+              return el.value;
+            }
+            var next = clone(s);
+            ['analysisMethod', 'baseFixity', 'maxBeamDepthMm', 'maxColSizeMm', 'maxSlabThicknessMm', 'linkDiaMm', 'engineerName', 'braced'].forEach(function (k) {
+              var v = readVal(k);
+              if (v !== undefined) next[k] = v;
+            });
+            // The engineer-name gate, enforced on Apply as well as
+            // on a fix: the modal stays open until a name is given.
+            if (!(next.engineerName || '').trim()) {
+              toast(ctx, 'Enter your name in Design settings first — every change is recorded with the engineer\u2019s name.');
+              return;
+            }
+            setBusy(applyBtn, true, 'Applying…');
+            try { saveDesignSettings(project, next); }
+            finally { setBusy(applyBtn, false); }
+            render();
+            close();
+          });
+        }
+      });
+    }
+
+    function onFix(ev, opts) {
+      opts = opts || {};
       var btn = ev.currentTarget;
       var name = engineerName();
       if (!name) { toast(ctx, 'Enter your name in Design settings first — every change is recorded with the engineer\u2019s name.'); return; }
       var member = findMember(btn.getAttribute('data-fix'));
       if (!member) { toast(ctx, 'That member is no longer in the design.'); return; }
       var overrides = getDesignOverrides(project);
-      var applied = DS.applyFixToOverrides(overrides, member, btn.getAttribute('data-fix-id'), name, designSettingsFor(project));
-      if (!applied.applied) { toast(ctx, 'That fix does not apply here.'); return; }
-      saveDesignOverrides(project, applied.overrides);
+      // Busy while the fix applies and the design re-runs: no
+      // double-tap. The run itself is synchronous, so the spinner
+      // is brief — it is the disabled state that matters here.
+      setBusy(btn, true, 'Applying…');
+      var applied;
+      try {
+        applied = DS.applyFixToOverrides(overrides, member, btn.getAttribute('data-fix-id'), name, designSettingsFor(project));
+        if (!applied.applied) { toast(ctx, 'That fix does not apply here.'); return; }
+        saveDesignOverrides(project, applied.overrides);
+      } finally {
+        setBusy(btn, false);
+      }
       toast(ctx, applied.applied + ' — design re-run.');
       render();
+      // Inside a member modal, show the re-run result in place:
+      // close the stale modal and reopen it on the fresh member.
+      if (opts.closeModal) { opts.closeModal(); openMemberModal(opts.reopenKey); }
     }
 
-    function onApplyEdit(ev) {
+    function onApplyEdit(ev, opts) {
+      opts = opts || {};
+      var container = opts.container || rootEl;
       var btn = ev.currentTarget;
       var name = engineerName();
       if (!name) { toast(ctx, 'Enter your name in Design settings first — every change is recorded with the engineer\u2019s name.'); return; }
@@ -4101,58 +4308,53 @@
       var ekind = spec[0];
       var overrides = getDesignOverrides(project);
       function val(key) {
-        var el = rootEl.querySelector('[data-edit="' + key + '"]');
+        var el = container.querySelector('[data-edit="' + key + '"]');
         return el ? el.value : '';
       }
-      if (ekind === 'beam') {
-        var bfi = parseInt(spec[1], 10), bid = spec[2];
-        // Beam overrides are keyed floorIndex:beamId (Phase C floor-leak
-        // fix): a bare beam id changed the beam on EVERY floor.
-        var bkey = bfi + ':' + bid;
-        var ov = overrides.beams && overrides.beams[bkey] ? Object.assign({}, overrides.beams[bkey]) : {};
-        var dep = parseFloat(val(bid + ':depthMm')), wid = parseFloat(val(bid + ':widthMm')), sp = parseFloat(val(bid + ':linkSpacingMm'));
-        var bb = parseBars(val(bid + ':bottomBars')), tbars = parseBars(val(bid + ':topBars'));
-        if (!isNaN(dep) && dep >= 150 && dep <= 1200) ov.depthMm = dep;
-        if (!isNaN(wid) && wid >= 150 && wid <= 600) ov.widthMm = wid;
-        if (!isNaN(sp) && sp >= 75 && sp <= 600) ov.linkSpacingMm = sp;
-        if (bb) ov.bottomBars = bb;
-        if (tbars) ov.topBars = tbars;
-        ov.by = name;
-        overrides.beams = overrides.beams || {};
-        overrides.beams[bkey] = ov;
-        saveDesignOverrides(project, overrides);
-        toast(ctx, 'Beam ' + bid + ' (floor ' + bfi + ') edit saved — design re-run.');
-        render();
-      } else if (ekind === 'column') {
-        var fi = parseInt(spec[1], 10), cid = spec[2];
-        var key = fi + ':' + cid;
-        var ovC = overrides.columns && overrides.columns[key] ? Object.assign({}, overrides.columns[key]) : {};
-        var size = parseFloat(val(cid + ':sizeMm')), spC = parseFloat(val(cid + ':linkSpacingMm'));
-        var bars = parseBars(val(cid + ':bars'));
-        if (!isNaN(size) && size >= 150 && size <= 600) ovC.sizeMm = size;
-        if (!isNaN(spC) && spC >= 75 && spC <= 600) ovC.linkSpacingMm = spC;
-        if (bars) ovC.bars = bars;
-        ovC.by = name;
-        overrides.columns = overrides.columns || {};
-        overrides.columns[key] = ovC;
-        saveDesignOverrides(project, overrides);
-        toast(ctx, 'Column ' + cid + ' edit saved — design re-run.');
-        render();
+      var saved = false;
+      setBusy(btn, true, 'Applying…');
+      try {
+        if (ekind === 'beam') {
+          var bfi = parseInt(spec[1], 10), bid = spec[2];
+          // Beam overrides are keyed floorIndex:beamId (Phase C floor-leak
+          // fix): a bare beam id changed the beam on EVERY floor.
+          var bkey = bfi + ':' + bid;
+          var ov = overrides.beams && overrides.beams[bkey] ? Object.assign({}, overrides.beams[bkey]) : {};
+          var dep = parseFloat(val(bid + ':depthMm')), wid = parseFloat(val(bid + ':widthMm')), sp = parseFloat(val(bid + ':linkSpacingMm'));
+          var bb = parseBars(val(bid + ':bottomBars')), tbars = parseBars(val(bid + ':topBars'));
+          if (!isNaN(dep) && dep >= 150 && dep <= 1200) ov.depthMm = dep;
+          if (!isNaN(wid) && wid >= 150 && wid <= 600) ov.widthMm = wid;
+          if (!isNaN(sp) && sp >= 75 && sp <= 600) ov.linkSpacingMm = sp;
+          if (bb) ov.bottomBars = bb;
+          if (tbars) ov.topBars = tbars;
+          ov.by = name;
+          overrides.beams = overrides.beams || {};
+          overrides.beams[bkey] = ov;
+          saveDesignOverrides(project, overrides);
+          toast(ctx, 'Beam ' + bid + ' (floor ' + bfi + ') edit saved — design re-run.');
+          saved = true;
+        } else if (ekind === 'column') {
+          var fi = parseInt(spec[1], 10), cid = spec[2];
+          var key = fi + ':' + cid;
+          var ovC = overrides.columns && overrides.columns[key] ? Object.assign({}, overrides.columns[key]) : {};
+          var size = parseFloat(val(cid + ':sizeMm')), spC = parseFloat(val(cid + ':linkSpacingMm'));
+          var bars = parseBars(val(cid + ':bars'));
+          if (!isNaN(size) && size >= 150 && size <= 600) ovC.sizeMm = size;
+          if (!isNaN(spC) && spC >= 75 && spC <= 600) ovC.linkSpacingMm = spC;
+          if (bars) ovC.bars = bars;
+          ovC.by = name;
+          overrides.columns = overrides.columns || {};
+          overrides.columns[key] = ovC;
+          saveDesignOverrides(project, overrides);
+          toast(ctx, 'Column ' + cid + ' edit saved — design re-run.');
+          saved = true;
+        }
+      } finally {
+        setBusy(btn, false);
       }
-    }
-
-    function onDesignSettingChange(ev) {
-      var el = ev.target;
-      var key = el.getAttribute('data-dset');
-      if (!key) return;
-      var s = designSettingsFor(project);
-      var val;
-      if (el.type === 'checkbox') val = el.checked;
-      else if (el.type === 'number') val = el.value === '' ? null : parseFloat(el.value);
-      else val = el.value;
-      s[key] = val;
-      saveDesignSettings(project, s);
+      if (!saved) return;
       render();
+      if (opts.closeModal) { opts.closeModal(); openMemberModal(opts.reopenKey); }
     }
 
     function floorTabs() {
@@ -4165,91 +4367,79 @@
     function render() {
       try { run = computeDesignFor(project); runError = ''; } catch (e) { run = null; runError = e.message; }
       var s = designSettingsFor(project);
-      var isBeams = kind === 'beams';
       var title = isBeams ? 'Beams' : 'Columns';
       var html = '<div class="a2s-wrap">' + projectTabs(project, kind) +
-        '<h1>' + esc(project.name) + ' — ' + title + '</h1>' +
+        '<div class="a2s-page-head"><h1>' + esc(project.name) + ' — ' + title + '</h1>' +
+        '<button type="button" class="a2s-btn" data-design-settings>Design settings</button></div>' +
         analysisStepper(project, title) +
         '<p class="a2s-muted" style="font-size:13px">Phase B: ' + (isBeams ? 'every beam span designed to BS 8110 — ' + (s.analysisMethod === 'solver' ? 'frame solver (matrix stiffness, Phase H1) — the solver is validated against hand calculations, but a live ProtaStructure cross-check is still owed.' : 'Table 3.5 coefficients where the conditions hold, else the substitute frame (cl. 3.2.1.2).') : 'every column segment designed to BS 8110 — moments from the ' + (s.analysisMethod === 'solver' ? 'frame solver (matrix stiffness, Phase H1) — the solver is validated against hand calculations, but a live ProtaStructure cross-check is still owed.' : 'substitute frame') + ', short/slender per axis, axial + moment by stress-block interaction.') + ' Design stress 0.95·fy = ' + (0.95 * (run && run.loads.settings.fy || 460)) + ' N/mm² (1997 edition).</p>' +
         (runError ? '<div class="a2s-error">Could not run the design: ' + esc(runError) + '</div>' : '');
 
       if (run) {
         var d = run.design, sum = d.summary;
-        // ---- summary, worst first ----
-        html += '<div class="a2s-card"><h2 style="margin-top:0">Summary</h2>' +
-          '<dl class="a2s-kv">' +
-          '<div><dt>Beams</dt><dd>' + sum.beamsPass + ' of ' + sum.beams + ' pass</dd></div>' +
-          '<div><dt>Columns</dt><dd>' + sum.columnsPass + ' of ' + sum.columns + ' pass</dd></div>' +
-          '<div><dt>Slabs</dt><dd><a href="#/app/project/' + project.id + '/slabs">' + sum.slabsPass + ' of ' + sum.slabs + ' pass</a> · ' + sum.slabsGroundBearing + ' ground-bearing · ' + sum.slabsUndesigned + ' undesigned</dd></div>' +
-          '<div><dt>Transfer beams</dt><dd>' + sum.transferPass + ' of ' + sum.transferBeams + ' pass · ' + sum.transferNoGeometry + ' no geometry · ' + sum.resolvedCount + ' resolved, ' + sum.unresolvedCount + ' unresolved</dd></div>' +
-          '<div><dt>Deep beams</dt><dd>' + (d.beams || []).filter(function (b) { return b.design && b.design.deepBeam; }).length + ' deep spans designed by CIRIA Guide 2 (BS 8110) — see the Beams page; nominal horizontal web steel is not scheduled, add it at detailing</dd></div>' +
-          '<div><dt>Footings</dt><dd><a href="#/app/project/' + project.id + '/footings">' + (sum.footingsBlocked ? 'blocked — needs bearing pressure' : sum.footingsPass + ' of ' + sum.footings + ' pass') + '</a>' + (sum.footingsOverlap ? ' · ' + sum.footingsOverlap + ' overlap warning' + (sum.footingsOverlap > 1 ? 's' : '') : '') + '</dd></div>' +
-          '<div><dt>Stairs</dt><dd><a href="#/app/project/' + project.id + '/stairs">' + (sum.stairsBlocked ? 'blocked — needs storey height' : sum.stairsPass + ' of ' + sum.stairs + ' pass') + '</a>' + (sum.stairsUndesigned ? ' · ' + sum.stairsUndesigned + ' undesigned' : '') + '</dd></div>' +
-          '<div><dt>Roof</dt><dd><a href="#/app/project/' + project.id + '/roof">' + (sum.roofBlocked ? 'blocked — ' + (sum.roofType === 'slab' ? 'needs build-up' : 'needs pitch') : (sum.roofType === 'slab' ? sum.roofSlabsPass + ' of ' + sum.roofSlabs + ' roof slabs pass' : sum.roofPass + ' of ' + sum.roofMembers + ' truss members pass · ' + sum.roofTrussCount + ' trusses')) + '</a></dd></div>' +
-          '<div><dt>Transfer columns (proposal)</dt><dd><a href="#/app/project/' + project.id + '/footings">' + sum.transferProposalAccepted + ' of ' + sum.transferProposal + ' accepted · ' + sum.transferProposalRejected + ' rejected</a></dd></div>' +
-          '</dl>';
+        // ---- one-line summary + worst 3 (spec §3.7) ----
+        // The 9-row whole-project summary is gone (the status bar
+        // covers it in Piece 4); this page states its own kind only.
+        var total = isBeams ? sum.beams : sum.columns;
+        var passed = isBeams ? sum.beamsPass : sum.columnsPass;
+        html += '<div class="a2s-card"><p class="a2s-summary-line">' + esc(title) + ': ' + passed + ' of ' + total + ' pass — ' + (total - passed) + ' fail</p>';
+        var worst = (isBeams ? sum.worstBeams : sum.worstColumns).slice(0, 3);
+        if (worst.length) {
+          html += '<div>' + worst.map(function (w) {
+            return '<button type="button" class="a2s-worst-row" data-member="' + esc((isBeams ? 'beam' : 'column') + ':' + w.floorIndex + ':' + w.id) + '"><strong>' + esc(w.id) + '</strong> (floor ' + w.floorIndex + ', ratio ' + (w.ratio >= 99 ? '—' : fmtNum(w.ratio, 2)) + ') — ' + w.reasons.map(esc).join('; ') + '</button>';
+          }).join('') + '</div>';
+        } else {
+          html += '<p>✓ Every ' + (isBeams ? 'beam' : 'column') + ' passes.</p>';
+        }
         // Phase C floor-leak migration: a beam override saved under a
         // bare beam id (before the fix) was dropped — it would have
         // changed the beam on EVERY floor. Name it so the engineer can
         // re-apply the fix on the right floor.
-        if (d.droppedBeamOverrides && d.droppedBeamOverrides.length) {
+        if (isBeams && d.droppedBeamOverrides && d.droppedBeamOverrides.length) {
           html += '<div class="a2s-warn"><strong>Dropped beam override' + (d.droppedBeamOverrides.length > 1 ? 's' : '') + ':</strong> ' + d.droppedBeamOverrides.map(esc).join(', ') + ' — saved under a bare beam id, which used to change the beam on every floor. The override was dropped, not applied. Re-apply the fix on the right floor.</div>';
         }
-        if (sum.worstSlabs && sum.worstSlabs.length) {
-          html += '<h3>Worst slabs</h3>' + sum.worstSlabs.map(function (w) {
-            return '<div class="a2s-warn"><strong>' + esc(w.id) + '</strong> (floor ' + w.floorIndex + ', ratio ' + (w.ratio >= 99 ? '—' : fmtNum(w.ratio, 2)) + ') — ' + w.reasons.map(esc).join('; ') + '</div>';
-          }).join('');
-        }
-        if (sum.worstBeams.length) {
-          html += '<h3>Worst beams</h3>' + sum.worstBeams.map(function (w) {
-            return '<div class="a2s-warn"><strong>' + esc(w.id) + '</strong> (floor ' + w.floorIndex + ', ratio ' + (w.ratio >= 99 ? '—' : fmtNum(w.ratio, 2)) + ') — ' + w.reasons.map(esc).join('; ') + '</div>';
-          }).join('');
-        }
-        if (sum.worstColumns.length) {
-          html += '<h3>Worst columns</h3>' + sum.worstColumns.map(function (w) {
-            return '<div class="a2s-warn"><strong>' + esc(w.id) + '</strong> (floor ' + w.floorIndex + ', ratio ' + (w.ratio >= 99 ? '—' : fmtNum(w.ratio, 2)) + ') — ' + w.reasons.map(esc).join('; ') + '</div>';
-          }).join('');
-        }
-        if (!sum.worstBeams.length && !sum.worstColumns.length) html += '<p>✓ Every beam and column passes.</p>';
         html += '</div>';
 
-        // ---- design settings ----
-        html += '<div class="a2s-card"><h2 style="margin-top:0">Design settings</h2>' +
-          '<p class="a2s-muted" style="font-size:13px">Every setting is editable. The standard sits beside it; a deviation is flagged by name and always allowed. The analysis method is stored per project — switching it re-runs the design.</p>' +
-          '<div class="a2s-edit-grid">' +
-          '<div><label>Analysis method</label><select data-dset="analysisMethod"><option value="coefficients"' + (s.analysisMethod === 'coefficients' ? ' selected' : '') + '>Table 3.5 coefficients (default)</option><option value="solver"' + (s.analysisMethod === 'solver' ? ' selected' : '') + '>Frame solver — matrix stiffness (Phase H1)</option></select><div class="a2s-std">Standard: coefficients (the shipped method until the solver is validated). The solver is validated against hand calculations; a live ProtaStructure cross-check is still owed — see the must-verify note below.</div></div>' +
-          '<div><label>Base fixity (frame solver only)</label><select data-dset="baseFixity"><option value="pinned"' + (s.baseFixity === 'pinned' ? ' selected' : '') + '>Pinned base (default)</option><option value="fixed"' + (s.baseFixity === 'fixed' ? ' selected' : '') + '>Fixed base</option></select><div class="a2s-std">Standard: pinned (pad footing on soil, BS 8110 §4.1). Only the frame solver uses this — the coefficients method is unaffected.</div></div>' +
-          '<div><label>Maximum beam depth (mm)</label><input type="number" data-dset="maxBeamDepthMm" value="' + s.maxBeamDepthMm + '"><div class="a2s-std">Standard: 600 mm (site limit for Fix-it deepening)</div></div>' +
-          '<div><label>Maximum column size (mm)</label><input type="number" data-dset="maxColSizeMm" value="' + s.maxColSizeMm + '"><div class="a2s-std">Standard: 300 mm square (site limit for Fix-it enlargement)</div></div>' +
-          '<div><label>Maximum slab thickness (mm)</label><input type="number" data-dset="maxSlabThicknessMm" value="' + s.maxSlabThicknessMm + '"><div class="a2s-std">Standard: 250 mm (site limit for Fix-it thickening — one thickness for all slabs)</div></div>' +
-          '<div><label>Link diameter (mm)</label><input type="number" data-dset="linkDiaMm" value="' + s.linkDiaMm + '"><div class="a2s-std">Standard: 8 mm (BS 8110 cl. 3.12.7) — minimum diameter must-verify</div></div>' +
-          '<div><label>Engineer name (recorded on every change)</label><input type="text" data-dset="engineerName" value="' + esc(s.engineerName || '') + '" placeholder="e.g. B. K. Ayomide"><div class="a2s-std">Required before any Fix-it or edit</div></div>' +
-          '</div>' +
-          '<label class="a2s-check-row"><input type="checkbox" data-dset="braced"' + (s.braced ? ' checked' : '') + '><span>Frame is braced (Table 3.19 β). Unbraced uses Table 3.20 β — must-verify.</span></label>' +
-          (d.mustVerify || []).map(function (mv) {
-            return '<div class="a2s-mustverify"><strong>Must verify:</strong> ' + esc(mv.note) + '</div>';
-          }).join('') +
-          (isBeams ? '' : '<p class="a2s-formula">' + esc(d.windNote || '') + '</p>') +
-          '</div>';
+        // Design settings live in the modal opened by the
+        // "Design settings" button in the page header (spec §3.7,
+        // R4) — nothing inline here any more.
 
-        // ---- transfer beams (Beams page) ----
-        if (isBeams) {
-          html += '<div class="a2s-card"><h2 style="margin-top:0">Transfer beams (' + d.transferBeams.length + ')</h2>' +
-            '<p class="a2s-muted" style="font-size:13px">A beam introduced at the floor below an upper column so the column can rest on it. It must run axis-aligned between two columns on one grid line and pass within 0.15 m of the column. Once one passes, its load flows to the footings — see the Loads page.</p>';
-          if (!d.transferBeams.length) html += '<p>None — every upper column has a beam or a column below.</p>';
-          d.transferBeams.forEach(function (tb) { html += transferCard(tb, DS, AN, s); });
-          html += '</div>';
-        }
-
-        // ---- members per floor, worst first ----
+        // ---- members per floor, worst first, filterable ----
+        // Q1: failing first, passing hidden until asked for. The
+        // transfer beams are a filter in this list now, not a
+        // separate section (spec §3.7).
         var members = isBeams ? d.beams : d.columns;
         var floorMembers = members.filter(function (m) { return m.floorIndex === state.floor; });
         floorMembers.sort(function (a, b) { return (b.design.worstRatio || 0) - (a.design.worstRatio || 0); });
+        var floorFail = floorMembers.filter(function (m) { return !m.pass; });
+        var floorPass = floorMembers.filter(function (m) { return m.pass; });
+        var tbs = isBeams ? d.transferBeams : [];
+        var tbFail = tbs.filter(function (t) { return t.status !== 'pass'; });
+        var tbPass = tbs.filter(function (t) { return t.status === 'pass'; });
         var pf = sum.perFloor[state.floor] || { beams: 0, beamsPass: 0, columns: 0, columnsPass: 0 };
         html += '<div class="a2s-card"><h2 style="margin-top:0">' + esc(project.storeys[state.floor].name || floorName(state.floor)) + ' — ' + (isBeams ? pf.beamsPass + ' of ' + pf.beams + ' beams pass' : pf.columnsPass + ' of ' + pf.columns + ' columns pass') + '</h2>' + floorTabs();
-        if (!floorMembers.length) html += '<p>No members on this floor.</p>';
-        floorMembers.forEach(function (m) {
-          html += isBeams ? beamCard(m, DS, AN, s) : columnCard(m, DS, AN, s);
+        html += '<div class="a2s-filter-row" role="group" aria-label="Filter members">' +
+          '<button type="button" class="a2s-tab a2s-filter" data-filter="failed" aria-pressed="' + (state.filter === 'failed') + '">Failed (' + (floorFail.length + tbFail.length) + ')</button>' +
+          '<button type="button" class="a2s-tab a2s-filter" data-filter="all" aria-pressed="' + (state.filter === 'all') + '">All (' + (floorMembers.length + tbs.length) + ')</button>' +
+          '<button type="button" class="a2s-tab a2s-filter" data-filter="passing" aria-pressed="' + (state.filter === 'passing') + '">Passing (' + (floorPass.length + tbPass.length) + ')</button>' +
+          (isBeams ? '<button type="button" class="a2s-tab a2s-filter" data-filter="transfer" aria-pressed="' + (state.filter === 'transfer') + '">Transfer (' + tbs.length + ')</button>' : '') +
+          '</div>';
+        if (isBeams) {
+          html += '<p class="a2s-muted" style="font-size:13px">Transfer beam: a beam introduced at the floor below an upper column so the column can rest on it. It must run axis-aligned between two columns on one grid line and pass within 0.15 m of the column. Once one passes, its load flows to the footings — see the Loads page.</p>';
+        }
+        var shown = [];
+        function pushMembers(list) { list.forEach(function (m) { shown.push({ t: 'member', m: m }); }); }
+        function pushTransfers(list) { list.forEach(function (t) { shown.push({ t: 'transfer', m: t }); }); }
+        if (state.filter === 'failed') { pushMembers(floorFail); pushTransfers(tbFail); }
+        else if (state.filter === 'passing') { pushMembers(floorPass); pushTransfers(tbPass); }
+        else if (state.filter === 'transfer') { pushTransfers(tbs); }
+        else { pushMembers(floorMembers); pushTransfers(tbs); }
+        shown.sort(function (a, b) { return rowRatio(b.m) - rowRatio(a.m); });
+        if (!shown.length) {
+          html += '<p>' + (state.filter === 'failed' ? '✓ Nothing failing on this floor.' : state.filter === 'passing' ? 'No passing members on this floor.' : state.filter === 'transfer' ? 'No transfer beams.' : 'No members on this floor.') + '</p>';
+        }
+        shown.forEach(function (r) {
+          html += r.t === 'transfer' ? transferRow(r.m) : memberRow(r.m);
         });
         html += '</div>';
 
@@ -4267,15 +4457,19 @@
           render();
         });
       });
-      rootEl.querySelectorAll('[data-fix]').forEach(function (b) {
-        b.addEventListener('click', onFix);
+      rootEl.querySelectorAll('[data-filter]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          state.filter = b.getAttribute('data-filter');
+          render();
+        });
       });
-      rootEl.querySelectorAll('[data-apply-edit]').forEach(function (b) {
-        b.addEventListener('click', onApplyEdit);
+      rootEl.querySelectorAll('[data-member]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          openMemberModal(b.getAttribute('data-member'));
+        });
       });
-      rootEl.querySelectorAll('[data-dset]').forEach(function (el) {
-        el.addEventListener('change', onDesignSettingChange);
-      });
+      var dsBtn = rootEl.querySelector('[data-design-settings]');
+      if (dsBtn) dsBtn.addEventListener('click', openDesignSettingsModal);
     }
 
     render();

@@ -1,10 +1,13 @@
 // UI smoke test: the Phase B + C routes render in a real store + mocked DOM.
 // Same harness style as ~/workspace/arch2struct/a2s-integration-test.cjs:
 // no browser, no jsdom — a minimal document stub, the real engine/store/
-// analysis/design modules, and the real views-app routes. Asserts the
-// rendered HTML contains the member cards, verdicts, Fix-it buttons,
-// transfer records, stepper links and traced steps. Fix-it application
-// itself is covered in verify-design.mjs (engine level) and
+// analysis/design modules, and the real views-app routes. Piece 2
+// (Beams/Columns list + member modal): asserts the rendered HTML is a
+// filterable list of member rows (not cards), and the test OPENS the
+// member modal and the Design settings modal through the stub DOM's
+// click events and asserts the traced steps, Fix-it buttons, edit
+// forms and must-verify notes are inside. Fix-it application itself
+// is covered in verify-design.mjs (engine level) and
 // verify-slabs.mjs (slabs engine level).
 globalThis.window = globalThis;
 const mem = {};
@@ -13,12 +16,129 @@ globalThis.localStorage = {
   setItem: (k, v) => { mem[k] = String(v); },
   removeItem: (k) => { delete mem[k]; }
 };
+// Minimal DOM stub, enough for the real routes to render AND for the
+// test to click what the routes bind: innerHTML parsing into element
+// nodes (attributes, querySelector(All) for [attr="val"], .class,
+// tag and comma lists), addEventListener + click() dispatch, and
+// appendChild/removeChild so openA2sModal's overlay can open/close.
+// No jsdom: the stub only needs what views-app.js actually calls.
+function decodeEntities(v) {
+  return String(v).replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+}
+function makeEl(tag) {
+  var el = {
+    tagName: (tag || 'div').toUpperCase(),
+    children: [], parentNode: null,
+    attributes: {}, _listeners: {},
+    _html: '', className: '', disabled: false,
+    value: '', type: '', checked: false, textContent: '',
+    style: {},
+    setAttribute: function (k, v) { this.attributes[k] = String(v); if (k === 'class') this.className = String(v); },
+    getAttribute: function (k) { if (k === 'class') return this.className || null; return (k in this.attributes) ? this.attributes[k] : null; },
+    removeAttribute: function (k) { delete this.attributes[k]; },
+    hasAttribute: function (k) { return k in this.attributes; },
+    appendChild: function (c) { c.parentNode = this; this.children.push(c); return c; },
+    removeChild: function (c) { var i = this.children.indexOf(c); if (i !== -1) this.children.splice(i, 1); c.parentNode = null; return c; },
+    addEventListener: function (t, fn) { (this._listeners[t] = this._listeners[t] || []).push(fn); },
+    removeEventListener: function (t, fn) { var l = this._listeners[t] || []; var i = l.indexOf(fn); if (i !== -1) l.splice(i, 1); },
+    click: function () { var ev = { currentTarget: this, target: this, preventDefault: function () {} }; (this._listeners.click || []).slice().forEach(function (fn) { fn(ev); }); },
+    focus: function () {},
+    scrollIntoView: function () {},
+    querySelector: function (sel) { var r = this.querySelectorAll(sel); return r.length ? r[0] : null; },
+    querySelectorAll: function (sel) { return findAll(this, sel); }
+  };
+  Object.defineProperty(el, 'innerHTML', {
+    get: function () { return this._html; },
+    set: function (v) { this._html = String(v); this.children = []; parseHTML(String(v), this); fixSelectValues(this); }
+  });
+  return el;
+}
+// A real browser reports a <select>'s value as its selected option;
+// the stub must too, or a modal Apply would read '' for every select.
+function optionText(opt) {
+  return (opt.children || []).map(function (c) { return c.textContent || ''; }).join('');
+}
+function fixSelectValues(node) {
+  (node.children || []).forEach(function (c) {
+    if (c.tagName === 'SELECT') {
+      var opts = (c.children || []).filter(function (o) { return o.tagName === 'OPTION'; });
+      var sel = null;
+      opts.forEach(function (o) { if (o.getAttribute && o.getAttribute('selected') !== null) sel = o; });
+      var chosen = sel || opts[0];
+      if (chosen) c.value = chosen.getAttribute('value') !== null ? chosen.getAttribute('value') : optionText(chosen);
+    }
+    fixSelectValues(c);
+  });
+}
+function matchOne(el, sel) {
+  if (!el || !el.tagName) return false;
+  var rest = sel.trim();
+  var tm = /^([A-Za-z][\w-]*|\*)/.exec(rest);
+  if (tm) { if (tm[1] !== '*' && el.tagName !== tm[1].toUpperCase()) return false; rest = rest.slice(tm[0].length); }
+  var cm = /^\.([\w-]+)/.exec(rest);
+  if (cm) { var classes = (el.className || '').split(/\s+/); if (classes.indexOf(cm[1]) === -1) return false; rest = rest.slice(cm[0].length); }
+  var am = /^\[([\w-]+)(?:="([^"]*)")?\]/.exec(rest);
+  if (am) { var got = el.getAttribute(am[1]); if (got === null || got === undefined) return false; if (am[2] !== undefined && got !== am[2]) return false; rest = rest.slice(am[0].length); }
+  return rest === '';
+}
+function findAll(root, sel) {
+  var out = [];
+  sel.split(',').forEach(function (part) {
+    (function walk(node) {
+      (node.children || []).forEach(function (c) {
+        if (matchOne(c, part)) out.push(c);
+        walk(c);
+      });
+    })(root);
+  });
+  return out;
+}
+function parseHTML(html, parent) {
+  var VOID = { area: 1, base: 1, br: 1, col: 1, embed: 1, hr: 1, img: 1, input: 1, link: 1, meta: 1, param: 1, source: 1, track: 1, wbr: 1, circle: 1, rect: 1, ellipse: 1, line: 1, polyline: 1, polygon: 1, path: 1, stop: 1, use: 1 };
+  var stack = [parent];
+  var re = /<(\/?)([A-Za-z][\w-]*)((?:\s+[\w-]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*(\/?)>/g;
+  var last = 0, m;
+  function textChunk(t) {
+    if (!t) return;
+    var top = stack[stack.length - 1];
+    top.children.push({ nodeType: 3, textContent: t, parentNode: top, children: [] });
+  }
+  while ((m = re.exec(html))) {
+    textChunk(html.slice(last, m.index));
+    last = re.lastIndex;
+    var closing = m[1] === '/', tag = m[2].toLowerCase(), attrs = m[3] || '', selfClose = m[4] === '/';
+    if (closing) {
+      for (var i = stack.length - 1; i > 0; i--) {
+        if (stack[i].tagName === tag.toUpperCase()) { stack.length = i; break; }
+      }
+      continue;
+    }
+    var el = makeEl(tag);
+    var am = /([\w-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g, a;
+    while ((a = am.exec(attrs))) {
+      var v = a[2] !== undefined ? a[2] : a[3] !== undefined ? a[3] : a[4] !== undefined ? a[4] : '';
+      el.setAttribute(a[1], decodeEntities(v));
+      if (a[1] === 'value') el.value = decodeEntities(v);
+      if (a[1] === 'type') el.type = decodeEntities(v);
+      if (a[1] === 'checked') el.checked = true;
+    }
+    stack[stack.length - 1].appendChild(el);
+    if (!selfClose && !VOID[tag]) stack.push(el);
+  }
+  textChunk(html.slice(last));
+}
 let styleInjected = false;
+const bodyEl = makeEl('body');
+const headEl = makeEl('head');
+const _headAppend = headEl.appendChild;
+headEl.appendChild = function (c) { if (c && c.tagName === 'STYLE') styleInjected = true; return _headAppend.call(headEl, c); };
 globalThis.document = {
   getElementById: (id) => (id === 'a2s-views-style' && styleInjected ? {} : null),
-  createElement: () => ({}),
-  head: { appendChild: () => { styleInjected = true; } },
-  body: { appendChild: () => {} }
+  createElement: (tag) => makeEl(tag),
+  head: headEl,
+  body: bodyEl,
+  addEventListener: () => {},
+  removeEventListener: () => {}
 };
 
 require('/home/hatch/workspace/arch2struct/mvp/js/geometry.js');
@@ -59,20 +179,41 @@ flagship.analysis = { settings: st };
 A2S.store.saveProject(flagship);
 
 function fakeRoot() {
-  return {
-    innerHTML: '',
-    querySelectorAll: () => [],
-    querySelector: () => null
-  };
+  return makeEl('div');
 }
 function renderRoute(route, id) {
+  const r = renderRouteCtx(route, id);
+  return r.html;
+}
+// Same render, but the caller gets the root (for clicking what the
+// route bound), the ctx (for capturing toasts), and the toast log.
+function renderRouteCtx(route, id) {
   const root = fakeRoot();
-  const ctx = { params: { id: id }, navigate: () => {} };
+  const toasts = [];
+  const ctx = { params: { id: id }, navigate: () => {}, toast: (m) => { toasts.push(m); } };
   A2S.routes[route](root, ctx);
-  return root.innerHTML;
+  return { root: root, html: root.innerHTML, ctx: ctx, toasts: toasts };
+}
+// Modal helpers: openA2sModal appends its overlay to document.body.
+function openSheets() {
+  return bodyEl.children.filter(function (c) { return c.className && c.className.indexOf('a2s-sheet-overlay') !== -1; });
+}
+function sheetEl() {
+  const s = openSheets();
+  return s.length ? s[0].children[0] : null;
+}
+function sheetHTML() {
+  const s = sheetEl();
+  return s ? s.innerHTML : '';
+}
+function closeTopSheet() {
+  const s = sheetEl();
+  if (!s) return;
+  const b = s.querySelector('[data-modal-act="0"]');
+  if (b) b.click();
 }
 
-console.log('== Beams route ==');
+console.log('== Beams route (Piece 2: list + member modal) ==');
 {
   const html = renderRoute('app/project/:id/beams', 'p-flag');
   check('beams: route renders without throwing', html.length > 1000);
@@ -86,39 +227,145 @@ console.log('== Beams route ==');
   // settings (84 in verify-design.mjs, whose settings differ slightly).
   // Z=3 SLAB-LEVEL RULE (31 Dec 2026): 83 of 91 now — one roof beam
   // passes because the roof slab carries roof loads (not dwelling).
-  check('beams: summary shows 83 of 91 beams pass', html.indexOf('83 of 91 pass') !== -1);
-  check('beams: summary shows 69 of 74 columns pass', html.indexOf('69 of 74 pass') !== -1);
-  check('beams: summary shows 8 of 19 slabs pass', html.indexOf('8 of 19 pass') !== -1);
-  check('beams: worst beam B17 listed', html.indexOf('B17') !== -1);
-  check('beams: member card has a drawn cross-section', html.indexOf('<svg') !== -1 && html.indexOf('Reinforced beam cross-section') !== -1);
-  check('beams: checks table has PASS/FAIL words', html.indexOf('✓ PASS') !== -1 && html.indexOf('✗ FAIL') !== -1);
-  check('beams: traced steps shown', html.indexOf('Full steps') !== -1);
-  check('beams: Fix-it button offered', html.indexOf('Deepen the beam by 50 mm') !== -1);
-  check('beams: edit form present', html.indexOf('Edit this beam') !== -1);
-  check('beams: transfer beams section lists 19', html.indexOf('Transfer beams (19)') !== -1);
-  check('beams: transfer records are NO GEOMETRY', html.indexOf('NO GEOMETRY') !== -1);
+  // Piece 2: the one-line summary keeps the same wording.
+  check('beams: one-line summary shows 83 of 91 beams pass', html.indexOf('Beams: 83 of 91 pass — 8 fail') !== -1);
+  check('beams: worst-3 list shows B17, B3, B20', html.indexOf('a2s-worst-row') !== -1 && html.indexOf('B17') !== -1 && html.indexOf('B3') !== -1 && html.indexOf('B20') !== -1);
+  // Piece 2: the page is a list of member rows, not cards — the full
+  // calculation lives behind one tap (the member modal, below).
+  check('beams: page lists member rows', html.indexOf('a2s-member-row') !== -1);
+  check('beams: no full member card on the page', html.indexOf('<article class="a2s-member"') === -1);
+  check('beams: traced steps are NOT on the page (they live in the modal)', html.indexOf('Full steps') === -1);
+  check('beams: Fix-it buttons are NOT on the page (they live in the modal)', html.indexOf('Deepen the beam by 50 mm') === -1);
+  check('beams: edit form is NOT on the page (it lives in the modal)', html.indexOf('Edit this beam') === -1);
+  check('beams: failing shown by default — Failed filter counts 8 beams + 19 transfer beams', html.indexOf('Failed (27)') !== -1);
+  check('beams: passing hidden by default but counted', html.indexOf('Passing (19)') !== -1);
+  check('beams: All filter counts 27 beams + 19 transfer beams', html.indexOf('All (46)') !== -1);
+  check('beams: transfer is a filter, not a section', html.indexOf('Transfer (19)') !== -1 && html.indexOf('Transfer beams (19)') === -1);
+  check('beams: transfer rows are NO GEOMETRY', html.indexOf('NO GEOMETRY') !== -1);
   check('beams: transfer reason names the column-below fix', html.indexOf('column below') !== -1);
-  check('beams: must-verify flagged', html.indexOf('Must verify') !== -1);
-  check('beams: engineer name field present', html.indexOf('Engineer name') !== -1);
+  check('beams: Design settings button present in the header', html.indexOf('Design settings') !== -1);
+  check('beams: engineer name field is NOT on the page (it lives in the modal)', html.indexOf('Engineer name') === -1);
+  check('beams: must-verify is NOT on the page (it lives in the modal)', html.indexOf('Must verify') === -1);
   check('beams: Continue to Columns', html.indexOf('Continue to Columns') !== -1);
   check('beams: stepper shows Footings live (Phase D)', html.indexOf('Footings — live') !== -1);
   check('beams: stepper links to Footings', html.indexOf('/footings') !== -1);
-  check('beams: summary shows the Footings line', html.indexOf('Footings') !== -1);
-  check('beams: summary shows footings blocked without a bearing pressure', html.indexOf('needs bearing pressure') !== -1);
-  check('beams: summary shows the transfer-column proposal line', html.indexOf('Transfer columns (proposal)') !== -1);
-  check('beams: no sideways-scroll trap (no fixed wide table)', html.indexOf('a2s-table-wrap') !== -1);
+  check('beams: no sideways-scroll trap (no table on the page at all)', html.indexOf('a2s-checks') === -1);
+  // Piece 2: the 9-row whole-project summary is gone (status bar
+  // covers it in Piece 4) — no other page's counts on this page.
+  check('beams: no cross-page summary (no columns/slabs/footings lines)', html.indexOf('69 of 74') === -1 && html.indexOf('8 of 19') === -1 && html.indexOf('needs bearing pressure') === -1 && html.indexOf('Transfer columns (proposal)') === -1);
+
+  // Member modal: clicking the worst row (B17) opens the full card.
+  const r = renderRouteCtx('app/project/:id/beams', 'p-flag');
+  const rows = r.root.querySelectorAll('[data-member]');
+  check('beams modal: rows are bound (3 worst + 27 shown)', rows.length === 30, 'got ' + rows.length);
+  rows[0].click();
+  check('beams modal: a sheet opens', openSheets().length === 1);
+  const modal = sheetHTML();
+  check('beams modal: member card has a drawn cross-section', modal.indexOf('<svg') !== -1 && modal.indexOf('Reinforced beam cross-section') !== -1);
+  check('beams modal: checks table has PASS/FAIL words', modal.indexOf('✓ PASS') !== -1 && modal.indexOf('✗ FAIL') !== -1);
+  check('beams modal: checks table is wrapped (no sideways-scroll trap)', modal.indexOf('a2s-table-wrap') !== -1);
+  check('beams modal: traced steps shown', modal.indexOf('Full steps') !== -1);
+  check('beams modal: Fix-it button offered', modal.indexOf('Deepen the beam by 50 mm') !== -1);
+  check('beams modal: edit form present', modal.indexOf('Edit this beam') !== -1);
+  closeTopSheet();
+  check('beams modal: Close dismisses the sheet', openSheets().length === 0);
+
+  // Filter: All shows the passing members too (49 rows: 3 worst +
+  // 27 beams + 19 transfer beams); Passing shows only passing.
+  const allBtn = r.root.querySelector('[data-filter="all"]');
+  allBtn.click();
+  check('beams filter: All shows 49 rows', r.root.querySelectorAll('[data-member]').length === 49, 'got ' + r.root.querySelectorAll('[data-member]').length);
+  const passBtn = r.root.querySelector('[data-filter="passing"]');
+  passBtn.click();
+  check('beams filter: Passing shows 22 rows (3 worst + 19 passing)', r.root.querySelectorAll('[data-member]').length === 22, 'got ' + r.root.querySelectorAll('[data-member]').length);
+  const failBtn = r.root.querySelector('[data-filter="failed"]');
+  failBtn.click();
+  check('beams filter: Failed back to 30 rows', r.root.querySelectorAll('[data-member]').length === 30, 'got ' + r.root.querySelectorAll('[data-member]').length);
+
+  // Design settings modal: must-verify + engineer name live here.
+  const dsBtn = r.root.querySelector('[data-design-settings]');
+  dsBtn.click();
+  check('beams settings: modal opens', openSheets().length === 1);
+  const dsModal = sheetHTML();
+  check('beams settings: engineer name field present', dsModal.indexOf('Engineer name') !== -1);
+  check('beams settings: analysis method present', dsModal.indexOf('Analysis method') !== -1);
+  check('beams settings: must-verify flagged', dsModal.indexOf('Must verify') !== -1);
+  check('beams settings: layout fields are NOT duplicated here', dsModal.indexOf('Max span') === -1 && dsModal.indexOf('Design code') === -1);
+  check('beams settings: layout modal offered instead', dsModal.indexOf('Layout settings (spans, sizes, code)') !== -1);
+  // The engineer-name gate: Apply with no name toasts and stays open.
+  const applyBtn = sheetEl().querySelector('[data-modal-act="1"]');
+  applyBtn.click();
+  check('beams settings: Apply with no name toasts the gate message', r.toasts.some((t) => t.indexOf('Enter your name in Design settings first') !== -1));
+  check('beams settings: modal stays open after the gated Apply', openSheets().length === 1);
+  // Fill the name and Apply: the modal closes and the name is saved.
+  sheetEl().querySelector('[data-dset="engineerName"]').value = 'B. K. Ayomide';
+  sheetEl().querySelector('[data-modal-act="1"]').click();
+  check('beams settings: Apply with a name closes the modal', openSheets().length === 0);
+  check('beams settings: engineer name saved', A2S.store.getProject('p-flag').analysis.designSettings.engineerName === 'B. K. Ayomide');
+
+  // Layout settings button opens the SHARED layout modal (Q2).
+  const r2 = renderRouteCtx('app/project/:id/beams', 'p-flag');
+  r2.root.querySelector('[data-design-settings]').click();
+  sheetEl().querySelector('[data-act="layout-settings"]').click();
+  check('beams settings: layout button opens the shared layout modal', openSheets().length === 1 && sheetHTML().indexOf('Layout settings') !== -1 && sheetHTML().indexOf('Max span') !== -1);
+  closeTopSheet();
+
+  // Fix-it inside the member modal: applies, re-runs, and the modal
+  // reopens on the fresh member — with the engineer name recorded.
+  const r3 = renderRouteCtx('app/project/:id/beams', 'p-flag');
+  r3.root.querySelectorAll('[data-member]')[0].click();
+  const fixBtn = sheetEl().querySelector('[data-fix]');
+  check('beams fix: a Fix-it button exists in the modal', !!fixBtn);
+  fixBtn.click();
+  check('beams fix: toast confirms the re-run', r3.toasts.some((t) => t.indexOf('design re-run') !== -1));
+  check('beams fix: modal reopens on the fresh member', openSheets().length === 1);
+  check('beams fix: override saved under the floor-scoped key', !!(A2S.store.getProject('p-flag').analysis.designOverrides && A2S.store.getProject('p-flag').analysis.designOverrides.beams && A2S.store.getProject('p-flag').analysis.designOverrides.beams['0:B17']));
+  check('beams fix: override records the engineer', A2S.store.getProject('p-flag').analysis.designOverrides.beams['0:B17'].by === 'B. K. Ayomide');
+  closeTopSheet();
+  // Reset the test override so later sections see the pinned counts.
+  const fresh = A2S.store.getProject('p-flag');
+  fresh.analysis.designOverrides = {};
+  A2S.store.saveProject(fresh);
+  check('beams fix: counts pin back after reset', renderRoute('app/project/:id/beams', 'p-flag').indexOf('Beams: 83 of 91 pass — 8 fail') !== -1);
 }
 
-console.log('\n== Columns route ==');
+console.log('\n== Columns route (Piece 2: list + member modal) ==');
 {
   const html = renderRoute('app/project/:id/columns', 'p-flag');
   check('columns: route renders without throwing', html.length > 1000);
   check('columns: stepper shows Columns live', html.indexOf('Columns — live') !== -1);
-  check('columns: member card has a drawn cross-section', html.indexOf('Reinforced column cross-section') !== -1);
-  check('columns: gravity-only wind note shown', html.indexOf('gravity-only') !== -1);
-  check('columns: Fix-it button offered', html.indexOf('Enlarge the column by 75 mm') !== -1 || html.indexOf('Tighten the links') !== -1);
-  check('columns: edit form present', html.indexOf('Edit this column') !== -1);
+  check('columns: one-line summary shows 69 of 74 pass', html.indexOf('Columns: 69 of 74 pass — 5 fail') !== -1);
+  check('columns: worst-3 list shows C5, C18, C19', html.indexOf('a2s-worst-row') !== -1 && html.indexOf('C5') !== -1 && html.indexOf('C18') !== -1 && html.indexOf('C19') !== -1);
+  check('columns: page lists member rows', html.indexOf('a2s-member-row') !== -1);
+  check('columns: no full member card on the page', html.indexOf('<article class="a2s-member"') === -1);
+  check('columns: traced steps are NOT on the page (they live in the modal)', html.indexOf('Full steps') === -1);
+  check('columns: failing shown by default — Failed filter counts 5', html.indexOf('Failed (5)') !== -1);
+  check('columns: passing hidden by default but counted', html.indexOf('Passing (17)') !== -1);
+  check('columns: no Transfer filter on the columns page', html.indexOf('Transfer (') === -1);
+  check('columns: gravity-only wind note is NOT on the page (it lives in the modal)', html.indexOf('gravity-only') === -1);
   check('columns: back to Loads', html.indexOf('Back to Loads') !== -1);
+
+  // Member modal: clicking the worst row (C5) opens the full card.
+  const r = renderRouteCtx('app/project/:id/columns', 'p-flag');
+  const rows = r.root.querySelectorAll('[data-member]');
+  check('columns modal: rows are bound (3 worst + 5 failing)', rows.length === 8, 'got ' + rows.length);
+  rows[0].click();
+  check('columns modal: a sheet opens', openSheets().length === 1);
+  const modal = sheetHTML();
+  check('columns modal: member card has a drawn cross-section', modal.indexOf('Reinforced column cross-section') !== -1);
+  check('columns modal: checks table has PASS/FAIL words', modal.indexOf('✓ PASS') !== -1 && modal.indexOf('✗ FAIL') !== -1);
+  check('columns modal: traced steps shown', modal.indexOf('Full steps') !== -1);
+  check('columns modal: Fix-it button offered', modal.indexOf('Enlarge the column by 75 mm') !== -1 || modal.indexOf('Tighten the links') !== -1);
+  check('columns modal: edit form present', modal.indexOf('Edit this column') !== -1);
+  closeTopSheet();
+  check('columns modal: Close dismisses the sheet', openSheets().length === 0);
+
+  // Design settings modal on the columns page carries the wind note.
+  r.root.querySelector('[data-design-settings]').click();
+  check('columns settings: modal opens', openSheets().length === 1);
+  check('columns settings: gravity-only wind note shown', sheetHTML().indexOf('gravity-only') !== -1);
+  check('columns settings: must-verify flagged', sheetHTML().indexOf('Must verify') !== -1);
+  closeTopSheet();
 }
 
 console.log('\n== Slabs route (Phase C) ==');
@@ -240,10 +487,10 @@ console.log('\n== Stairs route (Phase E) — blocked, no storey height ==');
   check('stairs: no invented height — the page says so', html.indexOf('never invents a storey height') !== -1);
   check('stairs: storey-height input present', html.indexOf('Storey height — floor to floor') !== -1);
   check('stairs: no stair card is drawn while blocked', html.indexOf('Side elevation') === -1);
-  // The beams summary now carries the Stairs line too.
+  // Piece 2: the beams page no longer repeats other pages' status —
+  // no Stairs line on the beams page any more.
   const beams = renderRoute('app/project/:id/beams', 'p-flag');
-  check('beams: summary shows Stairs blocked without a storey height', beams.indexOf('needs storey height') !== -1);
-  check('beams: summary Stairs line links to /stairs', beams.indexOf('/stairs') !== -1);
+  check('beams: no Stairs line on the beams page', beams.indexOf('needs storey height') === -1);
 }
 
 console.log('\n== Stairs route (Phase E) — live at the 3000 mm test storey height ==');
@@ -305,10 +552,10 @@ console.log('\n== Roof route (Phase F) — blocked, no pitch ==');
   // (the old "Report is coming next (Phase G)" placeholder is gone).
   check('roof: Report step is live — Continue to Report link present', html.indexOf('Continue to Report') !== -1 && html.indexOf('/report') !== -1);
   check('roof: no Phase G placeholder text remains', html.indexOf('Report is coming next') === -1);
-  // The beams summary now carries the Roof line too.
+  // Piece 2: the beams page no longer repeats other pages' status —
+  // no Roof line on the beams page any more.
   const beams = renderRoute('app/project/:id/beams', 'p-flag');
-  check('beams: summary shows Roof blocked without a pitch', beams.indexOf('needs pitch') !== -1);
-  check('beams: summary Roof line links to /roof', beams.indexOf('/roof') !== -1);
+  check('beams: no Roof line on the beams page', beams.indexOf('needs pitch') === -1 && beams.indexOf('13 of 13 truss members pass') === -1);
 }
 
 console.log('\n== Roof route (Phase F) — live at pitch 22.5 deg ==');
@@ -339,9 +586,10 @@ console.log('\n== Roof route (Phase F) — live at pitch 22.5 deg ==');
   check('roof live: stepped-outline flag is shown', html.indexOf('Stepped outline') !== -1);
   check('roof live: must-verify flagged', html.indexOf('Must verify') !== -1);
   check('roof live: no sideways-scroll trap (no fixed wide table)', html.indexOf('a2s-table-wrap') !== -1);
-  // The beams summary Roof line now shows the live counts.
+  // Piece 2: the beams page no longer repeats other pages' status —
+  // no Roof line on the beams page any more.
   const beams = renderRoute('app/project/:id/beams', 'p-flag');
-  check('beams: summary shows 13 of 13 truss members pass, 48 trusses', beams.indexOf('13 of 13 truss members pass') !== -1 && beams.indexOf('48 trusses') !== -1);
+  check('beams: no Roof line on the beams page (live)', beams.indexOf('13 of 13 truss members pass') === -1 && beams.indexOf('48 trusses') === -1);
   // Reset to the bearing-only settings the Loads section expects.
   flagship.analysis.designSettings = { bearingPressure: 150, bearingSource: 'soil-report', bearingSourceNote: 'TEST INPUT' };
   A2S.store.saveProject(flagship);
