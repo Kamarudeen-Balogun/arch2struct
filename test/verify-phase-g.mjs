@@ -148,7 +148,12 @@ Object.keys(flagXlsx.sheets).forEach(function (s) {
   check(headerCols >= 2 && flagXlsx.sheets[s].every(function (r) { return r.length === headerCols; }), 'flagship SAF: sheet "' + s + '" every row carries the header column count (' + headerCols + ')');
 });
 eq(flagXlsx.sheets['Model'][0][1], '2.1.0', 'flagship SAF: Model sheet says SAF Version 2.1.0');
+eq(flagXlsx.sheets['Model'].length, 5, 'flagship SAF: Model sheet has 5 rows (SAF 2.0.0-required LCS of cross-section + National code)');
+check(flagXlsx.sheets['Model'].some(function (r) { return r[0] === 'LCS of cross-section' && r[1] === 'ZYX'; }), 'flagship SAF: Model sheet LCS of cross-section is ZYX');
+check(flagXlsx.sheets['Model'].some(function (r) { return r[0] === 'National code' && r[1] === 'EC-BS-EN'; }), 'flagship SAF: Model sheet National code is EC-BS-EN');
 eq(flagXlsx.sheets['StructuralCurveMember'].length, 1 + 74 + 91 + 624, 'flagship SAF: StructuralCurveMember has header + 789 members');
+eq(flagXlsx.sheets['StructuralCurveMember'][0].join('|'), 'Name|Type|Cross section|Nodes|Beginning node|End node|Segments|LCS|LCS Rotation [deg]|Coordinate X [m]|Coordinate Y [m]|Coordinate Z [m]|Length [m]', 'flagship SAF: curve member header carries Beginning node / End node (SAF 2.0.0-required, ProtaStructure import came in blank without them)');
+check(flagXlsx.sheets['StructuralCurveMember'].slice(1).every(function (r) { var ns = r[3].split('; '); return r[4] === ns[0] && r[5] === ns[ns.length - 1]; }), 'flagship SAF: every curve member Beginning node = first node, End node = last node');
 eq(flagXlsx.sheets['StructuralSurfaceMember'].length, 1 + 14, 'flagship SAF: StructuralSurfaceMember has header + 14 slabs');
 eq(flagXlsx.sheets['StructuralPointSupport'].length, 1 + 22, 'flagship SAF: StructuralPointSupport has header + 22 supports');
 eq(flagXlsx.sheets['StructuralPointConnection'][0].join('|'), 'Name|Coordinate X [m]|Coordinate Y [m]|Coordinate Z [m]', 'flagship SAF: node sheet headers are the saf.guide 2.1.0 headers');

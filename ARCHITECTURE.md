@@ -411,13 +411,23 @@ necessity rule in js/engine.js. Test: `node test/dwg-smoke.mjs`.
   stating the file is a proposal, not a design.
 - SAF (`js/saf.js`, `buildSAF(project, layouts, loads, design, {prefs, floorIndex})` → `{bytes, sheets, counts, omitted, mustVerify}`):
   Structural Analysis Format 2.1.0 (saf.guide) as a real `.xlsx` file —
-  sheets Model (SAF Version 2.1.0, Metric, Z vertical), StructuralMaterial
+  sheets Model (SAF Version 2.1.0, Metric, Z vertical, LCS of cross-section
+  ZYX, National code EC-BS-EN), StructuralMaterial
   (CONC-C30, TIMBER-C16/C24/TR26), StructuralCrossSection (Rectangle, A/Iy/Iz
   computed), StructuralPointConnection (nodes), StructuralCurveMember
-  (Column/Beam/TrussChord/TrussDiagonal, LCS `y by vector` for columns,
-  `z by vector` for beams/truss), StructuralSurfaceMember (Plate, Constant
+  (Column/Beam/TrussChord/TrussDiagonal, Beginning node / End node,
+  LCS `y by vector` for columns, `z by vector` for beams/truss),
+  StructuralSurfaceMember (Plate, Constant
   thickness, System plane Top), StructuralPointSupport (Fixed ×6 at footing
-  bases). No extra sheet rides in the file: an earlier build added an
+  bases). SAF 2.0.0 compatibility (ProtaStructure's importer is 2.0.0):
+  'Beginning node' / 'End node' are kept on every curve member (2.1.0
+  renamed them 'Begin node' / 'End node' and made them optional; 2.0.0
+  required them, and without them ProtaStructure's import came in blank
+  on 31 Dec 2026 — the dialog closed instantly, no members, no new
+  storeys, no error), and the Model sheet carries the 2.0.0-required
+  'LCS of cross-section' and 'National code' rows (EC-BS-EN is the closest
+  valid SAF enum for a British-code project; the design is BS 8110).
+  No extra sheet rides in the file: an earlier build added an
   `A2S Notes` sheet (not a SAF sheet) listing counts, must-verify items
   and omissions — ProtaStructure's SAF reader reads every sheet in the
   workbook, and that sheet broke its import on 31 Dec 2026 ("Cannot find

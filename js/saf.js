@@ -6,15 +6,17 @@
  * ZIP — no CDN dependency) with these sheets:
  *
  *   Model                       rows: SAF Version 2.1.0, System of units
- *                               Metric, Global coordinate system Z vertical
- *                               (property name col A, value col B).
+ *                               Metric, Global coordinate system Z vertical,
+ *                               LCS of cross-section ZYX, National code
+ *                               EC-BS-EN (property name col A, value col B).
  *   StructuralMaterial          Name / Type / Quality / E [MPa] / G [MPa] /
  *                               Unit mass [kg/m3] / Poisson ratio.
  *   StructuralCrossSection      Name / Material / Shape / Height [mm] /
  *                               Width [mm] / Area [mm2] / Iy [mm4] / Iz [mm4].
  *   StructuralPointConnection   Name / Coordinate X [m] / Y [m] / Z [m].
  *   StructuralCurveMember       Name / Type / Cross section / Nodes /
- *                               Segments / LCS / LCS Rotation [deg] /
+ *                               Beginning node / End node / Segments /
+ *                               LCS / LCS Rotation [deg] /
  *                               Coordinate X/Y/Z [m] / Length [m].
  *   StructuralSurfaceMember     Name / Type / Material / Thickness type /
  *                               Thickness [mm] / System plane at / Nodes / Edges.
@@ -31,6 +33,18 @@
  * inside the .xlsx. Regression test in verify-phase-g.mjs: the
  * workbook holds exactly the seven SAF sheets above, and every row
  * in every sheet carries the header's column count.
+ *
+ * SAF 2.0.0 compatibility (ProtaStructure's importer is 2.0.0):
+ * the file declares 2.1.0, but the two things 2.0.0 required that
+ * 2.1.0 dropped are kept — 'Beginning node' / 'End node' on every
+ * curve member (2.1.0 renamed them 'Begin node' / 'End node' and
+ * made them optional; 2.0.0 required them, and without them
+ * ProtaStructure's import came in blank on 31 Dec 2026: the dialog
+ * closed instantly, no members, no new storeys, no error), and the
+ * Model sheet's required rows 'LCS of cross-section' (ZYX) and
+ * 'National code' (EC-BS-EN — the closest valid SAF enum for a
+ * British-code project; the design itself is BS 8110, stated on the
+ * Export page and in the report, not in this enum).
  *
  * Verified against saf.guide 2.1.0 in this pass (see
  * analysis-factcheck.md, Phase G): the StructuralPointConnection,
@@ -227,7 +241,7 @@
         var s = colSection(fi, col);
         var sec = sectionFor('CONC-C' + fcu, s[0], s[1]);
         var n0 = nodeAt(col.x, col.y, elev), n1 = nodeAt(col.x, col.y, elev + h);
-        curveMembers.push([col.id + '-F' + (fi + 1), 'Column', sec.name, n0.name + '; ' + n1.name, 'Line',
+        curveMembers.push([col.id + '-F' + (fi + 1), 'Column', sec.name, n0.name + '; ' + n1.name, n0.name, n1.name, 'Line',
           'y by vector', 0, 0, 1, 0, r3(h)]);
         counts.columns++;
       });
@@ -238,7 +252,7 @@
         var sec = sectionFor('CONC-C' + fcu, s[0], s[1]);
         var z = elev + h - s[1] / 1000;
         var n0 = nodeAt(bm.x1, bm.y1, z), n1 = nodeAt(bm.x2, bm.y2, z);
-        curveMembers.push([bm.id + '-F' + (fi + 1), 'Beam', sec.name, n0.name + '; ' + n1.name, 'Line',
+        curveMembers.push([bm.id + '-F' + (fi + 1), 'Beam', sec.name, n0.name + '; ' + n1.name, n0.name, n1.name, 'Line',
           'z by vector', 0, 0, 0, 1, r3(len)]);
         counts.beams++;
       });
@@ -287,7 +301,7 @@
         var sec = sectionFor('CONC-C' + fcu, b, hh);
         var h0 = heightOf(0);
         var n0 = nodeAt(p.x, p.y, 0), n1 = nodeAt(p.x, p.y, h0);
-        curveMembers.push([p.colId + '-F1', 'Column', sec.name, n0.name + '; ' + n1.name, 'Line',
+        curveMembers.push([p.colId + '-F1', 'Column', sec.name, n0.name + '; ' + n1.name, n0.name, n1.name, 'Line',
           'y by vector', 0, 0, 1, 0, r3(h0)]);
         counts.columns++; counts.proposalColumns++;
         if (p.footing) {
@@ -344,7 +358,7 @@
           var type = m.role === 'top' ? 'TrussChord' : (m.role === 'bottom' ? 'TrussChord' : 'TrussDiagonal');
           var len = Math.hypot(b.x - a.x, b.y - a.y);
           curveMembers.push(['T' + (ti + 1) + '-' + m.id, type, sec.name,
-            nodeFor[m.from].name + '; ' + nodeFor[m.to].name, 'Line',
+            nodeFor[m.from].name + '; ' + nodeFor[m.to].name, nodeFor[m.from].name, nodeFor[m.to].name, 'Line',
             'z by vector', 0, 0, 0, 1, r3(len)]);
           counts.trussMembers++;
         });
@@ -363,7 +377,9 @@
       { name: 'Model', rows: [
         ['SAF Version', '2.1.0'],
         ['System of units', 'Metric'],
-        ['Global coordinate system', 'Z vertical']
+        ['Global coordinate system', 'Z vertical'],
+        ['LCS of cross-section', 'ZYX'],
+        ['National code', 'EC-BS-EN']
       ] },
       { name: 'StructuralMaterial', rows: [
         ['Name', 'Type', 'Quality', 'E [MPa]', 'G [MPa]', 'Unit mass [kg/m3]', 'Poisson ratio']
@@ -375,7 +391,7 @@
         ['Name', 'Coordinate X [m]', 'Coordinate Y [m]', 'Coordinate Z [m]']
       ].concat(nodes.map(function (n) { return [n.name, n.x, n.y, n.z]; })) },
       { name: 'StructuralCurveMember', rows: [
-        ['Name', 'Type', 'Cross section', 'Nodes', 'Segments', 'LCS', 'LCS Rotation [deg]', 'Coordinate X [m]', 'Coordinate Y [m]', 'Coordinate Z [m]', 'Length [m]']
+        ['Name', 'Type', 'Cross section', 'Nodes', 'Beginning node', 'End node', 'Segments', 'LCS', 'LCS Rotation [deg]', 'Coordinate X [m]', 'Coordinate Y [m]', 'Coordinate Z [m]', 'Length [m]']
       ].concat(curveMembers) },
       { name: 'StructuralSurfaceMember', rows: [
         ['Name', 'Type', 'Material', 'Thickness type', 'Thickness [mm]', 'System plane at', 'Nodes', 'Edges']
