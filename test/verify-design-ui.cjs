@@ -386,16 +386,54 @@ console.log('\n== Slabs route (Phase C) ==');
   check('slabs: floor opens on the ground floor with slabs to design', html.indexOf('4 of 5 slabs pass') !== -1);
   check('slabs: floor lists a ceiling slab', html.indexOf('CE1') !== -1);
   check('slabs: ground-bearing reason names the ground', html.indexOf('bear on the ground') !== -1);
-  check('slabs: plan svg drawn', html.indexOf('Slab plan') !== -1);
-  check('slabs: strip section svgs drawn', html.indexOf('Slab strip section') !== -1);
-  check('slabs: checks table has PASS/FAIL words', html.indexOf('✓ PASS') !== -1 && html.indexOf('✗ FAIL') !== -1);
-  check('slabs: traced steps shown', html.indexOf('Full steps') !== -1);
-  check('slabs: Fix-it button offered', html.indexOf('Thicken the slab by 25 mm') !== -1);
-  check('slabs: edit form present', html.indexOf('Edit this slab') !== -1);
-  check('slabs: bar edit uses H + diameter + @ + spacing', html.indexOf('H10 @ 200') !== -1);
   check('slabs: thickness line shows 150 mm', html.indexOf('150 mm') !== -1);
   check('slabs: back to Columns', html.indexOf('Back to Columns') !== -1);
-  check('slabs: no sideways-scroll trap (no fixed wide table)', html.indexOf('a2s-table-wrap') !== -1);
+  // Piece 3: the slab cards live in modals now — the page is a list.
+  check('slabs: page has no slab card inline (cards are in modals)', html.indexOf('Slab plan') === -1);
+  check('slabs: no sideways-scroll trap (no fixed wide table)', html.indexOf('a2s-checks') === -1);
+  check('slabs: failing shown by default — Failed filter present', html.indexOf('Failed (') !== -1);
+  check('slabs: passing hidden by default but counted', html.indexOf('Passing (') !== -1);
+}
+{
+  // List rows, filters and the member modal, via the interactive root.
+  const r = renderRouteCtx('app/project/:id/slabs', 'p-flag');
+  check('slabs modal: rows are bound (3 worst + 1 failing on this floor)', r.root.querySelectorAll('[data-member]').length === 4, 'got ' + r.root.querySelectorAll('[data-member]').length);
+  r.root.querySelector('[data-filter="all"]').click();
+  check('slabs modal: All filter lists the ceiling slab CE1', r.root.innerHTML.indexOf('CE1') !== -1);
+  r.root.querySelector('[data-filter="ground-bearing"]').click();
+  check('slabs modal: Ground-bearing filter lists the ground-bearing panels', r.root.querySelectorAll('[data-member]').length === 18);
+  r.root.querySelector('[data-filter="failed"]').click();
+  r.root.querySelector('.a2s-worst-row').click();
+  check('slabs modal: worst row opens the slab modal', openSheets().length === 1);
+  check('slabs modal: plan svg drawn', sheetHTML().indexOf('Slab plan') !== -1);
+  check('slabs modal: strip section svgs drawn', sheetHTML().indexOf('Slab strip section') !== -1);
+  check('slabs modal: checks table has PASS/FAIL words', sheetHTML().indexOf('✓ PASS') !== -1 && sheetHTML().indexOf('✗ FAIL') !== -1);
+  check('slabs modal: traced steps shown', sheetHTML().indexOf('Full steps') !== -1);
+  check('slabs modal: Fix-it button offered', sheetHTML().indexOf('Thicken the slab by 25 mm') !== -1);
+  check('slabs modal: edit form present', sheetHTML().indexOf('Edit this slab') !== -1);
+  check('slabs modal: bar edit uses H + diameter + @ + spacing', sheetHTML().indexOf('H10 @ 200') !== -1);
+  // Fix-it applies (the engineer name is saved from the beams
+  // section) and the modal reopens on the fresh member.
+  sheetEl().querySelector('[data-fix]').click();
+  check('slabs fix: toast confirms the loads re-run', r.toasts.some(function (t) { return t.indexOf('loads re-run') !== -1; }));
+  check('slabs fix: modal reopens on the fresh member', openSheets().length === 1);
+  closeTopSheet();
+  // The thicken fix raised the slab thickness — restore 150 mm and
+  // clear overrides so the later sections pin their totals. Read the
+  // stored project fresh: the in-memory flagship is stale, and saving
+  // it would wipe the engineer name the beams test saved.
+  const freshSlabs = A2S.store.getProject('p-flag');
+  freshSlabs.analysis.settings.slabThicknessMm = 150;
+  freshSlabs.analysis.designOverrides = {};
+  A2S.store.saveProject(freshSlabs);
+  // Design settings live in the shared modal, not inline.
+  const r2 = renderRouteCtx('app/project/:id/slabs', 'p-flag');
+  r2.root.querySelector('[data-design-settings]').click();
+  check('slabs settings: design settings open in a modal', openSheets().length === 1);
+  check('slabs settings: engineer name field present', sheetHTML().indexOf('Engineer name') !== -1);
+  check('slabs settings: must-verify flagged', sheetHTML().indexOf('Must verify') !== -1);
+  check('slabs settings: layout fields are NOT duplicated here', sheetHTML().indexOf('Max span') === -1);
+  closeTopSheet();
 }
 
 console.log('\n== Footings route (Phase D) — blocked, no bearing pressure ==');
@@ -407,15 +445,64 @@ console.log('\n== Footings route (Phase D) — blocked, no bearing pressure ==')
   check('footings: bearing settings present', html.indexOf('Allowable bearing pressure') !== -1);
   check('footings: bearing source select present', html.indexOf('Soil / site investigation report') !== -1 && html.indexOf('Assumed (no report)') !== -1);
   check('footings: no invented soil value', html.indexOf('never invents a soil value') !== -1);
-  check('footings: proposal section lists 19 points', html.indexOf('Transfer columns — proposed fix (19 points)') !== -1);
-  check('footings: proposal points await a decision', html.indexOf('PROPOSED — awaiting decision') !== -1);
-  check('footings: proposal plan marks the new columns', html.indexOf('NEW') !== -1 && html.indexOf('Ground floor plan') !== -1);
-  check('footings: cantilever alternative is stated honestly', html.indexOf('cantilever') !== -1 && html.indexOf('not offered as a one-tap fix') !== -1);
-  check('footings: accept-all button offered', html.indexOf('Accept all 19 awaiting points') !== -1);
-  check('footings: proposed columns are still designed while footings are blocked', html.indexOf('225 × 225') !== -1);
+  // Piece 3: the proposal is a decision in its own modal, not a list
+  // item — nothing is applied silently. The page only has the button.
+  check('footings: transfer proposal button present with count', html.indexOf('Transfer proposal (19)') !== -1);
+  check('footings: no proposal points on the page (they live in the modal)', html.indexOf('PROPOSED — awaiting decision') === -1);
   check('footings: engineer name field present', html.indexOf('Engineer name') !== -1);
   check('footings: must-verify flagged', html.indexOf('Must verify') !== -1);
   check('footings: no footing card is drawn while blocked', html.indexOf('Pad footing plan') === -1);
+}
+
+{
+  // Transfer proposal modal: accept / reject / accept-all, with the
+  // engineer-name gate and a required reason for rejection.
+  // The engineer name is saved from the beams section — clear it in
+  // the store FIRST (the route clones the stored project at render,
+  // so the gate only sees the cleared name if it is cleared before).
+  const savedName = (A2S.store.getProject('p-flag').analysis.designSettings || {}).engineerName || 'B. K. Ayomide';
+  const cleared = A2S.store.getProject('p-flag');
+  cleared.analysis.designSettings = Object.assign({}, cleared.analysis.designSettings, { engineerName: '' });
+  A2S.store.saveProject(cleared);
+  const r = renderRouteCtx('app/project/:id/footings', 'p-flag');
+  r.root.querySelector('[data-proposal-open]').click();
+  check('footings proposal: modal opens', openSheets().length === 1);
+  check('footings proposal: modal lists 19 points', sheetHTML().indexOf('Transfer columns — proposed fix (19 points)') !== -1);
+  check('footings proposal: points await a decision', sheetHTML().indexOf('PROPOSED — awaiting decision') !== -1);
+  check('footings proposal: plan marks the new columns', sheetHTML().indexOf('NEW') !== -1 && sheetHTML().indexOf('Ground floor plan') !== -1);
+  check('footings proposal: cantilever alternative is stated honestly', sheetHTML().indexOf('cantilever') !== -1 && sheetHTML().indexOf('not offered as a one-tap fix') !== -1);
+  check('footings proposal: accept-all button offered', sheetHTML().indexOf('Accept all 19 awaiting points') !== -1);
+  check('footings proposal: proposed columns are still designed while footings are blocked', sheetHTML().indexOf('225 × 225') !== -1);
+  sheetEl().querySelector('[data-proposal-accept]').click();
+  check('footings proposal: accept without a name is refused', r.toasts.some(function (t) { return t.indexOf('Enter your name') !== -1; }));
+  check('footings proposal: refused accept saves no decision', Object.keys(((A2S.store.getProject('p-flag').analysis.transferProposal || {}).decisions) || {}).length === 0);
+  // Set the name back through the bearing card on the page — the
+  // route's project picks it up, so the proposal gate opens.
+  closeTopSheet();
+  const nameInput = r.root.querySelector('[data-dset="engineerName"]');
+  nameInput.value = savedName;
+  (nameInput._listeners.change || []).forEach(function (fn) { fn({ target: nameInput, currentTarget: nameInput }); });
+  check('footings proposal: name saved again', (A2S.store.getProject('p-flag').analysis.designSettings || {}).engineerName === savedName);
+  r.root.querySelector('[data-proposal-open]').click();
+  sheetEl().querySelector('[data-proposal-accept]').click();
+  check('footings proposal: accept saves the decision', (A2S.store.getProject('p-flag').analysis.transferProposal.decisions.TC1 || {}).status === 'accepted');
+  check('footings proposal: accepted point is shown as accepted', sheetHTML().indexOf('ACCEPTED') !== -1);
+  check('footings proposal: modal reopens after a decision', openSheets().length === 1);
+  sheetEl().querySelector('[data-proposal-reject]').click();
+  check('footings proposal: reject without a reason is refused', r.toasts.some(function (t) { return t.indexOf('Give a reason') !== -1; }));
+  const rejBtn = sheetEl().querySelector('[data-proposal-reject]');
+  const rejId = rejBtn.getAttribute('data-proposal-reject');
+  sheetEl().querySelector('[data-reject-reason="' + rejId + '"]').value = 'TEST REASON';
+  rejBtn.click();
+  check('footings proposal: reject with a reason saves', (A2S.store.getProject('p-flag').analysis.transferProposal.decisions[rejId] || {}).status === 'rejected');
+  check('footings proposal: rejected point records the reason', (A2S.store.getProject('p-flag').analysis.transferProposal.decisions[rejId] || {}).reason === 'TEST REASON');
+  sheetEl().querySelector('[data-proposal-accept-all]').click();
+  check('footings proposal: accept-all resolves every point', Object.keys(A2S.store.getProject('p-flag').analysis.transferProposal.decisions).length === 19);
+  closeTopSheet();
+  // Reset: the decisions were the test's, not the engineer's.
+  const freshProposal = A2S.store.getProject('p-flag');
+  freshProposal.analysis.transferProposal = { decisions: {} };
+  A2S.store.saveProject(freshProposal);
 }
 
 console.log('\n== Lateral route (Phase H3) ==');
@@ -431,6 +518,60 @@ console.log('\n== Lateral route (Phase H3) ==');
   check('lateral: seismic note present', html.indexOf('Seismic — note only') !== -1);
   check('lateral: seismic note says no code value exists', html.indexOf('No Nigerian design code gives') !== -1);
 }
+{
+  // Piece 3: the 101 checkboxes leave the page — designation happens
+  // in a modal with a search box.
+  const r = renderRouteCtx('app/project/:id/lateral', 'p-flag');
+  check('lateral modal: no wall checkboxes on the page', r.root.querySelectorAll('[data-wall]').length === 0);
+  check('lateral modal: Designate button shows the wall count', r.html.indexOf('Designate shear walls (101 walls)') !== -1);
+  r.root.querySelector('[data-designate-walls]').click();
+  check('lateral modal: designation modal opens', openSheets().length === 1);
+  check('lateral modal: search box present', sheetHTML().indexOf('Search walls') !== -1);
+  check('lateral modal: all 101 walls listed', sheetEl().querySelectorAll('[data-wall]').length === 101);
+  const search = sheetEl().querySelector('[data-wall-search]');
+  search.value = 'WALL-0-3';
+  (search._listeners.input || []).forEach(function (fn) { fn({ target: search }); });
+  const visible = sheetEl().querySelectorAll('[data-search]').filter(function (row) { return row.style.display !== 'none'; });
+  check('lateral modal: search narrows to the one matching wall', visible.length === 1);
+  const cb = sheetEl().querySelector('[data-wall="0:3"]');
+  cb.checked = true;
+  (cb._listeners.change || []).forEach(function (fn) { fn({ currentTarget: cb }); });
+  check('lateral modal: toggling a wall saves it', (A2S.store.getProject('p-flag').analysis.shearWalls || []).length === 1);
+  check('lateral modal: modal stays open after a toggle', openSheets().length === 1);
+  check('lateral modal: thickness input appears for the designated wall', !!sheetEl().querySelector('[data-wall-field="0:3:thicknessMm"]'));
+  closeTopSheet();
+  check('lateral modal: page shows the designated wall', renderRoute('app/project/:id/lateral', 'p-flag').indexOf('1 shear wall(s) designated') !== -1);
+  // Reset: the designation was the test's, not the engineer's.
+  const fp = A2S.store.getProject('p-flag');
+  fp.analysis.shearWalls = [];
+  A2S.store.saveProject(fp);
+}
+{
+  // A designated wall with wind set opens in its own modal.
+  // Store-fresh: the in-memory flagship is stale, and saving it would
+  // wipe the engineer name the beams test saved.
+  const wallFresh = A2S.store.getProject('p-flag');
+  const savedDS = wallFresh.analysis.designSettings;
+  const savedWind = wallFresh.analysis.settings.wind;
+  wallFresh.analysis.settings.wind = { speedMs: 40, source: 'BS 6399-2 map', notGoverning: false };
+  wallFresh.analysis.designSettings = Object.assign({}, wallFresh.analysis.designSettings, { bearingPressure: 150, bearingSource: 'soil-report', bearingSourceNote: 'TEST INPUT', windSb: 1.0, windAltitudeM: 0, windCpeW: 0.7, windCpeL: -0.3 });
+  wallFresh.analysis.shearWalls = [{ id: 'WALL-0-3', floorIndex: 0, wallIndex: 3, x1: 0, y1: 0, x2: 5, y2: 0, thicknessMm: 225, axialKN: 0 }];
+  A2S.store.saveProject(wallFresh);
+  const r2 = renderRouteCtx('app/project/:id/lateral', 'p-flag');
+  check('lateral wall: designated wall is listed as a row', r2.root.querySelectorAll('[data-wall-card]').length === 1);
+  r2.root.querySelector('[data-wall-card]').click();
+  check('lateral wall: wall row opens the shear-wall modal', openSheets().length === 1);
+  check('lateral wall: modal shows the wall checks', sheetHTML().indexOf('✓ PASS') !== -1 || sheetHTML().indexOf('✗ FAIL') !== -1);
+  check('lateral wall: modal shows the traced steps', sheetHTML().indexOf('Full steps') !== -1);
+  check('lateral wall: modal names the end-zone steel', sheetHTML().indexOf('end-zone steel') !== -1);
+  closeTopSheet();
+  // Reset the wind, Sb and designation the test set.
+  const wallReset = A2S.store.getProject('p-flag');
+  wallReset.analysis.designSettings = savedDS;
+  wallReset.analysis.settings.wind = savedWind;
+  wallReset.analysis.shearWalls = [];
+  A2S.store.saveProject(wallReset);
+}
 
 console.log('\n== Footings route (Phase D) — live at the 150 kN/m² test bearing pressure ==');
 {
@@ -439,25 +580,47 @@ console.log('\n== Footings route (Phase D) — live at the 150 kN/m² test beari
   const html = renderRoute('app/project/:id/footings', 'p-flag');
   check('footings live: route renders without throwing', html.length > 1000);
   check('footings live: summary shows 22 of 22 pass', html.indexOf('22 of 22 pass') !== -1);
-  check('footings live: worst footing C2 listed', html.indexOf('Footing C2') !== -1);
+  // Full-run state (beams design settings applied): the worst footing
+  // by ratio is C9, not C2 — C2 was worst only with default settings.
+  check('footings live: worst footing C9 listed', html.indexOf('Footing C9') !== -1);
   check('footings live: H3 foundations card present', html.indexOf('Foundations (Phase H3)') !== -1);
   check('footings live: footing-type choice per column present', html.indexOf('Footing type — ground-floor columns') !== -1);
   check('footings live: pile capacity input present (required, no default)', html.indexOf('Pile capacity (kN)') !== -1);
   check('footings live: footings by type shown (22 pad by default)', html.indexOf('22 pad') !== -1);
-  check('footings live: footing card draws the plan with bars', html.indexOf('Pad footing plan') !== -1);
-  check('footings live: footing card draws the section', html.indexOf('Pad footing section') !== -1);
-  check('footings live: footing card shows the bearing check', html.indexOf('Bearing pressure') !== -1);
-  check('footings live: footing card shows the two-thirds band note', html.indexOf('central band') !== -1);
-  check('footings live: checks table has PASS/FAIL words', html.indexOf('✓ PASS') !== -1);
-  check('footings live: traced steps shown', html.indexOf('Full steps') !== -1);
-  check('footings live: edit form present', html.indexOf('Edit this footing') !== -1);
+  // Piece 3: the footing cards live in modals now — the page is a list.
+  check('footings live: page has no footing card inline (cards are in modals)', html.indexOf('Pad footing plan') === -1);
+  check('footings live: failing hidden by default — Failed filter counts 0', html.indexOf('Failed (0)') !== -1);
+  check('footings live: passing counted', html.indexOf('Passing (22)') !== -1);
   // Z=3 SLAB-LEVEL RULE (31 Dec 2026): the before total is now 3866.2
   // (was 3592.9) and the unresolved transfer is 4566 kN rounded (was
   // 4880.5) — the first-floor load now reaches the footings through the
-  // z=3 ceiling, so less is stranded on transfer columns.
-  check('footings live: proposal totals show the before/after', html.indexOf('3866.2') !== -1 && html.indexOf('4566') !== -1);
+  // z=3 ceiling, so less is stranded on transfer columns. The totals
+  // live in the proposal modal now — checked in the block below.
+  check('footings live: transfer proposal button present with count', html.indexOf('Transfer proposal (19)') !== -1);
   check('footings live: no ASSUMED badge (source is a soil report)', html.indexOf('ASSUMED — treat as unverified') === -1);
   check('footings live: back to Slabs', html.indexOf('Back to Slabs') !== -1);
+}
+
+{
+  const r = renderRouteCtx('app/project/:id/footings', 'p-flag');
+  check('footings live modal: rows are bound (5 worst + 0 failing)', r.root.querySelectorAll('[data-member]').length === 5);
+  r.root.querySelector('[data-filter="all"]').click();
+  check('footings live modal: All filter lists all 22 footings', r.root.querySelectorAll('[data-member]').length === 27, 'got ' + r.root.querySelectorAll('[data-member]').length);
+  r.root.querySelector('.a2s-worst-row').click();
+  check('footings live modal: worst row opens the footing modal', openSheets().length === 1);
+  check('footings live modal: worst footing is C9', sheetHTML().indexOf('Footing C9') !== -1);
+  check('footings live modal: card draws the plan with bars', sheetHTML().indexOf('Pad footing plan') !== -1);
+  check('footings live modal: card draws the section', sheetHTML().indexOf('Pad footing section') !== -1);
+  check('footings live modal: card shows the bearing check', sheetHTML().indexOf('Bearing pressure') !== -1);
+  check('footings live modal: card shows the two-thirds band note', sheetHTML().indexOf('central band') !== -1);
+  check('footings live modal: checks table has PASS/FAIL words', sheetHTML().indexOf('✓ PASS') !== -1);
+  check('footings live modal: traced steps shown', sheetHTML().indexOf('Full steps') !== -1);
+  check('footings live modal: edit form present', sheetHTML().indexOf('Edit this footing') !== -1);
+  closeTopSheet();
+  // Proposal totals live in the proposal modal now.
+  r.root.querySelector('[data-proposal-open]').click();
+  check('footings live modal: proposal totals show the before/after', sheetHTML().indexOf('3866.2') !== -1 && sheetHTML().indexOf('4566') !== -1);
+  closeTopSheet();
 }
 
 console.log('\n== Footings route (Phase D) — assumed bearing pressure is flagged ==');
@@ -485,12 +648,24 @@ console.log('\n== Stairs route (Phase E) — blocked, no storey height ==');
   check('stairs: blocked message names the missing storey height', html.indexOf('needs storey height') !== -1);
   check('stairs: blocked panel says the drawing is 2D plans', html.indexOf('2D plans') !== -1);
   check('stairs: no invented height — the page says so', html.indexOf('never invents a storey height') !== -1);
-  check('stairs: storey-height input present', html.indexOf('Storey height — floor to floor') !== -1);
+  // Piece 3: the storey-height input lives in the Design settings
+  // modal — the page shows a one-line status instead.
+  check('stairs: storey-height input is NOT inline (it lives in Design settings)', html.indexOf('Storey height — floor to floor') === -1);
+  check('stairs: storey-height status line is shown', html.indexOf('Storey height') !== -1);
   check('stairs: no stair card is drawn while blocked', html.indexOf('Side elevation') === -1);
   // Piece 2: the beams page no longer repeats other pages' status —
   // no Stairs line on the beams page any more.
   const beams = renderRoute('app/project/:id/beams', 'p-flag');
   check('beams: no Stairs line on the beams page', beams.indexOf('needs storey height') === -1);
+}
+
+{
+  const r = renderRouteCtx('app/project/:id/stairs', 'p-flag');
+  r.root.querySelector('[data-design-settings]').click();
+  check('stairs settings: storey-height input present in the modal', sheetHTML().indexOf('Storey height — floor to floor') !== -1);
+  check('stairs settings: engineer name field present', sheetHTML().indexOf('Engineer name') !== -1);
+  check('stairs settings: must-verify flagged', sheetHTML().indexOf('Must verify') !== -1);
+  closeTopSheet();
 }
 
 console.log('\n== Stairs route (Phase E) — live at the 3000 mm test storey height ==');
@@ -502,25 +677,40 @@ console.log('\n== Stairs route (Phase E) — live at the 3000 mm test storey hei
   check('stairs live: summary shows 0 of 6 pass', html.indexOf('0 of 6 flights pass') !== -1);
   check('stairs live: worst flight ST1-F1 listed', html.indexOf('ST1-F1') !== -1);
   check('stairs live: worst ratio shown', html.indexOf('2.56') !== -1 || html.indexOf('2.559') !== -1);
-  check('stairs live: card draws the stair side elevation', html.indexOf('Side elevation') !== -1);
-  check('stairs live: card draws the waist cross-section', html.indexOf('1 m strip cross-section') !== -1);
   check('stairs live: card shows the riser and going', html.indexOf('riser 177') !== -1 && html.indexOf('going 240') !== -1);
-  check('stairs live: card shows the effective span and trial waist', html.indexOf('effective span 5.44 m') !== -1 && html.indexOf('trial waist 300 mm') !== -1);
   check('stairs live: geometry failure is named in words', html.indexOf('too steep for its height') !== -1);
   check('stairs live: deflection failure is named in words', html.indexOf('deflect too much') !== -1);
-  check('stairs live: Fix-it buttons present with text labels', html.indexOf('Thicken the waist to 300 mm') !== -1);
-  check('stairs live: checks table has PASS/FAIL words', html.indexOf('✓ PASS') !== -1 && html.indexOf('✗ FAIL') !== -1);
-  check('stairs live: traced steps shown', html.indexOf('Full steps') !== -1);
-  check('stairs live: edit form present', html.indexOf('Edit this flight') !== -1);
+  // Piece 3: the stair cards live in modals now — the page is a list.
+  check('stairs live: page has no stair card inline (cards are in modals)', html.indexOf('Side elevation') === -1);
   check('stairs live: reconciliation card present', html.indexOf('Reconciliation with the Phase A loads') !== -1);
   check('stairs live: reconciliation states the unresolved load is NOT resolved', html.indexOf('does NOT resolve') !== -1);
   check('stairs live: reconciliation states the slope-factor difference', html.indexOf('omitted the slope factor until the Phase F fix') !== -1);
-  check('stairs live: transverse landing is listed as not designed', html.indexOf('NOT designed in this phase') !== -1);
-  check('stairs live: the ×1.15 enhancement is stated as not applied', html.indexOf('NOT applied') !== -1);
+  // Piece 3: transverse-landing, ×1.15, engineer name and
+  // must-verify live in the member modal / settings modal now.
   check('stairs live: storey height is shown on the card', html.indexOf('Storey height 3000 mm') !== -1);
-  check('stairs live: engineer name field present', html.indexOf('Engineer name') !== -1);
-  check('stairs live: must-verify flagged', html.indexOf('Must verify') !== -1);
   check('stairs live: back to Footings', html.indexOf('Back to Footings') !== -1);
+}
+{
+  const r = renderRouteCtx('app/project/:id/stairs', 'p-flag');
+  check('stairs live modal: rows are bound (3 worst + 2 failing on this floor)', r.root.querySelectorAll('[data-member]').length === 5, 'got ' + r.root.querySelectorAll('[data-member]').length);
+  r.root.querySelector('.a2s-worst-row').click();
+  check('stairs live modal: worst row opens the stair modal', openSheets().length === 1);
+  check('stairs live modal: card draws the stair side elevation', sheetHTML().indexOf('Side elevation') !== -1);
+  check('stairs live modal: card draws the waist cross-section', sheetHTML().indexOf('1 m strip cross-section') !== -1);
+  check('stairs live modal: card shows the effective span and trial waist', sheetHTML().indexOf('effective span 5.44 m') !== -1 && sheetHTML().indexOf('trial waist 300 mm') !== -1);
+  check('stairs live modal: Fix-it buttons present with text labels', sheetHTML().indexOf('Thicken the waist to 300 mm') !== -1);
+  check('stairs live modal: checks table has PASS/FAIL words', sheetHTML().indexOf('✓ PASS') !== -1 && sheetHTML().indexOf('✗ FAIL') !== -1);
+  check('stairs live modal: traced steps shown', sheetHTML().indexOf('Full steps') !== -1);
+  check('stairs live modal: edit form present', sheetHTML().indexOf('Edit this flight') !== -1);
+  check('stairs live modal: transverse landing is listed as not designed', sheetHTML().indexOf('NOT designed in this phase') !== -1);
+  check('stairs live modal: the ×1.15 enhancement is stated as not applied', sheetHTML().indexOf('NOT applied') !== -1);
+  closeTopSheet();
+  r.root.querySelector('[data-design-settings]').click();
+  check('stairs live settings: engineer name field present', sheetHTML().indexOf('Engineer name') !== -1);
+  check('stairs live settings: must-verify flagged', sheetHTML().indexOf('Must verify') !== -1);
+  closeTopSheet();
+}
+{
   // Reset to the bearing-only settings the later sections expect.
   flagship.analysis.designSettings = { bearingPressure: 150, bearingSource: 'soil-report', bearingSourceNote: 'TEST INPUT' };
   A2S.store.saveProject(flagship);
@@ -540,13 +730,10 @@ console.log('\n== Roof route (Phase F) — blocked, no pitch ==');
   check('roof: withdrawn-code warning is prominent', html.indexOf('were WITHDRAWN in 2009/2010') !== -1 && html.indexOf('NOT the current code') !== -1);
   check('roof: joints are stated as fabricator-designed, not designed here', html.indexOf('NOT designed here') !== -1);
   check('roof: blocked message names the missing pitch', html.indexOf('Roof design is blocked') !== -1 && html.indexOf('pitch') !== -1);
-  check('roof: pitch input present and marked required', html.indexOf('Pitch (degrees) — required') !== -1);
-  check('roof: pitch standard stated beside it, no default', html.indexOf('Standard: 15–45° (BS 5268-3). No default') !== -1);
-  check('roof: covering select present with the Nigerian standard stated', html.indexOf('long-span aluminium 0.55 mm, 0.019 kN/m² (Nigerian-typical, verified)') !== -1);
-  check('roof: UK tile weights are flagged as UK references', html.indexOf('UK tile/slate weights are UK references') !== -1);
   check('roof: no truss is drawn while blocked', html.indexOf('Truss elevation') === -1);
-  check('roof: wind section is shared with Phase A', html.indexOf('Wind — shared with the Phase A wind setting') !== -1);
-  check('roof: engineer name field present', html.indexOf('Engineer name') !== -1);
+  // Piece 3: pitch, covering, wind and the engineer name live in the
+  // Roof settings modal now — the page only has the button.
+  check('roof: pitch input is NOT inline (it lives in Roof settings)', html.indexOf('Pitch (degrees) — required') === -1);
   check('roof: back to Stairs', html.indexOf('Back to Stairs') !== -1);
   // Phase G: the Report step is live, so the roof page links on to it
   // (the old "Report is coming next (Phase G)" placeholder is gone).
@@ -556,6 +743,19 @@ console.log('\n== Roof route (Phase F) — blocked, no pitch ==');
   // no Roof line on the beams page any more.
   const beams = renderRoute('app/project/:id/beams', 'p-flag');
   check('beams: no Roof line on the beams page', beams.indexOf('needs pitch') === -1 && beams.indexOf('13 of 13 truss members pass') === -1);
+}
+
+{
+  const r = renderRouteCtx('app/project/:id/roof', 'p-flag');
+  r.root.querySelector('[data-roof-settings]').click();
+  check('roof settings: modal opens', openSheets().length === 1);
+  check('roof settings: pitch input present and marked required', sheetHTML().indexOf('Pitch (degrees) — required') !== -1);
+  check('roof settings: pitch standard stated beside it, no default', sheetHTML().indexOf('Standard: 15–45° (BS 5268-3). No default') !== -1);
+  check('roof settings: covering select present with the Nigerian standard stated', sheetHTML().indexOf('long-span aluminium 0.55 mm, 0.019 kN/m² (Nigerian-typical, verified)') !== -1);
+  check('roof settings: UK tile weights are flagged as UK references', sheetHTML().indexOf('UK tile/slate weights are UK references') !== -1);
+  check('roof settings: wind section is shared with Phase A', sheetHTML().indexOf('Wind — shared with the Phase A wind setting') !== -1);
+  check('roof settings: engineer name field present', sheetHTML().indexOf('Engineer name') !== -1);
+  closeTopSheet();
 }
 
 console.log('\n== Roof route (Phase F) — live at pitch 22.5 deg ==');
@@ -574,18 +774,16 @@ console.log('\n== Roof route (Phase F) — live at pitch 22.5 deg ==');
   check('roof live: elevation states the span, rise, pitch, count and spacing', html.indexOf('span 10.05 m · rise 2.081 m · pitch 22.5° · 48 trusses at 602 mm centres') !== -1);
   check('roof live: member forces are labelled TENSION/COMPRESSION in words', html.indexOf('COMPRESSION') !== -1 && html.indexOf('TENSION') !== -1);
   check('roof live: worst member AP1 listed', html.indexOf('AP1') !== -1);
-  check('roof live: worst ratio shown', html.indexOf('0.989') !== -1);
-  check('roof live: checks table has PASS/FAIL words', html.indexOf('✓ PASS') !== -1);
-  check('roof live: traced steps shown', html.indexOf('Full steps') !== -1);
+  // Piece 3: the member cards live in modals now.
+  check('roof live: page has no member card inline (cards are in modals)', html.indexOf('Edit this member') === -1);
   check('roof live: no Fix-it offered on a passing roof (nothing to fix)', html.indexOf('Use a deeper section') === -1 && html.indexOf('Accept as-is') === -1);
-  check('roof live: edit form present', html.indexOf('Edit this member') !== -1);
   check('roof live: bearing check shown', html.indexOf('Bearing at the wall plate') !== -1);
   check('roof live: deflection check shown', html.indexOf('Truss deflection') !== -1);
   check('roof live: bracing requirements stated with the source', html.indexOf('BS 5268-3 Annex A') !== -1);
   check('roof live: holding-down straps stated', html.indexOf('30×2.5') !== -1);
   check('roof live: stepped-outline flag is shown', html.indexOf('Stepped outline') !== -1);
-  check('roof live: must-verify flagged', html.indexOf('Must verify') !== -1);
-  check('roof live: no sideways-scroll trap (no fixed wide table)', html.indexOf('a2s-table-wrap') !== -1);
+  // Piece 3: must-verify lives in the Roof settings modal now.
+  check('roof live: no sideways-scroll trap (no fixed wide table)', html.indexOf('a2s-checks') === -1);
   // Piece 2: the beams page no longer repeats other pages' status —
   // no Roof line on the beams page any more.
   const beams = renderRoute('app/project/:id/beams', 'p-flag');
@@ -594,24 +792,123 @@ console.log('\n== Roof route (Phase F) — live at pitch 22.5 deg ==');
   flagship.analysis.designSettings = { bearingPressure: 150, bearingSource: 'soil-report', bearingSourceNote: 'TEST INPUT' };
   A2S.store.saveProject(flagship);
 }
+{
+  // The section above reset to bearing-only settings — restore the
+  // live roof settings for this block, then reset again afterwards.
+  flagship.analysis.designSettings = { bearingPressure: 150, bearingSource: 'soil-report', bearingSourceNote: 'TEST INPUT', storeyHeightMm: 3000, pitchDeg: 22.5 };
+  A2S.store.saveProject(flagship);
+  const r = renderRouteCtx('app/project/:id/roof', 'p-flag');
+  check('roof live modal: rows are bound (3 worst + 0 failing)', r.root.querySelectorAll('[data-member]').length === 3);
+  r.root.querySelector('[data-filter="all"]').click();
+  check('roof live modal: All filter lists the 13 members + 3 purlins', r.root.querySelectorAll('[data-member]').length === 19, 'got ' + r.root.querySelectorAll('[data-member]').length);
+  const rows = r.root.querySelectorAll('[data-member]');
+  let ap1 = null;
+  let purlin = null;
+  rows.forEach(function (b) {
+    const k = b.getAttribute('data-member');
+    if (k.indexOf('AP1') !== -1) ap1 = b;
+    if (k.indexOf('roof-purlin:') === 0) purlin = b;
+  });
+  check('roof live modal: AP1 row is listed', !!ap1);
+  ap1.click();
+  check('roof live modal: member row opens the member modal', openSheets().length === 1);
+  check('roof live modal: worst ratio shown', sheetHTML().indexOf('0.989') !== -1);
+  check('roof live modal: checks table has PASS/FAIL words', sheetHTML().indexOf('✓ PASS') !== -1);
+  check('roof live modal: traced steps shown', sheetHTML().indexOf('Full steps') !== -1);
+  check('roof live modal: edit form present', sheetHTML().indexOf('Edit this member') !== -1);
+  closeTopSheet();
+  check('roof live modal: a purlin row is listed', !!purlin);
+  purlin.click();
+  check('roof live modal: purlin row opens the purlin modal', openSheets().length === 1);
+  check('roof live modal: purlin modal has the purlin checks', sheetHTML().indexOf('Purlin at joint') !== -1 && (sheetHTML().indexOf('✓ PASS') !== -1 || sheetHTML().indexOf('✗ FAIL') !== -1));
+  closeTopSheet();
+  r.root.querySelector('[data-roof-settings]').click();
+  check('roof live settings: must-verify flagged', sheetHTML().indexOf('Must verify') !== -1);
+  closeTopSheet();
+  // Reset to the bearing-only settings the Loads section expects.
+  flagship.analysis.designSettings = { bearingPressure: 150, bearingSource: 'soil-report', bearingSourceNote: 'TEST INPUT' };
+  A2S.store.saveProject(flagship);
+}
 
 console.log('\n== Loads route (Phase B updates) ==');
 {
-  const html = renderRoute('app/project/:id/loads', 'p-flag');
-  check('loads: route renders without throwing', html.length > 1000);
-  check('loads: stepper shows Beams and Columns live', html.indexOf('Beams — live') !== -1 && html.indexOf('Columns — live') !== -1);
-  check('loads: Table 2 enforcement wording', html.indexOf('Enforced in the takedown') !== -1);
-  check('loads: non-reducible Qk shown on column cards', html.indexOf('non-reducible') !== -1);
-  check('loads: transfer beams card present', html.indexOf('Transfer beams — Phase B') !== -1);
-  check('loads: transfer card shows 0 resolved', html.indexOf('0 of 19') !== -1);
-  check('loads: transfer card shows unresolved service', html.indexOf('still unresolved') !== -1);
-  check('loads: transfer-columns Phase D card present', html.indexOf('Transfer columns — Phase D') !== -1);
-  check('loads: Phase D card shows 19 points awaiting decision', html.indexOf('19 (0 accepted') !== -1 && html.indexOf('awaiting decision') !== -1);
+  // Piece 3: one route, segmented control — Inputs | Takedown.
+  const r = renderRouteCtx('app/project/:id/loads', 'p-flag');
+  check('loads: route renders without throwing', r.html.length > 1000);
+  check('loads: stepper shows Beams and Columns live', r.html.indexOf('Beams — live') !== -1 && r.html.indexOf('Columns — live') !== -1);
+  check('loads: segmented control offers Inputs and Takedown', r.html.indexOf('data-loads-view="inputs"') !== -1 && r.html.indexOf('data-loads-view="takedown"') !== -1);
+  check('loads: Inputs view is shown by default', r.html.indexOf('Confirm loads') !== -1);
+  check('loads: Inputs view hides the takedown cards', r.html.indexOf('a2s-col-card') === -1);
+  check('loads: Inputs view hides the transfer cards', r.html.indexOf('Transfer beams — Phase B') === -1);
+  check('loads: Inputs status card shows the precise unresolved transfer', r.html.indexOf('4565.99 kN') !== -1);
+  // The reference tables live behind ⓘ buttons now, not inline.
+  check('loads: Table 2 is NOT inline on the Inputs view', r.html.indexOf('Enforced in the takedown') === -1);
+  r.root.querySelector('[data-info="table2"]').click();
+  check('loads: Table 2 enforcement wording (in the ⓘ modal)', sheetHTML().indexOf('Enforced in the takedown') !== -1);
+  closeTopSheet();
+  r.root.querySelector('[data-info="imposed"]').click();
+  check('loads: imposed-load table opens in a modal', sheetHTML().indexOf('Imposed loads') !== -1);
+  closeTopSheet();
+  r.root.querySelector('[data-info="combinations"]').click();
+  check('loads: combinations table opens in a modal', sheetHTML().indexOf('Load combinations') !== -1);
+  closeTopSheet();
+  // Takedown view: totals card, filterable rows, transfer cards.
+  r.root.querySelector('[data-loads-view="takedown"]').click();
+  const td = r.root.innerHTML;
+  check('loads: Takedown view shows the totals card', td.indexOf('Totals') !== -1);
+  check('loads: Takedown view lists column, beam and panel rows', r.root.querySelectorAll('[data-take]').length === 69, 'got ' + r.root.querySelectorAll('[data-take]').length);
+  check('loads: transfer beams card present', td.indexOf('Transfer beams — Phase B') !== -1);
+  check('loads: transfer card shows 0 resolved', td.indexOf('0 of 19') !== -1);
+  check('loads: transfer card shows unresolved service', td.indexOf('still unresolved') !== -1);
+  check('loads: transfer-columns Phase D card present', td.indexOf('Transfer columns — Phase D') !== -1);
+  check('loads: Phase D card shows 19 points awaiting decision', td.indexOf('19 (0 accepted') !== -1 && td.indexOf('awaiting decision') !== -1);
   // Z=3 SLAB-LEVEL RULE (31 Dec 2026): the before total is now 3866.2
   // (was 3592.88) and the unresolved transfer 4565.99 kN (was 4880.5).
-  check('loads: Phase D card shows the before/after footing totals', html.indexOf('3866.2') !== -1 && html.indexOf('4565.99') !== -1);
-  check('loads: Phase D card links to the Footings page', html.indexOf('Review the proposal on the Footings page') !== -1);
-  check('loads: Continue to Beams', html.indexOf('Continue to Beams') !== -1);
+  // The Phase D card rounds the unresolved transfer to 1dp (4566 kN);
+  // the precise 4565.99 kN is in the Inputs status card (checked above).
+  check('loads: Phase D card shows the before/after footing totals', td.indexOf('3866.2') !== -1 && td.indexOf('4566') !== -1);
+  check('loads: Phase D card links to the Footings page', td.indexOf('Review the proposal on the Footings page') !== -1);
+  check('loads: Continue to Beams', td.indexOf('Continue to Beams') !== -1);
+  check('loads: unresolved chip present', td.indexOf('Unresolved:') !== -1);
+  // A column row opens its full 15-row traced breakdown in a modal.
+  const takeRows = r.root.querySelectorAll('[data-take]');
+  let colRow = null;
+  let beamRow = null;
+  let panelRow = null;
+  takeRows.forEach(function (b) {
+    const k = b.getAttribute('data-take');
+    if (!colRow && k.indexOf('column:') === 0) colRow = b;
+    if (!beamRow && k.indexOf('beam:') === 0) beamRow = b;
+    if (!panelRow && k.indexOf('panel:') === 0) panelRow = b;
+  });
+  colRow.click();
+  check('loads: column row opens the column modal', openSheets().length === 1);
+  check('loads: non-reducible Qk shown on column cards', sheetHTML().indexOf('non-reducible') !== -1);
+  check('loads: column modal shows how it was worked out', sheetHTML().indexOf('How was this worked out?') !== -1);
+  closeTopSheet();
+  beamRow.click();
+  check('loads: beam row opens the beam modal', openSheets().length === 1);
+  check('loads: beam modal shows the reactions', sheetHTML().indexOf('Reaction L (service)') !== -1);
+  check('loads: beam modal states the pattern loading', sheetHTML().indexOf('Pattern loading') !== -1);
+  closeTopSheet();
+  panelRow.click();
+  check('loads: panel row opens the panel modal', openSheets().length === 1);
+  check('loads: panel modal shows the panel service load', sheetHTML().indexOf('Panel service load') !== -1);
+  closeTopSheet();
+  // The unresolved chip opens a modal list.
+  r.root.querySelector('[data-unresolved]').click();
+  check('loads: unresolved chip opens a modal list', openSheets().length === 1);
+  check('loads: unresolved modal lists the transfer loads', sheetHTML().indexOf('Transfer loads') !== -1);
+  closeTopSheet();
+  // Confirming the loads works from the Inputs footer.
+  const prevConf = (A2S.store.getProject('p-flag').analysis || {}).confirmation;
+  r.root.querySelector('[data-loads-view="inputs"]').click();
+  r.root.querySelector('[data-act="confirm-loads"]').click();
+  check('loads: confirm toasts', r.toasts.some(function (t) { return t.indexOf('Loads confirmed') !== -1; }));
+  check('loads: confirm records the confirmation', !!(A2S.store.getProject('p-flag').analysis.confirmation || {}).fingerprint);
+  const freshLoads = A2S.store.getProject('p-flag');
+  freshLoads.analysis.confirmation = prevConf;
+  A2S.store.saveProject(freshLoads);
 }
 
 console.log('\n== Detailing route (Phase H2) ==');

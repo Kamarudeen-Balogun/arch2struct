@@ -3072,7 +3072,7 @@
         '<p><a class="a2s-btn" href="#/app">← Back to My projects</a></p></div>';
       return;
     }
-    var state = { floor: 0 };
+    var state = { floor: 0, view: 'inputs', takedownFilter: 'all' };
     var layouts = null, loadError = '';
     try { layouts = computeLayouts(project); } catch (e) { loadError = e.message; layouts = []; }
     var nFloors = project.storeys.length;
@@ -3171,6 +3171,211 @@
       downloadFile(base + '-loads.json', JSON.stringify(c.result, null, 2), 'application/json');
     }
 
+    // ---- Loads split (ui-redesign-spec §3.6, Piece 3) ----
+    // One route, two views under a segmented control: Inputs (the
+    // settings the engineer enters) and Takedown (the results, one
+    // member at a time). The three reference tables (imposed loads,
+    // combinations, Table 2) live behind ⓘ buttons (R7); the full
+    // 15-row column / 11-row beam breakdowns live in modals opened
+    // from the takedown rows — same traced numbers, one member at
+    // a time. Nothing is removed, only disclosed on tap.
+
+    function imposedTableHTML() {
+      return '<div class="a2s-table-wrap"><table class="a2s-table"><thead><tr><th>Use</th><th>Qk</th><th>Concentrated</th><th>Clause</th></tr></thead><tbody>' +
+        AN.FLOOR_USES.map(function (u) {
+          var d = AN.IMPOSED[u];
+          return '<tr><td>' + esc(d.label) + '</td><td>' + (d.qk == null ? 'to be determined' : d.qk + ' kN/m²' + (d.qkNote ? ' (' + esc(d.qkNote) + ')' : '')) + '</td><td>' + (d.concentrated == null ? '—' : d.concentrated + ' kN') + '</td><td>' + esc(d.clause) + '</td></tr>';
+        }).join('') + '</tbody></table></div>' +
+        '<p class="a2s-muted" style="font-size:13px">Design for the UDL or the concentrated load, whichever governs (BS 6399-1 cl. 5.1). The concentrated load is shown here for the local check in Phase B; the takedown distributes the UDL. The roof-no-access value 0.75 kN/m² sits beside the BS 6399-3 minimum 0.6 kN/m² on plan — the site uses the higher of the two.</p>';
+    }
+
+    function combinationsHTML() {
+      return '<div class="a2s-table-wrap"><table class="a2s-table"><thead><tr><th>Combination</th><th>What it is used for in Phase A</th></tr></thead><tbody>' +
+        AN.COMBINATIONS.map(function (cb) {
+          return '<tr><td>' + esc(cb.label) + '</td><td>' + esc(cb.note || '') + '</td></tr>';
+        }).join('') + '</tbody></table></div>' +
+        '<p class="a2s-muted" style="font-size:13px">Partial factors: dead 1.4, imposed 1.6, wind 1.4; combined 1.2 each. Materials: concrete 1.5 (flexure/axial), 1.25 (shear); steel 1.05. The wind combinations produce no Phase A force yet — wind pressures are not computed in this phase.</p>';
+    }
+
+    function table2HTML() {
+      return '<p>For <strong>columns and foundations only</strong> — never for slabs or beams. Column <strong>moments</strong> use the unreduced beam-design load (clause 6.2 NOTE). Beam area reductions (Table 3) are <strong>not</strong> applied in this phase.</p>' +
+        '<div class="a2s-table-wrap"><table class="a2s-table"><thead><tr><th>Floors carried</th><th>Reduction</th></tr></thead><tbody>' +
+        [[1, '0%'], [2, '10%'], [3, '20%'], [4, '30%'], ['5–10', '40%'], ['over 10', '50%']].map(function (r) {
+          return '<tr><td>' + r[0] + '</td><td>' + r[1] + '</td></tr>';
+        }).join('') + '</tbody></table></div>' +
+        '<p class="a2s-muted" style="font-size:13px"><strong>Enforced in the takedown:</strong> only categories A–D imposed load is reduced. Parking F, storage, plant/machinery, specifically determined loads and roof imposed load stay unreduced and are carried separately through the takedown (qualifying Qk, non-qualifying Qk and roof Qk are separate figures on every beam and column card). A floor whose use does not qualify never counts as a qualifying floor.</p>';
+    }
+
+    function openInfoModal(which) {
+      var titles = { imposed: 'Imposed loads — BS 6399-1 Table 1', combinations: 'Load combinations — BS 8110 Table 2.1', table2: 'Imposed-load reduction — BS 6399-1 Table 2' };
+      var bodies = { imposed: imposedTableHTML, combinations: combinationsHTML, table2: table2HTML };
+      if (!bodies[which]) return;
+      openA2sModal({ title: titles[which], wide: true, bodyHTML: bodies[which](), actions: [{ label: 'Close', kind: 'primary' }] });
+    }
+
+    // The full traced breakdown of one takedown member — the same
+    // card the old page printed for every member at once. Now it is
+    // built on demand for the modal opened from the takedown row.
+    function panelTakedownHTML(p) {
+      var cont = 0, simp = 0;
+      (p.edges || []).forEach(function (e) { if (e.condition === 'continuous') cont++; else simp++; });
+      return '<div class="a2s-col-card"><div class="a2s-col-head"><strong>' + esc(p.id) + '</strong> · ' + esc(p.type) + ' · ' + fmtNum(p.lx, 2) + ' × ' + fmtNum(p.ly, 2) + ' m · ' + fmtNum(p.area, 2) + ' m²' +
+        (p.groundBearing ? ' · ground-bearing' : '') +
+        ((p.rectangular === false && !p.groundBearing) ? ' · non-rectangular (distribution by edge length — approximate)' : '') + '</div>' +
+        '<div class="a2s-col-body"><dl class="a2s-kv">' +
+        '<div><dt>Use</dt><dd>' + esc((AN.IMPOSED[p.use] || {}).label || p.use) + '</dd></div>' +
+        '<div><dt>Ratio ly/lx</dt><dd>' + fmtNum(p.ratio, 2) + '</dd></div>' +
+        '<div><dt>Slab Gk</dt><dd>' + esc(AN.renderTraced(p.gk)) + '</dd></div>' +
+        '<div><dt>Imposed Qk</dt><dd>' + esc(AN.renderTraced(p.qkTraced)) + '</dd></div>' +
+        '<div><dt>Panel service load</dt><dd>' + esc(AN.renderTraced(p.loadService)) + '</dd></div>' +
+        '<div><dt>Edge conditions</dt><dd>' + cont + ' continuous · ' + simp + ' simply supported</dd></div>' +
+        '</dl><p class="a2s-formula">' + esc(AN.traceLine(p.gk)) + '</p></div></div>';
+    }
+
+    function columnTakedownHTML(col, result) {
+      var transferNote = '';
+      if (col.status === 'new' && col.floorIndex > 0) {
+        var belowFl = result.perFloor[col.floorIndex - 1];
+        var unres = (belowFl.unresolvedTransfers || []).some(function (t) { return t.source.indexOf('Column ' + col.id + ' ') === 0; });
+        transferNote = unres
+          ? '<div class="a2s-warn">⚠ Transfer unresolved — no beam within 0.15 m on the floor below. This load does NOT reach the footing.</div>'
+          : '<div class="a2s-info">✓ Transfers to a beam on the floor below (within 0.15 m).</div>';
+      }
+      return '<div class="a2s-col-card"><div class="a2s-col-head"><strong>' + esc(col.id) + '</strong> · ' + esc(col.status === 'new' ? 'New — starts here' : 'Continuing') +
+        ' · ' + fmtNum(col.x, 2) + ' m, ' + fmtNum(col.y, 2) + ' m · service <span class="a2s-loads-big">' + esc(AN.renderTraced(col.serviceLoad)) + '</span></div>' +
+        '<div class="a2s-col-body"><dl class="a2s-kv">' +
+        kvRow('Slab area carried', col.slabArea) +
+        kvRow('Beam reactions (service)', col.beamReactionService) +
+        kvRow('Beam reactions (ultimate)', col.beamReactionUltimate) +
+        kvRow('Wall load', col.wallLoad) +
+        kvRow('Self-weight', col.selfWeight) +
+        kvRow('Gk', col.gk) +
+        kvRow('Qk (unreduced)', col.qk) +
+        kvRow('Qk non-reducible (parking / storage / plant)', col.qkNonReducible) +
+        kvRow('Roof Qk (never reduced)', col.qkRoof) +
+        kvRow('Floors carried', { value: col.floorsCarried, unit: '', source: 'computed', formula: 'floors carried = ' + project.storeys.length + ' − max(' + col.floorIndex + ', 1)', clause: 'BS 6399-1 Table 2', inputs: [] }) +
+        kvRow('Table 2 reduction', col.reductionPct) +
+        kvRow('Qk reduced', col.qkReduced) +
+        kvRow('Service load', col.serviceLoad) +
+        kvRow('Ultimate load', col.ultimateLoad) +
+        kvRow('Ultimate load (reduced)', col.ultimateLoadReduced) +
+        '</dl>' + transferNote +
+        '<p class="a2s-muted" style="font-size:13px">' + esc(col.note) + '</p>' +
+        '<details class="a2s-details"><summary>How was this worked out?</summary>' +
+        '<p class="a2s-formula">' + esc(AN.traceLine(col.serviceLoad)) + '</p>' +
+        '<p class="a2s-formula">' + esc(AN.traceLine(col.ultimateLoad)) + '</p>' +
+        '<p class="a2s-formula">' + esc(AN.traceLine(col.ultimateLoadReduced)) + '</p>' +
+        '<p class="a2s-formula">' + esc(AN.traceLine(col.gk)) + ' · ' + esc(AN.traceLine(col.qk)) + '</p>' +
+        '</details></div></div>';
+    }
+
+    function beamTakedownHTML(b) {
+      return '<div class="a2s-col-card"><div class="a2s-col-head"><strong>' + esc(b.id) + '</strong> · ' + esc(AN.renderTraced(b.length)) +
+        ' · end reactions ' + esc(AN.renderTraced(b.reactionLeft.service)) + ' / ' + esc(AN.renderTraced(b.reactionRight.service)) + ' (service)</div>' +
+        '<div class="a2s-col-body"><dl class="a2s-kv">' +
+        kvRow('Slab dead', b.slabDead) +
+        kvRow('Slab imposed', b.slabImp) +
+        kvRow('Slab imposed — qualifying (A–D)', b.slabImpReducible) +
+        kvRow('Slab imposed — non-qualifying', b.slabImpNonReducible) +
+        kvRow('Roof dead', b.roofDead) +
+        kvRow('Wall dead', b.wallDead) +
+        kvRow('Self-weight', b.selfWeight) +
+        kvRow('Reaction L (service)', b.reactionLeft.service) +
+        kvRow('Reaction R (service)', b.reactionRight.service) +
+        kvRow('Reaction L (ultimate)', b.reactionLeft.ultimate) +
+        kvRow('Reaction R (ultimate)', b.reactionRight.ultimate) +
+        '</dl>' +
+        (b.stairPointLoads && b.stairPointLoads.length ? '<p class="a2s-formula">' + b.stairPointLoads.map(function (pt) {
+          return esc(pt.source) + ' at ' + fmtNum(pt.at, 2) + ' m: ' + esc(AN.renderTraced(pt.dead)) + ' dead, ' + esc(AN.renderTraced(pt.imp)) + ' imposed';
+        }).join('<br>') + '</p>' : '') +
+        '<p class="a2s-formula">Pattern loading — left: all ' + esc(AN.renderTraced(b.patternCases.left.all)) + ' · odd ' + esc(AN.renderTraced(b.patternCases.left.odd)) + ' · even ' + esc(AN.renderTraced(b.patternCases.left.even)) + ' · governs: ' + esc(b.patternCases.left.governing) + '<br>' +
+        'Pattern loading — right: all ' + esc(AN.renderTraced(b.patternCases.right.all)) + ' · odd ' + esc(AN.renderTraced(b.patternCases.right.odd)) + ' · even ' + esc(AN.renderTraced(b.patternCases.right.even)) + ' · governs: ' + esc(b.patternCases.right.governing) + '</p>' +
+        '</div></div>';
+    }
+
+    function openTakedownModal(kind, fi, id) {
+      var c = compute();
+      if (!c.result) { toast(ctx, 'The loads could not be computed.'); return; }
+      var fl = c.result.perFloor[fi];
+      if (!fl) return;
+      var title = '', bodyHTML = '';
+      if (kind === 'column') {
+        var col = null;
+        fl.columns.forEach(function (x) { if (x.id === id) col = x; });
+        if (!col) return;
+        title = 'Column ' + col.id + ' — ' + fl.name;
+        bodyHTML = columnTakedownHTML(col, c.result);
+      } else if (kind === 'beam') {
+        var bm = null;
+        fl.beams.forEach(function (x) { if (x.id === id) bm = x; });
+        if (!bm) return;
+        title = 'Beam ' + bm.id + ' — ' + fl.name;
+        bodyHTML = beamTakedownHTML(bm);
+      } else {
+        var pn = null;
+        fl.panels.forEach(function (x) { if (x.id === id) pn = x; });
+        if (!pn) return;
+        title = 'Panel ' + pn.id + ' — ' + fl.name;
+        bodyHTML = panelTakedownHTML(pn);
+      }
+      openA2sModal({ title: title, wide: true, bodyHTML: bodyHTML, actions: [{ label: 'Close', kind: 'primary' }] });
+    }
+
+    function unresolvedListHTML(result) {
+      var unres = result.unresolved;
+      var html = '<p class="a2s-muted" style="font-size:13px">Nothing here is silently dropped or guessed. Each item is excluded from the totals until the plan or the settings give it a path.</p>';
+      if (unres.walls.length) {
+        html += '<h3>Wall loads (' + unres.walls.length + ')</h3>' +
+          unres.walls.map(function (w) {
+            return '<div class="a2s-warn"><strong>' + esc(w.floorName) + '</strong> — ' + (w.load ? esc(AN.renderTraced(w.load)) : 'no value — wall weight not entered') + ' — ' + esc(w.reason) + '</div>';
+          }).join('');
+      }
+      if (unres.stairs.length) {
+        html += '<h3>Stair loads (' + unres.stairs.length + ')</h3>' +
+          unres.stairs.map(function (st) {
+            return '<div class="a2s-warn"><strong>' + esc(st.floorName) + '</strong> — ' + esc(st.source) + ' — dead ' + esc(AN.renderTraced(st.dead)) + ', imposed ' + esc(AN.renderTraced(st.imp)) + ' — ' + esc(st.reason) + '</div>';
+          }).join('');
+      }
+      if (unres.transfers.length) {
+        html += '<h3>Transfer loads (' + unres.transfers.length + ')</h3>' +
+          unres.transfers.map(function (t) {
+            return '<div class="a2s-warn"><strong>' + esc(t.floorName) + '</strong> — ' + esc(t.source) + ' — dead ' + esc(AN.renderTraced(t.dead)) + ', imposed ' + esc(AN.renderTraced(t.imp)) + ' — no beam within 0.15 m on the floor below.</div>';
+          }).join('');
+      }
+      if (unres.panels.length) {
+        html += '<h3>Unresolved panels / rooms (' + unres.panels.length + ')</h3>' +
+          unres.panels.map(function (p) {
+            return '<div class="a2s-warn"><strong>' + esc(p.floorName) + ' — ' + esc(p.room) + '</strong> — ' + fmtNum(p.area, 2) + ' m² — ' + esc(p.reason) + '</div>';
+          }).join('');
+      }
+      if (unres.roof.length) {
+        html += '<h3>Roof loads (' + unres.roof.length + ')</h3>' +
+          unres.roof.map(function (r) {
+            return '<div class="a2s-warn"><strong>' + esc(r.floorName) + '</strong> — ' + fmtNum(r.area, 2) + ' m² of unresolved roof area — estimated ' + esc(AN.renderTraced(r.estimatedLoad)) + ' — ' + esc(r.reason || 'estimate only, not in the takedown') + '</div>';
+          }).join('');
+      }
+      if (!unres.walls.length && !unres.stairs.length && !unres.transfers.length && !unres.panels.length && !unres.roof.length) {
+        html += '<p>None — every load has a path to the footings.</p>';
+      }
+      return html;
+    }
+
+    function unresolvedCount(result) {
+      var unres = result.unresolved;
+      return unres.walls.length + unres.stairs.length + unres.transfers.length + unres.panels.length;
+    }
+
+    function openUnresolvedModal() {
+      var c = compute();
+      if (!c.result) return;
+      openA2sModal({
+        title: 'Unresolved — loads with no path (' + unresolvedCount(c.result) + ' items)',
+        wide: true,
+        bodyHTML: unresolvedListHTML(c.result),
+        actions: [{ label: 'Close', kind: 'primary' }]
+      });
+    }
+
     function render() {
       var s = getSettings();
       var c = compute();
@@ -3188,384 +3393,300 @@
         (c.error ? '<div class="a2s-error">Could not compute the loads: ' + esc(c.error) + '</div>' : '');
 
       if (result) {
-        // ---- status ----
-        var totalRooms = 0, unresRooms = 0, totalPanels = 0, roomFacePanels = 0;
-        result.perFloor.forEach(function (f) {
-          totalPanels += f.panels.length;
-          unresRooms += f.unresolvedRooms.length;
-          f.panels.forEach(function (p) { if (p.roomFace) roomFacePanels++; });
-        });
-        project.storeys.forEach(function (fl) { totalRooms += (fl.rooms || []).length; });
-        var resolvedRooms = totalRooms - unresRooms;
-        var panelsText = 'Panels: ' + resolvedRooms + ' of ' + totalRooms + ' rooms in panels (' + totalPanels + ' panels';
-        panelsText += roomFacePanels
-          ? ' — ' + (totalPanels - roomFacePanels) + ' beam-closed, ' + roomFacePanels + ' ground-bearing room areas)'
-          : ' — beam-closed)';
-        var windText = result.wind.state === 'missing' ? 'Wind: not entered — wind checks blocked (gravity takedown runs)' :
-          result.wind.state === 'not-governing' ? 'Wind: not governing — engineer assumption recorded' :
-          'Wind: ' + result.wind.message;
-        var confText = !conf ? 'Confirmation: not confirmed yet' :
-          confState.confirmed ? 'Confirmation: ✓ confirmed' :
-          'Confirmation: ⚠ stale — loads changed since confirmation';
-        html += '<div class="a2s-card"><h2 style="margin-top:0">Status</h2><div class="a2s-status">' +
-          loadsStatusItem(unresRooms ? '⚠' : '✓', panelsText) +
-          loadsStatusItem(result.totals.unresolvedTransfer.value > 0 ? '⚠' : '✓', 'Transfer loads with no path: ' + result.unresolved.transfers.length + ' items · ' + AN.renderTraced(result.totals.unresolvedTransfer)) +
-          loadsStatusItem(result.totals.unresolvedWall.value > 0 ? '⚠' : '✓', 'Wall loads with no path: ' + AN.renderTraced(result.totals.unresolvedWall)) +
-          loadsStatusItem(result.totals.unresolvedStair.value > 0 ? '⚠' : '✓', 'Stair loads with no path: ' + AN.renderTraced(result.totals.unresolvedStair)) +
-          loadsStatusItem(result.wind.blocked ? '⚠' : '✓', windText) +
-          loadsStatusItem('✓', 'Storey height: ' + result.perFloor.map(function (pf) { return pf.name + ' ' + pf.height + ' m'; }).join(' · ') + (((s.storeyHeightM != null) || ((s.storeyHeightByFloor || []).some(function (v) { return v != null; }))) ? ' (entered)' : ' (3.0 m default — enter the real heights below)')) +
-          loadsStatusItem(confState.confirmed ? '✓' : (confState.stale ? '⚠' : '—'), confText) +
-          '</div>' +
-          (result.totals.unresolvedTransfer.value > 0
-            ? '<div class="a2s-warn"><strong>Read this first:</strong> ' + AN.renderTraced(result.totals.unresolvedTransfer) + ' of column load has no path to the footings — upper columns land where no column and no beam below carries them. The footing total below EXCLUDES this load. Resolve the transfer beams or the grid alignment before member design; the load is not invented away.</div>'
-            : '') + '</div>';
-
-        // ---- warnings ----
-        if (result.warnings.length) {
-          html += '<div class="a2s-card"><h2 style="margin-top:0">Warnings (' + result.warnings.length + ')</h2>' +
-            result.warnings.map(function (w) { return '<div class="a2s-warn">' + esc(w) + '</div>'; }).join('') + '</div>';
-        }
-
-        // ---- materials & preferences ----
-        html += '<div class="a2s-card"><h2 style="margin-top:0">Materials &amp; preferences</h2>' +
-          '<p class="a2s-muted" style="font-size:13px">Every setting is editable. The standard sits beside it; a deviation warns by name and is always allowed.</p>' +
-          numField('Concrete grade fcu (N/mm²)', 'fcu', s.fcu, 'C30 (BS 8110-1:1997)') +
-          numField('Steel fy (N/mm²)', 'fy', s.fy, '460 N/mm² (BS 8110-1:1997)') +
-          '<p class="a2s-formula">Design stress = 0.95 × fy = 0.95 × ' + s.fy + ' = <strong>' + (0.95 * s.fy) + ' N/mm²</strong> (1997 edition, γm,steel = 1.05). Do not confuse with the lever-arm cap z ≤ 0.95d.</p>' +
-          selectField('Exposure', 'exposure', s.exposure, AN.EXPOSURES.map(function (e) { return [e, e]; }), 'Mild (BS 8110 Table 3.3)') +
-          '<p class="a2s-formula">' + (cover.permitted
-            ? 'Nominal cover: <strong>' + cover.coverMm + ' mm</strong> for C' + s.fcu + ' / ' + esc(s.exposure) + ' exposure (BS 8110 Table 3.3).'
-            : '⚠ ' + esc(cover.message)) + '</p>' +
-          numField('Concrete unit weight (kN/m³)', 'unitWeight', s.unitWeight, '24 kN/m³') +
-          numField('Slab thickness (mm)', 'slabThicknessMm', s.slabThicknessMm, '150 mm (starting default)') +
-          numField('Finishes + partitions (kN/m²)', 'finishes', s.finishes, '1.0 kN/m²') +
-          '<div class="a2s-field"><label>Finishes + partitions per floor (kN/m²) — blank uses the value above</label>' +
-          project.storeys.map(function (f, i) {
-            var v = (s.finishesByFloor && s.finishesByFloor[i] != null) ? s.finishesByFloor[i] : '';
-            return '<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><span style="flex:1">' + esc(f.name || floorName(i)) + '</span>' +
-              '<input type="number" step="any" data-finishes-floor="' + i + '" value="' + v + '" inputmode="decimal" style="width:120px;min-height:44px;padding:8px 10px;border:1px solid #D1D5DB;border-radius:8px;font:inherit"></div>';
-          }).join('') + '</div>' +
-          '<details class="a2s-details"><summary>Finishes + partitions per room type</summary>' +
-          '<p class="a2s-muted" style="font-size:13px">A per-use value beats the per-floor value, which beats the global value. Blank means "use the floor value".</p>' +
-          AN.FLOOR_USES.map(function (u) {
-            var v = (s.finishesByUse && s.finishesByUse[u] != null) ? s.finishesByUse[u] : '';
-            return '<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><span style="flex:1">' + esc(AN.IMPOSED[u].label) + '</span>' +
-              '<input type="number" step="any" data-finishes-use="' + esc(u) + '" value="' + v + '" inputmode="decimal" style="width:120px;min-height:44px;padding:8px 10px;border:1px solid #D1D5DB;border-radius:8px;font:inherit"></div>';
-          }).join('') + '</details>' +
-          selectField('Wall construction', 'wallType', s.wallType, Object.keys(AN.WALL_TYPES).map(function (k) { return [k, AN.WALL_TYPES[k].label]; }), '225 mm hollow sandcrete block wall — 3.0 kN/m² (verified)') +
-          '<p class="a2s-formula">Wall weight: <strong>' + (ww.weight == null ? 'not set — enter it below' : ww.weight + ' kN/m² of wall face') + '</strong>. ' + esc(ww.type ? ww.type.derivation : '') + ' Source: ' + esc(ww.type ? ww.type.source : '') + '</p>' +
-          numField('Wall weight override (kN/m²) — blank uses the wall type above', 'wallWeightOverride', s.wallWeightOverride, 'none (use the wall type weight)') +
-          selectField('Stair use', 'stairUse', s.stairUse, [['dwelling', 'Within one dwelling — 1.5 kN/m²'], ['shared-stair', 'Shared stair in a block of flats — 3.0 kN/m²']], '1.5 kN/m² dwelling / 3.0 kN/m² shared (BS 6399-1 Table 1)') +
-          numField('Floor-to-floor height for every floor (m)', 'storeyHeightM', s.storeyHeightM, '3.0 m (default when blank)', 'The project height — sets every floor that has no per-floor height below. Wall loads, column slenderness and stairs all use it. Enter the real height from the drawings.') +
-          '<div class="a2s-field"><label>Floor-to-floor height per floor (m) — blank follows the project height above</label>' +
-          project.storeys.map(function (f, i) {
-            var v = (s.storeyHeightByFloor && s.storeyHeightByFloor[i] != null) ? s.storeyHeightByFloor[i] : '';
-            return '<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><span style="flex:1">' + esc(f.name || floorName(i)) + '</span>' +
-              '<input type="number" step="any" data-storey-height-floor="' + i + '" value="' + v + '" inputmode="decimal" style="width:120px;min-height:44px;padding:8px 10px;border:1px solid #D1D5DB;border-radius:8px;font:inherit"></div>';
-          }).join('') + '</div>' +
-          numField('Stair waist thickness (mm) — assumption, confirm from the drawing', 'stairWaistMm', s.stairWaistMm, '150 mm (assumption)') +
-          '<label class="a2s-check-row"><input type="checkbox" data-set="groundSlabCarried"' + (s.groundSlabCarried ? ' checked' : '') + '><span>Ground-floor slab is carried by the frame (not ground-bearing). By default the ground slab is ground-bearing: its load is computed and shown but excluded from the column totals.</span></label>' +
+        // Segmented control (spec §3.6): one route, two views.
+        html += '<div class="a2s-filter-row" role="tablist" aria-label="Loads view">' +
+          '<button type="button" class="a2s-tab a2s-filter" role="tab" data-loads-view="inputs" aria-pressed="' + (state.view === 'inputs') + '">Inputs</button>' +
+          '<button type="button" class="a2s-tab a2s-filter" role="tab" data-loads-view="takedown" aria-pressed="' + (state.view === 'takedown') + '">Takedown</button>' +
           '</div>';
 
-        // ---- floor uses ----
-        html += '<div class="a2s-card"><h2 style="margin-top:0">Floor uses</h2>' +
-          '<p class="a2s-muted" style="font-size:13px">Set the use of every floor — the imposed load follows it. A labelled room already follows its label\u2019s use (shown below) — change it here only to override it. An unlabelled room follows its floor\u2019s use.</p>' +
-          project.storeys.map(function (f, i) {
-            var u = s.floorUses[i] || 'dwelling';
-            var custom = (s.customQk && s.customQk[String(i)] != null) ? s.customQk[String(i)] : '';
-            var out = '<div class="a2s-field"><label>' + esc(f.name || floorName(i)) + '</label>' +
-              '<select data-floor-use="' + i + '">' + useOptions().map(function (o) {
-                return '<option value="' + esc(o[0]) + '"' + (o[0] === u ? ' selected' : '') + '>' + esc(o[1]) + '</option>';
-              }).join('') + '</select></div>';
-            if (u === 'other') {
-              out += '<div class="a2s-field"><label>Imposed load for this floor (kN/m²) — required, no default</label>' +
-                '<input type="number" step="any" data-custom-qk="' + i + '" value="' + custom + '" inputmode="decimal"></div>';
-            }
-            if (u === 'parking-G') {
-              out += '<div class="a2s-warn">Parking category G (vehicles over 2500 kg) is "to be determined" in BS 6399-1 Table 1 — there is no default. Ask the engineer; the imposed load on this floor is excluded until a value is entered.</div>';
-            }
-            var rooms = f.rooms || [];
-            if (rooms.length) {
-              out += '<details class="a2s-details"><summary>Room uses on this floor (' + rooms.length + ' rooms)</summary>' +
-                rooms.map(function (room, ri) {
-                  var ru = (s.roomUses && s.roomUses[String(i)] && s.roomUses[String(i)][String(ri)]) || '';
-                  // The blank option shows what the room follows now:
-                  // its label's use when labelled, else the floor use.
-                  var blankLabel = 'Floor use (' + AN.IMPOSED[u].label + ')';
-                  if (A2S.labels && room.type && room.type !== 'Unlabelled') {
-                    var lk = A2S.labels.useKeyForType(room.type, s.stairUse);
-                    if (lk && AN.IMPOSED[lk]) {
-                      blankLabel = 'Label: ' + room.type + ' — ' + AN.IMPOSED[lk].label +
-                        ' (' + (AN.IMPOSED[lk].qk != null ? AN.IMPOSED[lk].qk + ' kN/m²' : 'no default') + ')';
-                    }
-                  }
-                  return '<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><span style="flex:1">' + esc(room.name || ('Room ' + (ri + 1))) + '</span>' +
-                    '<select data-room-use="' + i + ':' + ri + '" style="min-height:44px;border:1px solid #D1D5DB;border-radius:8px;padding:6px;font:inherit">' +
-                    '<option value="">' + esc(blankLabel) + '</option>' +
-                    useOptions().map(function (o) {
-                      return '<option value="' + esc(o[0]) + '"' + (o[0] === ru ? ' selected' : '') + '>' + esc(o[1]) + '</option>';
-                    }).join('') + '</select></div>';
-                }).join('') + '</details>';
-            }
-            return out;
-          }).join('') + '</div>';
+        if (state.view === 'inputs') {
+          // ---- status ----
+          var totalRooms = 0, unresRooms = 0, totalPanels = 0, roomFacePanels = 0;
+          result.perFloor.forEach(function (f) {
+            totalPanels += f.panels.length;
+            unresRooms += f.unresolvedRooms.length;
+            f.panels.forEach(function (p) { if (p.roomFace) roomFacePanels++; });
+          });
+          project.storeys.forEach(function (fl) { totalRooms += (fl.rooms || []).length; });
+          var resolvedRooms = totalRooms - unresRooms;
+          var panelsText = 'Panels: ' + resolvedRooms + ' of ' + totalRooms + ' rooms in panels (' + totalPanels + ' panels';
+          panelsText += roomFacePanels
+            ? ' — ' + (totalPanels - roomFacePanels) + ' beam-closed, ' + roomFacePanels + ' ground-bearing room areas)'
+            : ' — beam-closed)';
+          var windText = result.wind.state === 'missing' ? 'Wind: not entered — wind checks blocked (gravity takedown runs)' :
+            result.wind.state === 'not-governing' ? 'Wind: not governing — engineer assumption recorded' :
+            'Wind: ' + result.wind.message;
+          var confText = !conf ? 'Confirmation: not confirmed yet' :
+            confState.confirmed ? 'Confirmation: ✓ confirmed' :
+            'Confirmation: ⚠ stale — loads changed since confirmation';
+          html += '<div class="a2s-card"><h2 style="margin-top:0">Status</h2><div class="a2s-status">' +
+            loadsStatusItem(unresRooms ? '⚠' : '✓', panelsText) +
+            loadsStatusItem(result.totals.unresolvedTransfer.value > 0 ? '⚠' : '✓', 'Transfer loads with no path: ' + result.unresolved.transfers.length + ' items · ' + AN.renderTraced(result.totals.unresolvedTransfer)) +
+            loadsStatusItem(result.totals.unresolvedWall.value > 0 ? '⚠' : '✓', 'Wall loads with no path: ' + AN.renderTraced(result.totals.unresolvedWall)) +
+            loadsStatusItem(result.totals.unresolvedStair.value > 0 ? '⚠' : '✓', 'Stair loads with no path: ' + AN.renderTraced(result.totals.unresolvedStair)) +
+            loadsStatusItem(result.wind.blocked ? '⚠' : '✓', windText) +
+            loadsStatusItem('✓', 'Storey height: ' + result.perFloor.map(function (pf) { return pf.name + ' ' + pf.height + ' m'; }).join(' · ') + (((s.storeyHeightM != null) || ((s.storeyHeightByFloor || []).some(function (v) { return v != null; }))) ? ' (entered)' : ' (3.0 m default — enter the real heights below)')) +
+            loadsStatusItem(confState.confirmed ? '✓' : (confState.stale ? '⚠' : '—'), confText) +
+            '</div>' +
+            (result.totals.unresolvedTransfer.value > 0
+              ? '<div class="a2s-warn"><strong>Read this first:</strong> ' + AN.renderTraced(result.totals.unresolvedTransfer) + ' of column load has no path to the footings — upper columns land where no column and no beam below carries them. The footing total below EXCLUDES this load. Resolve the transfer beams or the grid alignment before member design; the load is not invented away.</div>'
+              : '') + '</div>';
 
-        // ---- imposed loads table ----
-        html += '<div class="a2s-card"><h2 style="margin-top:0">Imposed loads — BS 6399-1 Table 1</h2><div class="a2s-table-wrap"><table class="a2s-table"><thead><tr><th>Use</th><th>Qk</th><th>Concentrated</th><th>Clause</th></tr></thead><tbody>' +
-          AN.FLOOR_USES.map(function (u) {
-            var d = AN.IMPOSED[u];
-            return '<tr><td>' + esc(d.label) + '</td><td>' + (d.qk == null ? 'to be determined' : d.qk + ' kN/m²' + (d.qkNote ? ' (' + esc(d.qkNote) + ')' : '')) + '</td><td>' + (d.concentrated == null ? '—' : d.concentrated + ' kN') + '</td><td>' + esc(d.clause) + '</td></tr>';
-          }).join('') + '</tbody></table></div>' +
-          '<p class="a2s-muted" style="font-size:13px">Design for the UDL or the concentrated load, whichever governs (BS 6399-1 cl. 5.1). The concentrated load is shown here for the local check in Phase B; the takedown distributes the UDL. The roof-no-access value 0.75 kN/m² sits beside the BS 6399-3 minimum 0.6 kN/m² on plan — the site uses the higher of the two.</p></div>';
-
-        // ---- wind ----
-        html += '<div class="a2s-card"><h2 style="margin-top:0">Wind — BS 6399-2</h2>' +
-          '<p class="a2s-muted" style="font-size:13px">A basic wind speed is REQUIRED, or an explicit "not governing" assumption. No wind speed is ever invented. Wind checks stay blocked until one of the two is entered; the gravity takedown is not blocked.</p>' +
-          numField('Basic wind speed (m/s)', 'wind.speedMs', s.wind.speedMs, 'none — enter a value with its source') +
-          '<div class="a2s-field"><label>Source of the wind speed</label>' +
-          '<input type="text" data-set="wind.source" value="' + esc(s.wind.source || '') + '" placeholder="e.g. BS 6399-2 map, site anemometer">' +
-          '<div class="a2s-std">Standard: a named source, not a remembered number</div></div>' +
-          '<label class="a2s-check-row"><input type="checkbox" data-set="wind.notGoverning"' + (s.wind.notGoverning ? ' checked' : '') + '><span>Wind is not governing — engineer to confirm (recorded as an assumption).</span></label>' +
-          '<p class="a2s-formula">' + esc(result.wind.message) + '</p></div>';
-
-        // ---- combinations ----
-        html += '<div class="a2s-card"><h2 style="margin-top:0">Load combinations — BS 8110 Table 2.1</h2><div class="a2s-table-wrap"><table class="a2s-table"><thead><tr><th>Combination</th><th>What it is used for in Phase A</th></tr></thead><tbody>' +
-          AN.COMBINATIONS.map(function (cb) {
-            return '<tr><td>' + esc(cb.label) + '</td><td>' + esc(cb.note || '') + '</td></tr>';
-          }).join('') + '</tbody></table></div>' +
-          '<p class="a2s-muted" style="font-size:13px">Partial factors: dead 1.4, imposed 1.6, wind 1.4; combined 1.2 each. Materials: concrete 1.5 (flexure/axial), 1.25 (shear); steel 1.05. The wind combinations produce no Phase A force yet — wind pressures are not computed in this phase.</p></div>';
-
-        // ---- Table 2 ----
-        html += '<div class="a2s-card"><h2 style="margin-top:0">Imposed-load reduction — BS 6399-1 Table 2</h2>' +
-          '<p>For <strong>columns and foundations only</strong> — never for slabs or beams. Column <strong>moments</strong> use the unreduced beam-design load (clause 6.2 NOTE). Beam area reductions (Table 3) are <strong>not</strong> applied in this phase.</p>' +
-          '<div class="a2s-table-wrap"><table class="a2s-table"><thead><tr><th>Floors carried</th><th>Reduction</th></tr></thead><tbody>' +
-          [[1, '0%'], [2, '10%'], [3, '20%'], [4, '30%'], ['5–10', '40%'], ['over 10', '50%']].map(function (r) {
-            return '<tr><td>' + r[0] + '</td><td>' + r[1] + '</td></tr>';
-          }).join('') + '</tbody></table></div>' +
-          '<p class="a2s-muted" style="font-size:13px"><strong>Enforced in the takedown:</strong> only categories A–D imposed load is reduced. Parking F, storage, plant/machinery, specifically determined loads and roof imposed load stay unreduced and are carried separately through the takedown (qualifying Qk, non-qualifying Qk and roof Qk are separate figures on every beam and column card). A floor whose use does not qualify never counts as a qualifying floor.</p></div>';
-
-        // ---- roof ----
-        var topFloor = result.perFloor[nFloors - 1];
-        html += '<div class="a2s-card"><h2 style="margin-top:0">Roof — top storey only</h2>' +
-          '<p class="a2s-muted" style="font-size:13px">The roof load is taken as the entered build-up value, stated plainly. The timber truss / concrete slab design is on the <a href="#/app/project/' + project.id + '/roof">Roof page</a> (Phase F).</p>' +
-          numField('Roof dead build-up (kN/m²) — required, no default', 'roof.deadBuildUp', s.roof.deadBuildUp, 'none — enter the build-up') +
-          selectField('Roof access', 'roof.access', s.roof.access, [[false, 'No access — imposed 0.75 kN/m²'], [true, 'With access — imposed 1.5 kN/m²']], '0.75 kN/m² no access / 1.5 kN/m² with access (BS 6399-1 Table 1)') +
-          (topFloor.roofMissing ? '<div class="a2s-warn">Roof dead load has not been entered — the top-storey takedown excludes roof dead load until the build-up is entered (no default is invented).</div>' : '') +
-          '</div>';
-
-        // ---- panels + takedown + beams (floor tabs) ----
-        var fl = result.perFloor[state.floor];
-        html += '<div class="a2s-card"><h2 style="margin-top:0">Slab panels &amp; takedown — ' + esc(fl.name) + '</h2>' + floorTabs();
-        var nBeamClosed = fl.panels.filter(function (p) { return !p.roomFace; }).length;
-        var nRoomFace = fl.panels.length - nBeamClosed;
-        html += '<h3>Panels (' + fl.panels.length + (nRoomFace ? ' — ' + nBeamClosed + ' beam-closed, ' + nRoomFace + ' ground-bearing room areas' : ' beam-closed') + ')</h3>';
-        if (!fl.panels.length) html += '<p>No beam-closed panels on this floor.</p>';
-        fl.panels.forEach(function (p) {
-          var cont = 0, simp = 0;
-          (p.edges || []).forEach(function (e) { if (e.condition === 'continuous') cont++; else simp++; });
-          html += '<div class="a2s-col-card"><div class="a2s-col-head"><strong>' + esc(p.id) + '</strong> · ' + esc(p.type) + ' · ' + fmtNum(p.lx, 2) + ' × ' + fmtNum(p.ly, 2) + ' m · ' + fmtNum(p.area, 2) + ' m²' +
-            (p.groundBearing ? ' · ground-bearing' : '') +
-            ((p.rectangular === false && !p.groundBearing) ? ' · non-rectangular (distribution by edge length — approximate)' : '') + '</div>' +
-            '<div class="a2s-col-body"><dl class="a2s-kv">' +
-            '<div><dt>Use</dt><dd>' + esc((AN.IMPOSED[p.use] || {}).label || p.use) + '</dd></div>' +
-            '<div><dt>Ratio ly/lx</dt><dd>' + fmtNum(p.ratio, 2) + '</dd></div>' +
-            '<div><dt>Slab Gk</dt><dd>' + esc(AN.renderTraced(p.gk)) + '</dd></div>' +
-            '<div><dt>Imposed Qk</dt><dd>' + esc(AN.renderTraced(p.qkTraced)) + '</dd></div>' +
-            '<div><dt>Panel service load</dt><dd>' + esc(AN.renderTraced(p.loadService)) + '</dd></div>' +
-            '<div><dt>Edge conditions</dt><dd>' + cont + ' continuous · ' + simp + ' simply supported</dd></div>' +
-            '</dl><p class="a2s-formula">' + esc(AN.traceLine(p.gk)) + '</p></div></div>';
-        });
-        if (fl.unresolvedRooms.length) {
-          html += '<h3>Unresolved rooms (' + fl.unresolvedRooms.length + ')</h3>' +
-            fl.unresolvedRooms.map(function (r) {
-              return '<div class="a2s-warn"><strong>' + esc(r.name) + '</strong> — ' + fmtNum(r.area, 2) + ' m² — ' + esc(r.reason) + '</div>';
-            }).join('');
-        }
-
-        // ---- takedown ----
-        html += '<h3>Takedown — per column (' + fl.columns.length + ' columns)</h3>' +
-          '<p class="a2s-muted" style="font-size:13px">Load just below this floor: beam reactions + wall load + column self-weight. The reduced ultimate is the column/footing design load; column moments in Phase B use the unreduced load.</p>';
-        fl.columns.forEach(function (col) {
-          var transferNote = '';
-          if (col.status === 'new' && col.floorIndex > 0) {
-            var belowFl = result.perFloor[col.floorIndex - 1];
-            var unres = (belowFl.unresolvedTransfers || []).some(function (t) { return t.source.indexOf('Column ' + col.id + ' ') === 0; });
-            transferNote = unres
-              ? '<div class="a2s-warn">⚠ Transfer unresolved — no beam within 0.15 m on the floor below. This load does NOT reach the footing.</div>'
-              : '<div class="a2s-info">✓ Transfers to a beam on the floor below (within 0.15 m).</div>';
+          // ---- warnings ----
+          if (result.warnings.length) {
+            html += '<div class="a2s-card"><h2 style="margin-top:0">Warnings (' + result.warnings.length + ')</h2>' +
+              result.warnings.map(function (w) { return '<div class="a2s-warn">' + esc(w) + '</div>'; }).join('') + '</div>';
           }
-          html += '<div class="a2s-col-card"><div class="a2s-col-head"><strong>' + esc(col.id) + '</strong> · ' + esc(col.status === 'new' ? 'New — starts here' : 'Continuing') +
-            ' · ' + fmtNum(col.x, 2) + ' m, ' + fmtNum(col.y, 2) + ' m · service <span class="a2s-loads-big">' + esc(AN.renderTraced(col.serviceLoad)) + '</span></div>' +
-            '<div class="a2s-col-body"><dl class="a2s-kv">' +
-            kvRow('Slab area carried', col.slabArea) +
-            kvRow('Beam reactions (service)', col.beamReactionService) +
-            kvRow('Beam reactions (ultimate)', col.beamReactionUltimate) +
-            kvRow('Wall load', col.wallLoad) +
-            kvRow('Self-weight', col.selfWeight) +
-            kvRow('Gk', col.gk) +
-            kvRow('Qk (unreduced)', col.qk) +
-            kvRow('Qk non-reducible (parking / storage / plant)', col.qkNonReducible) +
-            kvRow('Roof Qk (never reduced)', col.qkRoof) +
-            kvRow('Floors carried', { value: col.floorsCarried, unit: '', source: 'computed', formula: 'floors carried = ' + nFloors + ' − max(' + col.floorIndex + ', 1)', clause: 'BS 6399-1 Table 2', inputs: [] }) +
-            kvRow('Table 2 reduction', col.reductionPct) +
-            kvRow('Qk reduced', col.qkReduced) +
-            kvRow('Service load', col.serviceLoad) +
-            kvRow('Ultimate load', col.ultimateLoad) +
-            kvRow('Ultimate load (reduced)', col.ultimateLoadReduced) +
-            '</dl>' + transferNote +
-            '<p class="a2s-muted" style="font-size:13px">' + esc(col.note) + '</p>' +
-            '<details class="a2s-details"><summary>How was this worked out?</summary>' +
-            '<p class="a2s-formula">' + esc(AN.traceLine(col.serviceLoad)) + '</p>' +
-            '<p class="a2s-formula">' + esc(AN.traceLine(col.ultimateLoad)) + '</p>' +
-            '<p class="a2s-formula">' + esc(AN.traceLine(col.ultimateLoadReduced)) + '</p>' +
-            '<p class="a2s-formula">' + esc(AN.traceLine(col.gk)) + ' · ' + esc(AN.traceLine(col.qk)) + '</p>' +
-            '</details></div></div>';
-        });
 
-        // ---- beams ----
-        html += '<h3>Beams (' + fl.beams.length + ')</h3>' +
-          '<p class="a2s-muted" style="font-size:13px">Simply-supported end reactions. Pattern loading (all spans / alternate spans) is computed per continuous line; the worst per support governs.</p>';
-        fl.beams.forEach(function (b) {
-          html += '<div class="a2s-col-card"><div class="a2s-col-head"><strong>' + esc(b.id) + '</strong> · ' + esc(AN.renderTraced(b.length)) +
-            ' · end reactions ' + esc(AN.renderTraced(b.reactionLeft.service)) + ' / ' + esc(AN.renderTraced(b.reactionRight.service)) + ' (service)</div>' +
-            '<div class="a2s-col-body"><dl class="a2s-kv">' +
-            kvRow('Slab dead', b.slabDead) +
-            kvRow('Slab imposed', b.slabImp) +
-            kvRow('Slab imposed — qualifying (A–D)', b.slabImpReducible) +
-            kvRow('Slab imposed — non-qualifying', b.slabImpNonReducible) +
-            kvRow('Roof dead', b.roofDead) +
-            kvRow('Wall dead', b.wallDead) +
-            kvRow('Self-weight', b.selfWeight) +
-            kvRow('Reaction L (service)', b.reactionLeft.service) +
-            kvRow('Reaction R (service)', b.reactionRight.service) +
-            kvRow('Reaction L (ultimate)', b.reactionLeft.ultimate) +
-            kvRow('Reaction R (ultimate)', b.reactionRight.ultimate) +
-            '</dl>' +
-            (b.stairPointLoads && b.stairPointLoads.length ? '<p class="a2s-formula">' + b.stairPointLoads.map(function (pt) {
-              return esc(pt.source) + ' at ' + fmtNum(pt.at, 2) + ' m: ' + esc(AN.renderTraced(pt.dead)) + ' dead, ' + esc(AN.renderTraced(pt.imp)) + ' imposed';
-            }).join('<br>') + '</p>' : '') +
-            '<p class="a2s-formula">Pattern loading — left: all ' + esc(AN.renderTraced(b.patternCases.left.all)) + ' · odd ' + esc(AN.renderTraced(b.patternCases.left.odd)) + ' · even ' + esc(AN.renderTraced(b.patternCases.left.even)) + ' · governs: ' + esc(b.patternCases.left.governing) + '<br>' +
-            'Pattern loading — right: all ' + esc(AN.renderTraced(b.patternCases.right.all)) + ' · odd ' + esc(AN.renderTraced(b.patternCases.right.odd)) + ' · even ' + esc(AN.renderTraced(b.patternCases.right.even)) + ' · governs: ' + esc(b.patternCases.right.governing) + '</p>' +
-            '</div></div>';
-        });
-        html += '</div>';
-
-        // ---- unresolved items ----
-        var unres = result.unresolved;
-        html += '<div class="a2s-card"><h2 style="margin-top:0">Unresolved — loads with no path (' + (unres.walls.length + unres.stairs.length + unres.transfers.length + unres.panels.length) + ' items)</h2>' +
-          '<p class="a2s-muted" style="font-size:13px">Nothing here is silently dropped or guessed. Each item is excluded from the totals until the plan or the settings give it a path.</p>';
-        if (unres.walls.length) {
-          html += '<h3>Wall loads (' + unres.walls.length + ')</h3>' +
-            unres.walls.map(function (w) {
-              return '<div class="a2s-warn"><strong>' + esc(w.floorName) + '</strong> — ' + (w.load ? esc(AN.renderTraced(w.load)) : 'no value — wall weight not entered') + ' — ' + esc(w.reason) + '</div>';
-            }).join('');
-        }
-        if (unres.stairs.length) {
-          html += '<h3>Stair loads (' + unres.stairs.length + ')</h3>' +
-            unres.stairs.map(function (st) {
-              return '<div class="a2s-warn"><strong>' + esc(st.floorName) + '</strong> — ' + esc(st.source) + ' — dead ' + esc(AN.renderTraced(st.dead)) + ', imposed ' + esc(AN.renderTraced(st.imp)) + ' — ' + esc(st.reason) + '</div>';
-            }).join('');
-        }
-        if (unres.transfers.length) {
-          html += '<h3>Transfer loads (' + unres.transfers.length + ')</h3>' +
-            unres.transfers.map(function (t) {
-              return '<div class="a2s-warn"><strong>' + esc(t.floorName) + '</strong> — ' + esc(t.source) + ' — dead ' + esc(AN.renderTraced(t.dead)) + ', imposed ' + esc(AN.renderTraced(t.imp)) + ' — no beam within 0.15 m on the floor below.</div>';
-            }).join('');
-        }
-        if (unres.panels.length) {
-          html += '<h3>Unresolved panels / rooms (' + unres.panels.length + ')</h3>' +
-            unres.panels.map(function (p) {
-              return '<div class="a2s-warn"><strong>' + esc(p.floorName) + ' — ' + esc(p.room) + '</strong> — ' + fmtNum(p.area, 2) + ' m² — ' + esc(p.reason) + '</div>';
-            }).join('');
-        }
-        if (unres.roof.length) {
-          html += '<h3>Roof loads (' + unres.roof.length + ')</h3>' +
-            unres.roof.map(function (r) {
-              return '<div class="a2s-warn"><strong>' + esc(r.floorName) + '</strong> — ' + fmtNum(r.area, 2) + ' m² of unresolved roof area — estimated ' + esc(AN.renderTraced(r.estimatedLoad)) + ' — ' + esc(r.reason || 'estimate only, not in the takedown') + '</div>';
-            }).join('');
-        }
-        if (!unres.walls.length && !unres.stairs.length && !unres.transfers.length && !unres.panels.length && !unres.roof.length) {
-          html += '<p>None — every load has a path to the footings.</p>';
-        }
-        html += '</div>';
-
-        // ---- totals ----
-        var t = result.totals;
-        html += '<div class="a2s-card"><h2 style="margin-top:0">Totals — footings</h2><dl class="a2s-kv">' +
-          kvRow('Footing service total', t.footing.serviceTotal) +
-          kvRow('Footing ultimate total', t.footing.ultimateTotal) +
-          kvRow('Footing ultimate (reduced)', t.footing.ultimateReducedTotal) +
-          kvRow('Introduced dead', t.introduced.dead) +
-          kvRow('Introduced imposed', t.introduced.imposed) +
-          kvRow('Introduced roof imposed', t.introduced.roofImposed) +
-          kvRow('Column self-weight', t.columnSelfWeight) +
-          kvRow('Ground slab excluded', t.groundSlabExcluded) +
-          kvRow('Balance residual', t.balanceResidual) +
-          '</dl>' +
-          '<p class="a2s-muted" style="font-size:13px">Balance residual should be ~0 kN: introduced load minus the load routed to the footings and the unresolved transfers. The footing totals exclude the unresolved transfer load — see the warning at the top of this page.</p>' +
-          '<p><button type="button" class="a2s-btn" data-act="download-loads">Download loads JSON</button></p></div>';
-
-        // ---- transfer beams (Phase B) ----
-        // A second, fresh loads run feeds the design: resolveTransferLoads
-        // mutates column rows, so the takedown above must never see it.
-        var designRun = null, designErr = '';
-        if (A2S.design) {
-          try {
-            var freshLoads = AN.computeLoads(project, layouts, getSettings(), project.prefs);
-            designRun = A2S.design.computeDesign(freshLoads, layouts, project, null);
-          } catch (e) { designErr = e.message; }
-        }
-        if (designRun) {
-          var res = designRun.resolution;
-          html += '<div class="a2s-card"><h2 style="margin-top:0">Transfer beams — Phase B</h2>' +
-            '<p>A transfer beam is a beam introduced at the floor below an upper column so the column can rest on it (the tutor\u2019s own pattern). It must run axis-aligned between two columns on one grid line and pass within 0.15 m of the column — a column does not bear on a beam 0.15 m or more off its line.</p>' +
-            '<dl class="a2s-kv">' +
-            '<div><dt>Transfer loads resolved</dt><dd>' + res.resolvedCount + ' of ' + (res.resolvedCount + res.unresolvedCount) + '</dd></div>' +
-            '<div><dt>Transfer service still unresolved</dt><dd>' + fmtNum(res.unresolvedService, 1) + ' kN</dd></div>' +
-            kvRow('Footing service total after transfer beams', res.footing.serviceTotal) +
-            kvRow('Footing ultimate (reduced) after transfer beams', res.footing.ultimateReducedTotal) +
-            '</dl>' +
-            (res.unresolvedCount > 0
-              ? '<div class="a2s-warn"><strong>' + res.unresolvedCount + ' transfer load(s) still unresolved — ' + fmtNum(res.unresolvedService, 1) + ' kN service excluded from the footings.</strong> No transfer beam can be drawn for them: each upper column sits 0.15 m or more off every ground-column line. The fix is a column below on its own footing (Phase D), not a transfer beam. See the Beams page for each one, with its nearest line.</div>'
-              : '<p>All transfer loads resolved — every upper column now has a path to the footings.</p>') +
-            '<p><a class="a2s-btn a2s-btn-primary" href="#/app/project/' + project.id + '/beams">Continue to Beams →</a></p></div>';
-        } else if (designErr) {
-          html += '<div class="a2s-card"><h2 style="margin-top:0">Transfer beams — Phase B</h2><div class="a2s-error">Transfer-beam design could not run: ' + esc(designErr) + '</div></div>';
-        }
-
-        // ---- transfer columns — Phase D proposal ----
-        if (designRun) {
-          var tp = designRun.transferProposal;
-          var tw = tp.totalsWithProposal;
-          html += '<div class="a2s-card"><h2 style="margin-top:0">Transfer columns — Phase D (proposed fix)</h2>' +
-            '<p>For each transfer load no beam can be drawn, the proposal is a new 225 × 225 ground column under the point, on its own pad footing — a design change in the parking floor, so it needs the engineer\u2019s confirmation. Until accepted, the loads stay unresolved and excluded from the footing totals.</p>' +
-            '<dl class="a2s-kv">' +
-            '<div><dt>Proposal points</dt><dd>' + tp.totalCount + ' (' + tp.acceptedCount + ' accepted · ' + tp.rejectedCount + ' rejected · ' + tp.proposedCount + ' awaiting decision)</dd></div>' +
-            '<div><dt>Transfer service still unresolved</dt><dd>' + fmtNum(tp.remainingService, 1) + ' kN</dd></div>' +
-            kvRow('Footing service total now', res.footing.serviceTotal) +
-            kvRow('Footing service total with the proposal accepted', tw.serviceTotal) +
-            kvRow('Footing ultimate (reduced) with the proposal accepted', tw.ultimateReducedTotal) +
-            '</dl>' +
-            (tp.totalCount > 0
-              ? '<p><a class="a2s-btn a2s-btn-primary" href="#/app/project/' + project.id + '/footings">Review the proposal on the Footings page →</a></p>'
-              : '<p>None — no transfer loads are waiting on the proposal.</p>') +
+          // ---- materials & preferences ----
+          html += '<div class="a2s-card"><h2 style="margin-top:0">Materials &amp; preferences</h2>' +
+            '<p class="a2s-muted" style="font-size:13px">Every setting is editable. The standard sits beside it; a deviation warns by name and is always allowed.</p>' +
+            numField('Concrete grade fcu (N/mm²)', 'fcu', s.fcu, 'C30 (BS 8110-1:1997)') +
+            numField('Steel fy (N/mm²)', 'fy', s.fy, '460 N/mm² (BS 8110-1:1997)') +
+            '<p class="a2s-formula">Design stress = 0.95 × fy = 0.95 × ' + s.fy + ' = <strong>' + (0.95 * s.fy) + ' N/mm²</strong> (1997 edition, γm,steel = 1.05). Do not confuse with the lever-arm cap z ≤ 0.95d.</p>' +
+            selectField('Exposure', 'exposure', s.exposure, AN.EXPOSURES.map(function (e) { return [e, e]; }), 'Mild (BS 8110 Table 3.3)') +
+            '<p class="a2s-formula">' + (cover.permitted
+              ? 'Nominal cover: <strong>' + cover.coverMm + ' mm</strong> for C' + s.fcu + ' / ' + esc(s.exposure) + ' exposure (BS 8110 Table 3.3).'
+              : '⚠ ' + esc(cover.message)) + '</p>' +
+            numField('Concrete unit weight (kN/m³)', 'unitWeight', s.unitWeight, '24 kN/m³') +
+            numField('Slab thickness (mm)', 'slabThicknessMm', s.slabThicknessMm, '150 mm (starting default)') +
+            numField('Finishes + partitions (kN/m²)', 'finishes', s.finishes, '1.0 kN/m²') +
+            '<div class="a2s-field"><label>Finishes + partitions per floor (kN/m²) — blank uses the value above</label>' +
+            project.storeys.map(function (f, i) {
+              var v = (s.finishesByFloor && s.finishesByFloor[i] != null) ? s.finishesByFloor[i] : '';
+              return '<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><span style="flex:1">' + esc(f.name || floorName(i)) + '</span>' +
+                '<input type="number" step="any" data-finishes-floor="' + i + '" value="' + v + '" inputmode="decimal" style="width:120px;min-height:44px;padding:8px 10px;border:1px solid #D1D5DB;border-radius:8px;font:inherit"></div>';
+            }).join('') + '</div>' +
+            '<details class="a2s-details"><summary>Finishes + partitions per room type</summary>' +
+            '<p class="a2s-muted" style="font-size:13px">A per-use value beats the per-floor value, which beats the global value. Blank means "use the floor value".</p>' +
+            AN.FLOOR_USES.map(function (u) {
+              var v = (s.finishesByUse && s.finishesByUse[u] != null) ? s.finishesByUse[u] : '';
+              return '<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><span style="flex:1">' + esc(AN.IMPOSED[u].label) + '</span>' +
+                '<input type="number" step="any" data-finishes-use="' + esc(u) + '" value="' + v + '" inputmode="decimal" style="width:120px;min-height:44px;padding:8px 10px;border:1px solid #D1D5DB;border-radius:8px;font:inherit"></div>';
+            }).join('') + '</details>' +
+            selectField('Wall construction', 'wallType', s.wallType, Object.keys(AN.WALL_TYPES).map(function (k) { return [k, AN.WALL_TYPES[k].label]; }), '225 mm hollow sandcrete block wall — 3.0 kN/m² (verified)') +
+            '<p class="a2s-formula">Wall weight: <strong>' + (ww.weight == null ? 'not set — enter it below' : ww.weight + ' kN/m² of wall face') + '</strong>. ' + esc(ww.type ? ww.type.derivation : '') + ' Source: ' + esc(ww.type ? ww.type.source : '') + '</p>' +
+            numField('Wall weight override (kN/m²) — blank uses the wall type above', 'wallWeightOverride', s.wallWeightOverride, 'none (use the wall type weight)') +
+            selectField('Stair use', 'stairUse', s.stairUse, [['dwelling', 'Within one dwelling — 1.5 kN/m²'], ['shared-stair', 'Shared stair in a block of flats — 3.0 kN/m²']], '1.5 kN/m² dwelling / 3.0 kN/m² shared (BS 6399-1 Table 1)') +
+            numField('Floor-to-floor height for every floor (m)', 'storeyHeightM', s.storeyHeightM, '3.0 m (default when blank)', 'The project height — sets every floor that has no per-floor height below. Wall loads, column slenderness and stairs all use it. Enter the real height from the drawings.') +
+            '<div class="a2s-field"><label>Floor-to-floor height per floor (m) — blank follows the project height above</label>' +
+            project.storeys.map(function (f, i) {
+              var v = (s.storeyHeightByFloor && s.storeyHeightByFloor[i] != null) ? s.storeyHeightByFloor[i] : '';
+              return '<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><span style="flex:1">' + esc(f.name || floorName(i)) + '</span>' +
+                '<input type="number" step="any" data-storey-height-floor="' + i + '" value="' + v + '" inputmode="decimal" style="width:120px;min-height:44px;padding:8px 10px;border:1px solid #D1D5DB;border-radius:8px;font:inherit"></div>';
+            }).join('') + '</div>' +
+            numField('Stair waist thickness (mm) — assumption, confirm from the drawing', 'stairWaistMm', s.stairWaistMm, '150 mm (assumption)') +
+            '<label class="a2s-check-row"><input type="checkbox" data-set="groundSlabCarried"' + (s.groundSlabCarried ? ' checked' : '') + '><span>Ground-floor slab is carried by the frame (not ground-bearing). By default the ground slab is ground-bearing: its load is computed and shown but excluded from the column totals.</span></label>' +
             '</div>';
+
+          // ---- floor uses ----
+          html += '<div class="a2s-card"><h2 style="margin-top:0">Floor uses</h2>' +
+            '<p class="a2s-muted" style="font-size:13px">Set the use of every floor — the imposed load follows it. A labelled room already follows its label\u2019s use (shown below) — change it here only to override it. An unlabelled room follows its floor\u2019s use.</p>' +
+            project.storeys.map(function (f, i) {
+              var u = s.floorUses[i] || 'dwelling';
+              var custom = (s.customQk && s.customQk[String(i)] != null) ? s.customQk[String(i)] : '';
+              var out = '<div class="a2s-field"><label>' + esc(f.name || floorName(i)) + '</label>' +
+                '<select data-floor-use="' + i + '">' + useOptions().map(function (o) {
+                  return '<option value="' + esc(o[0]) + '"' + (o[0] === u ? ' selected' : '') + '>' + esc(o[1]) + '</option>';
+                }).join('') + '</select></div>';
+              if (u === 'other') {
+                out += '<div class="a2s-field"><label>Imposed load for this floor (kN/m²) — required, no default</label>' +
+                  '<input type="number" step="any" data-custom-qk="' + i + '" value="' + custom + '" inputmode="decimal"></div>';
+              }
+              if (u === 'parking-G') {
+                out += '<div class="a2s-warn">Parking category G (vehicles over 2500 kg) is "to be determined" in BS 6399-1 Table 1 — there is no default. Ask the engineer; the imposed load on this floor is excluded until a value is entered.</div>';
+              }
+              var rooms = f.rooms || [];
+              if (rooms.length) {
+                out += '<details class="a2s-details"><summary>Room uses on this floor (' + rooms.length + ' rooms)</summary>' +
+                  rooms.map(function (room, ri) {
+                    var ru = (s.roomUses && s.roomUses[String(i)] && s.roomUses[String(i)][String(ri)]) || '';
+                    var blankLabel = 'Floor use (' + AN.IMPOSED[u].label + ')';
+                    if (A2S.labels && room.type && room.type !== 'Unlabelled') {
+                      var lk = A2S.labels.useKeyForType(room.type, s.stairUse);
+                      if (lk && AN.IMPOSED[lk]) {
+                        blankLabel = 'Label: ' + room.type + ' — ' + AN.IMPOSED[lk].label +
+                          ' (' + (AN.IMPOSED[lk].qk != null ? AN.IMPOSED[lk].qk + ' kN/m²' : 'no default') + ')';
+                      }
+                    }
+                    return '<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><span style="flex:1">' + esc(room.name || ('Room ' + (ri + 1))) + '</span>' +
+                      '<select data-room-use="' + i + ':' + ri + '" style="min-height:44px;border:1px solid #D1D5DB;border-radius:8px;padding:6px;font:inherit">' +
+                      '<option value="">' + esc(blankLabel) + '</option>' +
+                      useOptions().map(function (o) {
+                        return '<option value="' + esc(o[0]) + '"' + (o[0] === ru ? ' selected' : '') + '>' + esc(o[1]) + '</option>';
+                      }).join('') + '</select></div>';
+                  }).join('') + '</details>';
+              }
+              return out;
+            }).join('') + '</div>';
+
+          // ---- imposed loads table (R7: reference behind an ⓘ button) ----
+          html += '<div class="a2s-card"><h2 style="margin-top:0">Imposed loads — BS 6399-1 Table 1</h2>' +
+            '<p class="a2s-muted" style="font-size:13px">The imposed load for each floor use, with its clause. The takedown distributes the UDL; the concentrated load is for the local check in Phase B.</p>' +
+            '<p><button type="button" class="a2s-btn" data-info="imposed">ⓘ Show the imposed-load table</button></p></div>';
+
+          // ---- wind ----
+          html += '<div class="a2s-card"><h2 style="margin-top:0">Wind — BS 6399-2</h2>' +
+            '<p class="a2s-muted" style="font-size:13px">A basic wind speed is REQUIRED, or an explicit "not governing" assumption. No wind speed is ever invented. Wind checks stay blocked until one of the two is entered; the gravity takedown is not blocked.</p>' +
+            numField('Basic wind speed (m/s)', 'wind.speedMs', s.wind.speedMs, 'none — enter a value with its source') +
+            '<div class="a2s-field"><label>Source of the wind speed</label>' +
+            '<input type="text" data-set="wind.source" value="' + esc(s.wind.source || '') + '" placeholder="e.g. BS 6399-2 map, site anemometer">' +
+            '<div class="a2s-std">Standard: a named source, not a remembered number</div></div>' +
+            '<label class="a2s-check-row"><input type="checkbox" data-set="wind.notGoverning"' + (s.wind.notGoverning ? ' checked' : '') + '><span>Wind is not governing — engineer to confirm (recorded as an assumption).</span></label>' +
+            '<p class="a2s-formula">' + esc(result.wind.message) + '</p></div>';
+
+          // ---- combinations (R7: reference behind an ⓘ button) ----
+          html += '<div class="a2s-card"><h2 style="margin-top:0">Load combinations — BS 8110 Table 2.1</h2>' +
+            '<p class="a2s-muted" style="font-size:13px">Partial factors: dead 1.4, imposed 1.6, wind 1.4; combined 1.2 each. The wind combinations produce no Phase A force yet — wind pressures are not computed in this phase.</p>' +
+            '<p><button type="button" class="a2s-btn" data-info="combinations">ⓘ Show the combinations table</button></p></div>';
+
+          // ---- Table 2 (R7: reference behind an ⓘ button) ----
+          html += '<div class="a2s-card"><h2 style="margin-top:0">Imposed-load reduction — BS 6399-1 Table 2</h2>' +
+            '<p>For <strong>columns and foundations only</strong> — never for slabs or beams. Column <strong>moments</strong> use the unreduced beam-design load (clause 6.2 NOTE). Beam area reductions (Table 3) are <strong>not</strong> applied in this phase.</p>' +
+            '<p><button type="button" class="a2s-btn" data-info="table2">ⓘ Show the Table 2 reduction table</button></p></div>';
+
+          // ---- roof ----
+          var topFloor = result.perFloor[nFloors - 1];
+          html += '<div class="a2s-card"><h2 style="margin-top:0">Roof — top storey only</h2>' +
+            '<p class="a2s-muted" style="font-size:13px">The roof load is taken as the entered build-up value, stated plainly. The timber truss / concrete slab design is on the <a href="#/app/project/' + project.id + '/roof">Roof page</a> (Phase F).</p>' +
+            numField('Roof dead build-up (kN/m²) — required, no default', 'roof.deadBuildUp', s.roof.deadBuildUp, 'none — enter the build-up') +
+            selectField('Roof access', 'roof.access', s.roof.access, [[false, 'No access — imposed 0.75 kN/m²'], [true, 'With access — imposed 1.5 kN/m²']], '0.75 kN/m² no access / 1.5 kN/m² with access (BS 6399-1 Table 1)') +
+            (topFloor.roofMissing ? '<div class="a2s-warn">Roof dead load has not been entered — the top-storey takedown excludes roof dead load until the build-up is entered (no default is invented).</div>' : '') +
+            '</div>';
+
+          // ---- confirmation gate (footer of the Inputs view) ----
+          html += '<div class="a2s-card"><h2 style="margin-top:0">Confirm the loads</h2>' +
+            '<p>The takedown above is the loads the member design will be built on. Confirm it only when you have checked it — the confirmation records the fingerprint of these exact loads, the unresolved counts, and the wind state.</p>' +
+            (conf
+              ? '<p><strong>' + (confState.confirmed ? '✓ Confirmed' : '⚠ Stale') + '</strong> — confirmed ' + esc(conf.confirmedAt || '') +
+                ' · unresolved at confirmation: wall ' + fmtNum(conf.unresolvedWall, 1) + ' kN, stair ' + fmtNum(conf.unresolvedStair, 1) + ' kN, transfer ' + fmtNum(conf.unresolvedTransfer, 1) + ' kN, rooms ' + conf.unresolvedRooms +
+                ' · wind: ' + esc(conf.windState) + '. ' +
+                (confState.confirmed ? 'The loads have not changed since.' : 'The loads have changed since — confirm again before member design.') + '</p>'
+              : '<p><strong>Not confirmed yet.</strong></p>') +
+            '<p><button type="button" class="a2s-btn a2s-btn-primary" data-act="confirm-loads">Confirm loads</button></p>' +
+            '<p class="a2s-muted" style="font-size:13px">Member design (Beams, Columns, Slabs, Footings, Stairs, Roof) starts after this confirmation — Phase B and later. Confirming with unresolved items records them; it does not make them disappear.</p></div>';
+        } else {
+          // ---- Takedown view ----
+          var fl = result.perFloor[state.floor];
+          var t = result.totals;
+          // Totals stay as a compact card at the top of this view.
+          html += '<div class="a2s-card"><h2 style="margin-top:0">Totals — footings</h2><dl class="a2s-kv">' +
+            kvRow('Footing service total', t.footing.serviceTotal) +
+            kvRow('Footing ultimate total', t.footing.ultimateTotal) +
+            kvRow('Footing ultimate (reduced)', t.footing.ultimateReducedTotal) +
+            kvRow('Introduced dead', t.introduced.dead) +
+            kvRow('Introduced imposed', t.introduced.imposed) +
+            kvRow('Introduced roof imposed', t.introduced.roofImposed) +
+            kvRow('Column self-weight', t.columnSelfWeight) +
+            kvRow('Ground slab excluded', t.groundSlabExcluded) +
+            kvRow('Balance residual', t.balanceResidual) +
+            '</dl>' +
+            '<p class="a2s-muted" style="font-size:13px">Balance residual should be ~0 kN: introduced load minus the load routed to the footings and the unresolved transfers. The footing totals exclude the unresolved transfer load — see the warning on the Inputs view.</p>' +
+            '<p><button type="button" class="a2s-btn" data-act="download-loads">Download loads JSON</button></p></div>';
+
+          // Filterable table — one row per column / beam / panel.
+          // Tap a row for that member's full traced breakdown.
+          var unresCount = unresolvedCount(result);
+          html += '<div class="a2s-card"><h2 style="margin-top:0">Slab panels &amp; takedown — ' + esc(fl.name) + '</h2>' + floorTabs();
+          html += '<div class="a2s-filter-row" role="group" aria-label="Filter takedown rows">' +
+            '<button type="button" class="a2s-tab a2s-filter" data-takedown-filter="all" aria-pressed="' + (state.takedownFilter === 'all') + '">All (' + (fl.columns.length + fl.beams.length + fl.panels.length) + ')</button>' +
+            '<button type="button" class="a2s-tab a2s-filter" data-takedown-filter="columns" aria-pressed="' + (state.takedownFilter === 'columns') + '">Columns (' + fl.columns.length + ')</button>' +
+            '<button type="button" class="a2s-tab a2s-filter" data-takedown-filter="beams" aria-pressed="' + (state.takedownFilter === 'beams') + '">Beams (' + fl.beams.length + ')</button>' +
+            '<button type="button" class="a2s-tab a2s-filter" data-takedown-filter="panels" aria-pressed="' + (state.takedownFilter === 'panels') + '">Panels (' + fl.panels.length + ')</button>' +
+            '<button type="button" class="a2s-tab a2s-filter" data-unresolved="1" aria-pressed="false">Unresolved: ' + unresCount + '</button>' +
+            '</div>' +
+            '<p class="a2s-muted" style="font-size:13px">Load just below this floor: beam reactions + wall load + column self-weight. The reduced ultimate is the column/footing design load; column moments in Phase B use the unreduced load. Tap a row for the full traced breakdown.</p>';
+          var takeRows = [];
+          if (state.takedownFilter === 'all' || state.takedownFilter === 'columns') {
+            fl.columns.forEach(function (col) {
+              var transferFlag = '';
+              if (col.status === 'new' && col.floorIndex > 0) {
+                var belowFl2 = result.perFloor[col.floorIndex - 1];
+                var unresT = (belowFl2.unresolvedTransfers || []).some(function (x) { return x.source.indexOf('Column ' + col.id + ' ') === 0; });
+                transferFlag = unresT ? ' · ⚠ Transfer unresolved' : ' · ✓ Transfers below';
+              }
+              takeRows.push('<button type="button" class="a2s-member-row" data-take="column:' + col.floorIndex + ':' + esc(col.id) + '">' +
+                '<span class="a2s-member-row-id">' + esc(col.id) + '</span>' +
+                '<span class="a2s-member-row-sub">' + esc(col.status === 'new' ? 'New — starts here' : 'Continuing') + ' · ' + fmtNum(col.x, 2) + ' m, ' + fmtNum(col.y, 2) + ' m' + transferFlag + '</span>' +
+                '<span>service ' + esc(AN.renderTraced(col.serviceLoad)) + ' · ult ' + esc(AN.renderTraced(col.ultimateLoad)) + ' · ult red ' + esc(AN.renderTraced(col.ultimateLoadReduced)) + '</span>' +
+                '</button>');
+            });
+          }
+          if (state.takedownFilter === 'all' || state.takedownFilter === 'beams') {
+            fl.beams.forEach(function (b) {
+              takeRows.push('<button type="button" class="a2s-member-row" data-take="beam:' + state.floor + ':' + esc(b.id) + '">' +
+                '<span class="a2s-member-row-id">' + esc(b.id) + '</span>' +
+                '<span class="a2s-member-row-sub">' + esc(AN.renderTraced(b.length)) + '</span>' +
+                '<span>reactions ' + esc(AN.renderTraced(b.reactionLeft.service)) + ' / ' + esc(AN.renderTraced(b.reactionRight.service)) + ' (service)</span>' +
+                '</button>');
+            });
+          }
+          if (state.takedownFilter === 'all' || state.takedownFilter === 'panels') {
+            fl.panels.forEach(function (p) {
+              takeRows.push('<button type="button" class="a2s-member-row" data-take="panel:' + state.floor + ':' + esc(p.id) + '">' +
+                '<span class="a2s-member-row-id">' + esc(p.id) + '</span>' +
+                '<span class="a2s-member-row-sub">' + esc(p.type) + ' · ' + fmtNum(p.lx, 2) + ' × ' + fmtNum(p.ly, 2) + ' m · ' + fmtNum(p.area, 2) + ' m²' + (p.groundBearing ? ' · ground-bearing' : '') + '</span>' +
+                '<span>service ' + esc(AN.renderTraced(p.loadService)) + '</span>' +
+                '</button>');
+            });
+          }
+          if (!takeRows.length) html += '<p>No rows in this filter on this floor.</p>';
+          else html += takeRows.join('');
+          if (fl.unresolvedRooms.length) {
+            html += '<p class="a2s-muted" style="font-size:13px">' + fl.unresolvedRooms.length + ' unresolved room(s) on this floor — see the "Unresolved" chip above for the full list.</p>';
+          }
+          html += '</div>';
+
+          // ---- transfer beams (Phase B) ----
+          // A second, fresh loads run feeds the design: resolveTransferLoads
+          // mutates column rows, so the takedown above must never see it.
+          var designRun = null, designErr = '';
+          if (A2S.design) {
+            try {
+              var freshLoads = AN.computeLoads(project, layouts, getSettings(), project.prefs);
+              designRun = A2S.design.computeDesign(freshLoads, layouts, project, null);
+            } catch (e) { designErr = e.message; }
+          }
+          if (designRun) {
+            var res = designRun.resolution;
+            html += '<div class="a2s-card"><h2 style="margin-top:0">Transfer beams — Phase B</h2>' +
+              '<p>A transfer beam is a beam introduced at the floor below an upper column so the column can rest on it (the tutor\u2019s own pattern). It must run axis-aligned between two columns on one grid line and pass within 0.15 m of the column — a column does not bear on a beam 0.15 m or more off its line.</p>' +
+              '<dl class="a2s-kv">' +
+              '<div><dt>Transfer loads resolved</dt><dd>' + res.resolvedCount + ' of ' + (res.resolvedCount + res.unresolvedCount) + '</dd></div>' +
+              '<div><dt>Transfer service still unresolved</dt><dd>' + fmtNum(res.unresolvedService, 1) + ' kN</dd></div>' +
+              kvRow('Footing service total after transfer beams', res.footing.serviceTotal) +
+              kvRow('Footing ultimate (reduced) after transfer beams', res.footing.ultimateReducedTotal) +
+              '</dl>' +
+              (res.unresolvedCount > 0
+                ? '<div class="a2s-warn"><strong>' + res.unresolvedCount + ' transfer load(s) still unresolved — ' + fmtNum(res.unresolvedService, 1) + ' kN service excluded from the footings.</strong> No transfer beam can be drawn for them: each upper column sits 0.15 m or more off every ground-column line. The fix is a column below on its own footing (Phase D), not a transfer beam. See the Beams page for each one, with its nearest line.</div>'
+                : '<p>All transfer loads resolved — every upper column now has a path to the footings.</p>') +
+              '<p><a class="a2s-btn a2s-btn-primary" href="#/app/project/' + project.id + '/beams">Continue to Beams →</a></p></div>';
+          } else if (designErr) {
+            html += '<div class="a2s-card"><h2 style="margin-top:0">Transfer beams — Phase B</h2><div class="a2s-error">Transfer-beam design could not run: ' + esc(designErr) + '</div></div>';
+          }
+
+          // ---- transfer columns — Phase D proposal ----
+          if (designRun) {
+            var tp = designRun.transferProposal;
+            var tw = tp.totalsWithProposal;
+            html += '<div class="a2s-card"><h2 style="margin-top:0">Transfer columns — Phase D (proposed fix)</h2>' +
+              '<p>For each transfer load no beam can be drawn, the proposal is a new 225 × 225 ground column under the point, on its own pad footing — a design change in the parking floor, so it needs the engineer\u2019s confirmation. Until accepted, the loads stay unresolved and excluded from the footing totals.</p>' +
+              '<dl class="a2s-kv">' +
+              '<div><dt>Proposal points</dt><dd>' + tp.totalCount + ' (' + tp.acceptedCount + ' accepted · ' + tp.rejectedCount + ' rejected · ' + tp.proposedCount + ' awaiting decision)</dd></div>' +
+              '<div><dt>Transfer service still unresolved</dt><dd>' + fmtNum(tp.remainingService, 1) + ' kN</dd></div>' +
+              kvRow('Footing service total now', res.footing.serviceTotal) +
+              kvRow('Footing service total with the proposal accepted', tw.serviceTotal) +
+              kvRow('Footing ultimate (reduced) with the proposal accepted', tw.ultimateReducedTotal) +
+              '</dl>' +
+              (tp.totalCount > 0
+                ? '<p><a class="a2s-btn a2s-btn-primary" href="#/app/project/' + project.id + '/footings">Review the proposal on the Footings page →</a></p>'
+                : '<p>None — no transfer loads are waiting on the proposal.</p>') +
+              '</div>';
+          }
+
+          // ---- method note ----
+          html += '<div class="a2s-card"><h2 style="margin-top:0">Method note</h2><p>' + esc(result.methodNote) + '</p></div>';
         }
-
-        // ---- confirmation gate ----
-        html += '<div class="a2s-card"><h2 style="margin-top:0">Confirm the loads</h2>' +
-          '<p>The takedown above is the loads the member design will be built on. Confirm it only when you have checked it — the confirmation records the fingerprint of these exact loads, the unresolved counts, and the wind state.</p>' +
-          (conf
-            ? '<p><strong>' + (confState.confirmed ? '✓ Confirmed' : '⚠ Stale') + '</strong> — confirmed ' + esc(conf.confirmedAt || '') +
-              ' · unresolved at confirmation: wall ' + fmtNum(conf.unresolvedWall, 1) + ' kN, stair ' + fmtNum(conf.unresolvedStair, 1) + ' kN, transfer ' + fmtNum(conf.unresolvedTransfer, 1) + ' kN, rooms ' + conf.unresolvedRooms +
-              ' · wind: ' + esc(conf.windState) + '. ' +
-              (confState.confirmed ? 'The loads have not changed since.' : 'The loads have changed since — confirm again before member design.') + '</p>'
-            : '<p><strong>Not confirmed yet.</strong></p>') +
-          '<p><button type="button" class="a2s-btn a2s-btn-primary" data-act="confirm-loads">Confirm loads</button></p>' +
-          '<p class="a2s-muted" style="font-size:13px">Member design (Beams, Columns, Slabs, Footings, Stairs, Roof) starts after this confirmation — Phase B and later. Confirming with unresolved items records them; it does not make them disappear.</p></div>';
-
-        // ---- method note ----
-        html += '<div class="a2s-card"><h2 style="margin-top:0">Method note</h2><p>' + esc(result.methodNote) + '</p></div>';
       }
 
       html += '</div>';
@@ -3649,8 +3770,35 @@
           render();
         });
       });
+      rootEl.querySelectorAll('[data-loads-view]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          state.view = b.getAttribute('data-loads-view');
+          render();
+        });
+      });
+      rootEl.querySelectorAll('[data-takedown-filter]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          state.takedownFilter = b.getAttribute('data-takedown-filter');
+          render();
+        });
+      });
+      rootEl.querySelectorAll('[data-take]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          var parts = b.getAttribute('data-take').split(':');
+          openTakedownModal(parts[0], parseInt(parts[1], 10), parts.slice(2).join(':'));
+        });
+      });
+      rootEl.querySelectorAll('[data-unresolved]').forEach(function (b) {
+        b.addEventListener('click', openUnresolvedModal);
+      });
+      rootEl.querySelectorAll('[data-info]').forEach(function (b) {
+        b.addEventListener('click', function () { openInfoModal(b.getAttribute('data-info')); });
+      });
       var confirmBtn = rootEl.querySelector('[data-act="confirm-loads"]');
-      if (confirmBtn) confirmBtn.addEventListener('click', confirmLoads);
+      if (confirmBtn) confirmBtn.addEventListener('click', function () {
+        setBusy(confirmBtn, true, 'Confirming…');
+        try { confirmLoads(); } finally { setBusy(confirmBtn, false); }
+      });
       var dlBtn = rootEl.querySelector('[data-act="download-loads"]');
       if (dlBtn) dlBtn.addEventListener('click', downloadLoads);
     }
@@ -3670,6 +3818,101 @@
     project.analysis = project.analysis || {};
     project.analysis.designSettings = settings;
     saveProject(project);
+  }
+
+  // Shared Design settings modal (ui-redesign-spec §3.7, R4 + Q2).
+  // ONE component for the design-phase fields (analysis method, base
+  // fixity, max beam depth / column size / slab thickness, link
+  // diameter, engineer name, braced) — the same fields, the same
+  // standards text, the same engineer-name gate wherever they are
+  // edited. The five layout fields (max/min span, column/beam size,
+  // code) do NOT live here — they belong to layoutSettingsModal; a
+  // button below opens that modal instead. Opening never re-runs
+  // anything; Apply saves once and re-runs once (opts.rerender);
+  // Cancel leaves the design untouched.
+  //   opts = { design, isBeams, rerender, extraHTML, extraRead }
+  //   design: the run's design object (must-verify + wind note).
+  //   extraHTML / extraRead(sheet, next): a route's extra fields
+  //     (e.g. the stairs storey-height override) — read on Apply.
+  function designSettingsModal(project, ctx, opts) {
+    opts = opts || {};
+    var s = designSettingsFor(project);
+    var d = opts.design || null;
+    var bodyHTML =
+      '<p class="a2s-muted" style="font-size:13px">Every setting is editable. The standard sits beside it; a deviation is flagged by name and always allowed. The analysis method is stored per project — switching it re-runs the design.</p>' +
+      '<div class="a2s-field"><label for="a2s-ds-method">Analysis method</label><select id="a2s-ds-method" data-dset="analysisMethod"><option value="coefficients"' + (s.analysisMethod === 'coefficients' ? ' selected' : '') + '>Table 3.5 coefficients (default)</option><option value="solver"' + (s.analysisMethod === 'solver' ? ' selected' : '') + '>Frame solver — matrix stiffness (Phase H1)</option></select><div class="a2s-std">Standard: coefficients (the shipped method until the solver is validated). The solver is validated against hand calculations; a live ProtaStructure cross-check is still owed — see the must-verify note below.</div></div>' +
+      '<div class="a2s-field"><label for="a2s-ds-fixity">Base fixity (frame solver only)</label><select id="a2s-ds-fixity" data-dset="baseFixity"><option value="pinned"' + (s.baseFixity === 'pinned' ? ' selected' : '') + '>Pinned base (default)</option><option value="fixed"' + (s.baseFixity === 'fixed' ? ' selected' : '') + '>Fixed base</option></select><div class="a2s-std">Standard: pinned (pad footing on soil, BS 8110 §4.1). Only the frame solver uses this — the coefficients method is unaffected.</div></div>' +
+      '<div class="a2s-field"><label for="a2s-ds-maxdepth">Maximum beam depth (mm)</label><input id="a2s-ds-maxdepth" type="number" data-dset="maxBeamDepthMm" value="' + s.maxBeamDepthMm + '"><div class="a2s-std">Standard: 600 mm (site limit for Fix-it deepening)</div></div>' +
+      '<div class="a2s-field"><label for="a2s-ds-maxcol">Maximum column size (mm)</label><input id="a2s-ds-maxcol" type="number" data-dset="maxColSizeMm" value="' + s.maxColSizeMm + '"><div class="a2s-std">Standard: 300 mm square (site limit for Fix-it enlargement)</div></div>' +
+      '<div class="a2s-field"><label for="a2s-ds-maxslab">Maximum slab thickness (mm)</label><input id="a2s-ds-maxslab" type="number" data-dset="maxSlabThicknessMm" value="' + s.maxSlabThicknessMm + '"><div class="a2s-std">Standard: 250 mm (site limit for Fix-it thickening — one thickness for all slabs)</div></div>' +
+      '<div class="a2s-field"><label for="a2s-ds-linkdia">Link diameter (mm)</label><input id="a2s-ds-linkdia" type="number" data-dset="linkDiaMm" value="' + s.linkDiaMm + '"><div class="a2s-std">Standard: 8 mm (BS 8110 cl. 3.12.7) — minimum diameter must-verify</div></div>' +
+      '<div class="a2s-field"><label for="a2s-ds-name">Engineer name (recorded on every change)</label><input id="a2s-ds-name" type="text" data-dset="engineerName" value="' + esc(s.engineerName || '') + '" placeholder="e.g. B. K. Ayomide"><div class="a2s-std">Required before any Fix-it or edit</div></div>' +
+      '<label class="a2s-check-row"><input type="checkbox" data-dset="braced"' + (s.braced ? ' checked' : '') + '><span>Frame is braced (Table 3.19 β). Unbraced uses Table 3.20 β — must-verify.</span></label>' +
+      (opts.extraHTML || '') +
+      (d && d.mustVerify ? d.mustVerify.map(function (mv) {
+        return '<div class="a2s-mustverify"><strong>Must verify:</strong> ' + esc(mv.note) + '</div>';
+      }).join('') : '') +
+      (opts.isBeams ? '' : '<p class="a2s-formula">' + esc((d && d.windNote) || '') + '</p>') +
+      '<p><button type="button" class="a2s-btn" data-act="layout-settings">Layout settings (spans, sizes, code)…</button></p>' +
+      '<p class="a2s-muted" style="font-size:13px">Layout settings (max/min span, column/beam size, design code) live in the shared Layout settings modal — the same fields the Editor uses — not here.</p>';
+    openA2sModal({
+      title: 'Design settings',
+      wide: true,
+      bodyHTML: bodyHTML,
+      actions: [
+        { label: 'Cancel' },
+        // Apply is wired in onOpen below (it must read the live
+        // field values, go busy while it saves + re-runs, and
+        // close only when that run is done) — close:false here so
+        // the generic action handler never closes it first.
+        { label: 'Apply', kind: 'primary', close: false }
+      ],
+      onOpen: function (sheet, close) {
+        var layoutBtn = sheet.querySelector('[data-act="layout-settings"]');
+        if (layoutBtn) layoutBtn.addEventListener('click', function () {
+          close();
+          layoutSettingsModal(project, normPrefs(project.prefs), {
+            onApply: function (newPrefs) {
+              project.prefs = clone(newPrefs);
+              saveProject(project);
+              toast(ctx, 'Layout settings saved — open the Editor and tap Regenerate to apply them to the layout.');
+            }
+          });
+        });
+        // The Apply button is wired here (not in the actions
+        // array) because it must read the live field values, go
+        // busy while the caller re-runs, and close only when that
+        // run is done.
+        var applyBtn = sheet.querySelector('[data-modal-act="1"]');
+        if (applyBtn) applyBtn.addEventListener('click', function () {
+          if (applyBtn._a2sBusy) return;
+          function readVal(key) {
+            var el = sheet.querySelector('[data-dset="' + key + '"]');
+            if (!el) return undefined;
+            if (el.type === 'checkbox') return el.checked;
+            if (el.type === 'number') return el.value === '' ? null : parseFloat(el.value);
+            return el.value;
+          }
+          var next = clone(s);
+          ['analysisMethod', 'baseFixity', 'maxBeamDepthMm', 'maxColSizeMm', 'maxSlabThicknessMm', 'linkDiaMm', 'engineerName', 'braced'].forEach(function (k) {
+            var v = readVal(k);
+            if (v !== undefined) next[k] = v;
+          });
+          if (opts.extraRead) opts.extraRead(sheet, next);
+          // The engineer-name gate, enforced on Apply as well as
+          // on a fix: the modal stays open until a name is given.
+          if (!(next.engineerName || '').trim()) {
+            toast(ctx, 'Enter your name in Design settings first — every change is recorded with the engineer\u2019s name.');
+            return;
+          }
+          setBusy(applyBtn, true, 'Applying…');
+          try { saveDesignSettings(project, next); }
+          finally { setBusy(applyBtn, false); }
+          if (opts.rerender) opts.rerender();
+          close();
+        });
+      }
+    });
   }
 
   function getDesignOverrides(project) {
@@ -4187,87 +4430,14 @@
       });
     }
 
-    // Design settings move to a modal (spec §3.7, R4): opening it
-    // never re-runs anything; Apply saves once and re-runs once;
-    // Cancel leaves the design untouched. The five layout fields
-    // (max/min span, column/beam size, code) do NOT live here — they
-    // belong to the shared layoutSettingsModal (Q2); a button below
-    // opens that modal instead.
+    // Design settings live in the SHARED modal (top level,
+    // spec §3.7 R4 + Q2) — this route passes its own design run
+    // (must-verify + wind note) and its own render.
     function openDesignSettingsModal() {
-      var s = designSettingsFor(project);
-      var d = run ? run.design : null;
-      var bodyHTML =
-        '<p class="a2s-muted" style="font-size:13px">Every setting is editable. The standard sits beside it; a deviation is flagged by name and always allowed. The analysis method is stored per project — switching it re-runs the design.</p>' +
-        '<div class="a2s-field"><label for="a2s-ds-method">Analysis method</label><select id="a2s-ds-method" data-dset="analysisMethod"><option value="coefficients"' + (s.analysisMethod === 'coefficients' ? ' selected' : '') + '>Table 3.5 coefficients (default)</option><option value="solver"' + (s.analysisMethod === 'solver' ? ' selected' : '') + '>Frame solver — matrix stiffness (Phase H1)</option></select><div class="a2s-std">Standard: coefficients (the shipped method until the solver is validated). The solver is validated against hand calculations; a live ProtaStructure cross-check is still owed — see the must-verify note below.</div></div>' +
-        '<div class="a2s-field"><label for="a2s-ds-fixity">Base fixity (frame solver only)</label><select id="a2s-ds-fixity" data-dset="baseFixity"><option value="pinned"' + (s.baseFixity === 'pinned' ? ' selected' : '') + '>Pinned base (default)</option><option value="fixed"' + (s.baseFixity === 'fixed' ? ' selected' : '') + '>Fixed base</option></select><div class="a2s-std">Standard: pinned (pad footing on soil, BS 8110 §4.1). Only the frame solver uses this — the coefficients method is unaffected.</div></div>' +
-        '<div class="a2s-field"><label for="a2s-ds-maxdepth">Maximum beam depth (mm)</label><input id="a2s-ds-maxdepth" type="number" data-dset="maxBeamDepthMm" value="' + s.maxBeamDepthMm + '"><div class="a2s-std">Standard: 600 mm (site limit for Fix-it deepening)</div></div>' +
-        '<div class="a2s-field"><label for="a2s-ds-maxcol">Maximum column size (mm)</label><input id="a2s-ds-maxcol" type="number" data-dset="maxColSizeMm" value="' + s.maxColSizeMm + '"><div class="a2s-std">Standard: 300 mm square (site limit for Fix-it enlargement)</div></div>' +
-        '<div class="a2s-field"><label for="a2s-ds-maxslab">Maximum slab thickness (mm)</label><input id="a2s-ds-maxslab" type="number" data-dset="maxSlabThicknessMm" value="' + s.maxSlabThicknessMm + '"><div class="a2s-std">Standard: 250 mm (site limit for Fix-it thickening — one thickness for all slabs)</div></div>' +
-        '<div class="a2s-field"><label for="a2s-ds-linkdia">Link diameter (mm)</label><input id="a2s-ds-linkdia" type="number" data-dset="linkDiaMm" value="' + s.linkDiaMm + '"><div class="a2s-std">Standard: 8 mm (BS 8110 cl. 3.12.7) — minimum diameter must-verify</div></div>' +
-        '<div class="a2s-field"><label for="a2s-ds-name">Engineer name (recorded on every change)</label><input id="a2s-ds-name" type="text" data-dset="engineerName" value="' + esc(s.engineerName || '') + '" placeholder="e.g. B. K. Ayomide"><div class="a2s-std">Required before any Fix-it or edit</div></div>' +
-        '<label class="a2s-check-row"><input type="checkbox" data-dset="braced"' + (s.braced ? ' checked' : '') + '><span>Frame is braced (Table 3.19 β). Unbraced uses Table 3.20 β — must-verify.</span></label>' +
-        (d && d.mustVerify ? d.mustVerify.map(function (mv) {
-          return '<div class="a2s-mustverify"><strong>Must verify:</strong> ' + esc(mv.note) + '</div>';
-        }).join('') : '') +
-        (isBeams ? '' : '<p class="a2s-formula">' + esc((d && d.windNote) || '') + '</p>') +
-        '<p><button type="button" class="a2s-btn" data-act="layout-settings">Layout settings (spans, sizes, code)…</button></p>' +
-        '<p class="a2s-muted" style="font-size:13px">Layout settings (max/min span, column/beam size, design code) live in the shared Layout settings modal — the same fields the Editor uses — not here.</p>';
-      openA2sModal({
-        title: 'Design settings',
-        wide: true,
-        bodyHTML: bodyHTML,
-        actions: [
-          { label: 'Cancel' },
-          // Apply is wired in onOpen below (it must read the live
-          // field values, go busy while it saves + re-runs, and
-          // close only when that run is done) — close:false here so
-          // the generic action handler never closes it first.
-          { label: 'Apply', kind: 'primary', close: false }
-        ],
-        onOpen: function (sheet, close) {
-          var layoutBtn = sheet.querySelector('[data-act="layout-settings"]');
-          if (layoutBtn) layoutBtn.addEventListener('click', function () {
-            close();
-            layoutSettingsModal(project, normPrefs(project.prefs), {
-              onApply: function (newPrefs) {
-                project.prefs = clone(newPrefs);
-                saveProject(project);
-                toast(ctx, 'Layout settings saved — open the Editor and tap Regenerate to apply them to the layout.');
-              }
-            });
-          });
-          // The Apply button is wired here (not in the actions
-          // array) because it must read the live field values, go
-          // busy while the caller re-runs, and close only when that
-          // run is done.
-          var applyBtn = sheet.querySelector('[data-modal-act="1"]');
-          if (applyBtn) applyBtn.addEventListener('click', function () {
-            if (applyBtn._a2sBusy) return;
-            function readVal(key) {
-              var el = sheet.querySelector('[data-dset="' + key + '"]');
-              if (!el) return undefined;
-              if (el.type === 'checkbox') return el.checked;
-              if (el.type === 'number') return el.value === '' ? null : parseFloat(el.value);
-              return el.value;
-            }
-            var next = clone(s);
-            ['analysisMethod', 'baseFixity', 'maxBeamDepthMm', 'maxColSizeMm', 'maxSlabThicknessMm', 'linkDiaMm', 'engineerName', 'braced'].forEach(function (k) {
-              var v = readVal(k);
-              if (v !== undefined) next[k] = v;
-            });
-            // The engineer-name gate, enforced on Apply as well as
-            // on a fix: the modal stays open until a name is given.
-            if (!(next.engineerName || '').trim()) {
-              toast(ctx, 'Enter your name in Design settings first — every change is recorded with the engineer\u2019s name.');
-              return;
-            }
-            setBusy(applyBtn, true, 'Applying…');
-            try { saveDesignSettings(project, next); }
-            finally { setBusy(applyBtn, false); }
-            render();
-            close();
-          });
-        }
+      designSettingsModal(project, ctx, {
+        design: run ? run.design : null,
+        isBeams: isBeams,
+        rerender: render
       });
     }
 
@@ -4485,7 +4655,13 @@
         '<p><a class="a2s-btn" href="#/app">← Back to My projects</a></p></div>';
       return;
     }
-    var state = { floor: 0 };
+    // Piece 3 (ui-redesign-spec §3.8, Q1): the page is a list, not
+    // a dump. Passing slabs are hidden by default — the engineer is
+    // here for the failures — with counts always visible and the
+    // passing ones one tap away. Ground-bearing panels are a filter,
+    // not a separate dump. Each slab opens in a modal with its full
+    // traced calculation; design settings live in the shared modal.
+    var state = { floor: 0, filter: 'failed', init: false };
     var run = null, runError = '';
 
     function findSlab(key) {
@@ -4503,16 +4679,23 @@
       return s ? (s.engineerName || '').trim() : '';
     }
 
-    function onFix(ev) {
+    function onFix(ev, opts) {
+      opts = opts || {};
       var btn = ev.currentTarget;
       var name = engineerName();
       if (!name) { toast(ctx, 'Enter your name in Design settings first — every change is recorded with the engineer\u2019s name.'); return; }
       var member = findSlab(btn.getAttribute('data-fix'));
       if (!member) { toast(ctx, 'That slab is no longer in the design.'); return; }
       var overrides = getDesignOverrides(project);
-      var applied = DS.applyFixToOverrides(overrides, member, btn.getAttribute('data-fix-id'), name, designSettingsFor(project));
-      if (!applied.applied) { toast(ctx, 'That fix does not apply here.'); return; }
-      saveDesignOverrides(project, applied.overrides);
+      setBusy(btn, true, 'Applying…');
+      var applied;
+      try {
+        applied = DS.applyFixToOverrides(overrides, member, btn.getAttribute('data-fix-id'), name, designSettingsFor(project));
+        if (!applied.applied) { toast(ctx, 'That fix does not apply here.'); return; }
+        saveDesignOverrides(project, applied.overrides);
+      } finally {
+        setBusy(btn, false);
+      }
       if (applied.loadsChange) {
         // Thicken the slab: one thickness per project, so the LOADS
         // setting changes — the loads re-run (self-weight changes) and
@@ -4525,9 +4708,12 @@
         toast(ctx, applied.applied + ' — design re-run.');
       }
       render();
+      if (opts.closeModal) { opts.closeModal(); openSlabModal(opts.reopenKey); }
     }
 
-    function onApplyEdit(ev) {
+    function onApplyEdit(ev, opts) {
+      opts = opts || {};
+      var container = opts.container || rootEl;
       var btn = ev.currentTarget;
       var name = engineerName();
       if (!name) { toast(ctx, 'Enter your name in Design settings first — every change is recorded with the engineer\u2019s name.'); return; }
@@ -4536,7 +4722,7 @@
       var key = fi + ':' + sid;
       var overrides = getDesignOverrides(project);
       function val(k) {
-        var el = rootEl.querySelector('[data-edit="' + k + '"]');
+        var el = container.querySelector('[data-edit="' + k + '"]');
         return el ? el.value : '';
       }
       var ov = overrides.slabs && overrides.slabs[key] ? Object.assign({}, overrides.slabs[key]) : {};
@@ -4550,25 +4736,82 @@
       if (tyb) ov.topYBars = tyb; else delete ov.topYBars;
       if (table === '3.13' || table === '3.14') ov.table = table;
       ov.by = name;
-      overrides.slabs = overrides.slabs || {};
-      overrides.slabs[key] = ov;
-      saveDesignOverrides(project, overrides);
+      setBusy(btn, true, 'Applying…');
+      try {
+        overrides.slabs = overrides.slabs || {};
+        overrides.slabs[key] = ov;
+        saveDesignOverrides(project, overrides);
+      } finally {
+        setBusy(btn, false);
+      }
       toast(ctx, 'Slab ' + sid + ' (floor ' + fi + ') edit saved — design re-run.');
       render();
+      if (opts.closeModal) { opts.closeModal(); openSlabModal(opts.reopenKey); }
     }
 
-    function onDesignSettingChange(ev) {
-      var el = ev.target;
-      var key = el.getAttribute('data-dset');
-      if (!key) return;
+    // The slab modal: the row opens the FULL card — slabCard,
+    // unchanged — inside the shared bottom-sheet modal. Same steps,
+    // same clauses, same Fix-it buttons and edit form; only the
+    // disclosure changed.
+    function openSlabModal(key) {
+      var member = findSlab(key);
+      if (!member) { toast(ctx, 'That slab is no longer in the design.'); return; }
       var s = designSettingsFor(project);
-      var val;
-      if (el.type === 'checkbox') val = el.checked;
-      else if (el.type === 'number') val = el.value === '' ? null : parseFloat(el.value);
-      else val = el.value;
-      s[key] = val;
-      saveDesignSettings(project, s);
-      render();
+      openA2sModal({
+        title: member.id + ' — Slab' + (member.roomName ? ' · ' + member.roomName : ''),
+        wide: true,
+        bodyHTML: slabCard(member, DS, AN, s),
+        actions: [{ label: 'Close', kind: 'primary' }],
+        onOpen: function (sheet, close) {
+          sheet.querySelectorAll('[data-fix]').forEach(function (b) {
+            b.addEventListener('click', function (ev) { onFix(ev, { container: sheet, closeModal: close, reopenKey: key }); });
+          });
+          sheet.querySelectorAll('[data-apply-edit]').forEach(function (b) {
+            b.addEventListener('click', function (ev) { onApplyEdit(ev, { container: sheet, closeModal: close, reopenKey: key }); });
+          });
+        }
+      });
+    }
+
+    function openDesignSettings() {
+      designSettingsModal(project, ctx, {
+        design: run ? run.design : null,
+        isBeams: false,
+        rerender: render
+      });
+    }
+
+    function slabRow(m) {
+      if (m.groundBearing) {
+        return '<button type="button" class="a2s-member-row" data-member="slab:' + m.floorIndex + ':' + esc(m.id) + '">' +
+          '<span class="a2s-member-row-id">' + esc(m.id) + (m.roomName ? ' · ' + esc(m.roomName) : '') + '</span>' +
+          '<span class="a2s-member-row-sub">ground-bearing panel</span>' +
+          '<span><span class="a2s-verdict a2s-verdict-nogeo">GROUND-BEARING</span></span>' +
+          '<span class="a2s-member-row-why">' + esc(m.reason || '') + '</span>' +
+          '</button>';
+      }
+      if (m.undesigned || !m.design) {
+        return '<button type="button" class="a2s-member-row a2s-member-row-fail" data-member="slab:' + m.floorIndex + ':' + esc(m.id) + '">' +
+          '<span class="a2s-member-row-id">' + esc(m.id) + (m.roomName ? ' · ' + esc(m.roomName) : '') + '</span>' +
+          '<span class="a2s-member-row-sub">not designed</span>' +
+          '<span><span class="a2s-verdict a2s-verdict-fail">✗ UNDESIGNED</span></span>' +
+          '<span class="a2s-member-row-why">' + esc(m.reason || 'No design.') + '</span>' +
+          '</button>';
+      }
+      var d = m.design;
+      var why = '';
+      if (!m.pass && d.failReasons && d.failReasons.length) why = d.failReasons[0];
+      else {
+        var worst = null;
+        (d.checks || []).forEach(function (c) { if (!worst || (c.ratio || 0) > (worst.ratio || 0)) worst = c; });
+        if (worst) why = worst.label + ' — ratio ' + (worst.ratio >= 99 ? '—' : fmtNum(worst.ratio, 2));
+      }
+      return '<button type="button" class="a2s-member-row' + (m.pass ? '' : ' a2s-member-row-fail') + '" data-member="slab:' + m.floorIndex + ':' + esc(m.id) + '">' +
+        '<span class="a2s-member-row-id">' + esc(m.id) + (m.roomName ? ' · ' + esc(m.roomName) : '') + '</span>' +
+        '<span class="a2s-member-row-sub">' + esc(d.type) + ' · ' + fmtNum(d.lx, 2) + ' × ' + fmtNum(d.ly, 2) + ' m · ' + d.h + ' mm</span>' +
+        '<span>' + verdictBadge(m) + ' <span class="a2s-muted">worst ratio ' + (d.worstRatio >= 99 ? '—' : fmtNum(d.worstRatio, 2)) + '</span></span>' +
+        (why ? '<span class="a2s-member-row-why">' + esc(why) + '</span>' : '') +
+        '</button>';
     }
 
     function floorTabs() {
@@ -4582,7 +4825,8 @@
       try { run = computeDesignFor(project); runError = ''; } catch (e) { run = null; runError = e.message; }
       var s = designSettingsFor(project);
       var html = '<div class="a2s-wrap">' + projectTabs(project, 'slabs') +
-        '<h1>' + esc(project.name) + ' — Slabs</h1>' +
+        '<div class="a2s-page-head"><h1>' + esc(project.name) + ' — Slabs</h1>' +
+        '<button type="button" class="a2s-btn" data-design-settings>Design settings</button></div>' +
         analysisStepper(project, 'Slabs') +
         '<p class="a2s-muted" style="font-size:13px">Phase C: every slab panel designed to BS 8110 — two-way panels by Tables 3.13/3.14, one-way panels (ly/lx ≥ 2) as 1 m strips by Table 3.12, shear by Table 3.15, torsion steel at discontinuous corners (cl. 3.5.3.6). Slab thickness ' + (run ? run.design.slabThicknessMm : 150) + ' mm — one thickness for the whole project, change it on the Loads page. Design stress 0.95·fy = ' + (0.95 * (run && run.loads.settings.fy || 460)) + ' N/mm² (1997 edition).</p>' +
         (runError ? '<div class="a2s-error">Could not run the design: ' + esc(runError) + '</div>' : '');
@@ -4596,44 +4840,23 @@
         if (confState.stale) {
           html += '<div class="a2s-warn"><strong>Loads changed since they were confirmed.</strong> The slab thickness changed, so the self-weight changed — confirm the loads again on the <a href="#/app/project/' + project.id + '/loads">Loads page</a>.</div>';
         }
-        // ---- summary, worst first ----
-        html += '<div class="a2s-card"><h2 style="margin-top:0">Summary</h2>' +
+        // ---- one-line summary + worst 3 (spec §3.8) ----
+        html += '<div class="a2s-card"><p class="a2s-summary-line">Slabs: ' + sum.slabsPass + ' of ' + sum.slabs + ' pass — ' + (sum.slabs - sum.slabsPass) + ' fail</p>' +
           '<dl class="a2s-kv">' +
-          '<div><dt>Slabs</dt><dd>' + sum.slabsPass + ' of ' + sum.slabs + ' pass</dd></div>' +
           '<div><dt>Ground-bearing</dt><dd>' + sum.slabsGroundBearing + ' panels (ground floor — they bear on the ground, not designed as suspended slabs)</dd></div>' +
           '<div><dt>Undesigned</dt><dd>' + sum.slabsUndesigned + ' (rooms with no beam-closed panel, or no imposed load — listed below, never guessed)</dd></div>' +
           '<div><dt>Slab thickness</dt><dd>' + d.slabThicknessMm + ' mm · <a href="#/app/project/' + project.id + '/loads">change on the Loads page</a></dd></div>' +
           '</dl>';
         if (sum.worstSlabs.length) {
-          html += '<h3>Worst slabs</h3>' + sum.worstSlabs.map(function (w) {
-            return '<div class="a2s-warn"><strong>' + esc(w.id) + '</strong> (floor ' + w.floorIndex + ', ratio ' + (w.ratio >= 99 ? '—' : fmtNum(w.ratio, 2)) + ') — ' + w.reasons.map(esc).join('; ') + '</div>';
-          }).join('');
+          html += '<div>' + sum.worstSlabs.slice(0, 3).map(function (w) {
+            return '<button type="button" class="a2s-worst-row" data-member="slab:' + w.floorIndex + ':' + esc(w.id) + '"><strong>' + esc(w.id) + '</strong> (floor ' + w.floorIndex + ', ratio ' + (w.ratio >= 99 ? '—' : fmtNum(w.ratio, 2)) + ') — ' + w.reasons.map(esc).join('; ') + '</button>';
+          }).join('') + '</div>';
+        } else {
+          html += '<p>✓ Every slab passes.</p>';
         }
-        if (d.unresolvedSlabs.length) {
-          html += '<h3>Undesigned</h3>' + d.unresolvedSlabs.map(function (u) {
-            return '<div class="a2s-warn"><strong>' + esc(u.id) + '</strong> (floor ' + u.floorIndex + (u.roomName ? ' · ' + esc(u.roomName) : '') + ') — ' + esc(u.reason) + '</div>';
-          }).join('');
-        }
-        if (!sum.worstSlabs.length && !d.unresolvedSlabs.length) html += '<p>✓ Every slab passes.</p>';
         html += '</div>';
 
-        // ---- design settings ----
-        html += '<div class="a2s-card"><h2 style="margin-top:0">Design settings</h2>' +
-          '<p class="a2s-muted" style="font-size:13px">Every setting is editable. The standard sits beside it; a deviation is flagged by name and always allowed.</p>' +
-          '<div class="a2s-edit-grid">' +
-          '<div><label>Maximum slab thickness (mm)</label><input type="number" data-dset="maxSlabThicknessMm" value="' + s.maxSlabThicknessMm + '"><div class="a2s-std">Standard: 250 mm (site limit for Fix-it thickening — one thickness for all slabs)</div></div>' +
-          '<div><label>Maximum beam depth (mm)</label><input type="number" data-dset="maxBeamDepthMm" value="' + s.maxBeamDepthMm + '"><div class="a2s-std">Standard: 600 mm (site limit for Fix-it deepening)</div></div>' +
-          '<div><label>Maximum column size (mm)</label><input type="number" data-dset="maxColSizeMm" value="' + s.maxColSizeMm + '"><div class="a2s-std">Standard: 300 mm square (site limit for Fix-it enlargement)</div></div>' +
-          '<div><label>Link diameter (mm)</label><input type="number" data-dset="linkDiaMm" value="' + s.linkDiaMm + '"><div class="a2s-std">Standard: 8 mm (BS 8110 cl. 3.12.7) — minimum diameter must-verify</div></div>' +
-          '<div><label>Engineer name (recorded on every change)</label><input type="text" data-dset="engineerName" value="' + esc(s.engineerName || '') + '" placeholder="e.g. B. K. Ayomide"><div class="a2s-std">Required before any Fix-it or edit</div></div>' +
-          '</div>' +
-          '<label class="a2s-check-row"><input type="checkbox" data-dset="braced"' + (s.braced ? ' checked' : '') + '><span>Frame is braced (Table 3.19 β). Unbraced uses Table 3.20 β — must-verify.</span></label>' +
-          (d.mustVerify || []).map(function (mv) {
-            return '<div class="a2s-mustverify"><strong>Must verify:</strong> ' + esc(mv.note) + '</div>';
-          }).join('') +
-          '</div>';
-
-        // ---- slabs per floor, worst first ----
+        // ---- slabs per floor, worst first, filterable ----
         // Open on the first floor that has suspended slabs to design
         // (the ground floor of a flagship-type project has only
         // ground-bearing panels and undesigned rooms — nothing to design).
@@ -4646,12 +4869,27 @@
         var floorSlabs = d.slabs.filter(function (m) { return m.floorIndex === state.floor; });
         var designed = floorSlabs.filter(function (m) { return !m.groundBearing && !m.undesigned; });
         designed.sort(function (a, b) { return (b.design.worstRatio || 0) - (a.design.worstRatio || 0); });
-        var rest = floorSlabs.filter(function (m) { return m.groundBearing || m.undesigned; });
+        var failing = designed.filter(function (m) { return !m.pass; });
+        var passing = designed.filter(function (m) { return m.pass; });
+        var groundBearing = floorSlabs.filter(function (m) { return m.groundBearing; });
+        var undesigned = floorSlabs.filter(function (m) { return m.undesigned; });
         var pf = sum.perFloor[state.floor] || { slabs: 0, slabsPass: 0 };
         html += '<div class="a2s-card"><h2 style="margin-top:0">' + esc(project.storeys[state.floor].name || floorName(state.floor)) + ' — ' + pf.slabsPass + ' of ' + pf.slabs + ' slabs pass</h2>' + floorTabs();
-        if (!floorSlabs.length) html += '<p>No slabs on this floor.</p>';
-        designed.forEach(function (m) { html += slabCard(m, DS, AN, s); });
-        rest.forEach(function (m) { html += slabCard(m, DS, AN, s); });
+        html += '<div class="a2s-filter-row" role="group" aria-label="Filter slabs">' +
+          '<button type="button" class="a2s-tab a2s-filter" data-filter="failed" aria-pressed="' + (state.filter === 'failed') + '">Failed (' + (failing.length + undesigned.length) + ')</button>' +
+          '<button type="button" class="a2s-tab a2s-filter" data-filter="all" aria-pressed="' + (state.filter === 'all') + '">All (' + floorSlabs.length + ')</button>' +
+          '<button type="button" class="a2s-tab a2s-filter" data-filter="passing" aria-pressed="' + (state.filter === 'passing') + '">Passing (' + passing.length + ')</button>' +
+          '<button type="button" class="a2s-tab a2s-filter" data-filter="ground-bearing" aria-pressed="' + (state.filter === 'ground-bearing') + '">Ground-bearing (' + groundBearing.length + ')</button>' +
+          '</div>';
+        var shown = [];
+        if (state.filter === 'failed') { shown = failing.concat(undesigned); }
+        else if (state.filter === 'passing') { shown = passing; }
+        else if (state.filter === 'ground-bearing') { shown = groundBearing; }
+        else { shown = designed.concat(groundBearing).concat(undesigned); }
+        if (!shown.length) {
+          html += '<p>' + (state.filter === 'failed' ? '✓ Nothing failing on this floor.' : state.filter === 'passing' ? 'No passing slabs on this floor.' : state.filter === 'ground-bearing' ? 'No ground-bearing panels on this floor.' : 'No slabs on this floor.') + '</p>';
+        }
+        shown.forEach(function (m) { html += slabRow(m); });
         html += '</div>';
 
         // ---- continue ----
@@ -4668,19 +4906,24 @@
           render();
         });
       });
-      rootEl.querySelectorAll('[data-fix]').forEach(function (b) {
-        b.addEventListener('click', onFix);
+      rootEl.querySelectorAll('[data-filter]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          state.filter = b.getAttribute('data-filter');
+          render();
+        });
       });
-      rootEl.querySelectorAll('[data-apply-edit]').forEach(function (b) {
-        b.addEventListener('click', onApplyEdit);
+      rootEl.querySelectorAll('[data-member]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          openSlabModal(b.getAttribute('data-member'));
+        });
       });
-      rootEl.querySelectorAll('[data-dset]').forEach(function (el) {
-        el.addEventListener('change', onDesignSettingChange);
-      });
+      var dsBtn = rootEl.querySelector('[data-design-settings]');
+      if (dsBtn) dsBtn.addEventListener('click', openDesignSettings);
     }
 
     render();
   }
+
 
   /* ---------- Footings (Phase D, spec §5.4) ---------- */
   function bearingBadge(bearing) {
@@ -4894,6 +5137,16 @@
         '<p><a class="a2s-btn" href="#/app">← Back to My projects</a></p></div>';
       return;
     }
+    // Piece 3 (ui-redesign-spec §3.8, Q1): the page is a list, not
+    // a dump — one row per footing, worst first, passing hidden by
+    // default with counts visible. Each footing opens in a modal
+    // with its full traced calculation. The transfer proposal is a
+    // decision, not a list item: it lives in its own modal opened
+    // from a "Transfer proposal (19)" button, and nothing is applied
+    // silently — every accept / reject is recorded with the
+    // engineer's name. The bearing-pressure card stays on the page:
+    // it is the required input for this page.
+    var state = { filter: 'failed' };
     var run = null, runError = '';
 
     function getTransferProposal() {
@@ -4927,23 +5180,31 @@
       return { kind: 'footing', id: found.id, floorIndex: 0, L: found.L, B: found.B, h: found.h, xFlex: found.xFlex, yFlex: found.yFlex, pass: found.pass };
     }
 
-    function onFix(ev) {
+    function onFix(ev, opts) {
+      opts = opts || {};
       var btn = ev.currentTarget;
       var name = engineerName();
       if (!name) { toast(ctx, 'Enter your name in Design settings first — every change is recorded with the engineer\u2019s name.'); return; }
       var member = findFooting(btn.getAttribute('data-fix'));
       if (!member) { toast(ctx, 'That footing is no longer in the design.'); return; }
       var overrides = getDesignOverrides(project);
-      var applied = DS.applyFixToOverrides(overrides, member, btn.getAttribute('data-fix-id'), name, designSettingsFor(project));
-      if (!applied.applied) { toast(ctx, 'That fix does not apply here.'); return; }
-      saveDesignOverrides(project, applied.overrides);
+      setBusy(btn, true, 'Applying…');
+      var applied;
+      try {
+        applied = DS.applyFixToOverrides(overrides, member, btn.getAttribute('data-fix-id'), name, designSettingsFor(project));
+        if (!applied.applied) { toast(ctx, 'That fix does not apply here.'); return; }
+        saveDesignOverrides(project, applied.overrides);
+      } finally {
+        setBusy(btn, false);
+      }
       toast(ctx, applied.applied + ' — design re-run.');
       render();
+      if (opts.closeModal) { opts.closeModal(); if (opts.reopenModal) opts.reopenModal(); else openFootingModal(opts.reopenKey); }
     }
 
-    function parseFootingBars(prefix) {
+    function parseFootingBars(container, prefix) {
       function num(k) {
-        var el = rootEl.querySelector('[data-edit="' + prefix + ':' + k + '"]');
+        var el = container.querySelector('[data-edit="' + prefix + ':' + k + '"]');
         if (!el || el.value === '') return null;
         var v = parseFloat(el.value);
         return isNaN(v) ? null : v;
@@ -4960,7 +5221,9 @@
       return { xBars: xb, yBars: yb };
     }
 
-    function onApplyEdit(ev) {
+    function onApplyEdit(ev, opts) {
+      opts = opts || {};
+      var container = opts.container || rootEl;
       var btn = ev.currentTarget;
       var name = engineerName();
       if (!name) { toast(ctx, 'Enter your name in Design settings first — every change is recorded with the engineer\u2019s name.'); return; }
@@ -4968,7 +5231,7 @@
       var key = spec[1];
       var overrides = getDesignOverrides(project);
       function numVal(k) {
-        var el = rootEl.querySelector('[data-edit="' + key + ':' + k + '"]');
+        var el = container.querySelector('[data-edit="' + key + ':' + k + '"]');
         if (!el || el.value === '') return null;
         var v = parseFloat(el.value);
         return isNaN(v) ? null : v;
@@ -4978,16 +5241,22 @@
       if (L != null) ov.Lmm = Math.round(L);
       if (B != null) ov.Bmm = Math.round(B);
       if (h != null) ov.hMm = Math.round(h);
-      var parsed = parseFootingBars(key);
+      var parsed = parseFootingBars(container, key);
       if (parsed === 'bad-dia') { toast(ctx, 'Bar diameter must be 12, 16, 20 or 25 mm.'); return; }
       if (parsed.xBars) ov.xBars = parsed.xBars; else delete ov.xBars;
       if (parsed.yBars) ov.yBars = parsed.yBars; else delete ov.yBars;
       ov.by = name;
-      overrides.footings = overrides.footings || {};
-      overrides.footings[key] = ov;
-      saveDesignOverrides(project, overrides);
+      setBusy(btn, true, 'Applying…');
+      try {
+        overrides.footings = overrides.footings || {};
+        overrides.footings[key] = ov;
+        saveDesignOverrides(project, overrides);
+      } finally {
+        setBusy(btn, false);
+      }
       toast(ctx, 'Footing ' + key + ' edit saved — design re-run.');
       render();
+      if (opts.closeModal) { opts.closeModal(); if (opts.reopenModal) opts.reopenModal(); else openFootingModal(opts.reopenKey); }
     }
 
     function onDesignSettingChange(ev) {
@@ -5004,7 +5273,9 @@
       render();
     }
 
-    function onProposal(ev) {
+    function onProposal(ev, opts) {
+      opts = opts || {};
+      var container = opts.container || rootEl;
       var btn = ev.currentTarget;
       var name = engineerName();
       if (!name) { toast(ctx, 'Enter your name in Design settings first — every decision is recorded with the engineer\u2019s name.'); return; }
@@ -5019,30 +5290,123 @@
           if (p.status === 'proposed') { setStatus(p.id, 'accepted', ''); n++; }
         });
         if (!n) { toast(ctx, 'No proposal points are awaiting a decision.'); return; }
-        saveTransferProposal(tp);
+        setBusy(btn, true, 'Applying…');
+        try { saveTransferProposal(tp); } finally { setBusy(btn, false); }
         toast(ctx, n + ' transfer column' + (n > 1 ? 's' : '') + ' accepted by ' + name + ' — footing totals updated.');
         render();
+        if (opts.closeModal) { opts.closeModal(); openProposalModal(); }
         return;
       }
       var id = btn.getAttribute('data-proposal-accept') || btn.getAttribute('data-proposal-reject') || btn.getAttribute('data-proposal-reopen');
       if (!id) return;
       if (btn.hasAttribute('data-proposal-accept')) {
-        setStatus(id, 'accepted', '');
-        saveTransferProposal(tp);
+        setBusy(btn, true, 'Applying…');
+        try { setStatus(id, 'accepted', ''); saveTransferProposal(tp); } finally { setBusy(btn, false); }
         toast(ctx, id + ' accepted by ' + name + ' — footing totals updated.');
       } else if (btn.hasAttribute('data-proposal-reject')) {
-        var reasonEl = rootEl.querySelector('[data-reject-reason="' + id + '"]');
+        var reasonEl = container.querySelector('[data-reject-reason="' + id + '"]');
         var reason = reasonEl ? reasonEl.value.trim() : '';
         if (!reason) { toast(ctx, 'Give a reason for rejecting ' + id + ' — the load stays unresolved with that reason.'); return; }
-        setStatus(id, 'rejected', reason);
-        saveTransferProposal(tp);
+        setBusy(btn, true, 'Applying…');
+        try { setStatus(id, 'rejected', reason); saveTransferProposal(tp); } finally { setBusy(btn, false); }
         toast(ctx, id + ' rejected — the load stays unresolved.');
       } else {
-        delete tp.decisions[id];
-        saveTransferProposal(tp);
+        setBusy(btn, true, 'Applying…');
+        try { delete tp.decisions[id]; saveTransferProposal(tp); } finally { setBusy(btn, false); }
         toast(ctx, id + ' is proposed again — awaiting a decision.');
       }
       render();
+      if (opts.closeModal) { opts.closeModal(); openProposalModal(); }
+    }
+
+    // The footing modal: the row opens the FULL card — footingCard,
+    // unchanged — inside the shared bottom-sheet modal.
+    function openFootingModal(key) {
+      if (!run) return;
+      var f = null, cardOpts = null;
+      var keyId = key.split(':')[2];
+      if (keyId && keyId.indexOf('NC') === 0) {
+        var pt = null;
+        run.design.transferProposal.points.forEach(function (p) { if (p.colId === keyId) pt = p; });
+        if (pt && pt.footing) { f = pt.footing; cardOpts = { proposal: true, memberId: pt.colId }; }
+      } else {
+        run.design.footings.footings.forEach(function (x) { if (x.id === keyId) f = x; });
+      }
+      if (!f) { toast(ctx, 'That footing is no longer in the design.'); return; }
+      var s = designSettingsFor(project);
+      openA2sModal({
+        title: 'Footing ' + f.id,
+        wide: true,
+        bodyHTML: footingCard(f, DS, AN, s, cardOpts),
+        actions: [{ label: 'Close', kind: 'primary' }],
+        onOpen: function (sheet, close) {
+          sheet.querySelectorAll('[data-fix]').forEach(function (b) {
+            b.addEventListener('click', function (ev) { onFix(ev, { container: sheet, closeModal: close, reopenKey: key }); });
+          });
+          sheet.querySelectorAll('[data-apply-edit]').forEach(function (b) {
+            b.addEventListener('click', function (ev) { onApplyEdit(ev, { container: sheet, closeModal: close, reopenKey: key }); });
+          });
+        }
+      });
+    }
+
+    // The transfer proposal modal (spec §3.8): the proposal is a
+    // decision, not a list item. Accept-all / per-point accept /
+    // reject-with-reason all live here; nothing is applied until the
+    // engineer accepts it, and every decision is recorded by name.
+    function openProposalModal() {
+      if (!run) return;
+      var tp = run.design.transferProposal;
+      var s = designSettingsFor(project);
+      var bodyHTML =
+        '<p>Each point below is a new 225 × 225 ground column under a first-floor column that has no beam below, on its own pad footing sized from that point\u2019s transfer load. This is a <strong>design change</strong> in the parking floor — 19 new columns where cars park — so it needs your confirmation. Nothing here is applied until you accept it.</p>' +
+        '<p class="a2s-muted" style="font-size:13px">The alternative — a cantilever transfer beam — was not found viable: the nearest ground-column line is 0.6–1.8 m from every transfer point, and a cantilever would need its own design. It is not offered as a one-tap fix here.</p>' +
+        proposalPlanSvg(run.layouts[0], tp.points) +
+        '<dl class="a2s-kv">' +
+        '<div><dt>Footing service total now</dt><dd>' + fmtNum(run.loads.totals.footing.serviceTotal.value, 1) + ' kN</dd></div>' +
+        '<div><dt>Footing service total with the proposal accepted</dt><dd>' + fmtNum(tp.totalsWithProposal.serviceTotal.value, 1) + ' kN (+' + fmtNum(tp.added.service, 1) + ' kN accepted so far)</dd></div>' +
+        '<div><dt>Footing ultimate (reduced) with the proposal accepted</dt><dd>' + fmtNum(tp.totalsWithProposal.ultimateReducedTotal.value, 1) + ' kN</dd></div>' +
+        '<div><dt>Transfer service still unresolved</dt><dd>' + fmtNum(tp.remainingService, 1) + ' kN</dd></div>' +
+        '</dl>' +
+        '<p><button type="button" class="a2s-btn a2s-btn-primary" data-proposal-accept-all>Accept all ' + tp.proposedCount + ' awaiting points</button></p>';
+      tp.points.forEach(function (p) { bodyHTML += proposalPointCard(p, DS, AN, s); });
+      openA2sModal({
+        title: 'Transfer columns — proposed fix (' + tp.totalCount + ' points)',
+        wide: true,
+        bodyHTML: bodyHTML,
+        actions: [{ label: 'Close', kind: 'primary' }],
+        onOpen: function (sheet, close) {
+          sheet.querySelectorAll('[data-proposal-accept], [data-proposal-reject], [data-proposal-reopen], [data-proposal-accept-all]').forEach(function (b) {
+            b.addEventListener('click', function (ev) { onProposal(ev, { container: sheet, closeModal: close }); });
+          });
+          sheet.querySelectorAll('[data-fix]').forEach(function (b) {
+            b.addEventListener('click', function (ev) { onFix(ev, { container: sheet, closeModal: close, reopenModal: openProposalModal }); });
+          });
+          sheet.querySelectorAll('[data-apply-edit]').forEach(function (b) {
+            b.addEventListener('click', function (ev) { onApplyEdit(ev, { container: sheet, closeModal: close, reopenModal: openProposalModal }); });
+          });
+        }
+      });
+    }
+
+    function footingRow(f) {
+      var ratio = (f.bearingAllowable && f.bearingMax != null) ? f.bearingMax / f.bearingAllowable : 0;
+      var accepted = f.override && f.override.accepted ? f.override.accepted : null;
+      var badge = accepted ? '<span class="a2s-verdict a2s-verdict-accepted">ACCEPTED — engineer sign-off</span>'
+        : (f.pass ? '<span class="a2s-verdict a2s-verdict-pass">✓ PASS</span>' : '<span class="a2s-verdict a2s-verdict-fail">✗ FAIL</span>');
+      var why = '';
+      if (!f.pass && f.failReasons && f.failReasons.length) why = f.failReasons[0];
+      else {
+        var worst = null;
+        (f.checks || []).forEach(function (c) { if (!worst || (c.ratio || 0) > (worst.ratio || 0)) worst = c; });
+        if (worst) why = worst.label + ' — ratio ' + (worst.ratio >= 99 ? '—' : fmtNum(worst.ratio, 2));
+      }
+      return '<button type="button" class="a2s-member-row' + (f.pass ? '' : ' a2s-member-row-fail') + '" data-member="footing:0:' + esc(f.id) + '">' +
+        '<span class="a2s-member-row-id">Footing ' + esc(f.id) + '</span>' +
+        '<span class="a2s-member-row-sub">' + f.L + ' × ' + f.B + ' × ' + f.h + ' mm · service ' + fmtNum(f.serviceN, 1) + ' kN, ultimate ' + fmtNum(f.ultN, 1) + ' kN</span>' +
+        '<span>' + badge + ' <span class="a2s-muted">bearing ratio ' + fmtNum(ratio, 2) + '</span></span>' +
+        (why ? '<span class="a2s-member-row-why">' + esc(why) + '</span>' : '') +
+        '</button>';
     }
 
     function render() {
@@ -5058,24 +5422,28 @@
         var d = run.design, sum = d.summary, fs = d.footings, tp = d.transferProposal;
         var bearing = fs.bearing;
 
-        // ---- summary ----
-        html += '<div class="a2s-card"><h2 style="margin-top:0">Summary</h2>' +
+        // ---- one-line summary + worst 3 (spec §3.8) ----
+        html += '<div class="a2s-card"><p class="a2s-summary-line">' + (fs.blocked ? 'Footings: Blocked — needs bearing pressure' : 'Footings: ' + fs.passCount + ' of ' + fs.count + ' pass — ' + (fs.count - fs.passCount) + ' fail') + '</p>' +
           '<dl class="a2s-kv">' +
           (fs.blocked
-            ? '<div><dt>Footings</dt><dd>Blocked — needs bearing pressure (see below)</dd></div>'
-            : '<div><dt>Footings</dt><dd>' + fs.passCount + ' of ' + fs.count + ' pass</dd></div>' +
-              '<div><dt>Pad self-weight (service)</dt><dd>' + fmtNum(fs.totals.padSelfWeightService, 1) + ' kN — the pads add this to the service load they carry</dd></div>' +
+            ? ''
+            : '<div><dt>Pad self-weight (service)</dt><dd>' + fmtNum(fs.totals.padSelfWeightService, 1) + ' kN — the pads add this to the service load they carry</dd></div>' +
               '<div><dt>Footing service total with pads</dt><dd>' + fmtNum(fs.totals.serviceWithPads, 1) + ' kN</dd></div>') +
           '<div><dt>Overlap warnings</dt><dd>' + fs.overlapCount + (fs.overlapCount ? ' — pads overlap or come within 100 mm; a combined footing (Phase H) may be needed' : '') + '</dd></div>' +
           '<div><dt>Footings by type</dt><dd>' + (d.h3 ? d.h3.footingsByType.pad + ' pad · ' + d.h3.footingsByType.combined + ' combined · ' + d.h3.footingsByType.raft + ' raft · ' + d.h3.footingsByType.piles + ' pile caps' : '—') + '</dd></div>' +
           '<div><dt>Transfer-column proposal</dt><dd>' + tp.totalCount + ' points · ' + tp.acceptedCount + ' accepted · ' + tp.rejectedCount + ' rejected · ' + tp.proposedCount + ' awaiting decision · ' + fmtNum(tp.remainingService, 1) + ' kN service still unresolved</dd></div>' +
           '</dl>';
         if (sum.worstFootings && sum.worstFootings.length) {
-          html += '<h3>Worst footings</h3>' + sum.worstFootings.map(function (w) {
-            return '<div class="a2s-warn"><strong>Footing ' + esc(w.id) + '</strong> (' + w.L + ' × ' + w.B + ' × ' + w.h + ' mm, ratio ' + (w.ratio >= 99 ? '—' : fmtNum(w.ratio, 2)) + ') — ' + w.reasons.map(esc).join('; ') + '</div>';
-          }).join('');
+          html += '<div>' + sum.worstFootings.slice(0, 5).map(function (w) {
+            return '<button type="button" class="a2s-worst-row" data-member="footing:0:' + esc(w.id) + '"><strong>Footing ' + esc(w.id) + '</strong> (' + w.L + ' × ' + w.B + ' × ' + w.h + ' mm, ratio ' + (w.ratio >= 99 ? '—' : fmtNum(w.ratio, 2)) + ') — ' + w.reasons.map(esc).join('; ') + '</button>';
+          }).join('') + '</div>';
         }
         if (!fs.blocked && !sum.worstFootings.length) html += '<p>✓ Every footing passes.</p>';
+        if (tp.totalCount) {
+          html += '<p><button type="button" class="a2s-btn a2s-btn-primary" data-proposal-open>Transfer proposal (' + tp.totalCount + ')</button></p>';
+        } else {
+          html += '<p>Transfer columns — proposed fix: none — every transfer load already has a path to the footings.</p>';
+        }
         html += '</div>';
 
         // ---- bearing pressure (required input, no invented default) ----
@@ -5108,25 +5476,6 @@
           }).join('') +
           '</div>';
 
-        // ---- transfer-column proposal ----
-        if (tp.totalCount) {
-          html += '<div class="a2s-card"><h2 style="margin-top:0">Transfer columns — proposed fix (' + tp.totalCount + ' points)</h2>' +
-            '<p>Each point below is a new 225 × 225 ground column under a first-floor column that has no beam below, on its own pad footing sized from that point\u2019s transfer load. This is a <strong>design change</strong> in the parking floor — 19 new columns where cars park — so it needs your confirmation. Nothing here is applied until you accept it.</p>' +
-            '<p class="a2s-muted" style="font-size:13px">The alternative — a cantilever transfer beam — was not found viable: the nearest ground-column line is 0.6–1.8 m from every transfer point, and a cantilever would need its own design. It is not offered as a one-tap fix here.</p>' +
-            proposalPlanSvg(run.layouts[0], tp.points) +
-            '<dl class="a2s-kv">' +
-            '<div><dt>Footing service total now</dt><dd>' + fmtNum(run.loads.totals.footing.serviceTotal.value, 1) + ' kN</dd></div>' +
-            '<div><dt>Footing service total with the proposal accepted</dt><dd>' + fmtNum(tp.totalsWithProposal.serviceTotal.value, 1) + ' kN (+' + fmtNum(tp.added.service, 1) + ' kN accepted so far)</dd></div>' +
-            '<div><dt>Footing ultimate (reduced) with the proposal accepted</dt><dd>' + fmtNum(tp.totalsWithProposal.ultimateReducedTotal.value, 1) + ' kN</dd></div>' +
-            '<div><dt>Transfer service still unresolved</dt><dd>' + fmtNum(tp.remainingService, 1) + ' kN</dd></div>' +
-            '</dl>' +
-            '<p><button type="button" class="a2s-btn a2s-btn-primary" data-proposal-accept-all>Accept all ' + tp.proposedCount + ' awaiting points</button></p>';
-          tp.points.forEach(function (p) { html += proposalPointCard(p, DS, AN, s); });
-          html += '</div>';
-        } else {
-          html += '<div class="a2s-card"><h2 style="margin-top:0">Transfer columns — proposed fix</h2><p>None — every transfer load already has a path to the footings.</p></div>';
-        }
-
         // ---- Phase H3 foundations: type choice + designed H3 footings ----
         var h3 = d.h3 || null;
         if (h3) {
@@ -5145,7 +5494,6 @@
             '<div><label>Raft edge margin (mm)</label><input type="number" data-dset="raftEdgeMm" value="' + s.raftEdgeMm + '"><div class="a2s-std">Standard: 500 mm beyond the outer columns</div></div>' +
             '<div><label>Maximum combined-footing length (mm)</label><input type="number" data-dset="maxCombinedLengthMm" value="' + s.maxCombinedLengthMm + '"><div class="a2s-std">Standard: 8000 mm — longer is outside scope (ProtaStructure)</div></div>' +
             '</div>';
-          // Per-column type choice.
           html += '<h3>Footing type — ground-floor columns</h3><div class="a2s-edit-grid">';
           fs.footings.forEach(function (f) {
             var cur = (s.footingTypes && s.footingTypes[f.id]) || 'pad';
@@ -5159,7 +5507,6 @@
               '<option value="piles"' + (cur === 'piles' ? ' selected' : '') + '>Piles (pile cap)</option></select></div>';
           });
           html += '</div>';
-          // Designed H3 footings.
           function h3Card(title, rec, extra) {
             var badge = rec.pass ? '<span class="a2s-verdict a2s-verdict-pass">✓ PASS</span>' : '<span class="a2s-verdict a2s-verdict-fail">✗ FAIL</span>';
             var out = '<article class="a2s-member' + (rec.pass ? '' : ' a2s-member-fail') + '"><div class="a2s-member-head"><div><strong>' + esc(title) + '</strong></div><div>' + badge + ' <span class="a2s-muted">worst ratio ' + (rec.worstRatio >= 99 ? '—' : fmtNum(rec.worstRatio, 2)) + '</span></div></div><div class="a2s-member-body">';
@@ -5192,19 +5539,29 @@
           html += '</div>';
         }
 
-        // ---- footing cards, worst first ----
+        // ---- pad footings: list, worst first, filterable ----
         if (fs.blocked) {
           html += '<div class="a2s-card"><h2 style="margin-top:0">Footings</h2><div class="a2s-error">Needs bearing pressure — enter the allowable bearing pressure above. The loads still run; the footing design is blocked, not guessed.</div></div>';
         } else {
           var sorted = fs.footings.slice().sort(function (a, b) { return (b.worstRatio || 0) - (a.worstRatio || 0); });
+          var failingF = sorted.filter(function (f) { return !f.pass; });
+          var passingF = sorted.filter(function (f) { return f.pass; });
           html += '<div class="a2s-card"><h2 style="margin-top:0">Pad footings (' + fs.count + ')</h2>';
-          if (!sorted.length) html += '<p>No ground-floor columns.</p>';
-          sorted.forEach(function (f) {
+          html += '<div class="a2s-filter-row" role="group" aria-label="Filter footings">' +
+            '<button type="button" class="a2s-tab a2s-filter" data-filter="failed" aria-pressed="' + (state.filter === 'failed') + '">Failed (' + failingF.length + ')</button>' +
+            '<button type="button" class="a2s-tab a2s-filter" data-filter="all" aria-pressed="' + (state.filter === 'all') + '">All (' + sorted.length + ')</button>' +
+            '<button type="button" class="a2s-tab a2s-filter" data-filter="passing" aria-pressed="' + (state.filter === 'passing') + '">Passing (' + passingF.length + ')</button>' +
+            '</div>';
+          var shownF = state.filter === 'failed' ? failingF : state.filter === 'passing' ? passingF : sorted;
+          if (!shownF.length) {
+            html += '<p>' + (state.filter === 'failed' ? '✓ Nothing failing.' : state.filter === 'passing' ? 'No passing footings.' : 'No ground-floor columns.') + '</p>';
+          }
+          shownF.forEach(function (f) {
             if (h3 && h3Replaced[f.id]) {
               html += '<div class="a2s-warn"><strong>Footing ' + esc(f.id) + ' is replaced by the ' + esc(h3Replaced[f.id]) + ' above</strong> — the pad is not built and its steel is not scheduled. The pad design is still shown in the report totals for reference.</div>';
               return;
             }
-            html += footingCard(f, DS, AN, s);
+            html += footingRow(f);
           });
           html += '</div>';
         }
@@ -5217,6 +5574,17 @@
       rootEl.innerHTML = html;
 
       // ---- bind ----
+      rootEl.querySelectorAll('[data-filter]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          state.filter = b.getAttribute('data-filter');
+          render();
+        });
+      });
+      rootEl.querySelectorAll('[data-member]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          openFootingModal(b.getAttribute('data-member'));
+        });
+      });
       rootEl.querySelectorAll('[data-fix]').forEach(function (b) {
         b.addEventListener('click', onFix);
       });
@@ -5226,13 +5594,13 @@
       rootEl.querySelectorAll('[data-dset]').forEach(function (el) {
         el.addEventListener('change', onDesignSettingChange);
       });
-      rootEl.querySelectorAll('[data-proposal-accept], [data-proposal-reject], [data-proposal-reopen], [data-proposal-accept-all]').forEach(function (b) {
-        b.addEventListener('click', onProposal);
-      });
+      var proposalBtn = rootEl.querySelector('[data-proposal-open]');
+      if (proposalBtn) proposalBtn.addEventListener('click', openProposalModal);
     }
 
     render();
   }
+
 
   /* ---------- stairs (Phase E) ---------- */
   // Side elevation of one flight with its landings, waist, steps,
@@ -5356,7 +5724,15 @@
         '<p><a class="a2s-btn" href="#/app">← Back to My projects</a></p></div>';
       return;
     }
-    var state = { floor: 0 };
+    // Piece 3 (ui-redesign-spec §3.8, Q1): the page is a list, not
+    // a dump — one row per flight, worst first, passing hidden by
+    // default with counts visible. Each flight opens in a modal with
+    // its full traced calculation. The storey-height pre-fill stays
+    // visible as a one-line status, not a settings block; the height
+    // override, max waist and engineer name live in the shared
+    // Design settings modal. The Phase A reconciliation stays on
+    // the page: it is a result, not a setting.
+    var state = { floor: 0, filter: 'failed' };
     var run = null, runError = '';
 
     function findStair(key) {
@@ -5374,16 +5750,23 @@
       return s ? (s.engineerName || '').trim() : '';
     }
 
-    function onFix(ev) {
+    function onFix(ev, opts) {
+      opts = opts || {};
       var btn = ev.currentTarget;
       var name = engineerName();
       if (!name) { toast(ctx, 'Enter your name in Design settings first — every change is recorded with the engineer\u2019s name.'); return; }
       var member = findStair(btn.getAttribute('data-fix'));
       if (!member) { toast(ctx, 'That stair is no longer in the design.'); return; }
       var overrides = getDesignOverrides(project);
-      var applied = DS.applyFixToOverrides(overrides, member, btn.getAttribute('data-fix-id'), name, designSettingsFor(project));
-      if (!applied.applied) { toast(ctx, 'That fix does not apply here.'); return; }
-      saveDesignOverrides(project, applied.overrides);
+      setBusy(btn, true, 'Applying…');
+      var applied;
+      try {
+        applied = DS.applyFixToOverrides(overrides, member, btn.getAttribute('data-fix-id'), name, designSettingsFor(project));
+        if (!applied.applied) { toast(ctx, 'That fix does not apply here.'); return; }
+        saveDesignOverrides(project, applied.overrides);
+      } finally {
+        setBusy(btn, false);
+      }
       if (applied.loadsChange) {
         // Thicken the waist: one waist per project, so the LOADS
         // setting changes — the loads re-run (self-weight changes) and
@@ -5396,9 +5779,12 @@
         toast(ctx, applied.applied + ' — design re-run.');
       }
       render();
+      if (opts.closeModal) { opts.closeModal(); openStairModal(opts.reopenKey); }
     }
 
-    function onApplyEdit(ev) {
+    function onApplyEdit(ev, opts) {
+      opts = opts || {};
+      var container = opts.container || rootEl;
       var btn = ev.currentTarget;
       var name = engineerName();
       if (!name) { toast(ctx, 'Enter your name in Design settings first — every change is recorded with the engineer\u2019s name.'); return; }
@@ -5407,7 +5793,7 @@
       var key = fi + ':' + sid;
       var overrides = getDesignOverrides(project);
       function val(k) {
-        var el = rootEl.querySelector('[data-edit="' + k + '"]');
+        var el = container.querySelector('[data-edit="' + k + '"]');
         return el ? el.value : '';
       }
       var ov = overrides.stairs && overrides.stairs[key] ? Object.assign({}, overrides.stairs[key]) : {};
@@ -5420,25 +5806,110 @@
         if (!isNaN(landV) && landV >= 0) ov.landTotalMm = Math.round(landV); else delete ov.landTotalMm;
       } else delete ov.landTotalMm;
       ov.by = name;
-      overrides.stairs = overrides.stairs || {};
-      overrides.stairs[key] = ov;
-      saveDesignOverrides(project, overrides);
+      setBusy(btn, true, 'Applying…');
+      try {
+        overrides.stairs = overrides.stairs || {};
+        overrides.stairs[key] = ov;
+        saveDesignOverrides(project, overrides);
+      } finally {
+        setBusy(btn, false);
+      }
       toast(ctx, 'Stair ' + sid + ' (floor ' + fi + ') edit saved — design re-run.');
       render();
+      if (opts.closeModal) { opts.closeModal(); openStairModal(opts.reopenKey); }
     }
 
-    function onDesignSettingChange(ev) {
-      var el = ev.target;
-      var key = el.getAttribute('data-dset');
-      if (!key) return;
+    // The stair modal: the row opens the FULL card — stairCard,
+    // unchanged — inside the shared bottom-sheet modal.
+    function openStairModal(key) {
+      var member = findStair(key);
+      if (!member) { toast(ctx, 'That stair is no longer in the design.'); return; }
       var s = designSettingsFor(project);
-      var val;
-      if (el.type === 'checkbox') val = el.checked;
-      else if (el.type === 'number') val = el.value === '' ? null : parseFloat(el.value);
-      else val = el.value;
-      s[key] = val;
-      saveDesignSettings(project, s);
-      render();
+      openA2sModal({
+        title: member.id + ' — Stair flight' + (member.floorName ? ' · ' + member.floorName : ''),
+        wide: true,
+        bodyHTML: stairCard(member, DS, AN, s),
+        actions: [{ label: 'Close', kind: 'primary' }],
+        onOpen: function (sheet, close) {
+          sheet.querySelectorAll('[data-fix]').forEach(function (b) {
+            b.addEventListener('click', function (ev) { onFix(ev, { container: sheet, closeModal: close, reopenKey: key }); });
+          });
+          sheet.querySelectorAll('[data-apply-edit]').forEach(function (b) {
+            b.addEventListener('click', function (ev) { onApplyEdit(ev, { container: sheet, closeModal: close, reopenKey: key }); });
+          });
+        }
+      });
+    }
+
+    // Per-storey heights: the override input is pre-filled from the
+    // height of the floor shown on this page (the floor the flights
+    // below rise from); the stored Stairs-page value stays null
+    // unless the engineer types a different height (an explicit
+    // override for every flight, flagged by the reconciliation
+    // warning).
+    function storeyHeightPrefill() {
+      var projHmm = null, projHSource = '';
+      try {
+        var lsH = loadsSettings(project);
+        if (lsH && AN && AN.storeyHeightInfo) {
+          var hInfo = AN.storeyHeightInfo(lsH, project.storeys[state.floor] || {}, state.floor);
+          projHmm = hInfo.height * 1000;
+          projHSource = hInfo.source === 'per-floor' ? 'per-floor height' : (hInfo.source === 'project' ? 'project height' : (hInfo.source === 'floor' ? 'floor height in the project data' : '3.0 m default'));
+        } else if (lsH && typeof lsH.storeyHeightM === 'number' && isFinite(lsH.storeyHeightM)) { projHmm = lsH.storeyHeightM * 1000; projHSource = 'project height'; }
+      } catch (e) { projHmm = null; }
+      var s = designSettingsFor(project);
+      return { shown: (s.storeyHeightMm != null ? s.storeyHeightMm : projHmm), projHmm: projHmm, projHSource: projHSource };
+    }
+
+    // Design settings (shared modal) + the stairs-only fields:
+    // the storey-height override and the max waist.
+    function openDesignSettings() {
+      var pre = storeyHeightPrefill();
+      var s = designSettingsFor(project);
+      designSettingsModal(project, ctx, {
+        design: run ? run.design : null,
+        isBeams: false,
+        rerender: render,
+        extraHTML:
+          '<div class="a2s-field"><label for="a2s-ds-storeyheight">Storey height — floor to floor (mm)</label><input id="a2s-ds-storeyheight" type="number" data-dset="storeyHeightMm" value="' + (pre.shown == null ? '' : pre.shown) + '" inputmode="numeric"><div class="a2s-std">Pre-filled from the height of the floor shown above (' + esc((project.storeys[state.floor] && project.storeys[state.floor].name) || floorName(state.floor)) + (pre.projHmm != null ? ' — ' + pre.projHmm + ' mm, ' + pre.projHSource : '') + '). Change it here only if the stairs rise a different height — it overrides every flight, and the report flags the difference. Blank uses the Loads-page heights; stairs block only when no height is entered anywhere.</div></div>' +
+          '<div class="a2s-field"><label for="a2s-ds-maxwaist">Maximum stair waist (mm)</label><input id="a2s-ds-maxwaist" type="number" data-dset="maxStairWaistMm" value="' + s.maxStairWaistMm + '"><div class="a2s-std">Standard: 400 mm (site limit for Fix-it thickening — one waist for all stairs)</div></div>',
+        extraRead: function (sheet, next) {
+          function readNum(key) {
+            var el = sheet.querySelector('[data-dset="' + key + '"]');
+            if (!el) return undefined;
+            return el.value === '' ? null : parseFloat(el.value);
+          }
+          var sh = readNum('storeyHeightMm');
+          if (sh !== undefined) next.storeyHeightMm = sh;
+          var mw = readNum('maxStairWaistMm');
+          if (mw !== undefined) next.maxStairWaistMm = mw;
+        }
+      });
+    }
+
+    function stairRow(m) {
+      if (m.undesigned || !m.design) {
+        return '<button type="button" class="a2s-member-row a2s-member-row-fail" data-member="stair:' + m.floorIndex + ':' + esc(m.id) + '">' +
+          '<span class="a2s-member-row-id">' + esc(m.id) + (m.floorName ? ' · ' + esc(m.floorName) : '') + '</span>' +
+          '<span class="a2s-member-row-sub">not designed</span>' +
+          '<span><span class="a2s-verdict a2s-verdict-fail">✗ UNDESIGNED</span></span>' +
+          '<span class="a2s-member-row-why">' + esc(m.reason || 'No design.') + '</span>' +
+          '</button>';
+      }
+      var d = m.design;
+      var why = '';
+      if (!m.pass && d.failReasons && d.failReasons.length) why = d.failReasons[0];
+      else {
+        var worst = null;
+        (d.checks || []).forEach(function (c) { if (!worst || (c.ratio || 0) > (worst.ratio || 0)) worst = c; });
+        if (worst) why = worst.label + ' — ratio ' + (worst.ratio >= 99 ? '—' : fmtNum(worst.ratio, 2));
+      }
+      return '<button type="button" class="a2s-member-row' + (m.pass ? '' : ' a2s-member-row-fail') + '" data-member="stair:' + m.floorIndex + ':' + esc(m.id) + '">' +
+        '<span class="a2s-member-row-id">' + esc(m.id) + ' · ' + esc(m.floorName) + '</span>' +
+        '<span class="a2s-member-row-sub">riser ' + d.riserMm + ' mm · going ' + d.goingMm + ' mm · ' + fmtNum(d.runMm / 1000, 2) + ' × ' + fmtNum(d.widthMm / 1000, 2) + ' m · ' + d.treads + ' treads</span>' +
+        '<span>' + verdictBadge(m) + ' <span class="a2s-muted">worst ratio ' + (d.worstRatio >= 99 ? '—' : fmtNum(d.worstRatio, 2)) + '</span></span>' +
+        (why ? '<span class="a2s-member-row-why">' + esc(why) + '</span>' : '') +
+        '</button>';
     }
 
     function floorTabs() {
@@ -5451,24 +5922,11 @@
     function render() {
       try { run = computeDesignFor(project); runError = ''; } catch (e) { run = null; runError = e.message; }
       var s = designSettingsFor(project);
-      // Per-storey heights: the override input below is pre-filled
-      // from the height of the floor shown on this page (the floor
-      // the flights below rise from); the stored Stairs-page value
-      // stays null unless the engineer types a different height (an
-      // explicit override for every flight, flagged by the
-      // reconciliation warning).
-      var projHmm = null, projHSource = '';
-      try {
-        var lsH = loadsSettings(project);
-        if (lsH && AN && AN.storeyHeightInfo) {
-          var hInfo = AN.storeyHeightInfo(lsH, project.storeys[state.floor] || {}, state.floor);
-          projHmm = hInfo.height * 1000;
-          projHSource = hInfo.source === 'per-floor' ? 'per-floor height' : (hInfo.source === 'project' ? 'project height' : (hInfo.source === 'floor' ? 'floor height in the project data' : '3.0 m default'));
-        } else if (lsH && typeof lsH.storeyHeightM === 'number' && isFinite(lsH.storeyHeightM)) { projHmm = lsH.storeyHeightM * 1000; projHSource = 'project height'; }
-      } catch (e) { projHmm = null; }
-      var stairsHeightShown = (s.storeyHeightMm != null ? s.storeyHeightMm : projHmm);
+      var pre = storeyHeightPrefill();
+      var stairsHeightShown = pre.shown;
       var html = '<div class="a2s-wrap">' + projectTabs(project, 'stairs') +
-        '<h1>' + esc(project.name) + ' — Stairs</h1>' +
+        '<div class="a2s-page-head"><h1>' + esc(project.name) + ' — Stairs</h1>' +
+        '<button type="button" class="a2s-btn" data-design-settings>Design settings</button></div>' +
         analysisStepper(project, 'Stairs') +
         '<p class="a2s-muted" style="font-size:13px">Phase E: every stair flight designed to BS 8110 §3.10 as a simply supported one-way slab strip, 1 m wide — effective span = flight run + landing(s) + support breadth/2 at each beam end; waist trial from span/d = 20 (Table 3.9); loads per m² of horizontal area (waist × √(R²+T²)/T + steps 0.5·R·24 + finishes + imposed ' + (run ? run.loads.settings.stairUse === 'shared-stair' ? '3.0' : '1.5' : '3.0') + ' kN/m², BS 6399-1 Table 1); M = wl²/8, V = wl/2; flexure K/z/As, shear Table 3.8, deflection Table 3.9/3.10. Design stress 0.95·fy = ' + (0.95 * (run && run.loads.settings.fy || 460)) + ' N/mm² (1997 edition).</p>' +
         (runError ? '<div class="a2s-error">Could not run the design: ' + esc(runError) + '</div>' : '');
@@ -5477,8 +5935,6 @@
         var d = run.design, sum = d.summary, sr = d.stairs;
         var conf = (project.analysis && project.analysis.confirmation) || null;
         var confState = conf ? AN.isConfirmationStale(run.loads, conf) : { confirmed: false, stale: false };
-        // Per-floor heights used for the flights, as one line for
-        // the summary and the height card below.
         function storeyHeightText() {
           if (sr.storeyHeightOverrideMm != null) return sr.storeyHeightOverrideMm + ' mm override (Stairs page — every flight)';
           var parts = (sr.storeyHeightMmByFloor || []).map(function (h, i) {
@@ -5489,20 +5945,22 @@
         if (confState.stale) {
           html += '<div class="a2s-warn"><strong>Loads changed since they were confirmed.</strong> The stair waist changed, so the self-weight changed — confirm the loads again on the <a href="#/app/project/' + project.id + '/loads">Loads page</a>.</div>';
         }
-        // ---- summary ----
-        html += '<div class="a2s-card"><h2 style="margin-top:0">Summary</h2>' +
+        // ---- one-line summary + worst 3 (spec §3.8) ----
+        // The storey-height pre-fill stays visible as a one-line
+        // status here, not a settings block.
+        html += '<div class="a2s-card"><p class="a2s-summary-line">' + (sr.blocked ? 'Stairs: Blocked — needs storey height' : 'Stairs: ' + sr.passCount + ' of ' + sr.designedCount + ' flights pass — ' + (sr.designedCount - sr.passCount) + ' fail') + '</p>' +
           '<dl class="a2s-kv">' +
           (sr.blocked
-            ? '<div><dt>Stairs</dt><dd>Blocked — needs storey height (see below)</dd></div>'
-            : '<div><dt>Stairs</dt><dd>' + sr.passCount + ' of ' + sr.designedCount + ' flights pass</dd></div>' +
-              '<div><dt>Waist</dt><dd>' + sr.waistMm + ' mm — one thickness for the whole project · <a href="#/app/project/' + project.id + '/loads">change on the Loads page</a></dd></div>' +
+            ? ''
+            : '<div><dt>Waist</dt><dd>' + sr.waistMm + ' mm — one thickness for the whole project · <a href="#/app/project/' + project.id + '/loads">change on the Loads page</a></dd></div>' +
               '<div><dt>Storey height</dt><dd>' + storeyHeightText() + '</dd></div>' +
               '<div><dt>Undesigned</dt><dd>' + sr.undesignedCount + ' flight(s) with missing geometry — listed below, never guessed</dd></div>') +
-          '</dl>';
+          '</dl>' +
+          '<p class="a2s-muted" style="font-size:13px">Storey height ' + (stairsHeightShown == null ? 'not entered' : stairsHeightShown + ' mm') + ' — pre-filled from the height of the floor shown on this page' + (pre.projHmm != null ? ' (' + pre.projHmm + ' mm, ' + pre.projHSource + ')' : '') + '. The site never invents a storey height — the drawing is 2D plans, so the floor-to-floor height cannot be read from it.</p>';
         if (!sr.blocked && sum.worstStairs && sum.worstStairs.length) {
-          html += '<h3>Worst stairs</h3>' + sum.worstStairs.map(function (w) {
-            return '<div class="a2s-warn"><strong>' + esc(w.id) + '</strong> (floor ' + w.floorIndex + ', ratio ' + (w.ratio >= 99 ? '—' : fmtNum(w.ratio, 2)) + ') — ' + w.reasons.map(esc).join('; ') + '</div>';
-          }).join('');
+          html += '<div>' + sum.worstStairs.slice(0, 3).map(function (w) {
+            return '<button type="button" class="a2s-worst-row" data-member="stair:' + w.floorIndex + ':' + esc(w.id) + '"><strong>' + esc(w.id) + '</strong> (floor ' + w.floorIndex + ', ratio ' + (w.ratio >= 99 ? '—' : fmtNum(w.ratio, 2)) + ') — ' + w.reasons.map(esc).join('; ') + '</button>';
+          }).join('') + '</div>';
         }
         if (!sr.blocked && !sum.worstStairs.length && !sr.undesignedCount) html += '<p>✓ Every stair passes.</p>';
         html += '</div>';
@@ -5522,35 +5980,28 @@
             '</div>';
         }
 
-        // ---- storey height (required input, no invented default) ----
-        html += '<div class="a2s-card"><h2 style="margin-top:0">Storey height — required</h2>' +
-          (sr.blocked
-            ? '<div class="a2s-error"><strong>Stair design is blocked.</strong> ' + esc(sr.blockedReason) + '</div>'
-            : '<p>Storey height <strong>' + storeyHeightText() + '</strong></p>') +
-          '<p class="a2s-muted" style="font-size:13px">The site never invents a storey height — not even a "typical 3.0 m". The drawing is 2D plans, so the floor-to-floor height cannot be read from it. It is pre-filled from the height of the floor shown above (per-floor or project height, Loads page); every riser, going check and load below is derived from it. If the drawn geometry and the entered height cannot be reconciled (riser outside 150–175 mm, or 2R+T outside 550–600 mm), the card says so plainly with the numbers — the drawing is never silently adjusted.</p>' +
-          '<div class="a2s-edit-grid">' +
-          '<div><label>Storey height — floor to floor (mm)</label><input type="number" data-dset="storeyHeightMm" value="' + (stairsHeightShown == null ? '' : stairsHeightShown) + '" inputmode="numeric"><div class="a2s-std">Pre-filled from the height of the floor shown above (' + esc((project.storeys[state.floor] && project.storeys[state.floor].name) || floorName(state.floor)) + (projHmm != null ? ' — ' + projHmm + ' mm, ' + projHSource : '') + '). Change it here only if the stairs rise a different height — it overrides every flight, and the report flags the difference. Blank uses the Loads-page heights; stairs block only when no height is entered anywhere.</div></div>' +
-          '<div><label>Maximum stair waist (mm)</label><input type="number" data-dset="maxStairWaistMm" value="' + s.maxStairWaistMm + '"><div class="a2s-std">Standard: 400 mm (site limit for Fix-it thickening — one waist for all stairs)</div></div>' +
-          '<div><label>Engineer name (recorded on every change)</label><input type="text" data-dset="engineerName" value="' + esc(s.engineerName || '') + '" placeholder="e.g. B. K. Ayomide"><div class="a2s-std">Required before any Fix-it or edit</div></div>' +
-          '</div>' +
-          (d.mustVerify || []).map(function (mv) {
-            return '<div class="a2s-mustverify"><strong>Must verify:</strong> ' + esc(mv.note) + '</div>';
-          }).join('') +
-          '</div>';
-
-        // ---- stair cards per floor, worst first ----
+        // ---- stair flights per floor, worst first, filterable ----
         if (sr.blocked) {
-          html += '<div class="a2s-card"><h2 style="margin-top:0">Stairs</h2><div class="a2s-error">Needs storey height — enter the floor-to-floor height above. The loads still run; the stair design is blocked, not guessed.</div></div>';
+          html += '<div class="a2s-card"><h2 style="margin-top:0">Stairs</h2><div class="a2s-error">Needs storey height — enter the floor-to-floor height in Design settings above. The loads still run; the stair design is blocked, not guessed.</div></div>';
         } else {
           var floorStairs = sr.stairs.filter(function (m) { return m.floorIndex === state.floor; });
           var designed = floorStairs.filter(function (m) { return !m.undesigned; });
           designed.sort(function (a, b) { return (b.design.worstRatio || 0) - (a.design.worstRatio || 0); });
-          var rest = floorStairs.filter(function (m) { return m.undesigned; });
+          var failing = designed.filter(function (m) { return !m.pass; });
+          var passing = designed.filter(function (m) { return m.pass; });
+          var und = floorStairs.filter(function (m) { return m.undesigned; });
           var pf = sum.perFloor[state.floor] || { stairs: 0, stairsPass: 0 };
           html += '<div class="a2s-card"><h2 style="margin-top:0">' + esc(project.storeys[state.floor].name || floorName(state.floor)) + ' — ' + pf.stairsPass + ' of ' + pf.stairs + ' flights pass</h2>' + floorTabs();
-          if (!floorStairs.length) html += '<p>No stair flights on this floor.</p>';
-          designed.forEach(function (m) { html += stairCard(m, DS, AN, s); });
-          rest.forEach(function (m) { html += stairCard(m, DS, AN, s); });
+          html += '<div class="a2s-filter-row" role="group" aria-label="Filter stairs">' +
+            '<button type="button" class="a2s-tab a2s-filter" data-filter="failed" aria-pressed="' + (state.filter === 'failed') + '">Failed (' + (failing.length + und.length) + ')</button>' +
+            '<button type="button" class="a2s-tab a2s-filter" data-filter="all" aria-pressed="' + (state.filter === 'all') + '">All (' + floorStairs.length + ')</button>' +
+            '<button type="button" class="a2s-tab a2s-filter" data-filter="passing" aria-pressed="' + (state.filter === 'passing') + '">Passing (' + passing.length + ')</button>' +
+            '</div>';
+          var shown = state.filter === 'failed' ? failing.concat(und) : state.filter === 'passing' ? passing : designed.concat(und);
+          if (!shown.length) {
+            html += '<p>' + (state.filter === 'failed' ? '✓ Nothing failing on this floor.' : state.filter === 'passing' ? 'No passing flights on this floor.' : 'No stair flights on this floor.') + '</p>';
+          }
+          shown.forEach(function (m) { html += stairRow(m); });
           html += '</div>';
         }
 
@@ -5568,19 +6019,24 @@
           render();
         });
       });
-      rootEl.querySelectorAll('[data-fix]').forEach(function (b) {
-        b.addEventListener('click', onFix);
+      rootEl.querySelectorAll('[data-filter]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          state.filter = b.getAttribute('data-filter');
+          render();
+        });
       });
-      rootEl.querySelectorAll('[data-apply-edit]').forEach(function (b) {
-        b.addEventListener('click', onApplyEdit);
+      rootEl.querySelectorAll('[data-member]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          openStairModal(b.getAttribute('data-member'));
+        });
       });
-      rootEl.querySelectorAll('[data-dset]').forEach(function (el) {
-        el.addEventListener('change', onDesignSettingChange);
-      });
+      var dsBtn = rootEl.querySelector('[data-design-settings]');
+      if (dsBtn) dsBtn.addEventListener('click', openDesignSettings);
     }
 
     render();
   }
+
 
   /* ---------- roof (Phase F) ---------- */
   // Truss elevation: members drawn to scale along the span, joints
@@ -5713,6 +6169,14 @@
         '<p><a class="a2s-btn" href="#/app">← Back to My projects</a></p></div>';
       return;
     }
+    // Piece 3 (ui-redesign-spec §3.8, Q1): the truss diagram stays
+    // on the page — it is the working view — but the members are
+    // rows now, not cards: one row per truss member / purlin / roof
+    // slab, worst first, passing hidden by default with counts
+    // visible. Each row opens in a modal with its full traced
+    // calculation. Roof settings live in a modal (the same Apply /
+    // Cancel + engineer-name gate pattern as Design settings).
+    var state = { filter: 'failed' };
     var run = null, runError = '';
 
     function engineerName() {
@@ -5747,16 +6211,23 @@
       return null;
     }
 
-    function onFix(ev) {
+    function onFix(ev, opts) {
+      opts = opts || {};
       var btn = ev.currentTarget;
       var name = engineerName();
       if (!name) { toast(ctx, 'Enter your name in Design settings first — every change is recorded with the engineer\u2019s name.'); return; }
       var member = findRoofMember(btn.getAttribute('data-fix'));
       if (!member) { toast(ctx, 'That roof member is no longer in the design.'); return; }
       var overrides = getDesignOverrides(project);
-      var applied = DS.applyFixToOverrides(overrides, member, btn.getAttribute('data-fix-id'), name, designSettingsFor(project));
-      if (!applied.applied) { toast(ctx, 'That fix does not apply here.'); return; }
-      saveDesignOverrides(project, applied.overrides);
+      setBusy(btn, true, 'Applying…');
+      var applied;
+      try {
+        applied = DS.applyFixToOverrides(overrides, member, btn.getAttribute('data-fix-id'), name, designSettingsFor(project));
+        if (!applied.applied) { toast(ctx, 'That fix does not apply here.'); return; }
+        saveDesignOverrides(project, applied.overrides);
+      } finally {
+        setBusy(btn, false);
+      }
       var msg = applied.applied + ' — design re-run.';
       if (applied.loadsChange) {
         var ls = loadsSettings(project);
@@ -5779,9 +6250,12 @@
       }
       toast(ctx, msg);
       render();
+      if (opts.closeModal) { opts.closeModal(); openRoofModal(opts.reopenKey); }
     }
 
-    function onApplyEdit(ev) {
+    function onApplyEdit(ev, opts) {
+      opts = opts || {};
+      var container = opts.container || rootEl;
       var btn = ev.currentTarget;
       var name = engineerName();
       if (!name) { toast(ctx, 'Enter your name in Design settings first — every change is recorded with the engineer\u2019s name.'); return; }
@@ -5789,73 +6263,243 @@
       var kind = spec[0], fi = parseInt(spec[1], 10), sid = spec.slice(2).join(':');
       var overrides = getDesignOverrides(project);
       function val(k) {
-        var el = rootEl.querySelector('[data-edit="' + k + '"]');
+        var el = container.querySelector('[data-edit="' + k + '"]');
         return el ? el.value : '';
       }
-      if (kind === 'roof-member') {
-        var b = parseFloat(val(sid + ':bMm')), h = parseFloat(val(sid + ':hMm'));
-        if (isNaN(b) || isNaN(h) || b <= 0 || h <= 0) { toast(ctx, 'Enter a breadth and a depth in mm (e.g. 47 × 150).'); return; }
-        overrides.roof = overrides.roof || {};
-        var ov = overrides.roof[sid] || {};
-        ov.bMm = Math.round(b); ov.hMm = Math.round(h); ov.by = name;
-        overrides.roof[sid] = ov;
-        saveDesignOverrides(project, overrides);
-        toast(ctx, 'Member ' + sid + ' set to ' + Math.round(b) + '×' + Math.round(h) + ' mm in every truss — design re-run.');
-      } else if (kind === 'slab') {
-        var key = fi + ':' + sid;
-        var ov2 = overrides.slabs && overrides.slabs[key] ? Object.assign({}, overrides.slabs[key]) : {};
-        var xb = parseSlabBars(val(sid + ':xBars')), yb = parseSlabBars(val(sid + ':yBars'));
-        var txb = parseSlabBars(val(sid + ':topXBars')), tyb = parseSlabBars(val(sid + ':topYBars'));
-        var table = val(sid + ':table');
-        if (xb) ov2.xBars = xb; else delete ov2.xBars;
-        if (yb) ov2.yBars = yb; else delete ov2.yBars;
-        if (txb) ov2.topXBars = txb; else delete ov2.topXBars;
-        if (tyb) ov2.topYBars = tyb; else delete ov2.topYBars;
-        if (table === '3.13' || table === '3.14') ov2.table = table;
-        ov2.by = name;
-        overrides.slabs = overrides.slabs || {};
-        overrides.slabs[key] = ov2;
-        saveDesignOverrides(project, overrides);
-        toast(ctx, 'Roof slab ' + sid + ' edit saved — design re-run.');
+      setBusy(btn, true, 'Applying…');
+      try {
+        if (kind === 'roof-member') {
+          var b = parseFloat(val(sid + ':bMm')), h = parseFloat(val(sid + ':hMm'));
+          if (isNaN(b) || isNaN(h) || b <= 0 || h <= 0) { toast(ctx, 'Enter a breadth and a depth in mm (e.g. 47 × 150).'); return; }
+          overrides.roof = overrides.roof || {};
+          var ov = overrides.roof[sid] || {};
+          ov.bMm = Math.round(b); ov.hMm = Math.round(h); ov.by = name;
+          overrides.roof[sid] = ov;
+          saveDesignOverrides(project, overrides);
+          toast(ctx, 'Member ' + sid + ' set to ' + Math.round(b) + '×' + Math.round(h) + ' mm in every truss — design re-run.');
+        } else if (kind === 'slab') {
+          var key = fi + ':' + sid;
+          var ov2 = overrides.slabs && overrides.slabs[key] ? Object.assign({}, overrides.slabs[key]) : {};
+          var xb = parseSlabBars(val(sid + ':xBars')), yb = parseSlabBars(val(sid + ':yBars'));
+          var txb = parseSlabBars(val(sid + ':topXBars')), tyb = parseSlabBars(val(sid + ':topYBars'));
+          var table = val(sid + ':table');
+          if (xb) ov2.xBars = xb; else delete ov2.xBars;
+          if (yb) ov2.yBars = yb; else delete ov2.yBars;
+          if (txb) ov2.topXBars = txb; else delete ov2.topXBars;
+          if (tyb) ov2.topYBars = tyb; else delete ov2.topYBars;
+          if (table === '3.13' || table === '3.14') ov2.table = table;
+          ov2.by = name;
+          overrides.slabs = overrides.slabs || {};
+          overrides.slabs[key] = ov2;
+          saveDesignOverrides(project, overrides);
+          toast(ctx, 'Roof slab ' + sid + ' edit saved — design re-run.');
+        }
+      } finally {
+        setBusy(btn, false);
       }
       render();
+      if (opts.closeModal) { opts.closeModal(); openRoofModal(opts.reopenKey); }
     }
 
-    function onDesignSettingChange(ev) {
-      var el = ev.target;
-      var key = el.getAttribute('data-dset');
-      if (!key) return;
+    // The roof member modal: the row opens the FULL card —
+    // roofMemberCard / roofPurlinCard / slabCard, unchanged — inside
+    // the shared bottom-sheet modal.
+    function openRoofModal(key) {
+      var member = findRoofMember(key);
+      if (!member) { toast(ctx, 'That roof member is no longer in the design.'); return; }
       var s = designSettingsFor(project);
-      var val;
-      if (el.type === 'checkbox') val = el.checked;
-      else if (key === 'serviceClass') val = parseInt(el.value, 10);
-      else if (el.type === 'number') val = el.value === '' ? null : parseFloat(el.value);
-      else val = el.value;
-      s[key] = val;
-      saveDesignSettings(project, s);
-      render();
+      var title = '', bodyHTML = '';
+      if (member.kind === 'roof-member') {
+        title = member.id + ' — Truss member';
+        bodyHTML = roofMemberCard(member, DS, AN, s);
+      } else if (member.kind === 'roof-purlin') {
+        title = 'Purlin at joint ' + member.atJoint;
+        bodyHTML = roofPurlinCard(member, DS, AN, s);
+      } else if (member.kind === 'roof-slab') {
+        title = member.id + ' — Roof slab' + (member.roomName ? ' · ' + member.roomName : '');
+        bodyHTML = slabCard(member, DS, AN, s);
+      } else {
+        return;
+      }
+      openA2sModal({
+        title: title,
+        wide: true,
+        bodyHTML: bodyHTML,
+        actions: [{ label: 'Close', kind: 'primary' }],
+        onOpen: function (sheet, close) {
+          sheet.querySelectorAll('[data-fix]').forEach(function (b) {
+            b.addEventListener('click', function (ev) { onFix(ev, { container: sheet, closeModal: close, reopenKey: key }); });
+          });
+          sheet.querySelectorAll('[data-apply-edit]').forEach(function (b) {
+            b.addEventListener('click', function (ev) { onApplyEdit(ev, { container: sheet, closeModal: close, reopenKey: key }); });
+          });
+        }
+      });
     }
 
-    function onLoadsSettingChange(ev) {
-      // The wind speed is a Phase A (loads) setting — one value,
-      // shown here read-only with a link; the roof page never edits
-      // it. This handler only exists for the roof dead build-up,
-      // which the slab option needs and which also lives in loads.
-      var el = ev.target;
-      var key = el.getAttribute('data-set');
-      if (!key) return;
-      var s = loadsSettings(project);
-      var val = el.value === '' ? null : parseFloat(el.value);
-      if (key === 'roof.deadBuildUp') { s.roof = s.roof || {}; s.roof.deadBuildUp = val; }
-      saveLoadsSettings(project, s);
-      render();
+    // Roof settings modal (spec §3.8, R4): opening never re-runs
+    // anything; Apply saves once and re-runs once; Cancel leaves
+    // the design untouched. The wind speed is a Phase A (loads)
+    // setting — shown here read-only with a link, never edited.
+    // The slab build-up is a loads setting too, saved on Apply.
+    function openRoofSettingsModal() {
+      var s = designSettingsFor(project);
+      var d = run ? run.design : null;
+      var ls = run ? run.loads.settings : loadsSettings(project);
+      var wind = ls.wind || {};
+      var roof = d ? d.roof : null;
+      var covOptions = Object.keys(DS.TIMBER_COVERINGS).map(function (k) {
+        var c = DS.TIMBER_COVERINGS[k];
+        return [k, c.label + ' — ' + c.weight + ' kN/m²' + (c.origin === 'UK' ? ' (UK reference)' : '')];
+      });
+      var bodyHTML =
+        '<p class="a2s-muted" style="font-size:13px">Every setting is editable. The standard sits beside it; a deviation is flagged by name and always allowed. Switching timber / slab re-runs the roof; the report is marked stale until re-confirmed (see the Report page).</p>' +
+        '<div class="a2s-edit-grid">' +
+        '<div><label>Roof type</label><select data-dset="roofType"><option value="timber"' + (s.roofType === 'timber' ? ' selected' : '') + '>Timber truss (default)</option><option value="slab"' + (s.roofType === 'slab' ? ' selected' : '') + '>Concrete slab (flat roof)</option></select><div class="a2s-std">Standard: timber truss. Only the chosen option is designed and shown.</div></div>' +
+        '<div><label>Pitch (degrees) — required</label><input type="number" data-dset="pitchDeg" value="' + (s.pitchDeg == null ? '' : s.pitchDeg) + '" inputmode="decimal"><div class="a2s-std">Standard: 15–45° (BS 5268-3). No default — blank blocks the timber roof.' + (s.pitchDeg != null && (s.pitchDeg < 15 || s.pitchDeg > 45) ? ' <strong>Pitch ' + s.pitchDeg + '° is outside 15–45° — flagged, still allowed.</strong>' : '') + '</div></div>' +
+        '<div><label>Truss spacing (mm)</label><input type="number" data-dset="roofSpacingMm" value="' + s.roofSpacingMm + '"><div class="a2s-std">Standard: 600 mm centres (BS 5268-3); 400 mm for heavy coverings. The count is floor(length/spacing)+1; the actual spacing is shown above.</div></div>' +
+        '<div><label>Covering</label><select data-dset="coveringKey">' + covOptions.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (o[0] === s.coveringKey ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select><div class="a2s-std">Standard: long-span aluminium 0.55 mm, 0.019 kN/m² (Nigerian-typical, verified). UK tile/slate weights are UK references — never a Nigerian default.</div></div>' +
+        '<div><label>Covering weight override (kN/m² of slope) — blank = use the option above</label><input type="number" step="any" data-dset="coveringWeightOverride" value="' + (s.coveringWeightOverride == null ? '' : s.coveringWeightOverride) + '" inputmode="decimal"><div class="a2s-std">Standard: none — the engineer enters their own figure with its source.</div></div>' +
+        '<div><label>Override source</label><input type="text" data-dset="coveringWeightSource" value="' + esc(s.coveringWeightSource || '') + '" placeholder="e.g. supplier datasheet"><div class="a2s-std">Recorded with the override figure.</div></div>' +
+        '<div><label>Timber grade</label><select data-dset="timberGrade"><option value="TR26"' + (s.timberGrade === 'TR26' ? ' selected' : '') + '>TR26 — trussed-rafter grade (default)</option><option value="C24"' + (s.timberGrade === 'C24' ? ' selected' : '') + '>C24</option><option value="C16"' + (s.timberGrade === 'C16' ? ' selected' : '') + '>C16</option></select><div class="a2s-std">Standard: TR26 (BS 5268-3). Grade stresses: BS 5268-2 Table 8.</div></div>' +
+        '<div><label>Service class</label><select data-dset="serviceClass"><option value="1"' + (s.serviceClass === 1 ? ' selected' : '') + '>1 — dry, heated interior</option><option value="2"' + (s.serviceClass === 2 ? ' selected' : '') + '>2 — covered, unheated (default)</option><option value="3"' + (s.serviceClass === 3 ? ' selected' : '') + '>3 — exposed to weather (stresses reduced, Table 16)</option></select><div class="a2s-std">Standard: class 2. Class 3 reduces the grade stresses (K2, Table 16).</div></div>' +
+        '<div><label>Eaves overhang (mm)</label><input type="number" data-dset="roofOverhangMm" value="' + s.roofOverhangMm + '"><div class="a2s-std">Standard: 0 mm — the overhang strip loads the eave joint and the rafter cantilever is checked as bending.</div></div>' +
+        '<div><label>Wall plate width (mm)</label><input type="number" data-dset="wallPlateWidthMm" value="' + s.wallPlateWidthMm + '"><div class="a2s-std">Standard: 100 mm bearing width at the wall plate.</div></div>' +
+        '<div><label>Ceiling load on the tie (kN/m² on plan)</label><input type="number" step="any" data-dset="ceilingLoad" value="' + s.ceilingLoad + '" inputmode="decimal"><div class="a2s-std">Standard: 0.25 kN/m² (IEM 7 m standard truss — ceiling + services).</div></div>' +
+        '<div><label>Engineer name (recorded on every change)</label><input type="text" data-dset="engineerName" value="' + esc(s.engineerName || '') + '" placeholder="e.g. B. K. Ayomide"><div class="a2s-std">Required before any Fix-it or edit</div></div>' +
+        '</div>' +
+        '<h3>Wind — shared with the Phase A wind setting</h3>' +
+        (wind.speedMs
+          ? '<p>Wind speed <strong>' + wind.speedMs + ' m/s</strong> (source: ' + esc(wind.source || 'not stated') + ') — one value, shown here and on the <a href="#/app/project/' + project.id + '/loads">Loads page</a>. ' + esc((roof && roof.windNote) || '') + '</p>'
+          : '<div class="a2s-warn"><strong>No wind speed entered.</strong> The very-short-term wind case is BLOCKED — gravity cases still run. Enter the wind speed on the <a href="#/app/project/' + project.id + '/loads">Loads page</a>; the site never invents one.</div>') +
+        (roof && roof.type === 'slab'
+          ? '<h3>Concrete slab — build-up (loads setting)</h3>' +
+            '<div class="a2s-edit-grid"><div><label>Roof dead build-up (kN/m²) — required, no default</label><input type="number" step="any" data-set="roof.deadBuildUp" value="' + (ls.roof && ls.roof.deadBuildUp != null ? ls.roof.deadBuildUp : '') + '" inputmode="decimal"><div class="a2s-std">Standard: none — enter the build-up. The 4.6 kN/m² flagship figure is a test input, never a default.</div></div></div>'
+          : '') +
+        (d && d.mustVerify ? d.mustVerify.filter(function (mv) { return mv.key === 'bs5268Withdrawn' || mv.key === 'trussJoints'; }).map(function (mv) {
+          return '<div class="a2s-mustverify"><strong>Must verify:</strong> ' + esc(mv.note) + '</div>';
+        }).join('') : '');
+      openA2sModal({
+        title: 'Roof settings',
+        wide: true,
+        bodyHTML: bodyHTML,
+        actions: [
+          { label: 'Cancel' },
+          { label: 'Apply', kind: 'primary', close: false }
+        ],
+        onOpen: function (sheet, close) {
+          var applyBtn = sheet.querySelector('[data-modal-act="1"]');
+          if (applyBtn) applyBtn.addEventListener('click', function () {
+            if (applyBtn._a2sBusy) return;
+            function readVal(key) {
+              var el = sheet.querySelector('[data-dset="' + key + '"]');
+              if (!el) return undefined;
+              if (el.type === 'checkbox') return el.checked;
+              if (key === 'serviceClass') return parseInt(el.value, 10);
+              if (el.type === 'number') return el.value === '' ? null : parseFloat(el.value);
+              return el.value;
+            }
+            var next = clone(s);
+            ['roofType', 'pitchDeg', 'roofSpacingMm', 'coveringKey', 'coveringWeightOverride', 'coveringWeightSource', 'timberGrade', 'serviceClass', 'roofOverhangMm', 'wallPlateWidthMm', 'ceilingLoad', 'engineerName'].forEach(function (k) {
+              var v = readVal(k);
+              if (v !== undefined) next[k] = v;
+            });
+            if (!(next.engineerName || '').trim()) {
+              toast(ctx, 'Enter your name in Design settings first — every change is recorded with the engineer\u2019s name.');
+              return;
+            }
+            setBusy(applyBtn, true, 'Applying…');
+            try {
+              saveDesignSettings(project, next);
+              var buildEl = sheet.querySelector('[data-set="roof.deadBuildUp"]');
+              if (buildEl) {
+                var ls2 = loadsSettings(project);
+                ls2.roof = ls2.roof || {};
+                ls2.roof.deadBuildUp = buildEl.value === '' ? null : parseFloat(buildEl.value);
+                saveLoadsSettings(project, ls2);
+              }
+            } finally {
+              setBusy(applyBtn, false);
+            }
+            render();
+            close();
+          });
+        }
+      });
+    }
+
+    function worstCheckText(member) {
+      var d = member.design;
+      if (!d) return '';
+      if (!member.pass && d.failReasons && d.failReasons.length) return d.failReasons[0];
+      var worst = null;
+      (d.checks || []).forEach(function (c) { if (!worst || (c.ratio || 0) > (worst.ratio || 0)) worst = c; });
+      if (worst) return worst.label + ' — ratio ' + (worst.ratio >= 99 ? '—' : fmtNum(worst.ratio, 2));
+      return '';
+    }
+
+    function roofMemberRow(m) {
+      var roleWord = m.role === 'top' ? 'Top chord' : (m.role === 'bottom' ? 'Bottom chord (ceiling tie)' : 'Web member');
+      var why = worstCheckText(m);
+      return '<button type="button" class="a2s-member-row' + (m.pass ? '' : ' a2s-member-row-fail') + '" data-member="roof-member:' + m.floorIndex + ':' + esc(m.id) + '">' +
+        '<span class="a2s-member-row-id">' + esc(m.id) + (m.override ? ' · edited by ' + esc(m.override.by || 'engineer') : '') + '</span>' +
+        '<span class="a2s-member-row-sub">' + roleWord + ' · ' + m.bMm + '×' + m.hMm + ' mm ' + esc(m.gradeKey) + ' · ' + fmtNum(m.lengthM, 2) + ' m long</span>' +
+        '<span>' + verdictBadge(m) + ' <span class="a2s-muted">worst ratio ' + (m.design.worstRatio >= 99 ? '—' : fmtNum(m.design.worstRatio, 2)) + '</span></span>' +
+        (why ? '<span class="a2s-member-row-why">' + esc(why) + '</span>' : '') +
+        '</button>';
+    }
+
+    function roofPurlinRow(p) {
+      var why = worstCheckText(p);
+      return '<button type="button" class="a2s-member-row' + (p.pass ? '' : ' a2s-member-row-fail') + '" data-member="roof-purlin:' + p.floorIndex + ':' + esc(p.id) + '">' +
+        '<span class="a2s-member-row-id">Purlin at joint ' + esc(p.atJoint) + (p.override ? ' · edited by ' + esc(p.override.by || 'engineer') : '') + '</span>' +
+        '<span class="a2s-member-row-sub">' + p.bMm + '×' + p.hMm + ' mm · spans ' + fmtNum(p.spanM, 2) + ' m between trusses · tributary slope ' + fmtNum(p.tribSlopeM, 2) + ' m</span>' +
+        '<span>' + verdictBadge(p) + ' <span class="a2s-muted">worst ratio ' + (p.worstRatio >= 99 ? '—' : fmtNum(p.worstRatio, 2)) + '</span></span>' +
+        (why ? '<span class="a2s-member-row-why">' + esc(why) + '</span>' : '') +
+        '</button>';
+    }
+
+    function roofSlabRow(m) {
+      if (m.groundBearing) {
+        return '<button type="button" class="a2s-member-row" data-member="roof-slab:' + m.floorIndex + ':' + esc(m.id) + '">' +
+          '<span class="a2s-member-row-id">' + esc(m.id) + (m.roomName ? ' · ' + esc(m.roomName) : '') + '</span>' +
+          '<span class="a2s-member-row-sub">ground-bearing panel</span>' +
+          '<span><span class="a2s-verdict a2s-verdict-nogeo">GROUND-BEARING</span></span>' +
+          '<span class="a2s-member-row-why">' + esc(m.reason || '') + '</span>' +
+          '</button>';
+      }
+      if (m.undesigned || !m.design) {
+        return '<button type="button" class="a2s-member-row a2s-member-row-fail" data-member="roof-slab:' + m.floorIndex + ':' + esc(m.id) + '">' +
+          '<span class="a2s-member-row-id">' + esc(m.id) + (m.roomName ? ' · ' + esc(m.roomName) : '') + '</span>' +
+          '<span class="a2s-member-row-sub">not designed</span>' +
+          '<span><span class="a2s-verdict a2s-verdict-fail">✗ UNDESIGNED</span></span>' +
+          '<span class="a2s-member-row-why">' + esc(m.reason || 'No design.') + '</span>' +
+          '</button>';
+      }
+      var d = m.design;
+      var why = worstCheckText(m);
+      return '<button type="button" class="a2s-member-row' + (m.pass ? '' : ' a2s-member-row-fail') + '" data-member="roof-slab:' + m.floorIndex + ':' + esc(m.id) + '">' +
+        '<span class="a2s-member-row-id">' + esc(m.id) + (m.roomName ? ' · ' + esc(m.roomName) : '') + '</span>' +
+        '<span class="a2s-member-row-sub">' + esc(d.type) + ' · ' + fmtNum(d.lx, 2) + ' × ' + fmtNum(d.ly, 2) + ' m · ' + d.h + ' mm</span>' +
+        '<span>' + verdictBadge(m) + ' <span class="a2s-muted">worst ratio ' + (d.worstRatio >= 99 ? '—' : fmtNum(d.worstRatio, 2)) + '</span></span>' +
+        (why ? '<span class="a2s-member-row-why">' + esc(why) + '</span>' : '') +
+        '</button>';
+    }
+
+    function filterRowHTML(counts) {
+      return '<div class="a2s-filter-row" role="group" aria-label="Filter roof members">' +
+        '<button type="button" class="a2s-tab a2s-filter" data-filter="failed" aria-pressed="' + (state.filter === 'failed') + '">Failed (' + counts.failed + ')</button>' +
+        '<button type="button" class="a2s-tab a2s-filter" data-filter="all" aria-pressed="' + (state.filter === 'all') + '">All (' + counts.all + ')</button>' +
+        '<button type="button" class="a2s-tab a2s-filter" data-filter="passing" aria-pressed="' + (state.filter === 'passing') + '">Passing (' + counts.passing + ')</button>' +
+        '</div>';
     }
 
     function render() {
       try { run = computeDesignFor(project); runError = ''; } catch (e) { run = null; runError = e.message; }
       var s = designSettingsFor(project);
       var html = '<div class="a2s-wrap">' + projectTabs(project, 'roof') +
-        '<h1>' + esc(project.name) + ' — Roof</h1>' +
+        '<div class="a2s-page-head"><h1>' + esc(project.name) + ' — Roof</h1>' +
+        '<button type="button" class="a2s-btn" data-roof-settings>Roof settings</button></div>' +
         analysisStepper(project, 'Roof') +
         '<div class="a2s-warn"><strong>BS 5268-2:2002 and BS 5268-3:2006 were WITHDRAWN in 2009/2010 and replaced by BS EN 1995-1-1 (Eurocode 5).</strong> This roof is designed to BS 5268-2 because Nigerian practice still uses it — it is NOT the current code. Truss joints (punched metal plates, nail plates, gussets) are NOT designed here: they are fabricator-designed per BS 5268-3. The site sizes members only; the truss designer details the joints, the bracing diagram and the fixings.</div>' +
         '<p class="a2s-muted" style="font-size:13px">Phase F: the truss span is derived from the top-floor drawn walls (wall-plate to wall-plate); the pitch is the engineer\u2019s required input (standard range 15–45°); member forces come from a real pin-jointed truss analysis (joint equilibrium — never coefficients); members are checked to BS 5268-2 (tension, compression with buckling K12, bending between panel points, combined axial + bending, bearing at the wall plate, truss deflection 0.003 × span). Purlins sit at the panel points and span between trusses. The concrete-slab option is the Phase C slab design on the roof plan.</p>' +
@@ -5894,9 +6538,9 @@
         html += '</dl>';
         if (roof.flagged && roof.flagReason) html += '<div class="a2s-warn"><strong>Stepped outline — confirm the eaves.</strong> ' + esc(roof.flagReason) + '</div>';
         if (!roof.blocked && roof.type === 'timber' && sum.worstRoof && sum.worstRoof.length) {
-          html += '<h3>Worst truss members</h3>' + sum.worstRoof.map(function (w) {
-            return '<div class="a2s-warn"><strong>' + esc(w.id) + '</strong> (ratio ' + (w.ratio >= 99 ? '—' : fmtNum(w.ratio, 2)) + ') — ' + w.reasons.map(esc).join('; ') + '</div>';
-          }).join('');
+          html += '<h3>Worst truss members</h3><div>' + sum.worstRoof.slice(0, 3).map(function (w) {
+            return '<button type="button" class="a2s-worst-row" data-member="roof-member:' + w.floorIndex + ':' + esc(w.id) + '"><strong>' + esc(w.id) + '</strong> (ratio ' + (w.ratio >= 99 ? '—' : fmtNum(w.ratio, 2)) + ') — ' + w.reasons.map(esc).join('; ') + '</button>';
+          }).join('') + '</div>';
         }
         if (!roof.blocked && roof.type === 'timber' && !sum.worstRoof.length) html += '<p>✓ Every truss member and purlin passes.</p>';
         if (!roof.blocked && roof.type === 'timber') {
@@ -5907,63 +6551,40 @@
         }
         html += '</div>';
 
-        // ---- settings ----
-        var covOptions = Object.keys(DS.TIMBER_COVERINGS).map(function (k) {
-          var c = DS.TIMBER_COVERINGS[k];
-          return [k, c.label + ' — ' + c.weight + ' kN/m²' + (c.origin === 'UK' ? ' (UK reference)' : '')];
-        });
-        html += '<div class="a2s-card"><h2 style="margin-top:0">Roof settings</h2>' +
-          '<p class="a2s-muted" style="font-size:13px">Every setting is editable. The standard sits beside it; a deviation is flagged by name and always allowed. Switching timber / slab re-runs the roof; the report is marked stale until re-confirmed (see the Report page).</p>' +
-          '<div class="a2s-edit-grid">' +
-          '<div><label>Roof type</label><select data-dset="roofType"><option value="timber"' + (s.roofType === 'timber' ? ' selected' : '') + '>Timber truss (default)</option><option value="slab"' + (s.roofType === 'slab' ? ' selected' : '') + '>Concrete slab (flat roof)</option></select><div class="a2s-std">Standard: timber truss. Only the chosen option is designed and shown.</div></div>' +
-          '<div><label>Pitch (degrees) — required</label><input type="number" data-dset="pitchDeg" value="' + (s.pitchDeg == null ? '' : s.pitchDeg) + '" inputmode="decimal"><div class="a2s-std">Standard: 15–45° (BS 5268-3). No default — blank blocks the timber roof.' + (s.pitchDeg != null && (s.pitchDeg < 15 || s.pitchDeg > 45) ? ' <strong>Pitch ' + s.pitchDeg + '° is outside 15–45° — flagged, still allowed.</strong>' : '') + '</div></div>' +
-          '<div><label>Truss spacing (mm)</label><input type="number" data-dset="roofSpacingMm" value="' + s.roofSpacingMm + '"><div class="a2s-std">Standard: 600 mm centres (BS 5268-3); 400 mm for heavy coverings. The count is floor(length/spacing)+1; the actual spacing is shown above.</div></div>' +
-          '<div><label>Covering</label><select data-dset="coveringKey">' + covOptions.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (o[0] === s.coveringKey ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select><div class="a2s-std">Standard: long-span aluminium 0.55 mm, 0.019 kN/m² (Nigerian-typical, verified). UK tile/slate weights are UK references — never a Nigerian default.</div></div>' +
-          '<div><label>Covering weight override (kN/m² of slope) — blank = use the option above</label><input type="number" step="any" data-dset="coveringWeightOverride" value="' + (s.coveringWeightOverride == null ? '' : s.coveringWeightOverride) + '" inputmode="decimal"><div class="a2s-std">Standard: none — the engineer enters their own figure with its source.</div></div>' +
-          '<div><label>Override source</label><input type="text" data-dset="coveringWeightSource" value="' + esc(s.coveringWeightSource || '') + '" placeholder="e.g. supplier datasheet"><div class="a2s-std">Recorded with the override figure.</div></div>' +
-          '<div><label>Timber grade</label><select data-dset="timberGrade"><option value="TR26"' + (s.timberGrade === 'TR26' ? ' selected' : '') + '>TR26 — trussed-rafter grade (default)</option><option value="C24"' + (s.timberGrade === 'C24' ? ' selected' : '') + '>C24</option><option value="C16"' + (s.timberGrade === 'C16' ? ' selected' : '') + '>C16</option></select><div class="a2s-std">Standard: TR26 (BS 5268-3). Grade stresses: BS 5268-2 Table 8.</div></div>' +
-          '<div><label>Service class</label><select data-dset="serviceClass"><option value="1"' + (s.serviceClass === 1 ? ' selected' : '') + '>1 — dry, heated interior</option><option value="2"' + (s.serviceClass === 2 ? ' selected' : '') + '>2 — covered, unheated (default)</option><option value="3"' + (s.serviceClass === 3 ? ' selected' : '') + '>3 — exposed to weather (stresses reduced, Table 16)</option></select><div class="a2s-std">Standard: class 2. Class 3 reduces the grade stresses (K2, Table 16).</div></div>' +
-          '<div><label>Eaves overhang (mm)</label><input type="number" data-dset="roofOverhangMm" value="' + s.roofOverhangMm + '"><div class="a2s-std">Standard: 0 mm — the overhang strip loads the eave joint and the rafter cantilever is checked as bending.</div></div>' +
-          '<div><label>Wall plate width (mm)</label><input type="number" data-dset="wallPlateWidthMm" value="' + s.wallPlateWidthMm + '"><div class="a2s-std">Standard: 100 mm bearing width at the wall plate.</div></div>' +
-          '<div><label>Ceiling load on the tie (kN/m² on plan)</label><input type="number" step="any" data-dset="ceilingLoad" value="' + s.ceilingLoad + '" inputmode="decimal"><div class="a2s-std">Standard: 0.25 kN/m² (IEM 7 m standard truss — ceiling + services).</div></div>' +
-          '<div><label>Engineer name (recorded on every change)</label><input type="text" data-dset="engineerName" value="' + esc(s.engineerName || '') + '" placeholder="e.g. B. K. Ayomide"><div class="a2s-std">Required before any Fix-it or edit</div></div>' +
-          '</div>' +
-          '<h3>Wind — shared with the Phase A wind setting</h3>' +
-          (wind.speedMs
-            ? '<p>Wind speed <strong>' + wind.speedMs + ' m/s</strong> (source: ' + esc(wind.source || 'not stated') + ') — one value, shown here and on the <a href="#/app/project/' + project.id + '/loads">Loads page</a>. ' + esc(roof.windNote || '') + '</p>'
-            : '<div class="a2s-warn"><strong>No wind speed entered.</strong> The very-short-term wind case is BLOCKED — gravity cases still run. Enter the wind speed on the <a href="#/app/project/' + project.id + '/loads">Loads page</a>; the site never invents one.</div>') +
-          (roof.type === 'slab'
-            ? '<h3>Concrete slab — build-up (loads setting)</h3>' +
-              '<div class="a2s-edit-grid"><div><label>Roof dead build-up (kN/m²) — required, no default</label><input type="number" step="any" data-set="roof.deadBuildUp" value="' + (ls.roof && ls.roof.deadBuildUp != null ? ls.roof.deadBuildUp : '') + '" inputmode="decimal"><div class="a2s-std">Standard: none — enter the build-up. The 4.6 kN/m² flagship figure is a test input, never a default.</div></div></div>'
-            : '') +
-          (d.mustVerify || []).filter(function (mv) { return mv.key === 'bs5268Withdrawn' || mv.key === 'trussJoints'; }).map(function (mv) {
-            return '<div class="a2s-mustverify"><strong>Must verify:</strong> ' + esc(mv.note) + '</div>';
-          }).join('') +
-          '</div>';
-
         // ---- roof content ----
         if (roof.blocked) {
-          html += '<div class="a2s-card"><h2 style="margin-top:0">Roof</h2><div class="a2s-error"><strong>Roof design is blocked.</strong> ' + esc(roof.blockedReason) + '</div><p>Enter the missing input above — the loads still run; the roof is blocked, not guessed.</p></div>';
+          html += '<div class="a2s-card"><h2 style="margin-top:0">Roof</h2><div class="a2s-error"><strong>Roof design is blocked.</strong> ' + esc(roof.blockedReason) + '</div><p>Enter the missing input in Roof settings above — the loads still run; the roof is blocked, not guessed.</p></div>';
         } else if (roof.type === 'slab') {
           html += '<div class="a2s-card"><h2 style="margin-top:0">Roof slabs — concrete slab option</h2>' +
             '<p class="a2s-muted" style="font-size:13px">Phase C slab design on the roof plan (Tables 3.13/3.14) with the roof loads: n = 1.4 × (' + run.loads.settings.slabThicknessMm + ' mm × 24 + build-up ' + roof.buildUp + ') + 1.6 × ' + roof.imposed + ' = ' + roof.nSlab + ' kN/m². Imposed ' + roof.imposed + ' kN/m² (' + (ls.roof && ls.roof.access ? 'with access' : 'no access') + ', BS 6399-1 Table 1).</p>';
           var designedSlabs = (roof.slabs || []).filter(function (m) { return !m.groundBearing && !m.undesigned; });
           designedSlabs.sort(function (a, b) { return (b.design.worstRatio || 0) - (a.design.worstRatio || 0); });
           var restSlabs = (roof.slabs || []).filter(function (m) { return m.groundBearing || m.undesigned; });
+          var slabCounts = { failed: designedSlabs.filter(function (m) { return !m.pass; }).length + restSlabs.filter(function (m) { return m.undesigned; }).length, all: (roof.slabs || []).length, passing: designedSlabs.filter(function (m) { return m.pass; }).length };
+          html += filterRowHTML(slabCounts);
           if (!roof.slabs.length) html += '<p>No roof panels on the top floor.</p>';
-          designedSlabs.forEach(function (m) { html += slabCard(m, DS, AN, s); });
-          restSlabs.forEach(function (m) { html += slabCard(m, DS, AN, s); });
+          var shownSlabs = state.filter === 'failed' ? designedSlabs.filter(function (m) { return !m.pass; }).concat(restSlabs.filter(function (m) { return m.undesigned; })) : state.filter === 'passing' ? designedSlabs.filter(function (m) { return m.pass; }) : designedSlabs.concat(restSlabs);
+          if (roof.slabs.length && !shownSlabs.length) html += '<p>' + (state.filter === 'failed' ? '✓ Nothing failing.' : 'No passing roof slabs.') + '</p>';
+          shownSlabs.forEach(function (m) { html += roofSlabRow(m); });
           html += '</div>';
         } else {
           html += '<div class="a2s-card"><h2 style="margin-top:0">Truss T1 — ' + esc(roof.trussType) + ' truss (one member set, ' + roof.trussCount + ' trusses)</h2>' +
             roofTrussSvg(roof);
           var members = roof.members.slice().sort(function (a, b) { return (b.worstRatio || 0) - (a.worstRatio || 0); });
-          members.forEach(function (m) { html += roofMemberCard(m, DS, AN, s); });
+          var memberCounts = { failed: members.filter(function (m) { return !m.pass; }).length, all: members.length, passing: members.filter(function (m) { return m.pass; }).length };
+          html += filterRowHTML(memberCounts);
+          var shownMembers = state.filter === 'failed' ? members.filter(function (m) { return !m.pass; }) : state.filter === 'passing' ? members.filter(function (m) { return m.pass; }) : members;
+          if (!shownMembers.length) html += '<p>' + (state.filter === 'failed' ? '✓ Nothing failing.' : 'No passing truss members.') + '</p>';
+          shownMembers.forEach(function (m) { html += roofMemberRow(m); });
           html += '</div>';
           if (roof.purlins.length) {
             html += '<div class="a2s-card"><h2 style="margin-top:0">Purlins — at the panel points, spanning between trusses</h2>' +
               '<p class="a2s-muted" style="font-size:13px">Purlins sit at the panel points (not at the eaves — the eaves sit on the wall plate) and span the truss spacing as simply supported beams. K8 = 1.0 for purlins: they are at panel spacing (over 610 mm), so the load-sharing factor does not apply.</p>';
-            roof.purlins.forEach(function (p) { html += roofPurlinCard(p, DS, AN, s); });
+            var purlinCounts = { failed: roof.purlins.filter(function (p) { return !p.pass; }).length, all: roof.purlins.length, passing: roof.purlins.filter(function (p) { return p.pass; }).length };
+            html += filterRowHTML(purlinCounts);
+            var shownPurlins = state.filter === 'failed' ? roof.purlins.filter(function (p) { return !p.pass; }) : state.filter === 'passing' ? roof.purlins.filter(function (p) { return p.pass; }) : roof.purlins;
+            if (!shownPurlins.length) html += '<p>' + (state.filter === 'failed' ? '✓ Nothing failing.' : 'No passing purlins.') + '</p>';
+            shownPurlins.forEach(function (p) { html += roofPurlinRow(p); });
             html += '</div>';
           }
           // Reactions per case.
@@ -5987,16 +6608,24 @@
       rootEl.querySelectorAll('[data-apply-edit]').forEach(function (b) {
         b.addEventListener('click', onApplyEdit);
       });
-      rootEl.querySelectorAll('[data-dset]').forEach(function (el) {
-        el.addEventListener('change', onDesignSettingChange);
+      rootEl.querySelectorAll('[data-filter]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          state.filter = b.getAttribute('data-filter');
+          render();
+        });
       });
-      rootEl.querySelectorAll('[data-set]').forEach(function (el) {
-        el.addEventListener('change', onLoadsSettingChange);
+      rootEl.querySelectorAll('[data-member]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          openRoofModal(b.getAttribute('data-member'));
+        });
       });
+      var rsBtn = rootEl.querySelector('[data-roof-settings]');
+      if (rsBtn) rsBtn.addEventListener('click', openRoofSettingsModal);
     }
 
     render();
   }
+
 
   /* ---------- Lateral (Phase H3) ---------- */
   // Shear walls + wind/lateral analysis + the seismic note.
@@ -6016,6 +6645,13 @@
         '<p><a class="a2s-btn" href="#/app">← Back to My projects</a></p></div>';
       return;
     }
+    // Piece 3 (ui-redesign-spec §3.8): the 101 shear-wall
+    // checkboxes leave the page. Designation happens in a
+    // "Designate shear walls" modal with a search box — ticking a
+    // wall there saves it at once and the modal list refreshes in
+    // place; the page re-renders when the modal closes. Wind inputs
+    // stay as a compact card (they are required inputs). Results
+    // stay as a summary card; each shear wall opens in a modal.
     var run = null, runError = '';
 
     function getShearWalls() {
@@ -6047,7 +6683,8 @@
       render();
     }
 
-    function onWallToggle(ev) {
+    function onWallToggle(ev, opts) {
+      opts = opts || {};
       var el = ev.currentTarget;
       var parts = el.getAttribute('data-wall').split(':');
       var fi = parseInt(parts[0], 10), wi = parseInt(parts[1], 10);
@@ -6063,10 +6700,12 @@
         saveShearWalls(walls.filter(function (w) { return !(w.floorIndex === fi && w.wallIndex === wi); }));
         toast(ctx, wallId(fi, wi) + ' is no longer a shear wall.');
       }
-      render();
+      if (opts.after) opts.after();
+      if (!opts.silent) render();
     }
 
-    function onWallInput(ev) {
+    function onWallInput(ev, opts) {
+      opts = opts || {};
       var el = ev.target;
       var parts = el.getAttribute('data-wall-field').split(':');
       var fi = parseInt(parts[0], 10), wi = parseInt(parts[1], 10), field = parts[2];
@@ -6078,7 +6717,117 @@
       if (field === 'thicknessMm') w.thicknessMm = (v != null && !isNaN(v)) ? Math.max(100, Math.round(v)) : 225;
       if (field === 'axialKN') w.axialKN = (v != null && !isNaN(v)) ? v : 0;
       saveShearWalls(walls);
-      render();
+      if (!opts.silent) render();
+    }
+
+    // The designation modal: every wall on the plan, searchable,
+    // with a checkbox each; a ticked wall shows its thickness and
+    // axial-load inputs in place. Toggles save at once; the list
+    // refreshes in place and the page re-renders on close.
+    function openDesignateModal() {
+      var walls = [];
+      (project.storeys || []).forEach(function (floor, fi) {
+        (floor.walls || []).forEach(function (w, wi) {
+          var lenM = Math.hypot(w.x2 - w.x1, w.y2 - w.y1);
+          var along = Math.abs(w.y2 - w.y1) < 0.01 ? 'along x' : 'along y';
+          walls.push({ fi: fi, wi: wi, id: wallId(fi, wi), floorName: floor.name || floorName(fi), lenM: lenM, along: along, x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2 });
+        });
+      });
+      function rowHTML(w) {
+        var des = findWall(w.fi, w.wi);
+        var searchText = (w.id + ' ' + w.floorName + ' ' + fmtNum(w.lenM, 2) + ' ' + w.along).toLowerCase();
+        return '<div data-search="' + esc(searchText) + '">' +
+          '<label class="a2s-check-row"><input type="checkbox" data-wall="' + w.fi + ':' + w.wi + '"' + (des ? ' checked' : '') + '><span>Wall ' + esc(w.id) + ' · ' + fmtNum(w.lenM, 2) + ' m long, ' + w.along + ', ' + esc(w.floorName) + ', from (' + fmtNum(w.x1, 2) + ', ' + fmtNum(w.y1, 2) + ') to (' + fmtNum(w.x2, 2) + ', ' + fmtNum(w.y2, 2) + ')</span></label>' +
+          (des ? '<div class="a2s-edit-grid"><div><label>Thickness (mm)</label><input type="number" data-wall-field="' + w.fi + ':' + w.wi + ':thicknessMm" value="' + (des.thicknessMm || 225) + '"><div class="a2s-std">Standard: 225 mm</div></div>' +
+            '<div><label>Axial load on the wall (kN, optional)</label><input type="number" step="any" data-wall-field="' + w.fi + ':' + w.wi + ':axialKN" value="' + (des.axialKN || 0) + '"><div class="a2s-std">Service axial load, if known — walls are not in the Phase A takedown, so this is entered, not computed. Leave 0 if unknown.</div></div></div>' : '') +
+          '</div>';
+      }
+      var bodyHTML = '<p class="a2s-muted" style="font-size:13px">Tick the walls that act as shear walls. Only ticked walls are designed and take lateral load — ordinary walls are never treated as shear walls. A wall must be longer than 4 × its thickness (BS 8110 cl. 1.2.4). Walls run the full building height: designate them on the ground floor; the same wall is used at every floor.</p>' +
+        '<div class="a2s-field"><label for="a2s-wall-search">Search walls</label><input id="a2s-wall-search" type="text" placeholder="e.g. WALL-0-3, Ground floor, along x" data-wall-search></div>' +
+        '<div data-wall-list>' + walls.map(rowHTML).join('') + '</div>';
+      openA2sModal({
+        title: 'Designate shear walls (' + walls.length + ' walls)',
+        wide: true,
+        bodyHTML: bodyHTML,
+        actions: [{ label: 'Done', kind: 'primary' }],
+        onOpen: function (sheet, close) {
+          var search = sheet.querySelector('[data-wall-search]');
+          function applySearch() {
+            var q = search ? search.value.trim().toLowerCase() : '';
+            sheet.querySelectorAll('[data-search]').forEach(function (row) {
+              row.style.display = (!q || (row.getAttribute('data-search') || '').indexOf(q) !== -1) ? '' : 'none';
+            });
+          }
+          function bindList() {
+            sheet.querySelectorAll('[data-wall]').forEach(function (el) {
+              el.addEventListener('change', function (ev) {
+                onWallToggle(ev, {
+                  silent: true,
+                  after: function () {
+                    var list = sheet.querySelector('[data-wall-list]');
+                    list.innerHTML = walls.map(rowHTML).join('');
+                    bindList();
+                    applySearch();
+                  }
+                });
+              });
+            });
+            sheet.querySelectorAll('[data-wall-field]').forEach(function (el) {
+              el.addEventListener('change', function (ev) { onWallInput(ev, { silent: true }); });
+            });
+          }
+          if (search) search.addEventListener('input', applySearch);
+          bindList();
+        },
+        onClose: function () { render(); }
+      });
+    }
+
+    // The shear-wall modal: the row opens the FULL card — the same
+    // checks table, steps and must-verify notes as the old page.
+    function shearWallCardHTML(w) {
+      var badge = w.pass ? '<span class="a2s-verdict a2s-verdict-pass">✓ PASS</span>' : '<span class="a2s-verdict a2s-verdict-fail">✗ FAIL</span>';
+      var html = '<article class="a2s-member' + (w.pass ? '' : ' a2s-member-fail') + '"><div class="a2s-member-head"><div><strong>Shear wall ' + esc(w.id) + '</strong> · ' + w.lengthMm + ' mm long × ' + w.thicknessMm + ' mm thick</div><div>' + badge + ' <span class="a2s-muted">worst ratio ' + (w.worstRatio >= 99 ? '—' : fmtNum(w.worstRatio, 2)) + '</span></div></div><div class="a2s-member-body">';
+      if (w.blocked) html += '<div class="a2s-error"><strong>Blocked.</strong> ' + esc(w.blockedReason || '') + '</div>';
+      if (w.outsideScope) html += '<div class="a2s-warn"><strong>Outside scope — design in ProtaStructure.</strong> ' + esc(w.outsideScope) + '</div>';
+      if (!w.blocked && !w.outsideScope) {
+        html += '<p class="a2s-formula">V = ' + w.V + ' kN · M = ' + w.M + ' kNm · N = ' + w.N + ' kN · end-zone steel ' + (w.endBars ? w.endBars.count + 'Y' + w.endBars.dia + ' each end (' + w.endZoneMm + ' mm zones)' : '—') + ' · distributed vertical ' + (w.distBars ? w.distBars.count + 'Y' + w.distBars.dia + ' @ ' + w.distBars.spacingMm + ' mm' : '—') + ' · horizontal ' + (w.horizBars ? w.horizBars.dia + ' mm @ ' + w.horizBars.spacingMm + ' mm' : '—') + '</p>';
+        if (w.outOfPlaneNote) html += '<p class="a2s-muted" style="font-size:13px">' + esc(w.outOfPlaneNote) + '</p>';
+      }
+      if (w.failReasons && w.failReasons.length) html += '<div class="a2s-warn"><strong>Problem:</strong> ' + w.failReasons.map(esc).join('; ') + '</div>';
+      if (w.checks && w.checks.length) html += checksTable(w.checks);
+      html += mustVerifyNotes((w.mustVerify || []).map(function (mv) { return typeof mv === 'string' ? mv : mv.key; }), DS) + stepsDetails(w.steps, AN) + '</div></article>';
+      return html;
+    }
+
+    function openShearWallModal(id) {
+      if (!run || !run.design.h3) return;
+      var w = null;
+      (run.design.h3.shearWalls || []).forEach(function (x) { if (x.id === id) w = x; });
+      if (!w) { toast(ctx, 'That shear wall is no longer in the design.'); return; }
+      openA2sModal({
+        title: 'Shear wall ' + w.id,
+        wide: true,
+        bodyHTML: shearWallCardHTML(w),
+        actions: [{ label: 'Close', kind: 'primary' }]
+      });
+    }
+
+    function shearWallRow(w) {
+      var badge = w.pass ? '<span class="a2s-verdict a2s-verdict-pass">✓ PASS</span>' : '<span class="a2s-verdict a2s-verdict-fail">✗ FAIL</span>';
+      var why = '';
+      if (!w.pass && w.failReasons && w.failReasons.length) why = w.failReasons[0];
+      else {
+        var worst = null;
+        (w.checks || []).forEach(function (c) { if (!worst || (c.ratio || 0) > (worst.ratio || 0)) worst = c; });
+        if (worst) why = worst.label + ' — ratio ' + (worst.ratio >= 99 ? '—' : fmtNum(worst.ratio, 2));
+      }
+      return '<button type="button" class="a2s-member-row' + (w.pass ? '' : ' a2s-member-row-fail') + '" data-wall-card="' + esc(w.id) + '">' +
+        '<span class="a2s-member-row-id">Shear wall ' + esc(w.id) + '</span>' +
+        '<span class="a2s-member-row-sub">' + w.lengthMm + ' mm long × ' + w.thicknessMm + ' mm thick · V = ' + w.V + ' kN · M = ' + w.M + ' kNm</span>' +
+        '<span>' + badge + ' <span class="a2s-muted">worst ratio ' + (w.worstRatio >= 99 ? '—' : fmtNum(w.worstRatio, 2)) + '</span></span>' +
+        (why ? '<span class="a2s-member-row-why">' + esc(why) + '</span>' : '') +
+        '</button>';
     }
 
     function render() {
@@ -6097,7 +6846,7 @@
         }
         var wind = run.loads.settings.wind || {};
 
-        // ---- wind inputs ----
+        // ---- wind inputs (compact card — required inputs stay) ----
         html += '<div class="a2s-card"><h2 style="margin-top:0">Wind inputs — required</h2>' +
           '<p>Basic wind speed <strong>' + (wind.speedMs != null ? wind.speedMs + ' m/s' : 'NOT ENTERED') + '</strong>' + (wind.source ? ' — source: ' + esc(wind.source) : '') + ' (set on the <a href="#/app/project/' + project.id + '/loads">Loads page</a>). The site never invents a wind speed.</p>' +
           '<div class="a2s-edit-grid">' +
@@ -6109,27 +6858,16 @@
           '<p class="a2s-muted" style="font-size:13px">Sd = Ss = Sp = 1.0 (no direction, season or probability factor applied). Ca = 1.0. Net pressure = 0.85·qs·(CpeW − CpeL)·Ca·(1 + Cr), BS 6399-2 Eq. 7.</p>' +
           '</div>';
 
-        // ---- shear-wall designation ----
-        html += '<div class="a2s-card"><h2 style="margin-top:0">Shear walls — engineer-designated</h2>' +
-          '<p class="a2s-muted" style="font-size:13px">Tick the walls that act as shear walls. Only ticked walls are designed and take lateral load — ordinary walls are never treated as shear walls. A wall must be longer than 4 × its thickness (BS 8110 cl. 1.2.4). Walls run the full building height: designate them on the ground floor; the same wall is used at every floor.</p>';
+        // ---- shear-wall designation (modal, not 101 checkboxes) ----
         var designated = getShearWalls();
-        if (!designated.length) html += '<p>No shear walls designated — the lateral check below is frame-only.</p>';
-        (project.storeys || []).forEach(function (floor, fi) {
-          var walls = floor.walls || [];
-          if (!walls.length) return;
-          html += '<h3>' + esc(floor.name || floorName(fi)) + ' — ' + walls.length + ' walls</h3>';
-          walls.forEach(function (w, wi) {
-            var lenM = Math.hypot(w.x2 - w.x1, w.y2 - w.y1);
-            var des = findWall(fi, wi);
-            var along = Math.abs(w.y2 - w.y1) < 0.01 ? 'along x' : 'along y';
-            html += '<div class="a2s-check-row"><label class="a2s-check-row"><input type="checkbox" data-wall="' + fi + ':' + wi + '"' + (des ? ' checked' : '') + '><span>Wall ' + wallId(fi, wi) + ' · ' + fmtNum(lenM, 2) + ' m long, ' + along + ', from (' + fmtNum(w.x1, 2) + ', ' + fmtNum(w.y1, 2) + ') to (' + fmtNum(w.x2, 2) + ', ' + fmtNum(w.y2, 2) + ')</span></label></div>';
-            if (des) {
-              html += '<div class="a2s-edit-grid"><div><label>Thickness (mm)</label><input type="number" data-wall-field="' + fi + ':' + wi + ':thicknessMm" value="' + (des.thicknessMm || 225) + '"><div class="a2s-std">Standard: 225 mm</div></div>' +
-                '<div><label>Axial load on the wall (kN, optional)</label><input type="number" step="any" data-wall-field="' + fi + ':' + wi + ':axialKN" value="' + (des.axialKN || 0) + '"><div class="a2s-std">Service axial load, if known — walls are not in the Phase A takedown, so this is entered, not computed. Leave 0 if unknown.</div></div></div>';
-            }
-          });
-        });
-        html += '</div>';
+        var totalWalls = 0;
+        (project.storeys || []).forEach(function (floor) { totalWalls += (floor.walls || []).length; });
+        html += '<div class="a2s-card"><h2 style="margin-top:0">Shear walls — engineer-designated</h2>' +
+          '<p class="a2s-muted" style="font-size:13px">Tick the walls that act as shear walls. Only ticked walls are designed and take lateral load — ordinary walls are never treated as shear walls. A wall must be longer than 4 × its thickness (BS 8110 cl. 1.2.4). Walls run the full building height: designate them on the ground floor; the same wall is used at every floor.</p>' +
+          (designated.length
+            ? '<p><strong>' + designated.length + ' shear wall(s) designated</strong> — ' + designated.map(function (w) { return esc(w.id); }).join(', ') + '.</p>'
+            : '<p>No shear walls designated — the lateral check below is frame-only.</p>') +
+          '<p><button type="button" class="a2s-btn a2s-btn-primary" data-designate-walls>Designate shear walls (' + totalWalls + ' walls)</button></p></div>';
 
         // ---- lateral results ----
         html += '<div class="a2s-card"><h2 style="margin-top:0">Lateral results</h2>';
@@ -6159,22 +6897,10 @@
         }
         html += '</div>';
 
-        // ---- shear-wall cards ----
+        // ---- shear walls: list of rows, each opens in a modal ----
         if ((h3.shearWalls || []).length) {
           html += '<div class="a2s-card"><h2 style="margin-top:0">Shear walls (' + h3.shearWalls.length + ')</h2>';
-          h3.shearWalls.forEach(function (w) {
-            var badge = w.pass ? '<span class="a2s-verdict a2s-verdict-pass">✓ PASS</span>' : '<span class="a2s-verdict a2s-verdict-fail">✗ FAIL</span>';
-            html += '<article class="a2s-member' + (w.pass ? '' : ' a2s-member-fail') + '"><div class="a2s-member-head"><div><strong>Shear wall ' + esc(w.id) + '</strong> · ' + w.lengthMm + ' mm long × ' + w.thicknessMm + ' mm thick</div><div>' + badge + ' <span class="a2s-muted">worst ratio ' + (w.worstRatio >= 99 ? '—' : fmtNum(w.worstRatio, 2)) + '</span></div></div><div class="a2s-member-body">';
-            if (w.blocked) html += '<div class="a2s-error"><strong>Blocked.</strong> ' + esc(w.blockedReason || '') + '</div>';
-            if (w.outsideScope) html += '<div class="a2s-warn"><strong>Outside scope — design in ProtaStructure.</strong> ' + esc(w.outsideScope) + '</div>';
-            if (!w.blocked && !w.outsideScope) {
-              html += '<p class="a2s-formula">V = ' + w.V + ' kN · M = ' + w.M + ' kNm · N = ' + w.N + ' kN · end-zone steel ' + (w.endBars ? w.endBars.count + 'Y' + w.endBars.dia + ' each end (' + w.endZoneMm + ' mm zones)' : '—') + ' · distributed vertical ' + (w.distBars ? w.distBars.count + 'Y' + w.distBars.dia + ' @ ' + w.distBars.spacingMm + ' mm' : '—') + ' · horizontal ' + (w.horizBars ? w.horizBars.dia + ' mm @ ' + w.horizBars.spacingMm + ' mm' : '—') + '</p>';
-              if (w.outOfPlaneNote) html += '<p class="a2s-muted" style="font-size:13px">' + esc(w.outOfPlaneNote) + '</p>';
-            }
-            if (w.failReasons && w.failReasons.length) html += '<div class="a2s-warn"><strong>Problem:</strong> ' + w.failReasons.map(esc).join('; ') + '</div>';
-            if (w.checks && w.checks.length) html += checksTable(w.checks);
-            html += mustVerifyNotes((w.mustVerify || []).map(function (mv) { return typeof mv === 'string' ? mv : mv.key; }), DS) + stepsDetails(w.steps, AN) + '</div></article>';
-          });
+          h3.shearWalls.forEach(function (w) { html += shearWallRow(w); });
           html += '</div>';
         }
 
@@ -6199,16 +6925,18 @@
       rootEl.querySelectorAll('[data-dset]').forEach(function (el) {
         el.addEventListener('change', onDesignSettingChange);
       });
-      rootEl.querySelectorAll('[data-wall]').forEach(function (el) {
-        el.addEventListener('change', onWallToggle);
-      });
-      rootEl.querySelectorAll('[data-wall-field]').forEach(function (el) {
-        el.addEventListener('change', onWallInput);
+      var desBtn = rootEl.querySelector('[data-designate-walls]');
+      if (desBtn) desBtn.addEventListener('click', openDesignateModal);
+      rootEl.querySelectorAll('[data-wall-card]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          openShearWallModal(b.getAttribute('data-wall-card'));
+        });
       });
     }
 
     render();
   }
+
 
   A2S.routes['app/project/:id/lateral'] = function (rootEl, ctx) { lateralRoute(rootEl, ctx); };
   A2S.routes['app/project/:id/beams'] = function (rootEl, ctx) { designRoute(rootEl, ctx, 'beams'); };
