@@ -34,6 +34,14 @@
  *       room underneath it, column wins over the beam).
  *     highlightNew (default false) — outline every new column, so the
  *       continuity chip can point at them on the plan.
+ *     failBeamIds — beam ids that FAIL the design: drawn red
+ *       (#DC2626), so a filtered/failed beam stands out from the
+ *       normal grey beam colour — never colour alone, the member
+ *       list still names the failure in words.
+ *     highlightBeamIds — beam ids in the current filter/selection
+ *       set: drawn amber (#D97706), distinct from both normal grey
+ *       and failing red. A selected beam stays blue (#2563EB).
+ *     failColumnIds — column ids that FAIL the design: drawn red.
  *   }
  * Returns a handle: { setLayout, setSelected, setSelectedBeam,
  *   setLayers, setHighlightNew, setAddMode, zoomIn, zoomOut,
@@ -347,11 +355,18 @@
         // wide invisible hit stroke carries the tap, so a 50 mm beam
         // line is still a 44 px target; the visible line never
         // intercepts anything. data-floor is the beam's floor index.
+        // Colour (never colour alone — the list names pass/fail in
+        // words): normal beam grey #475569; failing beam red #DC2626;
+        // filtered-set beam amber #D97706; selected beam blue #2563EB.
         var selBm = state.selectedBeamId === bm.id;
+        var failBm = (opts.failBeamIds || []).indexOf(bm.id) !== -1;
+        var hiBm = (opts.highlightBeamIds || []).indexOf(bm.id) !== -1;
+        var bmStroke = selBm ? BLUE : failBm ? '#DC2626' : hiBm ? '#D97706' : BEAM;
+        var bmWidth = selBm ? '0.14' : (failBm || hiBm) ? '0.09' : '0.05';
         s += '<g class="pv-beam" data-beam-id="' + esc(bm.id) + '" data-floor="' + (bm.floor != null ? bm.floor : '') + '">';
         s += '<line x1="' + fmt(bm.x1, 2) + '" y1="' + fmt(bm.y1, 2) + '" x2="' + fmt(bm.x2, 2) + '" y2="' + fmt(bm.y2, 2) + '" stroke="rgba(0,0,0,0)" stroke-width="' + fmt(hit, 3) + '" pointer-events="stroke"/>';
         if (selBm) s += '<line x1="' + fmt(bm.x1, 2) + '" y1="' + fmt(bm.y1, 2) + '" x2="' + fmt(bm.x2, 2) + '" y2="' + fmt(bm.y2, 2) + '" stroke="' + BLUE + '" stroke-width="0.14" stroke-linecap="round"/>';
-        s += '<line x1="' + fmt(bm.x1, 2) + '" y1="' + fmt(bm.y1, 2) + '" x2="' + fmt(bm.x2, 2) + '" y2="' + fmt(bm.y2, 2) + '" stroke="' + (selBm ? BLUE : BEAM) + '" stroke-width="0.05"/>';
+        s += '<line x1="' + fmt(bm.x1, 2) + '" y1="' + fmt(bm.y1, 2) + '" x2="' + fmt(bm.x2, 2) + '" y2="' + fmt(bm.y2, 2) + '" stroke="' + bmStroke + '" stroke-width="' + bmWidth + '"/>';
         s += '</g>';
       });
       if (state.layers.columns) (state.layout.columns || []).forEach(function (col) {
@@ -359,8 +374,11 @@
         // A column with status "discontinued" is a REAL column on this
         // floor (it exists here; it just has no column above it). Only
         // layout.ghosts entries are drawn as grey dashed ghosts.
-        var fill = col.status === 'new' ? BLUE : NAVY;
-        var stroke = fill;
+        // Failing column (design): red #DC2626, distinct from the
+        // normal navy/blue — the list still names the failure in words.
+        var failCol = (opts.failColumnIds || []).indexOf(col.id) !== -1;
+        var fill = failCol ? '#DC2626' : col.status === 'new' ? BLUE : NAVY;
+        var stroke = failCol ? '#991B1B' : fill;
         var dash = '';
         var sel = state.selectedId === col.id;
         var labelFill = NAVY;

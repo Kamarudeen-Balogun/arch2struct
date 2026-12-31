@@ -8,11 +8,22 @@
  *   opts           : {
  *     height        (default 560)
  *     verifiedIds   — column ids already verified by the engineer
+ *     failBeamIds   — beam ids (or 'floor:id') that FAIL the design:
+ *                     drawn red (#DC2626), never colour alone — the
+ *                     inspector / member list still names the failure
+ *     failColumnIds — same, for columns
  *     onColumnClick(col, floorIdx)
  *     onVerifyBeam(col, floorIdx)  — if omitted, the store is updated
  *                                    directly (overrides.verifiedNewColumns)
  *     onToast(msg)
  *   }
+ * Modes: Isometric / Front / Side / Top (plan from above — the whole
+ * layout at once). Wireframe toggle draws every member as an outline
+ * (no back-face culling, no filled faces hiding the far side), so all
+ * columns and beams are visible without rotating. Slabs toggle hides
+ * the slab plates, which otherwise occlude the floors below them in
+ * Isometric. Fit runs on every render (load and resize), so the whole
+ * building fits the viewport on a 390px phone.
  * Returns a handle: { setLayouts, destroy }.
  *
  * Drag on the background rotates (azimuth / elevation). Presets:
@@ -87,6 +98,7 @@
       '<span><i style="background:' + SLAB + ';border:1px solid ' + SLAB_EDGE + '"></i>Slab</span>' +
       '<span><i style="background:' + BLUE + '"></i>Stair flight</span>' +
       '<span><i style="background:#475569;height:2px"></i>Beam</span>' +
+      '<span><i style="background:#DC2626"></i>Failing member (see Beams / Columns)</span>' +
       '</div>';
   }
 
@@ -104,9 +116,15 @@
       zoom: 1, fitScale: 40, cx: 0, cy: 0,
       selected: null, // {col, floorIdx}
       verified: {},
+      wireframe: false,
+      showSlabs: true,
+      failBeams: {},
+      failCols: {},
       drag: null,
       listeners: []
     };
+    (opts.failBeamIds || []).forEach(function (id) { state.failBeams[id] = true; });
+    (opts.failColumnIds || []).forEach(function (id) { state.failCols[id] = true; });
     (opts.verifiedIds || []).forEach(function (id) { state.verified[id] = true; });
     if (project && project.overrides && Array.isArray(project.overrides.verifiedNewColumns)) {
       project.overrides.verifiedNewColumns.forEach(function (id) { state.verified[id] = true; });
@@ -123,6 +141,9 @@
       '<button type="button" data-preset="iso" aria-pressed="true">Isometric</button>' +
       '<button type="button" data-preset="front" aria-pressed="false">Front</button>' +
       '<button type="button" data-preset="side" aria-pressed="false">Side</button>' +
+      '<button type="button" data-preset="top" aria-pressed="false">Top</button>' +
+      '<button type="button" data-act="wireframe" aria-pressed="false">Wireframe</button>' +
+      '<button type="button" data-act="slabs" aria-pressed="true">Slabs</button>' +
       '<button type="button" data-act="zoom-out" aria-label="Zoom out">&minus;</button>' +
       '<span class="a2s-zoom-readout" aria-live="polite">100%</span>' +
       '<button type="button" data-act="zoom-in" aria-label="Zoom in">+</button>' +
@@ -156,6 +177,7 @@
     function viewDir() {
       if (state.mode === 'front') return [0, 1, 0];
       if (state.mode === 'side') return [1, 0, 0];
+      if (state.mode === 'top') return [0, 0, 1];
       var th = state.theta * Math.PI / 180;
       return [Math.sin(th), Math.cos(th), 0];
     }
@@ -163,6 +185,9 @@
     function project3(x, y, z) {
       if (state.mode === 'front') return [x, -z];
       if (state.mode === 'side') return [y, -z];
+      // Top: plan from above, same orientation as the 2D plan
+      // (+y down the page), so the whole layout reads at once.
+      if (state.mode === 'top') return [x, y];
       var th = state.theta * Math.PI / 180;
       var ph = state.phi * Math.PI / 180;
       var xr = x * Math.cos(th) - y * Math.sin(th);
@@ -188,13 +213,21 @@
         var dot = f.n[0] * vd[0] + f.n[1] * vd[1] + f.n[2] * vd[2];
         var isTop = f.n[2] === 1;
         var visible;
-        if (state.mode === 'iso') visible = isTop ? (state.phi > 2) : (dot > 0.001);
+        // Wireframe shows EVERY face (no culling): the far side is
+        // visible without rotating. Top shows only top faces — the
+        // plan from above. Otherwise the camera-facing faces only.
+        if (state.wireframe) visible = true;
+        else if (state.mode === 'top') visible = isTop;
+        else if (state.mode === 'iso') visible = isTop ? (state.phi > 2) : (dot > 0.001);
         else visible = isTop ? false : (dot > 0.001);
         if (!visible) return;
         var pts3 = f.pts.map(function (i) { return corners[i]; });
         var cen = [0, 0, 0];
         pts3.forEach(function (p) { cen[0] += p[0] / 4; cen[1] += p[1] / 4; cen[2] += p[2] / 4; });
-        var depth = cen[0] * vd[0] + cen[1] * vd[1] + cen[2] * vd[2] * 0.001;
+        // Top view sorts by height (highest last, so the top floor
+        // draws over the floors below it); other modes sort by
+        // distance along the view direction, far first.
+        var depth = state.mode === 'top' ? cen[2] : cen[0] * vd[0] + cen[1] * vd[1] + cen[2] * vd[2] * 0.001;
         out.push({ pts3: pts3, depth: depth, top: isTop, kind: kind, meta: meta, ghost: !!ghost });
       });
       return out;
@@ -256,12 +289,18 @@
         var elev = (elevs[fi] != null) ? elevs[fi] : fi * 3.0;
         var h = floor.height || 3.0;
         var b = floorBounds(floor);
-        // Slab: thin plate at the top of the storey.
-        var slabZ1 = elev + h, slabZ0 = elev + h - 0.15;
-        faces = faces.concat(boxFaces([
-          [b.minX, b.minY, slabZ0], [b.maxX, b.minY, slabZ0], [b.maxX, b.maxY, slabZ0], [b.minX, b.maxY, slabZ0],
-          [b.minX, b.minY, slabZ1], [b.maxX, b.minY, slabZ1], [b.maxX, b.maxY, slabZ1], [b.minX, b.maxY, slabZ1]
-        ], 'slab', { floorIdx: fi }, false));
+        // Slab: thin plate at the top of the storey. Skipped in Top
+        // view (a solid plate would cover the whole layout) and when
+        // the Slabs toggle is off — the plates otherwise occlude the
+        // floors below them in Isometric, which is why the frame used
+        // to read as "not complete" until rotated.
+        if (state.showSlabs && state.mode !== 'top') {
+          var slabZ1 = elev + h, slabZ0 = elev + h - 0.15;
+          faces = faces.concat(boxFaces([
+            [b.minX, b.minY, slabZ0], [b.maxX, b.minY, slabZ0], [b.maxX, b.maxY, slabZ0], [b.minX, b.maxY, slabZ0],
+            [b.minX, b.minY, slabZ1], [b.maxX, b.minY, slabZ1], [b.maxX, b.maxY, slabZ1], [b.minX, b.maxY, slabZ1]
+          ], 'slab', { floorIdx: fi }, false));
+        }
         (lay.columns || []).forEach(function (col) {
           // Every column in the layout is real on its storey, including
           // "discontinued" ones (real here, no column above). Ghosts are
@@ -355,7 +394,24 @@
       return faces;
     }
 
+    function isFail(f) {
+      if (!f.meta) return false;
+      if (f.kind === 'beam' && f.meta.beam) {
+        var b = f.meta.beam;
+        return !!(state.failBeams[b.id] || state.failBeams[b.floor + ':' + b.id] || state.failBeams[(f.meta.floorIdx) + ':' + b.id]);
+      }
+      if (f.kind === 'column' && f.meta.col) {
+        var c = f.meta.col;
+        return !!(state.failCols[c.id] || state.failCols[(f.meta.floorIdx) + ':' + c.id]);
+      }
+      return false;
+    }
+
     function faceFill(f) {
+      // Wireframe: outlines only, so no filled face can hide the
+      // members behind it.
+      if (state.wireframe) return 'none';
+      if (isFail(f)) return f.top ? '#DC2626' : '#991B1B';
       if (f.kind === 'slab') return f.top ? SLAB : SLAB_EDGE;
       if (f.kind === 'stair') return f.top ? '#93C5FD' : BLUE;
       if (f.ghost) return 'none';
@@ -368,6 +424,8 @@
     function shade(hex, depth) { return hex; } // flat faces; depth sort gives the 3D read
 
     function faceStroke(f) {
+      if (isFail(f)) return '#991B1B';
+      if (state.selected && f.kind === 'column' && f.meta.col && state.selected.col && f.meta.col.id === state.selected.col.id && f.meta.floorIdx === state.selected.floorIdx) return '#F59E0B';
       if (f.ghost) return GREY;
       if (f.kind === 'slab') return SLAB_EDGE;
       if (f.kind === 'stair') return '#1D4ED8';
@@ -421,7 +479,12 @@
           attrs = ' class="a2s-f3-col" data-col-id="' + esc(f.meta.col.id) + '" data-floor="' + f.meta.floorIdx + '"';
           if (f.meta.ghost) attrs += ' data-ghost="1"';
         }
-        s += '<polygon points="' + pts + '" fill="' + faceFill(f) + '" stroke="' + faceStroke(f) + '" stroke-width="1"' + dash + attrs + '/>';
+        // Selected column: amber outline, 2.5px — visible against
+        // navy/blue/red fills alike. Wireframe: 1.5px outlines.
+        var sw = '1';
+        if (state.selected && f.kind === 'column' && f.meta.col && state.selected.col && f.meta.col.id === state.selected.col.id && f.meta.floorIdx === state.selected.floorIdx) sw = '2.5';
+        else if (state.wireframe) sw = '1.5';
+        s += '<polygon points="' + pts + '" fill="' + faceFill(f) + '" stroke="' + faceStroke(f) + '" stroke-width="' + sw + '"' + dash + attrs + '/>';
       });
       // Wide invisible hit lines along each column axis (easy tapping).
       data.hitLines.forEach(function (hl) {
@@ -429,10 +492,15 @@
         s += '<line class="a2s-f3-col" data-col-id="' + esc(hl.col.id) + '" data-floor="' + hl.floorIdx + '" x1="' + fmt(a[0] * S + ox, 1) + '" y1="' + fmt(a[1] * S + oy, 1) + '" x2="' + fmt(b2[0] * S + ox, 1) + '" y2="' + fmt(b2[1] * S + oy, 1) + '" stroke="transparent" stroke-width="28" pointer-events="stroke"/>';
       });
       svg.innerHTML = s;
+      svg.setAttribute('aria-label', (state.mode === 'top' ? 'Top view' : state.mode === 'front' ? 'Front view' : state.mode === 'side' ? 'Side view' : 'Isometric view') + ' of the 3D structural frame' + (state.wireframe ? ' (wireframe — all members visible)' : ''));
       if (readoutEl) readoutEl.textContent = Math.round(state.zoom * 100) + '%';
       Object.keys(presetBtns).forEach(function (k) {
         presetBtns[k].setAttribute('aria-pressed', state.mode === k ? 'true' : 'false');
       });
+      var wfBtn = toolbar.querySelector('[data-act="wireframe"]');
+      if (wfBtn) wfBtn.setAttribute('aria-pressed', state.wireframe ? 'true' : 'false');
+      var slBtn = toolbar.querySelector('[data-act="slabs"]');
+      if (slBtn) slBtn.setAttribute('aria-pressed', state.showSlabs ? 'true' : 'false');
       renderInspector();
     }
 
@@ -525,6 +593,14 @@
     on(toolbar.querySelector('[data-act="zoom-out"]'), 'click', function () {
       state.zoom = Math.max(0.25, state.zoom / 1.25); render();
     });
+    var wfBtn = toolbar.querySelector('[data-act="wireframe"]');
+    if (wfBtn) on(wfBtn, 'click', function () {
+      state.wireframe = !state.wireframe; render();
+    });
+    var slBtn = toolbar.querySelector('[data-act="slabs"]');
+    if (slBtn) on(slBtn, 'click', function () {
+      state.showSlabs = !state.showSlabs; render();
+    });
     on(toolbar.querySelector('[data-act="reset"]'), 'click', function () {
       state.zoom = 1; state.mode = 'iso'; state.theta = 45; state.phi = 35; render();
     });
@@ -561,7 +637,9 @@
           if (col) {
             state.selected = { col: col, floorIdx: fi };
             if (opts.onColumnClick) opts.onColumnClick(col, fi);
-            renderInspector();
+            // Full re-render, not just the inspector: the selected
+            // column's faces pick up the amber outline (#F59E0B).
+            render();
           }
         }
       }
@@ -571,6 +649,18 @@
     render();
     if (typeof requestAnimationFrame !== 'undefined') {
       requestAnimationFrame(function () { if (el._a2sFrame === state) render(); });
+    }
+    // Fit on resize: the fit scale is recomputed from the live width
+    // on every render, so a rotation / window resize re-fits the
+    // whole building instead of clipping it on a 390px phone.
+    if (typeof window !== 'undefined' && window.addEventListener) {
+      var resizeTimer = null;
+      var onResize = function () {
+        if (resizeTimer) clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(function () { if (el._a2sFrame === state) render(); }, 150);
+      };
+      window.addEventListener('resize', onResize);
+      state.listeners.push([window, 'resize', onResize]);
     }
 
     function destroy() {

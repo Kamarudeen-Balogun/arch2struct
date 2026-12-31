@@ -746,11 +746,17 @@
       '.a2s-page-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:12px}' +
       '.a2s-page-head h1{margin:0}' +
       '.a2s-filter-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px}' +
-      '.a2s-filter[aria-pressed="true"]{background:#0F172A;color:#fff;border-color:#0F172A}' +
+      '.a2s-filter[aria-pressed="true"]{background:#0F172A;color:#fff;border-color:#0F172A;box-shadow:0 0 0 2px #2563EB}' +
       '.a2s-member-row{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;justify-content:space-between;width:100%;min-height:56px;text-align:left;padding:12px 14px;border:1px solid #E5E7EB;border-radius:10px;background:#fff;font:inherit;cursor:pointer;margin-bottom:8px;color:#0F172A}' +
       '.a2s-member-row:hover{border-color:#2563EB}' +
       '.a2s-member-row:focus-visible{outline:2px solid #2563EB;outline-offset:2px}' +
-      '.a2s-member-row-fail{border-color:#FCA5A5}' +
+      // Failing rows are visually distinct, not just a text badge:
+      // pale-red fill (#FEF2F2) + red left bar (#DC2626). Passing
+      // rows keep the normal white. The FAIL/PASS words stay — never
+      // colour alone. (Issue 4, owner 31 Dec: the filter "did
+      // nothing" to his eye because failing rows looked identical
+      // to passing ones — only a pale border differed.)
+      '.a2s-member-row-fail{background:#FEF2F2;border-color:#FCA5A5;box-shadow:inset 4px 0 0 #DC2626}' +
       '.a2s-member-row-id{font-weight:700}' +
       '.a2s-member-row-sub{color:#6B7280;font-size:13px}' +
       '.a2s-member-row-why{flex-basis:100%;font-size:13px;color:#374151}' +
@@ -1185,12 +1191,14 @@
       return null;
     }
     // Built-in examples are read-only templates: opening one creates a user
-    // copy, and the route continues on the copy.
+    // copy, and the route continues on the copy. If a copy already
+    // exists, the existing copy opens instead (openExampleOnce).
     if (project.builtin) {
       try {
-        var newId = storeAPI().openExample(project.id);
-        if (newId) {
-          go(ctx, '#/app/project/' + newId + '/' + (routeSuffix || 'editor'));
+        var opened = openExampleOnce(project.id);
+        if (opened && opened.id) {
+          if (opened.existing) toast(ctx, 'Already open — opened your existing copy.');
+          go(ctx, '#/app/project/' + opened.id + '/' + (routeSuffix || 'editor'));
           return null;
         }
       } catch (e) { /* fall through: show the template read-only below */ }
@@ -1219,7 +1227,103 @@
     copy.status = 'Draft';
     copy.prefs = getSavedPrefs();
     copy.overrides = {};
+    copy.sourceExampleId = sample.id;
     return copy;
+  }
+
+  /* ---------- examples: dedupe + stale-name migration ----------
+   * Dashboard bug (owner, 31 Dec 2026): listProjects() returns user
+   * projects CONCATENATED with every built-in example, so the
+   * built-in flagship appeared as a card beside his own copy of it
+   * — the same building shown twice. And a copy cloned before the
+   * 30 Dec rename still carries the stale name "3-Storey Apartment
+   * Block with Ground-Floor Parking" in storage. Two fixes, both
+   * here in views-app (store.js is untouched):
+   *  (a) openExampleOnce(): opening an example that already has a
+   *      user copy returns the EXISTING copy (renaming it to the
+   *      example's current name and stamping sourceExampleId) instead
+   *      of creating another identical copy. A fresh copy is stamped
+   *      sourceExampleId and named from the example record, so the
+   *      "3-Storey" string is never reachable from the example id.
+   *  (b) migrateStaleExampleNames(): a one-time, idempotent pass
+   *      over stored user projects, run when the dashboard loads,
+   *      that renames a stored stale flagship name to the current
+   *      name and stamps the source example id. Nothing is deleted.
+   * The legacy match (name + floor count + ground-floor wall count)
+   * only fires for copies made before sourceExampleId existed. */
+  var STALE_FLAGSHIP_NAME = '3-Storey Apartment Block with Ground-Floor Parking';
+
+  function exampleFingerprintMatches(p, ex) {
+    if (!p || !ex) return false;
+    if ((p.storeys || []).length !== (ex.storeys || []).length) return false;
+    var pw = ((p.storeys[0] || {}).walls || []).length;
+    var ew = ((ex.storeys[0] || {}).walls || []).length;
+    return pw === ew && pw > 0;
+  }
+
+  function findExistingExampleCopy(store, ex) {
+    if (!store || !store.listProjects || !ex) return null;
+    var list = [];
+    try { list = store.listProjects() || []; } catch (e) { return null; }
+    var found = null;
+    list.forEach(function (p) {
+      if (!p || p.builtin) return;
+      if (p.sourceExampleId === ex.id) { found = p; return; }
+      if (!found && (p.name === ex.name || p.name === STALE_FLAGSHIP_NAME) && exampleFingerprintMatches(p, ex)) found = p;
+    });
+    return found;
+  }
+
+  function openExampleOnce(id) {
+    var store = storeAPI();
+    var ex = findSample(id);
+    if (!ex) return null;
+    var existing = findExistingExampleCopy(store, ex);
+    if (existing) {
+      var changed = false;
+      if (existing.name !== ex.name) { existing.name = ex.name; changed = true; }
+      if (existing.sourceExampleId !== id) { existing.sourceExampleId = id; changed = true; }
+      if (changed) { try { store.saveProject(existing); } catch (e) { /* name stays stale in storage; display still corrects below */ } }
+      return { id: existing.id, existing: true };
+    }
+    var newId = null;
+    try { newId = store.openExample ? store.openExample(id) : null; } catch (e) { newId = null; }
+    if (!newId) return null;
+    try {
+      var cp = store.getProject ? store.getProject(newId) : null;
+      if (cp) {
+        cp.sourceExampleId = id;
+        if (cp.name !== ex.name) cp.name = ex.name;
+        store.saveProject(cp);
+      }
+    } catch (e) { /* copy exists; stamping is best-effort */ }
+    return { id: newId, existing: false };
+  }
+
+  function migrateStaleExampleNames() {
+    var store = storeAPI();
+    if (!store.listProjects || !store.saveProject) return 0;
+    var list = [];
+    try { list = store.listProjects() || []; } catch (e) { return 0; }
+    var fixed = 0;
+    list.forEach(function (p) {
+      if (!p || p.builtin) return;
+      var ex = null;
+      if (p.sourceExampleId) ex = findSample(p.sourceExampleId);
+      if (!ex) {
+        getSamples().forEach(function (s) {
+          if (!ex && (p.name === s.name || p.name === STALE_FLAGSHIP_NAME) && exampleFingerprintMatches(p, s)) ex = s;
+        });
+      }
+      if (!ex) return;
+      var changed = false;
+      if (p.name !== ex.name && (p.name === STALE_FLAGSHIP_NAME || p.sourceExampleId === ex.id)) { p.name = ex.name; changed = true; }
+      if (p.sourceExampleId !== ex.id) { p.sourceExampleId = ex.id; changed = true; }
+      if (changed) {
+        try { store.saveProject(p); fixed++; } catch (e) { /* leave it; the dashboard still separates it */ }
+      }
+    });
+    return fixed;
   }
 
   /* ---------- Dashboard ---------- */
@@ -1229,34 +1333,53 @@
     var loadError = '';
     try { projects = storeAPI().listProjects() || []; } catch (e) { loadError = 'Could not load your projects: ' + e.message; }
 
+    // Stale-name migration (31 Dec 2026): a stored copy cloned
+    // before the 30 Dec flagship rename still carries "3-Storey…"
+    // in storage — rename it to the example's current name now.
+    // Nothing is deleted; the pass is idempotent.
+    try { migrateStaleExampleNames(); projects = storeAPI().listProjects() || []; } catch (e) { /* keep the first read */ }
+    // Dashboard sections (31 Dec 2026): user projects and built-in
+    // examples are SEPARATE lists. The old single grid rendered the
+    // built-in flagship beside the owner's own copy of it, so the
+    // same building appeared twice and read as a duplicate project.
+    var userProjects = projects.filter(function (p) { return !p.builtin; });
+    var exampleProjects = projects.filter(function (p) { return !!p.builtin; });
+
+    function projectCardHTML(p) {
+      var date = p.createdAt ? new Date(p.createdAt).toLocaleDateString() : '';
+      var isBuiltin = !!p.builtin;
+      var card = '<article class="a2s-card" data-project="' + esc(p.id) + '">' +
+        '<svg class="a2s-thumb" data-thumb="' + esc(p.id) + '" height="160" aria-label="Plan thumbnail for ' + esc(p.name) + '"></svg>' +
+        '<h2 style="margin:12px 0 4px;font-size:18px">' + esc(p.name) + '</h2>' +
+        '<p class="a2s-muted" style="margin:0 0 8px">' + esc(date) + ' · ' + esc(storeyLabel(p)) + (isBuiltin ? ' · Example template' : '') + '</p>' +
+        '<p style="margin:0 0 12px"><span class="a2s-badge a2s-badge-' + esc(p.status || 'Draft') + '">' + esc(p.status || 'Draft') + '</span></p>' +
+        '<div style="display:flex;flex-wrap:wrap;gap:8px">';
+      if (isBuiltin) {
+        card += '<button type="button" class="a2s-btn a2s-btn-primary" data-act="open-sample" data-id="' + esc(p.id) + '">Open a copy</button>' +
+          '<button type="button" class="a2s-btn" data-act="open-sample-frame" data-id="' + esc(p.id) + '">Frame view</button>';
+      } else {
+        card += '<a class="a2s-btn a2s-btn-primary" href="#/app/project/' + esc(p.id) + '/editor">Open editor</a>' +
+          '<a class="a2s-btn" href="#/app/project/' + esc(p.id) + '/frame">Frame view</a>' +
+          '<button type="button" class="a2s-btn" data-act="delete" data-id="' + esc(p.id) + '">Delete</button>';
+      }
+      return card + '</div></article>';
+    }
+
     var html = '<div class="a2s-wrap">' +
       '<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between">' +
       '<h1 style="margin:0">My projects</h1>' +
       '<div style="display:flex;flex-wrap:wrap;gap:8px"><a class="a2s-btn" href="#/app/import">Import from ProtaStructure</a><a class="a2s-btn a2s-btn-primary" href="#/app/new">+ New project</a></div></div>';
     if (loadError) html += '<div class="a2s-error">' + esc(loadError) + '</div>';
-    if (!projects.length) {
+    if (!userProjects.length) {
       html += '<div class="a2s-info">No projects yet. Start a new project from a DXF plan, or open a sample below.</div>';
     }
     html += '<div class="a2s-project-grid" style="margin-top:16px">';
-    projects.forEach(function (p) {
-      var date = p.createdAt ? new Date(p.createdAt).toLocaleDateString() : '';
-      var isBuiltin = !!p.builtin;
-      html += '<article class="a2s-card" data-project="' + esc(p.id) + '">' +
-        '<svg class="a2s-thumb" data-thumb="' + esc(p.id) + '" height="160" aria-label="Plan thumbnail for ' + esc(p.name) + '"></svg>' +
-        '<h2 style="margin:12px 0 4px;font-size:18px">' + esc(p.name) + '</h2>' +
-        '<p class="a2s-muted" style="margin:0 0 8px">' + esc(date) + ' · ' + esc(storeyLabel(p)) + (isBuiltin ? ' · Example' : '') + '</p>' +
-        '<p style="margin:0 0 12px"><span class="a2s-badge a2s-badge-' + esc(p.status || 'Draft') + '">' + esc(p.status || 'Draft') + '</span></p>' +
-        '<div style="display:flex;flex-wrap:wrap;gap:8px">';
-      if (isBuiltin) {
-        html += '<button type="button" class="a2s-btn a2s-btn-primary" data-act="open-sample" data-id="' + esc(p.id) + '">Open a copy</button>' +
-          '<button type="button" class="a2s-btn" data-act="open-sample-frame" data-id="' + esc(p.id) + '">Frame view</button>';
-      } else {
-        html += '<a class="a2s-btn a2s-btn-primary" href="#/app/project/' + esc(p.id) + '/editor">Open editor</a>' +
-          '<a class="a2s-btn" href="#/app/project/' + esc(p.id) + '/frame">Frame view</a>' +
-          '<button type="button" class="a2s-btn" data-act="delete" data-id="' + esc(p.id) + '">Delete</button>';
-      }
-      html += '</div></article>';
-    });
+    userProjects.forEach(function (p) { html += projectCardHTML(p); });
+    html += '</div>' +
+      '<h2 style="margin-top:24px">Examples</h2>' +
+      '<p class="a2s-muted">Templates — opening one creates your own copy to edit. They are not your projects, and they never change when you edit a copy.</p>' +
+      '<div class="a2s-project-grid" style="margin-top:16px">';
+    exampleProjects.forEach(function (p) { html += projectCardHTML(p); });
     html += '</div></div>';
     rootEl.innerHTML = html;
 
@@ -1286,26 +1409,27 @@
     rootEl.querySelectorAll('[data-act="open-sample"]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         var id = btn.getAttribute('data-id');
-        var newId = null;
-        try { newId = storeAPI().openExample(id); } catch (e) { newId = null; }
-        if (!newId) {
+        var opened = null;
+        try { opened = openExampleOnce(id); } catch (e) { opened = null; }
+        if (!opened) {
           // Fallback: clone the sample directly.
           var s = findSample(id);
           if (!s) { toast(ctx, 'Sample not found.'); return; }
           var copy = createUserCopy(s);
-          try { storeAPI().saveProject(copy); newId = copy.id; } catch (e) { toast(ctx, 'Could not open the sample: ' + e.message); return; }
+          try { storeAPI().saveProject(copy); opened = { id: copy.id, existing: false }; } catch (e) { toast(ctx, 'Could not open the sample: ' + e.message); return; }
         }
-        toast(ctx, 'Opened a copy — you can edit it freely.');
-        go(ctx, '#/app/project/' + newId + '/editor');
+        toast(ctx, opened.existing ? 'Already open — opened your existing copy.' : 'Opened a copy — you can edit it freely.');
+        go(ctx, '#/app/project/' + opened.id + '/editor');
       });
     });
     rootEl.querySelectorAll('[data-act="open-sample-frame"]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         var id = btn.getAttribute('data-id');
-        var newId = null;
-        try { newId = storeAPI().openExample(id); } catch (e) { newId = null; }
-        if (!newId) { toast(ctx, 'Could not open the sample.'); return; }
-        go(ctx, '#/app/project/' + newId + '/frame');
+        var opened = null;
+        try { opened = openExampleOnce(id); } catch (e) { opened = null; }
+        if (!opened) { toast(ctx, 'Could not open the sample.'); return; }
+        if (opened.existing) toast(ctx, 'Already open — opened your existing copy.');
+        go(ctx, '#/app/project/' + opened.id + '/frame');
       });
     });
   };
@@ -2329,9 +2453,22 @@
       var lay = currentLayout();
       var stats = lay.stats || computeStats(lay.columns, lay.beams);
       var warnCount = (lay.warnings || []).length;
+      // Whole-building totals, so the one-floor plan never reads as
+      // an incomplete drawing: this canvas shows ONE floor only —
+      // the storey tabs above switch floors. (Issue 2/5: the owner
+      // opened the flagship and saw 22 columns on the ground floor
+      // against 74 in the building, and read the plan as unfinished.
+      // The plan itself draws every wall, column and beam on the
+      // floor shown — verified per floor per example.)
+      var totCols = 0, totBeams = 0;
+      state.layouts.forEach(function (l) {
+        var st = l.stats || computeStats(l.columns, l.beams);
+        totCols += st.columns; totBeams += st.beams;
+      });
       return closeBtn +
         '<div class="a2s-card"><h2 style="margin-top:0">Summary — ' + esc(currentFloor().name) + '</h2>' +
         '<p style="margin:0"><strong>' + stats.columns + '</strong> columns · <strong>' + stats.beams + '</strong> beams · longest span <strong>' + fmtNum(stats.longestSpan) + ' m</strong></p>' +
+        '<p class="a2s-muted" style="font-size:13px;margin:8px 0 0">Whole building: <strong>' + totCols + '</strong> columns · <strong>' + totBeams + '</strong> beams across ' + state.layouts.length + ' floors. This plan shows ' + esc(currentFloor().name) + ' only — use the storey tabs above for the other floors.</p>' +
         '<p style="margin:12px 0 0"><button type="button" class="a2s-btn" data-act="warnings">⚠ Warnings: ' + warnCount + '</button></p>' +
         '<p style="margin:12px 0 0"><a class="a2s-btn a2s-btn-primary" href="#/app/project/' + project.id + '/loads">Continue to Loads →</a></p>' +
         '<p class="a2s-muted" style="font-size:13px;margin:12px 0 0">Regenerate never invents a column: if the governing span cannot be shortened, it warns plainly and adds nothing.</p></div>';
@@ -2744,7 +2881,7 @@
       warningsBanner(project.prefs) +
       (loadError ? '<div class="a2s-error">' + esc(loadError) + '</div>' : '') +
       '<div class="a2s-card"><div data-frame></div></div>' +
-      '<p class="a2s-muted">Drag the frame to rotate it. Select a column to inspect it; new columns can be verified against the beam below.</p></div>';
+      '<p class="a2s-muted">Drag the frame to rotate it. Top shows the whole layout from above; Wireframe shows every member at once without rotating; Slabs hides the floor plates that cover the floors below. Select a column to inspect it; new columns can be verified against the beam below. Failing members draw red.</p></div>';
     rootEl.innerHTML = html;
     var host = rootEl.querySelector('[data-frame]');
     // Per-storey heights: the frame draws storey elevations from
@@ -2752,8 +2889,21 @@
     // resolved per-floor heights (per-floor override → project
     // height → own height → 3.0 m).
     var frameProject = projectWithResolvedHeights(project);
+    // Failing members draw red in the frame (#DC2626) — the design
+    // run is best-effort here: if the gated inputs are missing the
+    // frame still draws, just without the red.
+    var failBeamIds = [], failColumnIds = [];
+    try {
+      var dr = computeDesignFor(project);
+      if (dr && dr.design) {
+        (dr.design.beams || []).forEach(function (m) { if (!m.pass) { failBeamIds.push(m.id); failBeamIds.push(m.floorIndex + ':' + m.id); } });
+        (dr.design.columns || []).forEach(function (m) { if (!m.pass) { failColumnIds.push(m.id); failColumnIds.push(m.floorIndex + ':' + m.id); } });
+      }
+    } catch (e) { /* frame draws without the red */ }
     try {
       A2S.frame3d.renderFrame(host, frameProject, layouts, {
+        failBeamIds: failBeamIds,
+        failColumnIds: failColumnIds,
         verifiedIds: verifiedIds(project),
         onColumnClick: function (col, floorIdx) { /* inspector lives inside the frame */ },
         onVerifyBeam: function (col) {
@@ -4555,7 +4705,11 @@
         html += '<div class="a2s-card"><p class="a2s-summary-line">' + esc(title) + ': ' + passed + ' of ' + total + ' pass — ' + (total - passed) + ' fail</p>';
         var worst = (isBeams ? sum.worstBeams : sum.worstColumns).slice(0, 3);
         if (worst.length) {
-          html += '<div>' + worst.map(function (w) {
+          // Labelled as unfiltered: these three stay the same
+          // whichever filter is on — the list below is what changes.
+          // (Issue 4: the identical top of the page in every filter
+          // made the filter look dead, on top of the colour problem.)
+          html += '<p class="a2s-muted" style="font-size:13px;margin:0 0 8px">Worst 3 overall — these stay the same whichever filter is on; the list below changes.</p><div>' + worst.map(function (w) {
             return '<button type="button" class="a2s-worst-row" data-member="' + esc((isBeams ? 'beam' : 'column') + ':' + w.floorIndex + ':' + w.id) + '"><strong>' + esc(w.id) + '</strong> (floor ' + w.floorIndex + ', ratio ' + (w.ratio >= 99 ? '—' : fmtNum(w.ratio, 2)) + ') — ' + w.reasons.map(esc).join('; ') + '</button>';
           }).join('') + '</div>';
         } else {
@@ -4605,6 +4759,13 @@
         else if (state.filter === 'transfer') { pushTransfers(tbs); }
         else { pushMembers(floorMembers); pushTransfers(tbs); }
         shown.sort(function (a, b) { return rowRatio(b.m) - rowRatio(a.m); });
+        // The filter change, stated in words + count: the active
+        // filter button is dark, and this line names the filter and
+        // the row count, so the change is unmistakable even before
+        // the rows are read. Failing rows are also tinted red
+        // (#FEF2F2 + #DC2626 bar) — see the stylesheet note.
+        var filterLabel = state.filter === 'failed' ? 'Failed' : state.filter === 'passing' ? 'Passing' : state.filter === 'transfer' ? 'Transfer' : 'All';
+        html += '<p class="a2s-muted" data-showing style="font-size:13px">Showing <strong>' + filterLabel + '</strong> — ' + shown.length + ' of ' + (floorMembers.length + tbs.length) + ' rows on this floor.</p>';
         if (!shown.length) {
           html += '<p>' + (state.filter === 'failed' ? '✓ Nothing failing on this floor.' : state.filter === 'passing' ? 'No passing members on this floor.' : state.filter === 'transfer' ? 'No transfer beams.' : 'No members on this floor.') + '</p>';
         }
@@ -4631,6 +4792,10 @@
         b.addEventListener('click', function () {
           state.filter = b.getAttribute('data-filter');
           render();
+          // Scroll to the top of the list, so the new rows — not the
+          // unchanged worst-3 above them — are what the eye lands on.
+          var fr = rootEl.querySelector('.a2s-filter-row');
+          if (fr && fr.scrollIntoView) { try { fr.scrollIntoView({ block: 'nearest' }); } catch (e) { /* older browsers */ } }
         });
       });
       rootEl.querySelectorAll('[data-member]').forEach(function (b) {

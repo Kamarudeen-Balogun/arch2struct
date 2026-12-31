@@ -47,6 +47,7 @@ function makeEl(tag) {
     querySelector: function (sel) { var r = this.querySelectorAll(sel); return r.length ? r[0] : null; },
     querySelectorAll: function (sel) { return findAll(this, sel); }
   };
+  Object.defineProperty(el, 'firstChild', { get: function () { return this.children[0] || null; } });
   Object.defineProperty(el, 'innerHTML', {
     get: function () { return this._html; },
     set: function (v) { this._html = String(v); this.children = []; parseHTML(String(v), this); fixSelectValues(this); }
@@ -135,6 +136,7 @@ headEl.appendChild = function (c) { if (c && c.tagName === 'STYLE') styleInjecte
 globalThis.document = {
   getElementById: (id) => (id === 'a2s-views-style' && styleInjected ? {} : null),
   createElement: (tag) => makeEl(tag),
+  createElementNS: (ns, tag) => makeEl(tag),
   head: headEl,
   body: bodyEl,
   addEventListener: () => {},
@@ -150,6 +152,9 @@ require('/home/hatch/workspace/arch2struct/mvp/js/data.js');
 require('/home/hatch/workspace/arch2struct/mvp/js/store.js');
 require('/home/hatch/workspace/arch2struct/mvp/js/report.js');
 require('/home/hatch/workspace/arch2struct/mvp/js/views-app.js');
+require('/home/hatch/workspace/arch2struct/mvp/js/planview.js');
+require('/home/hatch/workspace/arch2struct/mvp/js/frame3d.js');
+require('/home/hatch/workspace/arch2struct/mvp/js/views-public.js');
 // Phase H2 modules are UMD: in Node they take the module.exports
 // branch, so they do not attach to the shared A2S global on their
 // own — attach them here, as the browser script order does.
@@ -956,6 +961,262 @@ console.log('\n== Detailing route (Phase H2) ==');
   check('export: BBS CSV card present', exportHtml.indexOf('Bar bending schedule (CSV)') !== -1);
   check('export: BBS CSV file named .csv, never .pdf', exportHtml.indexOf('-bbs.csv') !== -1);
   check('export: detail-sheets print card present', exportHtml.indexOf('Detail sheets (print)') !== -1);
+}
+
+console.log('\n== Examples page (Issue 1: thumbnails + storey badges) ==');
+function renderWithNav(route, id) {
+  const root = fakeRoot();
+  const navs = [], toasts = [];
+  const ctx = { params: { id: id }, navigate: (r) => { navs.push(r); }, toast: (m) => { toasts.push(m); }, store: A2S.store };
+  A2S.routes[route](root, ctx);
+  return { root: root, html: root.innerHTML, ctx: ctx, navs: navs, toasts: toasts };
+}
+{
+  const r = renderWithNav('examples');
+  check('examples: route renders without throwing', r.html.length > 1000);
+  check('examples: flagship name is the 2-Storey name', r.html.indexOf('2-Storey Apartment Block with Ground-Floor Parking') !== -1);
+  check('examples: no "3-Storey" string anywhere on the page', r.html.indexOf('3-Storey') === -1);
+  check('examples: no floor-count badge ("3 floors" as a badge)', r.html.indexOf('<span class="badge">3 floors</span>') === -1 && r.html.indexOf('<span class="badge">2 floors</span>') === -1 && r.html.indexOf('<span class="badge">1 floor</span>') === -1);
+  check('examples: flagship badge reads "2 storeys + ground"', (r.html.match(/2 storeys \+ ground/g) || []).length === 2, 'got ' + ((r.html.match(/2 storeys \+ ground/g) || []).length));
+  check('examples: duplex/terrace/hall badges read "1 storey + ground"', (r.html.match(/1 storey \+ ground/g) || []).length === 3, 'got ' + ((r.html.match(/1 storey \+ ground/g) || []).length));
+  check('examples: bungalow/lshape badges read "Ground floor only"', (r.html.match(/Ground floor only/g) || []).length === 2, 'got ' + ((r.html.match(/Ground floor only/g) || []).length));
+  // One distinct plan thumbnail per card, drawn from that
+  // example's own ground-floor walls (engine-computed).
+  const thumbs = {};
+  let thumbOk = true;
+  A2S.data.EXAMPLES.forEach(function (ex) {
+    const svg = r.root.querySelector('[data-thumb="' + ex.id + '"]');
+    if (!svg) { thumbOk = false; return; }
+    thumbs[ex.id] = svg.innerHTML;
+    const lay = A2S.engine.checkContinuity([A2S.engine.generateLayout(ex.storeys[0], A2S.data.defaultPrefs())])[0];
+    const cols = svg.querySelectorAll('[data-col-id]').length;
+    const beams = svg.querySelectorAll('[data-beam-id]').length;
+    const walls = (svg.innerHTML.match(/stroke="#0F172A" stroke-width="0.07"/g) || []).length;
+    if (cols !== lay.columns.length || beams !== lay.beams.length || walls !== ex.storeys[0].walls.length) thumbOk = false;
+  });
+  check('examples: every card thumbnail draws its own ground floor (walls/columns/beams vs engine)', thumbOk);
+  // Six distinct ground-floor plans, not seven: Alagbaka REUSES the
+  // bungalow plan on every floor (data.js — the same 12 x 9 m plan
+  // repeated over three floors), so its ground-floor thumbnail is
+  // honestly identical to the bungalow's. The cards still differ by
+  // name, storey badge and the per-floor column line.
+  check('examples: six distinct ground-floor plans (bungalow == alagbaka by design)', new Set(Object.values(thumbs)).size === 6, 'got ' + new Set(Object.values(thumbs)).size);
+  check('examples: alagbaka thumbnail equals the bungalow thumbnail (same plan repeated)', thumbs['alagbaka'] === thumbs['bungalow']);
+  check('examples: alagbaka card still differs by its per-floor line', r.html.indexOf('Floor 3: 15 columns') !== -1);
+  check('examples: flagship thumbnail shows 22 ground-floor columns', r.root.querySelector('[data-thumb="apartment-3storey"]').querySelectorAll('[data-col-id]').length === 22);
+}
+
+console.log('\n== Dashboard (follow-up: separate sections, stale-name migration, dedupe) ==');
+{
+  // A stored copy cloned before the 30 Dec rename, carrying the
+  // stale name — plus the p-flag copy the earlier sections saved.
+  // p-flag is removed first so the dedupe target is unambiguous.
+  A2S.store.deleteProject('p-flag');
+  const stale = JSON.parse(JSON.stringify(A2S.data.EXAMPLES[0]));
+  stale.id = 'p-stale'; delete stale.builtin;
+  stale.name = '3-Storey Apartment Block with Ground-Floor Parking';
+  A2S.store.saveProject(stale);
+  const before = A2S.store.listProjects().filter(function (p) { return !p.builtin; });
+  check('dashboard setup: one user project before the dashboard loads', before.length === 1, 'got ' + before.length);
+  const r = renderWithNav('app');
+  check('dashboard: "My projects" section present', r.html.indexOf('>My projects</h1>') !== -1);
+  check('dashboard: separate "Examples" section present', r.html.indexOf('<h2 style="margin-top:24px">Examples</h2>') !== -1);
+  check('dashboard: examples section explains templates are not projects', r.html.indexOf('They are not your projects') !== -1);
+  const myPart = r.html.split('<h2 style="margin-top:24px">Examples</h2>')[0];
+  const exPart = r.html.split('<h2 style="margin-top:24px">Examples</h2>')[1] || '';
+  check('dashboard: built-in flagship is NOT in My projects', myPart.indexOf('data-project="apartment-3storey"') === -1);
+  check('dashboard: built-in flagship IS under Examples', exPart.indexOf('data-project="apartment-3storey"') !== -1);
+  check('dashboard: built-in card says "Example template"', exPart.indexOf('Example template') !== -1);
+  check('dashboard: built-in card offers "Open a copy", not editor/delete', exPart.indexOf('Open a copy') !== -1);
+  check('dashboard: no "3-Storey" string anywhere on the page', r.html.indexOf('3-Storey') === -1);
+  // Migration: loading the dashboard renamed the stale stored copy.
+  const migrated = A2S.store.getProject('p-stale');
+  check('dashboard migration: stale name renamed to the 2-Storey name', migrated.name === '2-Storey Apartment Block with Ground-Floor Parking', 'got ' + migrated.name);
+  check('dashboard migration: source example id stamped on the copy', migrated.sourceExampleId === 'apartment-3storey');
+  check('dashboard migration: my-projects card shows the corrected name', myPart.indexOf('2-Storey Apartment Block with Ground-Floor Parking') !== -1);
+  // Dedupe: "Open a copy" on the flagship goes to the existing copy.
+  const btn = r.root.querySelector('[data-act="open-sample"]');
+  check('dashboard dedupe: an Open-a-copy button exists', !!btn);
+  const userCountBefore = A2S.store.listProjects().filter(function (p) { return !p.builtin; }).length;
+  btn.click();
+  check('dashboard dedupe: second open navigates to the existing copy', r.navs[0] === '#/app/project/p-stale/editor', 'got ' + r.navs[0]);
+  check('dashboard dedupe: toast says it opened the existing copy', r.toasts.some(function (t) { return t.indexOf('Already open') !== -1; }));
+  check('dashboard dedupe: no second copy was created', A2S.store.listProjects().filter(function (p) { return !p.builtin; }).length === userCountBefore);
+  // And a fresh open (no copy exists) creates exactly one copy,
+  // named from the example, stamped with its source id.
+  A2S.store.deleteProject('p-stale');
+  const r2 = renderWithNav('app');
+  r2.root.querySelector('[data-act="open-sample"]').click();
+  const created = A2S.store.listProjects().filter(function (p) { return !p.builtin; });
+  check('dashboard dedupe: fresh open creates exactly one copy', created.length === 1, 'got ' + created.length);
+  check('dashboard dedupe: fresh copy is named from the example', created[0] && created[0].name === '2-Storey Apartment Block with Ground-Floor Parking');
+  check('dashboard dedupe: fresh copy is stamped with its source example', created[0] && created[0].sourceExampleId === 'apartment-3storey');
+  const freshId = created[0].id;
+  const r3 = renderWithNav('app');
+  r3.root.querySelector('[data-act="open-sample"]').click();
+  check('dashboard dedupe: opening again returns the same copy', r3.navs[0] === '#/app/project/' + freshId + '/editor', 'got ' + r3.navs[0]);
+  check('dashboard dedupe: still exactly one copy', A2S.store.listProjects().filter(function (p) { return !p.builtin; }).length === 1);
+  // Examples page uses the same dedupe path.
+  const r4 = renderWithNav('examples');
+  r4.root.querySelector('[data-open-example="apartment-3storey"]').click();
+  check('examples dedupe: opening the flagship goes to the existing copy', r4.navs[0] === '#/app/project/' + freshId + '/editor', 'got ' + r4.navs[0]);
+  check('examples dedupe: toast says it opened the existing copy', r4.toasts.some(function (t) { return t.indexOf('Already open') !== -1; }));
+  // Dashboard thumbnail for the copy draws the full ground floor.
+  const thumb = r3.root.querySelector('[data-thumb="' + freshId + '"]');
+  check('dashboard thumb: copy thumbnail draws 22 ground-floor columns', thumb && thumb.querySelectorAll('[data-col-id]').length === 22, 'got ' + (thumb && thumb.querySelectorAll('[data-col-id]').length));
+  check('dashboard thumb: copy thumbnail draws all 27 ground-floor walls', thumb && (thumb.innerHTML.match(/stroke="#0F172A" stroke-width="0.07"/g) || []).length === 27);
+  A2S.store.deleteProject(freshId);
+}
+
+console.log('\n== Editor plan completeness (Issues 2/5: every floor, every example) ==');
+{
+  const prefs = A2S.data.defaultPrefs();
+  let complete = true; const counts = [];
+  A2S.data.EXAMPLES.forEach(function (ex) {
+    const layouts = A2S.engine.checkContinuity(ex.storeys.map(function (f) { return A2S.engine.generateLayout(f, prefs); }));
+    ex.storeys.forEach(function (floor, fi) {
+      const host = makeEl('div');
+      const svg = makeEl('svg'); svg.clientWidth = 342;
+      A2S.planview.renderPlan(svg, floor, layouts[fi], { interactive: false, controlsEl: host, height: 160 });
+      const walls = (svg.innerHTML.match(/stroke="#0F172A" stroke-width="0.07"/g) || []).length;
+      const cols = svg.querySelectorAll('[data-col-id]').length;
+      const beams = svg.querySelectorAll('[data-beam-id]').length;
+      const rooms = (svg.innerHTML.match(/fill="#EEF2FF"/g) || []).length;
+      counts.push(ex.id + ' F' + fi + ': ' + walls + '/' + floor.walls.length + ' walls, ' + cols + '/' + layouts[fi].columns.length + ' cols, ' + beams + '/' + layouts[fi].beams.length + ' beams, ' + rooms + '/' + floor.rooms.length + ' rooms');
+      if (walls !== floor.walls.length || cols !== layouts[fi].columns.length || beams !== layouts[fi].beams.length || rooms !== floor.rooms.length) complete = false;
+    });
+  });
+  check('plan: every example, every floor draws all walls/columns/beams/rooms', complete, counts.join(' | '));
+  console.log('  plan counts: ' + counts.join(' | '));
+  // The editor says the plan shows one floor only, with whole-
+  // building totals — so 22 ground-floor columns never read as an
+  // unfinished 74-column building.
+  const filt = JSON.parse(JSON.stringify(A2S.data.EXAMPLES[0]));
+  filt.id = 'p-filt'; delete filt.builtin;
+  const st = A2S.analysis.defaultSettings(3);
+  st.floorUses = ['parking-F', 'dwelling', 'dwelling']; st.stairUse = 'shared-stair'; st.roof = { deadBuildUp: 4.6, access: false };
+  filt.analysis = { settings: st };
+  A2S.store.saveProject(filt);
+  const ed = renderRoute('app/project/:id/editor', 'p-filt');
+  check('editor: whole-building totals shown (74 columns, 91 beams, 3 floors)', ed.indexOf('Whole building: <strong>74</strong> columns · <strong>91</strong> beams across 3 floors') !== -1);
+  check('editor: plan states it shows one floor only', ed.indexOf('This plan shows Ground floor only') !== -1);
+}
+
+console.log('\n== Frame view (Issue 3: Top, wireframe, fit, failing red) ==');
+{
+  const prefs = A2S.data.defaultPrefs();
+  const ex = A2S.data.EXAMPLES[0];
+  const project = { id: ex.id, name: ex.name, storeys: ex.storeys, prefs: prefs, overrides: {} };
+  const layouts = A2S.engine.checkContinuity(ex.storeys.map(function (f) { return A2S.engine.generateLayout(f, prefs); }));
+  function renderFrame390(opts) {
+    const host = makeEl('div'); host.clientWidth = 342;
+    const handle = A2S.frame3d.renderFrame(host, project, layouts, opts || {});
+    const svg = host.children.find(function (c) { return c.tagName === 'SVG'; });
+    const toolbar = host.children.find(function (c) { return (c.className || '').indexOf('a2s-frame-toolbar') !== -1; });
+    return { host: host, svg: svg, toolbar: toolbar, handle: handle };
+  }
+  function bbox(html) {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity, total = 0, degen = 0;
+    for (const m of html.matchAll(/points="([^"]+)"/g)) {
+      total++;
+      const nums = m[1].split(/[\s,]+/).map(Number); const xs = [], ys = [];
+      for (let i = 0; i + 1 < nums.length; i += 2) { xs.push(nums[i]); ys.push(nums[i + 1]); }
+      if (Math.max(...xs) - Math.min(...xs) < 0.5 && Math.max(...ys) - Math.min(...ys) < 0.5) degen++;
+      minX = Math.min(minX, ...xs); maxX = Math.max(maxX, ...xs); minY = Math.min(minY, ...ys); maxY = Math.max(maxY, ...ys);
+    }
+    return { total: total, degen: degen, minX: minX, maxX: maxX, minY: minY, maxY: maxY };
+  }
+  const iso = renderFrame390({});
+  check('frame: Top view button present', !!iso.toolbar.querySelector('[data-preset="top"]'));
+  check('frame: Wireframe toggle present', !!iso.toolbar.querySelector('[data-act="wireframe"]'));
+  check('frame: Slabs toggle present', !!iso.toolbar.querySelector('[data-act="slabs"]'));
+  const isoBox = bbox(iso.svg.innerHTML);
+  check('frame: iso fits the 390px viewport (no clipping)', isoBox.minX >= 0 && isoBox.maxX <= 342 && isoBox.minY >= 0 && isoBox.maxY <= 560, 'bbox [' + Math.round(isoBox.minX) + ',' + Math.round(isoBox.minY) + '..' + Math.round(isoBox.maxX) + ',' + Math.round(isoBox.maxY) + ']');
+  check('frame: iso draws the full flagship (717 polygons, none degenerate)', isoBox.total === 717 && isoBox.degen === 0, 'got ' + isoBox.total + ' polys, ' + isoBox.degen + ' degen');
+  // Top view: whole layout at once, no slab plates covering it.
+  iso.toolbar.querySelector('[data-preset="top"]').click();
+  check('frame: Top view is the active preset', iso.toolbar.querySelector('[data-preset="top"]').getAttribute('aria-pressed') === 'true');
+  check('frame: Top view aria-label names the view', (iso.svg.getAttribute('aria-label') || '').indexOf('Top view') !== -1);
+  const topBox = bbox(iso.svg.innerHTML);
+  check('frame: Top view draws the whole layout (polygons, none degenerate)', topBox.total > 100 && topBox.degen === 0, 'got ' + topBox.total + ' polys');
+  check('frame: Top view fits the 390px viewport', topBox.minX >= 0 && topBox.maxX <= 342 && topBox.minY >= 0 && topBox.maxY <= 560, 'bbox [' + Math.round(topBox.minX) + ',' + Math.round(topBox.minY) + '..' + Math.round(topBox.maxX) + ',' + Math.round(topBox.maxY) + ']');
+  check('frame: Top view has no slab plates covering the plan', (iso.svg.innerHTML.match(/fill="#E5E7EB"/g) || []).length === 0);
+  // Wireframe: every member as an outline, more faces than iso.
+  const wf = renderFrame390({});
+  wf.toolbar.querySelector('[data-act="wireframe"]').click();
+  check('frame: Wireframe toggle shows as pressed', wf.toolbar.querySelector('[data-act="wireframe"]').getAttribute('aria-pressed') === 'true');
+  const wfBox = bbox(wf.svg.innerHTML);
+  const wfNone = (wf.svg.innerHTML.match(/fill="none"/g) || []).length;
+  check('frame: Wireframe draws every face as an outline', wfNone === wfBox.total && wfBox.total > 0, 'got ' + wfNone + ' of ' + wfBox.total + ' unfilled');
+  check('frame: Wireframe shows more faces than iso (no back-face culling)', wfBox.total > 717, 'got ' + wfBox.total);
+  // Failing members draw red (#DC2626) in the frame.
+  const fail = renderFrame390({ failBeamIds: ['0:B17', 'B17'], failColumnIds: ['0:C5'] });
+  check('frame: failing beam draws red', (fail.svg.innerHTML.match(/fill="#DC2626"/g) || []).length > 0);
+  const legendEl = fail.host.children.find(function (c) { return (c.className || '').indexOf('a2s-legend') !== -1; });
+  // The stub keeps legend text in child text nodes, not innerHTML.
+  const legendText = legendEl ? legendEl.querySelectorAll('span').map(function (s) { return (s.children || []).map(function (c) { return c.textContent || ''; }).join(''); }).join(' ') : '';
+  check('frame: legend names the red failing members', legendText.indexOf('Failing member') !== -1, 'got ' + legendText.slice(0, 160));
+  // Click-to-select still works (iso and Top): a tap selects the
+  // column, the inspector names it, and the frame re-renders with
+  // the amber selected outline.
+  function tapFirstColumn(fr) {
+    const svg = fr.svg;
+    const poly = svg.querySelector('[data-col-id]');
+    if (!poly) return null;
+    poly.closest = function () { return poly; };
+    const down = { target: poly, button: 0, pointerType: 'touch', clientX: 100, clientY: 100, preventDefault: function () {} };
+    (svg._listeners.pointerdown || []).forEach(function (fn) { fn(down); });
+    const up = { target: poly, button: 0, pointerType: 'touch', clientX: 100, clientY: 100, preventDefault: function () {} };
+    (svg._listeners.pointerup || []).forEach(function (fn) { fn(up); });
+    return poly.getAttribute('data-col-id');
+  }
+  const selId = tapFirstColumn(iso);
+  const inspectorEl = iso.host.children.find(function (c) { return (c.className || '').indexOf('a2s-inspector') !== -1; });
+  check('frame: tap selects a column in Top view', !!selId && !!inspectorEl && inspectorEl.innerHTML.indexOf('Column ' + selId) !== -1, 'got ' + selId);
+  check('frame: selected column gets the amber outline', iso.svg.innerHTML.indexOf('stroke="#F59E0B"') !== -1);
+  // The frame route wires the design run's failing members in red.
+  const fr = renderRoute('app/project/:id/frame', 'p-filt');
+  check('frame route: renders without throwing', fr.length > 1000);
+  check('frame route: Top/Wireframe hint present', fr.indexOf('Top shows the whole layout') !== -1 && fr.indexOf('Wireframe shows every member') !== -1);
+  A2S.store.deleteProject('p-filt');
+}
+
+console.log('\n== Beams/Columns filters (Issue 4, revised: colour + showing line) ==');
+{
+  const filt = JSON.parse(JSON.stringify(A2S.data.EXAMPLES[0]));
+  filt.id = 'p-filt2'; delete filt.builtin;
+  const st = A2S.analysis.defaultSettings(3);
+  st.floorUses = ['parking-F', 'dwelling', 'dwelling']; st.stairUse = 'shared-stair'; st.roof = { deadBuildUp: 4.6, access: false };
+  filt.analysis = { settings: st };
+  A2S.store.saveProject(filt);
+  const r = renderRouteCtx('app/project/:id/beams', 'p-filt2');
+  check('beams colour: worst-3 labelled as unfiltered', r.html.indexOf('Worst 3 overall') !== -1);
+  check('beams colour: showing line names the Failed filter + count', r.html.indexOf('Showing <strong>Failed</strong> — 27 of 46 rows on this floor') !== -1);
+  check('beams colour: Failed mode shows 30 rows (3 worst + 27)', r.root.querySelectorAll('[data-member]').length === 30);
+  check('beams colour: every shown member row in Failed mode is fail-tinted', r.root.querySelectorAll('.a2s-member-row').length === 27 && r.root.querySelectorAll('.a2s-member-row-fail').length === 27, 'rows ' + r.root.querySelectorAll('.a2s-member-row').length + ' fail ' + r.root.querySelectorAll('.a2s-member-row-fail').length);
+  r.root.querySelector('[data-filter="all"]').click();
+  check('beams colour: All shows 49 rows', r.root.querySelectorAll('[data-member]').length === 49);
+  check('beams colour: All showing line updates', r.root.innerHTML.indexOf('Showing <strong>All</strong> — 46 of 46 rows on this floor') !== -1);
+  check('beams colour: All mode keeps 27 fail-tinted rows of 46', r.root.querySelectorAll('.a2s-member-row').length === 46 && r.root.querySelectorAll('.a2s-member-row-fail').length === 27, 'rows ' + r.root.querySelectorAll('.a2s-member-row').length + ' fail ' + r.root.querySelectorAll('.a2s-member-row-fail').length);
+  check('beams colour: active filter button is pressed', r.root.querySelector('[data-filter="all"]').getAttribute('aria-pressed') === 'true');
+  r.root.querySelector('[data-filter="passing"]').click();
+  check('beams colour: Passing shows 22 rows (3 worst + 19)', r.root.querySelectorAll('[data-member]').length === 22);
+  check('beams colour: Passing showing line updates', r.root.innerHTML.indexOf('Showing <strong>Passing</strong> — 19 of 46 rows on this floor') !== -1);
+  check('beams colour: Passing mode has no fail-tinted rows', r.root.querySelectorAll('.a2s-member-row-fail').length === 0);
+  r.root.querySelector('[data-filter="transfer"]').click();
+  check('beams colour: Transfer shows 22 rows (3 worst + 19)', r.root.querySelectorAll('[data-member]').length === 22);
+  check('beams colour: Transfer showing line updates', r.root.innerHTML.indexOf('Showing <strong>Transfer</strong> — 19 of 46 rows on this floor') !== -1);
+  // Columns page: same colour + showing treatment.
+  const c = renderRouteCtx('app/project/:id/columns', 'p-filt2');
+  check('columns colour: showing line names the Failed filter + count', c.html.indexOf('Showing <strong>Failed</strong> — 5 of 22 rows on this floor') !== -1);
+  check('columns colour: Failed mode rows are fail-tinted', c.root.querySelectorAll('.a2s-member-row-fail').length === 5, 'got ' + c.root.querySelectorAll('.a2s-member-row-fail').length);
+  c.root.querySelector('[data-filter="all"]').click();
+  check('columns colour: All shows 25 rows (3 worst + 22)', c.root.querySelectorAll('[data-member]').length === 25);
+  check('columns colour: All keeps 5 fail-tinted rows of 22', c.root.querySelectorAll('.a2s-member-row-fail').length === 5);
+  c.root.querySelector('[data-filter="passing"]').click();
+  check('columns colour: Passing shows 20 rows (3 worst + 17)', c.root.querySelectorAll('[data-member]').length === 20);
+  check('columns colour: Passing mode has no fail-tinted rows', c.root.querySelectorAll('.a2s-member-row-fail').length === 0);
+  A2S.store.deleteProject('p-filt2');
 }
 
 console.log('\n' + passes + ' passed, ' + failures + ' failed.');

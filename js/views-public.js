@@ -161,16 +161,62 @@
      way: the store clones the built-in example into a user project and
      the editor opens at #/app/project/<newId>/editor. A plain link
      cannot do this — the editor needs the store project id, which only
-     exists after the clone. */
+     exists after the clone.
+     Dedupe (31 Dec 2026): if a user copy of this example already
+     exists, open THAT copy instead of creating another identical one.
+     Copies made before sourceExampleId existed are matched by name
+     (current or the stale pre-rename "3-Storey…" name) + floor count
+     + ground-floor wall count, and renamed to the example's current
+     name on the way through. */
+  var STALE_FLAGSHIP_NAME = '3-Storey Apartment Block with Ground-Floor Parking';
+
+  function findExistingCopy(store, ex) {
+    if (!store || !store.listProjects || !ex) return null;
+    var list = [];
+    try { list = store.listProjects() || []; } catch (e) { return null; }
+    var found = null;
+    list.forEach(function (p) {
+      if (!p || p.builtin) return;
+      if (p.sourceExampleId === ex.id) { found = p; return; }
+      if (!found && (p.name === ex.name || p.name === STALE_FLAGSHIP_NAME) &&
+        (p.storeys || []).length === (ex.storeys || []).length &&
+        (((p.storeys[0] || {}).walls || []).length === ((ex.storeys[0] || {}).walls || []).length) &&
+        ((p.storeys[0] || {}).walls || []).length > 0) found = p;
+    });
+    return found;
+  }
+
+  function openExampleOnce(store, id) {
+    var ex = null;
+    getExamples().forEach(function (e) { if (e.id === id) ex = e; });
+    if (!ex) return null;
+    var existing = findExistingCopy(store, ex);
+    if (existing) {
+      var changed = false;
+      if (existing.name !== ex.name) { existing.name = ex.name; changed = true; }
+      if (existing.sourceExampleId !== id) { existing.sourceExampleId = id; changed = true; }
+      if (changed) { try { store.saveProject(existing); } catch (e) { /* best-effort */ } }
+      return { id: existing.id, existing: true };
+    }
+    var newId = null;
+    try { newId = store.openExample(id); } catch (e) { newId = null; }
+    if (!newId) return null;
+    try {
+      var cp = store.getProject ? store.getProject(newId) : null;
+      if (cp) { cp.sourceExampleId = id; if (cp.name !== ex.name) cp.name = ex.name; store.saveProject(cp); }
+    } catch (e) { /* copy exists; stamping is best-effort */ }
+    return { id: newId, existing: false };
+  }
+
   function wireOpenExampleButtons(rootEl, ctx) {
     rootEl.querySelectorAll('[data-open-example]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         var id = btn.getAttribute('data-open-example');
         if (!ctx.store) { ctx.toast('The store module did not load.', 'error'); return; }
-        var newId = ctx.store.openExample(id);
-        if (!newId) { ctx.toast('Could not open that example.', 'error'); return; }
-        ctx.toast('Example opened as your project.');
-        ctx.navigate('#/app/project/' + newId + '/editor');
+        var opened = openExampleOnce(ctx.store, id);
+        if (!opened) { ctx.toast('Could not open that example.', 'error'); return; }
+        ctx.toast(opened.existing ? 'Already open — opened your existing copy.' : 'Example opened as your project.');
+        ctx.navigate('#/app/project/' + opened.id + '/editor');
       });
     });
   }
@@ -304,6 +350,34 @@
       boundariesBlock();
   };
 
+  /* Storey badge (owner, 31 Dec 2026): STOREYS count floors ABOVE
+     the ground only — ground + first + second is "2 storeys +
+     ground", never "3 floors" passed off as storeys. A 1-floor
+     project is "Ground floor only". The raw floor count is still
+     shown, in words beside the badge, so nothing is hidden. */
+  function storeyBadge(ex) {
+    var floors = (ex.storeys || []).length;
+    var n = Math.max(0, floors - 1);
+    if (n === 0) return 'Ground floor only';
+    return n + ' storey' + (n === 1 ? '' : 's') + ' + ground';
+  }
+
+  /* Ground-floor layout for a card thumbnail: the engine's own
+     proposal (columns + beams from the example's walls), never
+     hand-drawn. Returns null when the engine cannot run. */
+  function thumbLayout(ex) {
+    if (!A2S.engine || typeof A2S.engine.generateLayout !== 'function') return null;
+    var floor = (ex.storeys || [])[0];
+    if (!floor) return null;
+    var lay = safe(function () { return A2S.engine.generateLayout(floor, prefsFor(ex)); });
+    if (!lay) return null;
+    if (A2S.engine.checkContinuity) {
+      var checked = safe(function () { return A2S.engine.checkContinuity([lay]); });
+      if (checked && checked[0]) lay = checked[0];
+    }
+    return { floor: floor, layout: lay };
+  }
+
   /* ---------------- Examples ---------------- */
   A2S.routes['examples'] = function (rootEl, ctx) {
     var list = getExamples();
@@ -321,11 +395,15 @@
             return 'Floor ' + (i + 1) + ': ' + s.columns + ' columns';
           }).join(' · ') + '</p>';
         }
+        // A small plan thumbnail of THIS example's own ground floor
+        // (walls + columns + beams, engine-computed) — the cards no
+        // longer look identical. Rendered after the HTML lands.
         cards += '<article class="card">' +
           (ex.id === FLAGSHIP_ID ? '<p><span class="badge">MAIN EXAMPLE</span></p>' : '') +
+          '<svg class="a2s-thumb" data-thumb="' + esc(ex.id) + '" height="160" aria-label="Plan thumbnail for ' + esc(ex.id === FLAGSHIP_ID ? flagshipName(ex) : (ex.name || 'Untitled project')) + '"></svg>' +
           '<h3>' + esc(ex.id === FLAGSHIP_ID ? flagshipName(ex) : (ex.name || 'Untitled project')) + '</h3>' +
           (ex.id === FLAGSHIP_ID ? '<p>From your drawing: <code>' + esc(FLAGSHIP_SOURCE_FILE) + '</code></p>' : '') +
-          '<p><span class="badge">' + esc(floors) + (floors === 1 ? ' floor' : ' floors') + '</span></p>' +
+          '<p><span class="badge">' + esc(storeyBadge(ex)) + '</span> <span class="a2s-muted">' + esc(floors) + (floors === 1 ? ' floor' : ' floors') + '</span></p>' +
           statRow(fig) + perFloor +
           '<button type="button" class="btn btn-primary" data-open-example="' + esc(ex.id) + '">Open this example</button>' +
           '</article>';
@@ -338,6 +416,19 @@
       'columns and beams are never stored, only proposed. Open any example to edit it in the editor, view the 3D frame, or export it.</p>' +
       '<div class="grid grid-auto">' + cards + '</div>' +
       boundariesBlock();
+
+    // Thumbnails via the real plan renderer (engine figures, never
+    // hand-typed) — one distinct plan per card.
+    if (A2S.planview && A2S.planview.renderPlan) {
+      list.forEach(function (ex) {
+        var svg = rootEl.querySelector('[data-thumb="' + ex.id + '"]');
+        if (!svg) return;
+        try {
+          var t = thumbLayout(ex);
+          if (t) A2S.planview.renderPlan(svg, t.floor, t.layout, { interactive: false, controls: false, height: 160 });
+        } catch (e) { /* thumbnail stays a plain placeholder */ }
+      });
+    }
 
     wireOpenExampleButtons(rootEl, ctx);
   };
