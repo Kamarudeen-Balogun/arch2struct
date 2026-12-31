@@ -1784,9 +1784,367 @@ console.log('\n== Stage C coverage (panel-first, report, export, samples) ==');
   };
 }
 
+console.log('\n== Stage D coverage (viewport tabs, Issue Report gate, Quick Fix) ==');
+{
+  // Local render that records navigations (the shared
+  // renderRouteCtx navigate is a no-op).
+  function renderNavD(route, id) {
+    const root = fakeRoot();
+    const navs = [];
+    const toasts = [];
+    const ctx = { params: { id: id }, navigate: (r) => { navs.push(r); }, toast: (m) => { toasts.push(m); } };
+    A2S.routes[route](root, ctx);
+    return { root: root, html: root.innerHTML, ctx: ctx, navs: navs, toasts: toasts };
+  }
+  function rowD(root, key) {
+    return root.querySelector('[data-member="' + key + '"]');
+  }
+  function findRowD(root, id) {
+    const rows = root.querySelectorAll('[data-member]');
+    for (let i = 0; i < rows.length; i++) {
+      const k = rows[i].getAttribute('data-member') || '';
+      if (k.indexOf(':' + id) !== -1) return rows[i];
+    }
+    return null;
+  }
+  // Live text of the properties panel: the stub's innerHTML getter
+  // is empty for elements populated by parsing (Stage B's note), so
+  // a freshly rendered route's panel must be read off the live
+  // subtree, not panelHTML().
+  function panelTextD(root) {
+    const b = root.querySelector('[data-wb-panel-body]');
+    if (!b) return '';
+    let out = '';
+    (function walk(n) {
+      if (!n) return;
+      if (n.nodeType === 3) { out += n.textContent || ''; return; }
+      (n.children || []).forEach(walk);
+    })(b);
+    return out;
+  }
+
+  // The Stage C block leaves the IFC scope modal open until its
+  // 60 ms download timer fires — timers cannot fire during the sync
+  // body, so close any leftover sheet first or every Stage D sheet
+  // count below would be off by one. (The download timer still
+  // runs and the Stage C anchor check still passes.)
+  for (var di = 0; di < 5 && openSheets().length; di++) closeTopSheet();
+
+  // --- p-staged-flag: flagship with the real test inputs (bearing
+  // 150 kN/m², pitch 30°) and NO engineer name yet — so the name
+  // gate can be exercised first.
+  const df = JSON.parse(JSON.stringify(A2S.data.EXAMPLES[0]));
+  df.id = 'p-staged-flag'; delete df.builtin;
+  const dst = A2S.analysis.defaultSettings(3);
+  dst.floorUses = ['parking-F', 'dwelling', 'dwelling'];
+  dst.stairUse = 'shared-stair'; dst.roof = { deadBuildUp: 4.6, access: false };
+  df.analysis = { settings: dst };
+  df.analysis.designSettings = { bearingPressure: 150, bearingSource: 'soil-report', bearingSourceNote: 'TEST INPUT', pitchDeg: 30 };
+  A2S.store.saveProject(df);
+
+  // Independent engine run for the expected gate numbers — same
+  // calls the app makes, computed here from the stored project.
+  const prefsD = JSON.parse(JSON.stringify(A2S.data.defaultPrefs()));
+  function engineRunD(p) {
+    var lays = p.storeys.map(function (f) { return A2S.engine.generateLayout(f, prefsD); });
+    var cont = A2S.engine.checkContinuity(lays);
+    var loads = A2S.analysis.computeLoads(p, cont, p.analysis.settings, prefsD);
+    var res = A2S.design.computeDesign(loads, lays, p, null);
+    return { layouts: lays, loads: loads, design: res };
+  }
+  var er = engineRunD(df);
+  var sumD = er.design.summary;
+  // Expected critical count, category by category, following the
+  // gate's own rules (never a hardcoded 51) — reused for every
+  // Stage D project below.
+  function expectedCritD(run) {
+    var n = 0;
+    var dd = run.design;
+    var ss = dd.summary;
+    n += dd.beams.filter(function (m) { return !m.pass && m.design; }).length;
+    n += dd.columns.filter(function (m) { return !m.pass && m.design; }).length;
+    dd.slabs.forEach(function (m) { if (m.undesigned || (!m.pass && m.design)) n++; });
+    ((dd.footings && dd.footings.footings) || []).forEach(function (m) { if (!m.pass) n++; });
+    ((dd.stairs && dd.stairs.stairs) || []).forEach(function (m) { if (m.undesigned || (!m.pass && m.design)) n++; });
+    ((dd.roof && dd.roof.members) || []).forEach(function (m) { if (!m.pass && m.design) n++; });
+    ((dd.roof && dd.roof.purlins) || []).forEach(function (m) { if (!m.pass) n++; });
+    ((dd.roof && dd.roof.slabs) || []).forEach(function (m) { if (m.undesigned || (!m.pass && m.design)) n++; });
+    n += (dd.transferBeams || []).filter(function (t) { return t.status === 'fail' || t.status === 'no-geometry'; }).length;
+    ((dd.transferProposal && dd.transferProposal.points) || []).forEach(function (p) { if (p.status === 'accepted' && !p.pass) n++; });
+    if (ss.footingsBlocked) n++;
+    if (ss.stairsBlocked) n++;
+    if (ss.roofBlocked) n++;
+    if (ss.h3LateralBlocked) n++;
+    if (run.loads.totals.unresolvedTransfer.value > 0) n++;
+    if (run.loads.totals.unresolvedStair.value > 0) n++;
+    return n;
+  }
+  var expCrit = expectedCritD(er);
+
+  // --- (a) Viewport tabs: one workspace, selection + storey kept.
+  const ed = renderNavD('app/project/:id/editor', 'p-staged-flag');
+  check('stageD: editor shows the four viewport tabs', ed.root.querySelectorAll('[data-wb-vp-tab]').length === 4, 'got ' + ed.root.querySelectorAll('[data-wb-vp-tab]').length);
+  check('stageD: 2D Plan is the active tab on the Editor', ed.root.querySelector('[data-wb-vp-tab="plan"]').getAttribute('aria-selected') === 'true');
+  check('stageD: tapping the current tab navigates nowhere', (function () { ed.root.querySelector('[data-wb-vp-tab="plan"]').click(); return ed.navs.length === 0; })(), 'navs ' + ed.navs.join(','));
+  check('stageD: Issue report is reachable from the ribbon/tree', ed.html.indexOf('Issue report') !== -1);
+  // Select B17 on the Beams page, then switch tabs — the selection
+  // must travel with the workspace. (A row tap toggles, so the
+  // selection is made once here and carried by the tab clicks.)
+  const bm0 = renderNavD('app/project/:id/beams', 'p-staged-flag');
+  rowD(bm0.root, 'beam:0:B17').click();
+  check('stageD: B17 row selects into the panel', panelHTML(bm0.root).indexOf('Beam B17') !== -1);
+  const ed2 = renderNavD('app/project/:id/editor', 'p-staged-flag');
+  ed2.root.querySelector('[data-wb-vp-tab="frame"]').click();
+  check('stageD: 3D Frame tab navigates to the Frame route', ed2.navs.indexOf('#/app/project/p-staged-flag/frame') !== -1, ed2.navs.join(','));
+  const fr = renderNavD('app/project/:id/frame', 'p-staged-flag');
+  check('stageD: Frame route has 3D Frame as the active tab', fr.root.querySelector('[data-wb-vp-tab="frame"]').getAttribute('aria-selected') === 'true');
+  check('stageD: selection survives the switch to 3D Frame', panelTextD(fr.root).indexOf('Beam B17') !== -1);
+  fr.root.querySelector('[data-wb-vp-tab="plan"]').click();
+  check('stageD: 2D Plan tab navigates back to the Editor', fr.navs.indexOf('#/app/project/p-staged-flag/editor') !== -1, fr.navs.join(','));
+  const ed3 = renderNavD('app/project/:id/editor', 'p-staged-flag');
+  check('stageD: Editor route has 2D Plan as the active tab', ed3.root.querySelector('[data-wb-vp-tab="plan"]').getAttribute('aria-selected') === 'true');
+  check('stageD: selection survives the switch back to 2D Plan', panelTextD(ed3.root).indexOf('Beam B17') !== -1);
+  ed3.root.querySelector('[data-wb-vp-tab="footings"]').click();
+  check('stageD: Footings tab navigates to the Footings route', ed3.navs.indexOf('#/app/project/p-staged-flag/footings') !== -1, ed3.navs.join(','));
+  const ft = renderNavD('app/project/:id/footings', 'p-staged-flag');
+  check('stageD: Footings route has Footings as the active tab', ft.root.querySelector('[data-wb-vp-tab="footings"]').getAttribute('aria-selected') === 'true');
+  check('stageD: selection survives the switch to Footings', panelTextD(ft.root).indexOf('Beam B17') !== -1);
+  check('stageD: Footings tab shows the footing plan', ft.html.indexOf('Footing plan') !== -1);
+  check('stageD: footing plan labels bearing pressures', ft.html.indexOf('kN/m²') !== -1);
+  check('stageD: footing pads are tappable', ft.root.querySelectorAll('[data-wb-footing]').length > 0, 'got ' + ft.root.querySelectorAll('[data-wb-footing]').length);
+  ft.root.querySelectorAll('[data-wb-footing]')[0].click();
+  check('stageD: tapping a pad selects that footing into the panel', panelHTML(ft.root).indexOf('Footing') !== -1);
+  ft.root.querySelector('[data-wb-vp-tab="roof"]').click();
+  check('stageD: Roof Truss tab navigates to the Roof route', ft.navs.indexOf('#/app/project/p-staged-flag/roof') !== -1, ft.navs.join(','));
+  const rf = renderNavD('app/project/:id/roof', 'p-staged-flag');
+  check('stageD: Roof route has Roof Truss as the active tab', rf.root.querySelector('[data-wb-vp-tab="roof"]').getAttribute('aria-selected') === 'true');
+  check('stageD: truss picker lists every truss the engine has', rf.root.querySelectorAll('[data-roof-truss]').length === sumD.roofTrussCount, 'got ' + rf.root.querySelectorAll('[data-roof-truss]').length + ' of ' + sumD.roofTrussCount);
+  check('stageD: truss elevation says plainly the trusses share one member set', rf.html.indexOf('One member set') !== -1);
+  check('stageD: truss members are selectable', rf.root.querySelectorAll('[data-roof-member]').length > 0, 'got ' + rf.root.querySelectorAll('[data-roof-member]').length);
+  rf.root.querySelectorAll('[data-roof-member]')[0].click();
+  check('stageD: tapping a truss member selects it into the panel', panelHTML(rf.root).indexOf('Truss member') !== -1);
+  rf.root.querySelector('[data-roof-truss="T2"]').click();
+  check('stageD: truss picker switches to T2', rf.root.querySelector('[data-roof-truss="T2"]').getAttribute('aria-selected') === 'true');
+
+  // --- (b) Issue Report: counts match the engine, stamp refused.
+  const iss = renderNavD('app/project/:id/issue', 'p-staged-flag');
+  check('stageD: Issue Report renders the Critical issues card', iss.html.indexOf('Critical issues (' + expCrit + ')') !== -1, 'expected ' + expCrit);
+  check('stageD: passing checks match the engine', iss.html.indexOf('Beams ' + sumD.beamsPass + ' of ' + sumD.beams + ' pass') !== -1 && iss.html.indexOf('Columns ' + sumD.columnsPass + ' of ' + sumD.columns + ' pass') !== -1 && iss.html.indexOf('Slabs ' + sumD.slabsPass + ' of ' + sumD.slabs + ' pass') !== -1 && iss.html.indexOf('Footings ' + sumD.footingsPass + ' of ' + sumD.footings + ' pass') !== -1 && iss.html.indexOf('Transfer beams ' + sumD.transferPass + ' of ' + sumD.transferBeams + ' pass') !== -1 && iss.html.indexOf('Truss members ' + sumD.roofPass + ' of ' + sumD.roofMembers + ' pass') !== -1);
+  check('stageD: critical list names a failing beam and a transfer beam with no geometry', iss.html.indexOf('Beam B17') !== -1 && iss.html.indexOf('Transfer beam TB1') !== -1);
+  check('stageD: critical list gives the unresolved transfer load in kN', iss.html.indexOf('4471.6') !== -1);
+  // No footing overlap exists yet on this project — the overlap
+  // warning only appears once transfer points are accepted (the
+  // accepted pads overlap the existing pads); that state is covered
+  // by the accept-all block below.
+  check('stageD: warnings name the transfer points awaiting a decision and the unconfirmed loads', iss.html.indexOf('19 transfer point(s) awaiting a decision') !== -1 && iss.html.indexOf('Loads not confirmed yet') !== -1);
+  check('stageD: Reviewer checklist has all 19 transfer points', iss.html.indexOf('Reviewer checklist (19)') !== -1 && (iss.html.match(/AWAITING DECISION/g) || []).length === 19, 'awaiting ' + (iss.html.match(/AWAITING DECISION/g) || []).length);
+  const stampBtn = iss.root.querySelector('[data-wb-issue-stamp]');
+  check('stageD: stamp is refused while the gate is blocked', !!stampBtn && stampBtn.hasAttribute('disabled') && iss.html.indexOf('Not ready to submit') !== -1);
+  check('stageD: sign-off names the blockers plainly', iss.html.indexOf('critical issue(s)') !== -1 && iss.html.indexOf('checker item(s) still open') !== -1);
+  // An Open button takes the engineer to the failing member.
+  const openB17 = iss.root.querySelector('[data-issue-open="beams|beam:0:B17"]');
+  check('stageD: a critical row has an Open button to B17', !!openB17);
+  openB17.click();
+  check('stageD: Open navigates to the Beams page', iss.navs.indexOf('#/app/project/p-staged-flag/beams') !== -1, iss.navs.join(','));
+  const bmAfterOpen = renderNavD('app/project/:id/beams', 'p-staged-flag');
+  check('stageD: Open selects B17 into the panel on the Beams page', panelTextD(bmAfterOpen.root).indexOf('Beam B17') !== -1);
+  // Review & Report and Export carry the same gate.
+  const rep = renderNavD('app/project/:id/report', 'p-staged-flag');
+  check('stageD: Report page carries the Issue Report card', rep.html.indexOf('Issue report — the pre-submission gate') !== -1 && rep.html.indexOf('Not ready to submit') !== -1 && rep.html.indexOf('/issue') !== -1);
+  const ex = renderNavD('app/project/:id/export', 'p-staged-flag');
+  check('stageD: Export page carries the Issue stamp card and refuses the stamp', ex.html.indexOf('Issue stamp') !== -1 && ex.root.querySelector('[data-wb-issue-stamp]').hasAttribute('disabled') && ex.html.indexOf('Not ready to submit') !== -1);
+
+  // Footing overlap warning: accept all 19 transfer points through
+  // the conditions picker (the real flow) — the accepted pads
+  // overlap the existing pads, and the Issue Report must say so.
+  const ov = JSON.parse(JSON.stringify(A2S.data.EXAMPLES[0]));
+  ov.id = 'p-staged-ovl'; delete ov.builtin;
+  const ovst = A2S.analysis.defaultSettings(3);
+  ovst.floorUses = ['parking-F', 'dwelling', 'dwelling'];
+  ovst.stairUse = 'shared-stair'; ovst.roof = { deadBuildUp: 4.6, access: false };
+  ov.analysis = { settings: ovst };
+  ov.analysis.designSettings = { bearingPressure: 150, bearingSource: 'soil-report', bearingSourceNote: 'TEST INPUT', pitchDeg: 30 };
+  A2S.store.saveProject(ov);
+  const ovEd = renderNavD('app/project/:id/editor', 'p-staged-ovl');
+  ovEd.root.querySelector('[data-wb-tab="Design"]').click();
+  ovEd.root.querySelector('[data-wb-act="design-conditions"]').click();
+  check('stageD: conditions picker opens for the overlap run', openSheets().length === 1);
+  sheetEl().querySelector('[data-cond-name]').value = 'B. K. Ayomide';
+  sheetEl().querySelector('[data-cond-accept-all]').click();
+  check('stageD: Accept all 19 records all 19 decisions', Object.keys(((A2S.store.getProject('p-staged-ovl').analysis.transferProposal || {}).decisions) || {}).filter(function (k) { return A2S.store.getProject('p-staged-ovl').analysis.transferProposal.decisions[k].status === 'accepted'; }).length === 19);
+  if (openSheets().length) closeTopSheet();
+  const issO = renderNavD('app/project/:id/issue', 'p-staged-ovl');
+  check('stageD: accepted pads produce a footing overlap warning', issO.html.indexOf('overlap') !== -1);
+  check('stageD: all 19 accepted clears the Reviewer checklist', issO.html.indexOf('Reviewer checklist (19)') !== -1 && (issO.html.match(/AWAITING DECISION/g) || []).length === 0 && (issO.html.match(/✓ ACCEPTED/g) || []).length === 19, 'accepted ' + (issO.html.match(/✓ ACCEPTED/g) || []).length);
+  // Accepted pads are built pads: the footing plan must draw them
+  // as solid pads (the engine keeps them on the proposal points,
+  // not in footings.footings — a plan that skipped them would lose
+  // all 19 accepted pads).
+  const ftO = renderNavD('app/project/:id/footings', 'p-staged-ovl');
+  check('stageD: footing plan draws accepted pads as solid pads', ftO.html.indexOf('· accepted ·') !== -1 && ftO.root.querySelectorAll('[data-wb-footing]').length === 41, 'pads ' + ftO.root.querySelectorAll('[data-wb-footing]').length);
+  ftO.root.querySelector('[data-wb-footing="NC1"]').click();
+  check('stageD: tapping an accepted pad selects that footing', panelTextD(ftO.root).indexOf('NC1') !== -1);
+  A2S.store.deleteProject('p-staged-ovl');
+
+  // An accepted transfer point whose column fails is a real member
+  // that fails — the gate must list it. Test fixture: TC1 accepted
+  // with its new column forced to 100×100 mm, which the engine
+  // genuinely cannot carry (397.5 kN) — the failure is the engine's,
+  // not a typed-in verdict.
+  const af = JSON.parse(JSON.stringify(A2S.data.EXAMPLES[0]));
+  af.id = 'p-staged-accfail'; delete af.builtin;
+  const afst = A2S.analysis.defaultSettings(3);
+  afst.floorUses = ['parking-F', 'dwelling', 'dwelling'];
+  afst.stairUse = 'shared-stair'; afst.roof = { deadBuildUp: 4.6, access: false };
+  af.analysis = { settings: afst };
+  af.analysis.designSettings = { bearingPressure: 150, bearingSource: 'soil-report', bearingSourceNote: 'TEST INPUT', pitchDeg: 30 };
+  af.analysis.transferProposal = { decisions: { TC1: { status: 'accepted', by: 'Test Engineer' } } };
+  af.analysis.designOverrides = { proposedColumns: { TC1: { sizeMm: [100, 100], by: 'Test Engineer' } } };
+  A2S.store.saveProject(af);
+  const erAf = engineRunD(af);
+  const issAf = renderNavD('app/project/:id/issue', 'p-staged-accfail');
+  check('stageD: accepted-but-failing transfer column is a Critical issue', issAf.html.indexOf('Transfer column NC1') !== -1 && issAf.html.indexOf('Critical issues (' + expectedCritD(erAf) + ')') !== -1, 'expected ' + expectedCritD(erAf));
+  A2S.store.deleteProject('p-staged-accfail');
+
+  // --- (c) Quick Fix in the properties panel.
+  // A row tap toggles, so the selection is moved explicitly: a
+  // passing member first (no Quick Fix), then B17 (Quick Fix).
+  const qf = renderNavD('app/project/:id/beams', 'p-staged-flag');
+  // The list defaults to the Failed filter — switch to Passing for
+  // a passing member. (Real member rows only: the "worst members"
+  // strip at the top uses a2s-worst-row, which never carries the
+  // fail class, so a bare no-fail filter would pick failing B17.)
+  qf.root.querySelector('[data-filter="passing"]').click();
+  const passingRow = qf.root.querySelectorAll('[data-member]').filter(function (r) { return (r.className || '').indexOf('a2s-member-row') !== -1 && (r.className || '').indexOf('a2s-member-row-fail') === -1; })[0];
+  check('stageD: the beams page has a passing member row to tap', !!passingRow);
+  passingRow.click();
+  check('stageD: a passing member gets no Quick Fix button', !qf.root.querySelector('[data-wb-quick-fix]'));
+  qf.root.querySelector('[data-filter="failed"]').click();
+  rowD(qf.root, 'beam:0:B17').click();
+  const qfBtn = qf.root.querySelector('[data-wb-quick-fix]');
+  check('stageD: failing B17 gets a Quick Fix button', !!qfBtn);
+  check('stageD: Quick Fix states the real Fix-it proposal', panelHTML(qf.root).indexOf('Quick fix: Deepen the beam by 50 mm') !== -1 && panelHTML(qf.root).indexOf('Depth 450 mm → 500 mm') !== -1);
+  // Without an engineer name the fix is refused and nothing is saved.
+  qf.root.querySelector('[data-wb-quick-fix]').click();
+  check('stageD: Quick Fix without a name is blocked', qf.toasts.some(function (t) { return t.indexOf('Enter your name') !== -1; }) && !(A2S.store.getProject('p-staged-flag').analysis.designOverrides || {}).beams, qf.toasts.join(' | '));
+  // Enter the name through the Design conditions picker (the real
+  // path), then apply the fix to B17 and to B12.
+  qf.root.querySelector('[data-wb-conditions]').click();
+  check('stageD: conditions picker opens from the panel', openSheets().length === 1);
+  sheetEl().querySelector('[data-cond-name]').value = 'B. K. Ayomide';
+  sheetEl().querySelector('[data-cond-apply-settings]').click();
+  check('stageD: name saved through the picker', (A2S.store.getProject('p-staged-flag').analysis.designSettings || {}).engineerName === 'B. K. Ayomide');
+  if (openSheets().length) closeTopSheet();
+  const qf2 = renderNavD('app/project/:id/beams', 'p-staged-flag');
+  rowD(qf2.root, 'beam:0:B12').click();
+  rowD(qf2.root, 'beam:0:B17').click();
+  const qfBtn2 = qf2.root.querySelector('[data-wb-quick-fix]');
+  qfBtn2.click();
+  check('stageD: Quick Fix disables the button while it runs', qfBtn2.disabled === true);
+  check('stageD: Quick Fix shows Applying fix… in the status line', qf2.root.querySelector('[data-wb-quick-fix-status]').textContent.indexOf('Applying fix') !== -1);
+  rowD(qf2.root, 'beam:0:B12').click();
+  const qfBtn3 = qf2.root.querySelector('[data-wb-quick-fix]');
+  qfBtn3.click();
+  check('stageD: B12 Quick Fix also disables while it runs', qfBtn3.disabled === true);
+
+  // --- Stamp success: the 3-Bedroom Bungalow reaches the gate once
+  // the engineer enters the missing inputs (storey height, wind +
+  // Sb, bearing, pitch) — all real inputs, never invented values.
+  const db = JSON.parse(JSON.stringify(A2S.data.EXAMPLES[1]));
+  db.id = 'p-staged-bung'; delete db.builtin;
+  const dbst = A2S.analysis.defaultSettings(db.storeys.length);
+  dbst.floorUses = db.storeys.map(function () { return 'dwelling'; });
+  dbst.stairUse = 'shared-stair'; dbst.roof = { deadBuildUp: 4.6, access: false };
+  dbst.storeyHeightM = 3.0; dbst.wind = { speedMs: 33, source: 'test' };
+  db.analysis = { settings: dbst };
+  db.analysis.designSettings = { bearingPressure: 150, bearingSource: 'soil-report', bearingSourceNote: 'TEST INPUT', pitchDeg: 30, engineerName: 'B. K. Ayomide', windSb: 1.64, windCpeW: 0.7, windCpeL: -0.3, windAltitudeM: 0 };
+  A2S.store.saveProject(db);
+  const issB = renderNavD('app/project/:id/issue', 'p-staged-bung');
+  check('stageD: bungalow with all inputs entered has zero critical issues', issB.html.indexOf('Critical issues (0)') !== -1);
+  check('stageD: bungalow gate reads Ready to submit', issB.html.indexOf('✓ Ready to submit') !== -1);
+  const stampBtnB = issB.root.querySelector('[data-wb-issue-stamp]');
+  check('stageD: stamp button is enabled when the gate is ready', !!stampBtnB && !stampBtnB.hasAttribute('disabled'));
+  stampBtnB.click();
+  check('stageD: stamp click disables the button while it checks the gate', stampBtnB.disabled === true);
+  check('stageD: stamp click shows Checking the gate… in the status line', issB.root.querySelector('[data-wb-issue-stamp-status]').textContent.indexOf('Checking the gate') !== -1);
+
+  // --- 390px: tab row scrolls, tabs are 44px targets, every Stage D
+  // route renders at phone width. (Real-phone touch is still owed —
+  // the harness cannot tap a real screen.)
+  var styleTextD = '';
+  (headEl.children || []).forEach(function (c) { if (c.tagName === 'STYLE') styleTextD += c.textContent || ''; });
+  check('stageD: viewport tab row scrolls horizontally', styleTextD.indexOf('.a2s-vp-tabs{display:flex;gap:4px;overflow-x:auto') !== -1);
+  check('stageD: viewport tabs are 44px tap targets with text labels', styleTextD.indexOf('.a2s-vp-tab{flex:0 0 auto;min-height:44px') !== -1);
+  check('stageD: tab row goes edge-to-edge at phone width', styleTextD.indexOf('.a2s-vp-tabs{margin-left:-16px;margin-right:-16px') !== -1);
+  ['editor', 'frame', 'footings', 'roof'].forEach(function (r) {
+    const rr = renderNavD('app/project/:id/' + r, 'p-staged-flag');
+    check('stageD: ' + r + ' renders at 390px with the tab row', rr.root.querySelectorAll('[data-wb-vp-tab]').length === 4 && rr.html.length > 1000, 'tabs ' + rr.root.querySelectorAll('[data-wb-vp-tab]').length);
+  });
+  // The Issue Report is a workbench page, not a viewport — it has
+  // no tab row, and must still render at phone width.
+  const rrIss = renderNavD('app/project/:id/issue', 'p-staged-flag');
+  check('stageD: issue renders at 390px (no tab row — it is not a viewport)', rrIss.root.querySelectorAll('[data-wb-vp-tab]').length === 0 && rrIss.html.indexOf('Critical issues (') !== -1, 'tabs ' + rrIss.root.querySelectorAll('[data-wb-vp-tab]').length);
+
+  // --- Flagship + six samples: tabs + Issue Report on every sample.
+  A2S.data.EXAMPLES.forEach(function (sample, i) {
+    if (i === 0) return;
+    const c = JSON.parse(JSON.stringify(sample));
+    c.id = 'p-staged-' + i; delete c.builtin;
+    const n = c.storeys.length;
+    const st = A2S.analysis.defaultSettings(n);
+    st.floorUses = c.storeys.map(function () { return 'dwelling'; });
+    st.stairUse = 'shared-stair';
+    st.roof = { deadBuildUp: 4.6, access: false };
+    c.analysis = { settings: st };
+    A2S.store.saveProject(c);
+    const se = renderNavD('app/project/:id/editor', c.id);
+    check('stageD: sample ' + sample.name + ' shows the four viewport tabs', se.root.querySelectorAll('[data-wb-vp-tab]').length === 4, 'got ' + se.root.querySelectorAll('[data-wb-vp-tab]').length);
+    const si = renderNavD('app/project/:id/issue', c.id);
+    check('stageD: sample ' + sample.name + ' renders the Issue Report', si.html.indexOf('Critical issues (') !== -1 && si.html.indexOf('Reviewer checklist (') !== -1 && si.html.indexOf('Ready to submit') !== -1);
+    A2S.store.deleteProject(c.id);
+  });
+
+  // Deferred checks: the Quick Fix timers (60 ms) and the stamp
+  // timer (60 ms) fire before the final tally at 300 ms.
+  globalThis.__stageDCheck = function () {
+    // B17: the real fix was applied (depth 450 → 500) but the beam
+    // still fails — deepening does not fix the width problem, and
+    // the panel must say so honestly. B12: the same fix flips it.
+    var p = A2S.store.getProject('p-staged-flag');
+    var ov = (p.analysis && p.analysis.designOverrides) || {};
+    var b17ov = (ov.beams || {})['0:B17'];
+    var b12ov = (ov.beams || {})['0:B12'];
+    check('stageD: Quick Fix saved the B17 override (depth 500)', !!(b17ov && b17ov.depthMm === 500), JSON.stringify(b17ov));
+    check('stageD: Quick Fix saved the B12 override (depth 500)', !!(b12ov && b12ov.depthMm === 500), JSON.stringify(b12ov));
+    var bm2 = renderNavD('app/project/:id/beams', 'p-staged-flag');
+    check('stageD: B12 now passes — beams 84 of 91 pass', bm2.html.indexOf('84 of 91 pass') !== -1);
+    rowD(bm2.root, 'beam:0:B17').click();
+    check('stageD: B17 panel still shows FAIL after the fix (honest)', panelHTML(bm2.root).indexOf('FAIL') !== -1 && panelHTML(bm2.root).indexOf('500 mm') !== -1);
+    rowD(bm2.root, 'beam:0:B12').click();
+    check('stageD: B12 panel shows PASS after the fix', panelHTML(bm2.root).indexOf('PASS') !== -1);
+    rowD(bm2.root, 'beam:0:B12').click(); // clear the selection
+    // Bungalow: the stamp was recorded, shows on both pages, and a
+    // new critical issue withdraws the wording.
+    var pb = A2S.store.getProject('p-staged-bung');
+    check('stageD: stamp recorded the engineer and the date', !!(pb.issued && pb.issued.by === 'B. K. Ayomide' && typeof pb.issued.at === 'string' && pb.issued.at.length >= 10), JSON.stringify(pb.issued));
+    var issB2 = renderNavD('app/project/:id/issue', 'p-staged-bung');
+    check('stageD: Issue Report shows the ISSUED banner after stamping', issB2.html.indexOf('✓ ISSUED — B. K. Ayomide') !== -1);
+    check('stageD: stamp button becomes Re-stamp after stamping', issB2.html.indexOf('Re-stamp as issued') !== -1);
+    var exB = renderNavD('app/project/:id/export', 'p-staged-bung');
+    check('stageD: Export page shows the ISSUED banner too', exB.html.indexOf('✓ ISSUED — B. K. Ayomide') !== -1);
+    pb.analysis.settings.wind = { speedMs: null, source: '', notGoverning: false };
+    A2S.store.saveProject(pb);
+    var issB3 = renderNavD('app/project/:id/issue', 'p-staged-bung');
+    check('stageD: a new critical issue withdraws the stamp wording', issB3.html.indexOf('Issue stamp no longer holds') !== -1);
+    A2S.store.deleteProject('p-staged-flag');
+    A2S.store.deleteProject('p-staged-bung');
+  };
+}
+
 // The export download above runs on a timer — wait for it before
 // the final tally, or the anchor check would run after the summary.
 setTimeout(function () {
+  if (globalThis.__stageDCheck) globalThis.__stageDCheck();
   if (globalThis.__stageCAnchorCheck) globalThis.__stageCAnchorCheck();
   console.log('\n' + passes + ' passed, ' + failures + ' failed.');
   if (failures) { console.log('UI SMOKE TEST FAILED'); process.exit(1); }

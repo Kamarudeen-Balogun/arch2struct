@@ -902,6 +902,29 @@
       '.a2s-wb-status{flex:none;display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;background:#0F172A;color:#E5E7EB;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;padding:8px 12px;min-height:36px}' +
       '.a2s-wb-status a{color:#93C5FD}' +
       '.a2s-wb-status .a2s-wb-status-next{margin-left:auto}' +
+      // Stage D — viewport tabs (one workspace: 2D Plan / 3D Frame /
+      // Footings / Roof Truss). The row scrolls horizontally on a
+      // phone; every tab is a 44px target with a text label.
+      '.a2s-vp-tabs{display:flex;gap:4px;overflow-x:auto;-webkit-overflow-scrolling:touch;margin:0 0 12px;padding:2px;scrollbar-width:none}' +
+      '.a2s-vp-tab{flex:0 0 auto;min-height:44px;padding:8px 16px;border:1px solid #D1D5DB;border-bottom:3px solid transparent;border-radius:8px 8px 0 0;background:#fff;color:#0F172A;font:inherit;cursor:pointer;white-space:nowrap}' +
+      '.a2s-vp-tab[aria-selected="true"]{border-color:#0F172A;background:#0F172A;color:#fff;font-weight:700}' +
+      '.a2s-vp-tab:disabled{opacity:.5;cursor:default}' +
+      // Stage D — footing plan (the Footings viewport): pads are
+      // tappable, failing pads draw red with words, never colour alone.
+      '.a2s-footing-plan svg{width:100%;height:auto;display:block}' +
+      '.a2s-footing-plan [data-wb-footing]{cursor:pointer}' +
+      // Stage D — truss elevation (the Roof Truss viewport): members
+      // are tappable; failing members draw red, the selected one blue.
+      '.a2s-truss-svg [data-roof-member]{cursor:pointer}' +
+      // Stage D — Quick Fix in the properties panel: one tap applies
+      // the real Fix-it proposal; the button states the fix.
+      '.a2s-quickfix{border:1px solid #F59E0B;background:#FFFBEB;border-radius:8px;padding:12px;margin:12px 0 0}' +
+      '.a2s-quickfix .a2s-btn{width:100%}' +
+      // Stage D — Issue Report gate: one row per issue / check.
+      '.a2s-issue-row{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;padding:8px 0;border-top:1px solid #F3F4F6}' +
+      '.a2s-issue-row:first-of-type{border-top:none}' +
+      '.a2s-issue-row .a2s-issue-id{font-weight:700}' +
+      '.a2s-issue-row .a2s-issue-why{flex:1;min-width:200px}' +
       '.a2s-tree-pill{display:none}' +
       '.a2s-wb-panel-fab{display:none}' +
       '@media(max-width:899px){' +
@@ -919,8 +942,10 @@
       '.a2s-ribbon-tools{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch}' +
       '.a2s-ribbon-group{flex:0 0 auto}' +
       '.a2s-wb-status .a2s-wb-status-next{margin-left:0}' +
+      // Stage D: the viewport tab row scrolls edge-to-edge on a phone.
+      '.a2s-vp-tabs{margin-left:-16px;margin-right:-16px;padding-left:16px;padding-right:16px}' +
       '}' +
-      '@media print{.a2s-ribbon,.a2s-wb-tree,.a2s-wb-panel,.a2s-wb-cmd,.a2s-wb-status,.a2s-tree-pill,.a2s-wb-panel-fab,.a2s-wb-stepper{display:none!important}.a2s-wb-body{display:block}.a2s-wb-centre .a2s-wrap{max-width:none;padding:0}}';
+      '@media print{.a2s-ribbon,.a2s-wb-tree,.a2s-wb-panel,.a2s-wb-cmd,.a2s-wb-status,.a2s-tree-pill,.a2s-wb-panel-fab,.a2s-wb-stepper,.a2s-vp-tabs{display:none!important}.a2s-wb-body{display:block}.a2s-wb-centre .a2s-wrap{max-width:none;padding:0}}';
     document.head.appendChild(s);
   }
 
@@ -1359,7 +1384,11 @@
     treeOpen: false, treeGroups: {},
     cmdMsg: '', cmdMsgKind: '',
     cursor: null, zoomPct: null,
-    frameHandle: null, statusEls: null
+    frameHandle: null, statusEls: null,
+    // Stage D — viewport tabs: the plan layer toggles and the picked
+    // roof truss survive a tab switch (the same workspace, not a new
+    // page), so switching tabs never loses the working context.
+    planLayers: null, roofTruss: null
   };
   var wbCache = { key: '', run: null };
   var wbModalDepth = 0; // openA2sModal nesting, for the <=760px rule
@@ -1431,8 +1460,58 @@
     if (active === 'loads') return 'Loads';
     if (active === 'beams' || active === 'columns' || active === 'slabs' || active === 'footings' || active === 'stairs' || active === 'roof' || active === 'lateral') return 'Design';
     if (active === 'frame') return 'View';
-    if (active === 'detailing' || active === 'report' || active === 'export') return 'Export';
+    if (active === 'detailing' || active === 'report' || active === 'export' || active === 'issue') return 'Export';
     return 'Home';
+  }
+
+  // ---- Stage D — viewport tabs (one workspace) ----
+  // The Editor plan, the 3D Frame, the Footings plan and the Roof
+  // truss elevation are TABS in the same viewport, not separate
+  // pages: the same ribbon, tree, properties panel, status bar and
+  // command line on every tab. A tab tap navigates to the sibling
+  // route (the deep link for that view), but the selection, the
+  // storey and the context travel with it through wbState — the
+  // panel, the status bar and the command line never reset.
+  var WB_VIEWPORT_TABS = [
+    { key: 'plan', label: '2D Plan', route: 'editor' },
+    { key: 'frame', label: '3D Frame', route: 'frame' },
+    { key: 'footings', label: 'Footings', route: 'footings' },
+    { key: 'roof', label: 'Roof Truss', route: 'roof' }
+  ];
+  function wbViewportTabsHTML(activeKey) {
+    return '<div class="a2s-vp-tabs" role="tablist" aria-label="Viewport views">' +
+      WB_VIEWPORT_TABS.map(function (t) {
+        return '<button type="button" class="a2s-vp-tab" role="tab" data-wb-vp-tab="' + t.key + '" aria-selected="' + (t.key === activeKey) + '">' + esc(t.label) + '</button>';
+      }).join('') + '</div>';
+  }
+  // Bind the tab row on one of the four viewport routes. `floor` is
+  // the storey the tab switch must land on (the editor's current
+  // floor, the selection's floor on the frame, ground on footings,
+  // the top floor on the roof) — it travels as pendingFloor, so the
+  // next route opens on the same storey. The selection travels as
+  // pendingSelection on the two routes that highlight it (editor /
+  // frame); the panel shows wbState.selection on every route
+  // without it.
+  function wbBindViewportTabs(rootEl, project, activeKey, ctx, floor) {
+    if (!rootEl || !rootEl.querySelectorAll) return;
+    rootEl.querySelectorAll('[data-wb-vp-tab]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var key = b.getAttribute('data-wb-vp-tab');
+        if (!key || key === activeKey) return;
+        var tab = null;
+        WB_VIEWPORT_TABS.forEach(function (t) { if (t.key === key) tab = t; });
+        if (!tab) return;
+        if (isFinite(floor)) wbState.pendingFloor = floor;
+        if (tab.route === 'editor' || tab.route === 'frame') {
+          wbState.pendingSelection = wbState.selection
+            ? { kind: wbState.selection.kind, id: wbState.selection.id, floorIndex: wbState.selection.floorIndex }
+            : null;
+        } else {
+          wbState.pendingSelection = null;
+        }
+        go(ctx, '#/app/project/' + project.id + '/' + tab.route);
+      });
+    });
   }
 
   // Ribbon tool groups (steer 1 layout contract). kind: 'nav' =
@@ -1475,7 +1554,9 @@
     // Export
     return [
       { label: 'Model', tools: [nav('IFC', P + 'export'), nav('SAF', P + 'export'), nav('DXF', P + 'export')] },
-      { label: 'Documents', tools: [nav('BBS', P + 'export'), nav('Report', P + 'export')] }
+      // Stage D — the pre-submission gate lives with the exports:
+      // nothing is stamped issued until the gate passes.
+      { label: 'Documents', tools: [nav('BBS', P + 'export'), nav('Report', P + 'export'), nav('Issue report', P + 'issue')] }
     ];
   }
   function wbRibbonToolsHTML(project, tab) {
@@ -1592,6 +1673,8 @@
     html += groupBtn('⇪', 'Output', P + 'detailing', 'output');
     html += childLink('Detailing', P + 'detailing', 'detailing', '') +
       childLink('Report', P + 'report', 'report', '') +
+      // Stage D — the pre-submission gate, before the exports it gates.
+      childLink('Issue report', P + 'issue', 'issue', '') +
       childLink('Export', P + 'export', 'export', '') + '</div>';
     html += '</div></nav>';
     return html;
@@ -1670,11 +1753,178 @@
     return h;
   }
 
+  // ---- Stage D — Quick Fix in the properties panel ----
+  // The panel is the first place a failing member opens; the modal
+  // is the expanded view. The Quick Fix is the modal Fix-it's
+  // one-tap shortcut: it takes the FIRST real Fix-it proposal for
+  // the member (never 'Accept as-is' — that is a sign-off, not a
+  // fix), states it on the button, and applies it through the SAME
+  // code path the modal uses (DS.applyFixToOverrides + the same
+  // loadsChange / designChange handling the slab and roof routes
+  // use), then re-runs the design and refreshes the panel in place.
+  // The proposal is trial-applied on a CLONE first, so the button
+  // only ever appears when the fix genuinely applies — a no-op
+  // proposal (e.g. larger bars at the largest diameter) never gets
+  // a button. If a failing member has no applying proposal, no
+  // Quick Fix button is shown at all — never an invented one.
+  function wbFindPanelMember(sel, run) {
+    if (!run || !run.design || !sel) return null;
+    var d = run.design;
+    function findIn(list) {
+      var f = null;
+      (list || []).forEach(function (m) { if (m.floorIndex === sel.floorIndex && m.id === sel.id) f = m; });
+      return f;
+    }
+    if (sel.kind === 'beam') { var b = findIn(d.beams); return b ? { kind: 'beam', id: b.id, floorIndex: b.floorIndex, design: b.design, h: b.design && b.design.h, b: b.design && b.design.b } : null; }
+    if (sel.kind === 'column') { var c = findIn(d.columns); return c ? { kind: 'column', id: c.id, floorIndex: c.floorIndex, design: c.design } : null; }
+    if (sel.kind === 'transfer') {
+      var tb = null;
+      (d.transferBeams || []).forEach(function (t) { if (t.floorIndex === sel.floorIndex && t.id === sel.id) tb = t; });
+      if (!tb || !tb.design || !tb.design.spans || !tb.design.spans[0]) return null;
+      var sp = tb.design.spans[0];
+      return { kind: 'transfer', id: tb.id, floorIndex: tb.floorIndex, design: tb.design, h: sp.h, b: sp.b };
+    }
+    if (sel.kind === 'slab') { var s = findIn(d.slabs); return s && !s.groundBearing && !s.undesigned ? { kind: 'slab', id: s.id, floorIndex: s.floorIndex, design: s.design } : null; }
+    if (sel.kind === 'roof-slab') { var rs = findIn(d.roof && d.roof.slabs); return rs && !rs.undesigned ? { kind: 'roof-slab', id: rs.id, floorIndex: rs.floorIndex, design: rs.design } : null; }
+    if (sel.kind === 'footing') {
+      var f = null;
+      (d.footings && d.footings.footings || []).forEach(function (m) { if (m.id === sel.id) f = m; });
+      if (f) return { kind: 'footing', id: f.id, floorIndex: 0, L: f.L, B: f.B, h: f.h, xFlex: f.xFlex, yFlex: f.yFlex };
+      if (sel.id.indexOf('NC') === 0) {
+        var fPt = null;
+        (d.transferProposal.points || []).forEach(function (pp) { if (pp.colId === sel.id) fPt = pp; });
+        // The override key for a proposed footing is the new column
+        // id ('NCn') — the footing record's own id is 'F-NCn'.
+        if (fPt && fPt.footing) return { kind: 'footing', id: fPt.colId, floorIndex: 0, L: fPt.footing.L, B: fPt.footing.B, h: fPt.footing.h, xFlex: fPt.footing.xFlex, yFlex: fPt.footing.yFlex };
+      }
+      return null;
+    }
+    if (sel.kind === 'stair') { var st = findIn(d.stairs && d.stairs.stairs); return st && !st.undesigned ? { kind: 'stair', id: st.id, floorIndex: st.floorIndex, design: st.design } : null; }
+    if (sel.kind === 'roof-member') { var rm = findIn(d.roof && d.roof.members); return rm ? { kind: 'roof-member', id: rm.id, floorIndex: rm.floorIndex, design: rm.design, bMm: rm.bMm, hMm: rm.hMm, gradeKey: rm.gradeKey } : null; }
+    if (sel.kind === 'roof-purlin') {
+      var p = null;
+      (d.roof && d.roof.purlins || []).forEach(function (m) { if (m.id === sel.id) p = m; });
+      return p ? { kind: 'roof-purlin', id: p.id, floorIndex: p.floorIndex, atJoint: p.atJoint } : null;
+    }
+    return null; // loads takedown rows and shear walls have no Fix-it
+  }
+  function wbQuickFixFor(sel, cached, project) {
+    var DS = A2S.design;
+    if (!DS || !DS.fixProposalsFor || !cached || !cached.run) return null;
+    var member = wbFindPanelMember(sel, cached.run);
+    if (!member) return null;
+    // Only failing members get a Quick Fix — a passing member has
+    // nothing to fix, and an accepted member is already signed off
+    // (the run counts it as passing).
+    var pass = null;
+    try {
+      var run = cached.run, d = run.design;
+      if (sel.kind === 'beam') (d.beams || []).forEach(function (m) { if (m.floorIndex === sel.floorIndex && m.id === sel.id) pass = m.pass; });
+      else if (sel.kind === 'column') (d.columns || []).forEach(function (m) { if (m.floorIndex === sel.floorIndex && m.id === sel.id) pass = m.pass; });
+      else if (sel.kind === 'transfer') (d.transferBeams || []).forEach(function (m) { if (m.floorIndex === sel.floorIndex && m.id === sel.id) pass = m.status === 'pass'; });
+      else if (sel.kind === 'slab') (d.slabs || []).forEach(function (m) { if (m.floorIndex === sel.floorIndex && m.id === sel.id) pass = m.pass; });
+      else if (sel.kind === 'roof-slab') (d.roof && d.roof.slabs || []).forEach(function (m) { if (m.floorIndex === sel.floorIndex && m.id === sel.id) pass = m.pass; });
+      else if (sel.kind === 'footing') {
+        var found = false;
+        (d.footings && d.footings.footings || []).forEach(function (m) { if (m.id === sel.id) { pass = m.pass; found = true; } });
+        if (!found && sel.id.indexOf('NC') === 0) (d.transferProposal.points || []).forEach(function (pp) { if (pp.colId === sel.id && pp.footing) pass = pp.footing.pass; });
+      }
+      else if (sel.kind === 'stair') (d.stairs && d.stairs.stairs || []).forEach(function (m) { if (m.floorIndex === sel.floorIndex && m.id === sel.id) pass = m.pass; });
+      else if (sel.kind === 'roof-member') (d.roof && d.roof.members || []).forEach(function (m) { if (m.floorIndex === sel.floorIndex && m.id === sel.id) pass = m.pass; });
+      else if (sel.kind === 'roof-purlin') (d.roof && d.roof.purlins || []).forEach(function (m) { if (m.id === sel.id) pass = m.pass; });
+    } catch (e) { pass = null; }
+    if (pass !== false) return null;
+    var settings = designSettingsFor(project);
+    var props = DS.fixProposalsFor(member, settings).filter(function (p) { return p.id !== 'accept'; });
+    if (!props.length) return null;
+    // Trial-apply each proposal on a clone of the overrides: the
+    // first one that genuinely applies is the Quick Fix. A proposal
+    // that would change nothing never becomes the button.
+    var base = getDesignOverrides(project);
+    for (var i = 0; i < props.length; i++) {
+      var trial = null;
+      try { trial = DS.applyFixToOverrides(clone(base), member, props[i].id, 'Quick fix check', settings); } catch (e) { trial = null; }
+      if (trial && trial.applied) return { member: member, fix: props[i], appliedPreview: trial.applied };
+    }
+    return null;
+  }
+  function wbQuickFixHTML(qf) {
+    return '<div class="a2s-quickfix"><p style="margin:0 0 8px"><strong>Quick fix</strong> — one tap, then the design re-runs:</p>' +
+      '<p><button type="button" class="a2s-btn a2s-btn-primary" data-wb-quick-fix>Quick fix: ' + esc(qf.fix.label) + '</button></p>' +
+      '<p class="a2s-muted" style="font-size:13px;margin:8px 0 0">' + esc(qf.fix.detail) + '</p>' +
+      '<p class="a2s-muted" data-wb-quick-fix-status style="font-size:13px;margin:8px 0 0"></p></div>';
+  }
+  // The Quick Fix tap: the same code path the modal Fix-it uses
+  // (applyFixToOverrides + the slab/roof loadsChange and
+  // designChange handling), with the spinner + status line and the
+  // button disabled while it runs, then the design re-runs and the
+  // panel refreshes on the same member (the verdict change is
+  // visible in place). The engineer-name gate is the same message
+  // as the modal Fix-it.
+  function wbApplyQuickFix(rootEl, project, active, ctx, btn) {
+    var name = wbEngineerName(project);
+    if (!name) { toast(ctx, 'Enter your name in Design settings first — every change is recorded with the engineer\u2019s name.'); return; }
+    var sel = wbState.selection;
+    if (!sel) return;
+    var statusEl = rootEl ? rootEl.querySelector('[data-wb-quick-fix-status]') : null;
+    if (statusEl) statusEl.textContent = 'Applying fix…';
+    if (btn) setBusy(btn, true, 'Applying…');
+    setTimeout(function () {
+      try {
+        var cached = wbDesignRun(project);
+        var qf = wbQuickFixFor(sel, cached, project);
+        if (!qf) { toast(ctx, 'No quick fix applies to this member — open the full calculation for the Fix-it options.'); return; }
+        var applied = null;
+        try {
+          applied = A2S.design.applyFixToOverrides(getDesignOverrides(project), qf.member, qf.fix.id, name, designSettingsFor(project));
+        } catch (e) {
+          toast(ctx, 'Quick fix failed: ' + e.message);
+          return;
+        }
+        if (!applied || !applied.applied) { toast(ctx, 'That fix does not apply here.'); return; }
+        saveDesignOverrides(project, applied.overrides);
+        // A slab / stair thickening changes the loads setting (the
+        // self-weight changes) — same handling as the slab and
+        // stair modals. A roof spacing / grade / pitch fix changes
+        // the design settings — same handling as the roof modal.
+        if (applied.loadsChange) {
+          var ls = loadsSettings(project);
+          if (ls) {
+            if (applied.loadsChange.slabThicknessMm != null) ls.slabThicknessMm = applied.loadsChange.slabThicknessMm;
+            if (applied.loadsChange.stairWaistMm != null) ls.stairWaistMm = applied.loadsChange.stairWaistMm;
+            if (applied.loadsChange.roofDeadBuildUp != null) { ls.roof = ls.roof || {}; ls.roof.deadBuildUp = applied.loadsChange.roofDeadBuildUp; }
+            saveLoadsSettings(project, ls);
+          }
+        }
+        if (applied.designChange) {
+          var s2 = designSettingsFor(project) || {};
+          Object.keys(applied.designChange).forEach(function (k) { s2[k] = applied.designChange[k]; });
+          saveDesignSettings(project, s2);
+        }
+        toast(ctx, applied.applied + ' — design re-run.');
+        // Re-render the same page, on the same floor, with the same
+        // member selected — the panel refreshes in place on the new
+        // verdict. The storey travels as pendingFloor; the member
+        // travels as pendingSelection on the editor / frame.
+        if (isFinite(sel.floorIndex)) wbState.pendingFloor = sel.floorIndex;
+        var route = 'editor';
+        WB_FLOW.forEach(function (f) { if (f.key === active) route = f.route; });
+        if (active === 'issue') route = 'issue';
+        if (route === 'editor' || route === 'frame') {
+          wbState.pendingSelection = { kind: sel.kind, id: sel.id, floorIndex: sel.floorIndex };
+        }
+        go(ctx, '#/app/project/' + project.id + '/' + route);
+      } finally {
+        if (btn) setBusy(btn, false);
+      }
+    }, 60);
+  }
+
   // Same data as the member modals (checks table, clauses,
   // verdict) — just the panel form of it. Figures come from the
   // design run. Returns null when the selection is not in the
   // current run (wbPanelContent falls back to "No design result").
-  function wbSelectionPanelHTML(sel, cached) {
+  function wbSelectionPanelHTML(sel, cached, project) {
     var run = cached.run;
     var AN = A2S.analysis;
     var title = '', rows = '', checks = null, pass = null, worst = null, fails = null;
@@ -1875,12 +2125,15 @@
     } else {
       return null;
     }
+    var qf = null;
+    try { qf = wbQuickFixFor(sel, cached, project); } catch (e) { qf = null; }
     return '<div class="a2s-card"><h2 style="margin-top:0">' + esc(title) + '</h2>' +
       (badge ? '<p style="margin:0 0 8px">' + badge + '</p>' : '') +
       '<dl style="display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:0 0 12px">' + rows + '</dl>' +
       (checks && checks.length ? checksTable(checks) : '') +
       wbVerdictBox(pass, worst, fails) +
       extra +
+      (qf ? wbQuickFixHTML(qf) : '') +
       wbPanelButtons(showInPlan) + '</div>';
   }
   function wbWorstListHTML(title, worst) {
@@ -1943,7 +2196,7 @@
     if (wbState.selection) {
       var cached = wbDesignRun(project);
       if (cached.run) {
-        var panel = wbSelectionPanelHTML(wbState.selection, cached);
+        var panel = wbSelectionPanelHTML(wbState.selection, cached, project);
         if (panel) return panel;
       }
       return '<div class="a2s-card"><h2 style="margin-top:0">' + esc(wbState.selection.id || 'Selected member') + '</h2>' +
@@ -2078,6 +2331,215 @@
         ' · finishes ' + s.finishes + ' kN/m² · slab ' + s.slabThicknessMm + ' mm' +
         (uses ? ' · ' + uses : '');
     } catch (e) { return ''; }
+  }
+
+  // ---- Stage D — pre-submission gate ("Issue Report") ----
+  // Everything here is read off the live engine run — never
+  // hardcoded counts or hardcoded issues. Critical = a real engine
+  // failure (a failing member, an undesigned member, a blocked
+  // design, an unresolved transfer or stair load). Warnings = real
+  // engine warnings (layout warnings, loads-setting deviations,
+  // footing overlap, transfer points awaiting decision, unresolved
+  // wall/panel loads). Passing = the real per-kind counts from the
+  // design summary. Checker = the transfer proposal's own
+  // per-point statuses (accepted / awaiting decision / rejected,
+  // with the deciding engineer and reason) — the project's real
+  // review workflow. A member signed off as accepted counts as
+  // passing, exactly as the design summary counts it.
+  function wbIssueGate(project, run, layouts) {
+    var gate = { critical: [], warnings: [], passing: [], checker: [], ready: false, issued: project.issued || null };
+    if (!run || !run.design) return gate;
+    var d = run.design, sum = d.summary, AN = A2S.analysis;
+    function crit(kind, id, floorIndex, why, ratio, route, memberKey) {
+      gate.critical.push({ kind: kind, id: id, floorIndex: floorIndex, why: why, ratio: ratio, route: route, memberKey: memberKey || null });
+    }
+    function worstFirst(a, b) { return (b.ratio || 0) - (a.ratio || 0); }
+    // Failing designed members (worst first). Accepted members are
+    // not here: the run already counts them as passing.
+    (d.beams || []).forEach(function (m) {
+      if (!m.pass && m.design) crit('Beam', m.id, m.floorIndex, (m.design.failReasons || []).join('; ') || 'Fails a design check', m.design.worstRatio, 'beams', 'beam:' + m.floorIndex + ':' + m.id);
+    });
+    (d.columns || []).forEach(function (m) {
+      if (!m.pass && m.design) crit('Column', m.id, m.floorIndex, (m.design.failReasons || []).join('; ') || 'Fails a design check', m.design.worstRatio, 'columns', 'column:' + m.floorIndex + ':' + m.id);
+    });
+    (d.slabs || []).forEach(function (m) {
+      if (m.undesigned) crit('Slab', m.id, m.floorIndex, m.reason || 'Not designed — no imposed load value for the room use', null, 'slabs', 'slab:' + m.floorIndex + ':' + m.id);
+      else if (!m.pass && m.design) crit('Slab', m.id, m.floorIndex, (m.design.failReasons || []).join('; ') || 'Fails a design check', m.design.worstRatio, 'slabs', 'slab:' + m.floorIndex + ':' + m.id);
+    });
+    ((d.footings && d.footings.footings) || []).forEach(function (m) {
+      if (!m.pass) crit('Footing', m.id, 0, (m.failReasons || []).join('; ') || 'Fails a design check', m.worstRatio, 'footings', 'footing:0:' + m.id);
+    });
+    ((d.stairs && d.stairs.stairs) || []).forEach(function (m) {
+      if (m.undesigned) crit('Stair', m.id, m.floorIndex, m.reason || 'Not designed', null, 'stairs', 'stair:' + m.floorIndex + ':' + m.id);
+      else if (!m.pass && m.design) crit('Stair', m.id, m.floorIndex, (m.design.failReasons || []).join('; ') || 'Fails a design check', m.design.worstRatio, 'stairs', 'stair:' + m.floorIndex + ':' + m.id);
+    });
+    ((d.roof && d.roof.members) || []).forEach(function (m) {
+      if (!m.pass && m.design) crit('Truss member', m.id, m.floorIndex, (m.design.failReasons || []).join('; ') || 'Fails a design check', m.design.worstRatio, 'roof', 'roof-member:' + m.floorIndex + ':' + m.id);
+    });
+    ((d.roof && d.roof.purlins) || []).forEach(function (m) {
+      if (!m.pass) crit('Purlin', m.id, m.floorIndex, m.failReason || 'Fails a design check', m.worstRatio, 'roof', 'roof-purlin:' + m.floorIndex + ':' + m.id);
+    });
+    ((d.roof && d.roof.slabs) || []).forEach(function (m) {
+      if (m.undesigned) crit('Roof slab', m.id, m.floorIndex, m.reason || 'Not designed', null, 'roof', 'roof-slab:' + m.floorIndex + ':' + m.id);
+      else if (!m.pass && m.design) crit('Roof slab', m.id, m.floorIndex, (m.design.failReasons || []).join('; ') || 'Fails a design check', m.design.worstRatio, 'roof', 'roof-slab:' + m.floorIndex + ':' + m.id);
+    });
+    // Transfer beams: a FAIL or a NO GEOMETRY is a critical issue —
+    // the load has no beam to carry it.
+    (d.transferBeams || []).forEach(function (t) {
+      if (t.status === 'fail') crit('Transfer beam', t.id, t.floorIndex, t.reason || 'Transfer beam fails', (t.design && t.design.spans && t.design.spans[0] && t.design.spans[0].worstRatio) || null, 'beams', 'transfer:' + t.floorIndex + ':' + t.id);
+      else if (t.status === 'no-geometry') crit('Transfer beam', t.id, t.floorIndex, t.reason || 'No transfer beam can be drawn — a column below is needed', null, 'beams', 'transfer:' + t.floorIndex + ':' + t.id);
+    });
+    // Accepted transfer points are real members once accepted: the
+    // new column and its footing are built, so if either fails the
+    // point is a critical issue. A merely proposed point is not —
+    // the Reviewer checklist already blocks it until it is accepted.
+    ((d.transferProposal && d.transferProposal.points) || []).forEach(function (p) {
+      if (p.status === 'accepted' && !p.pass) crit('Transfer column', p.colId, p.floorIndex || 0, (p.failReasons || []).join('; ') || 'Accepted transfer column fails', null, 'footings', 'footing:0:' + p.colId);
+    });
+    // Blocked designs: nothing was checked, so nothing can be issued.
+    if (sum.footingsBlocked) crit('Footings', 'all', 0, 'Footing design is blocked — ' + (d.footings.blockedReason || 'no bearing pressure entered'), null, 'footings', null);
+    if (sum.stairsBlocked) crit('Stairs', 'all', 0, 'Stair design is blocked — ' + (d.stairs.blockedReason || 'no storey height'), null, 'stairs', null);
+    if (sum.roofBlocked) crit('Roof', 'all', 0, 'Roof design is blocked — ' + (d.roof.blockedReason || 'a required input is missing'), null, 'roof', null);
+    if (sum.h3LateralBlocked) crit('Lateral', 'all', 0, 'Lateral design is blocked — ' + ((d.h3 && d.h3.lateral && d.h3.lateral.blockedReason) || 'see the Lateral page'), null, 'lateral', null);
+    // Unresolved loads, with the exact figures.
+    var unTrans = 0, unStair = 0;
+    try { unTrans = run.loads.totals.unresolvedTransfer.value; } catch (e) { unTrans = 0; }
+    try { unStair = run.loads.totals.unresolvedStair.value; } catch (e) { unStair = 0; }
+    if (unTrans > 0) crit('Transfer load', 'unresolved', 0, fmtNum(unTrans, 1) + ' kN of transfer load has no path to the footings (' + (sum.unresolvedCount || 0) + ' unresolved transfer point' + ((sum.unresolvedCount || 0) === 1 ? '' : 's') + ')', null, 'loads', null);
+    if (unStair > 0) crit('Stair load', 'unresolved', 0, fmtNum(unStair, 1) + ' kN of stair load has no beam within 0.6 m of the stair end', null, 'loads', null);
+    gate.critical.sort(worstFirst);
+    // Warnings — real engine warnings only.
+    (layouts || []).forEach(function (lay, fi) {
+      (lay.warnings || []).forEach(function (w) {
+        gate.warnings.push({ text: (project.storeys[fi] ? (project.storeys[fi].name || floorName(fi)) : floorName(fi)) + ': ' + w.message, level: w.level === 'warn' ? 'fail' : 'warn' });
+      });
+    });
+    try {
+      var ls = loadsSettings(project);
+      if (ls && AN && AN.validateSettings) AN.validateSettings(ls).forEach(function (w) { gate.warnings.push({ text: w, level: 'warn' }); });
+    } catch (e) { /* loads warnings are best-effort */ }
+    var un = run.loads.unresolved || {};
+    if ((un.walls || []).length) gate.warnings.push({ text: (un.walls || []).length + ' wall load(s) with no beam below — excluded from the column totals (see the Loads page)', level: 'warn' });
+    if ((un.panels || []).length) gate.warnings.push({ text: (un.panels || []).length + ' panel(s) with no load path — see the Loads page', level: 'warn' });
+    var footingById = {};
+    ((d.footings && d.footings.footings) || []).forEach(function (f) { footingById[f.id] = f; });
+    ((d.footings && d.footings.overlapPairs) || []).forEach(function (pr) {
+      // The engine writes the full sentence on each footing's own
+      // overlap record — use it verbatim, never recompose the figure.
+      var note = null;
+      var fa = footingById[pr.a];
+      if (fa && fa.overlap) fa.overlap.forEach(function (o) { if (o.with === pr.b && o.note) note = o.note; });
+      gate.warnings.push({ text: 'Footings ' + pr.a + ' and ' + pr.b + ' — ' + (note || (pr.overlap ? 'the pads overlap' : 'the pads come within 100 mm')), level: 'warn' });
+    });
+    var tp = d.transferProposal;
+    if (tp && tp.proposedCount) gate.warnings.push({ text: tp.proposedCount + ' transfer point(s) awaiting a decision — ' + fmtNum(tp.remainingService, 1) + ' kN service still unresolved', level: 'warn' });
+    // Loads confirmation is a warning, not a blocker: the design
+    // itself is checked either way, but an unconfirmed takedown
+    // should not be issued without the engineer knowing.
+    try {
+      var conf = (project.analysis && project.analysis.confirmation) || null;
+      var cs = conf ? AN.isConfirmationStale(run.loads, conf) : { confirmed: false, stale: false };
+      if (!cs.confirmed) gate.warnings.push({ text: 'Loads not confirmed yet — confirm the takedown on the Loads page before issuing', level: 'warn' });
+      else if (cs.stale) gate.warnings.push({ text: 'Loads confirmation is stale — a load changed since confirmation; confirm again on the Loads page', level: 'warn' });
+    } catch (e) { /* confirmation state is best-effort */ }
+    // Passing checks — the real counts from the design summary.
+    function passRow(label, pass, total) {
+      if (total == null || total <= 0) return;
+      gate.passing.push({ label: label, pass: pass, total: total, text: label + ' ' + pass + ' of ' + total + ' pass' });
+    }
+    passRow('Beams', sum.beamsPass, sum.beams);
+    passRow('Columns', sum.columnsPass, sum.columns);
+    passRow('Slabs', sum.slabsPass, sum.slabs);
+    if (!sum.footingsBlocked) passRow('Footings', sum.footingsPass, sum.footings);
+    if (!sum.stairsBlocked) passRow('Stairs', sum.stairsPass, sum.stairs);
+    if (d.roof && d.roof.type === 'timber' && !sum.roofBlocked) {
+      passRow('Truss members', sum.roofPass, sum.roofMembers);
+      passRow('Purlins', sum.roofPurlinPass, sum.roofPurlins);
+    } else if (d.roof && d.roof.type === 'slab' && !sum.roofBlocked) {
+      passRow('Roof slabs', sum.roofSlabsPass, sum.roofSlabs);
+    }
+    if (sum.transferBeams) passRow('Transfer beams', sum.transferPass, sum.transferBeams);
+    // Reviewer checklist — the transfer proposal's own per-point
+    // statuses. A point is a blocker until it is accepted: awaiting
+    // a decision, or rejected (the load stays unresolved).
+    if (tp && tp.points) {
+      tp.points.forEach(function (p) {
+        gate.checker.push({
+          id: p.id, label: 'Transfer point ' + p.id + ' — new column ' + p.colId + ' under ' + (p.sourceColId || p.source || '') + ' · service ' + fmtNum(p.serviceN, 1) + ' kN',
+          status: p.status, by: p.decidedBy || '', reason: p.rejectReason || ''
+        });
+      });
+    }
+    var checkerOpen = gate.checker.filter(function (c) { return c.status !== 'accepted'; }).length;
+    gate.checkerOpen = checkerOpen;
+    gate.ready = gate.critical.length === 0 && checkerOpen === 0;
+    return gate;
+  }
+  // The issue stamp: recorded on the project (engineer + date), and
+  // shown on the Export page and the Issue Report page. A stamp is
+  // only a stamp while the gate still passes — if a later change
+  // re-opens a critical issue, the stamp line says plainly that it
+  // no longer holds. Nothing is ever stamped while blocked.
+  function wbIssueSignoffHTML(project, gate) {
+    var name = wbEngineerName(project);
+    var h = '';
+    if (gate.issued && gate.ready) {
+      h += '<div class="a2s-info"><strong>✓ ISSUED — ' + esc(gate.issued.by || 'engineer') + ' · ' + esc(String(gate.issued.at || '').slice(0, 10)) + '.</strong> The gate passed when this was stamped. Re-check the gate after any design change — a new failure withdraws the stamp.</div>';
+    } else if (gate.issued && !gate.ready) {
+      h += '<div class="a2s-warn"><strong>Issue stamp no longer holds.</strong> Issued by ' + esc(gate.issued.by || 'engineer') + ' on ' + esc(String(gate.issued.at || '').slice(0, 10)) + ', but ' + gate.critical.length + ' critical issue(s) and ' + gate.checkerOpen + ' open checker item(s) have appeared since. Fix them and stamp again.</div>';
+    }
+    if (gate.ready) {
+      h += '<p style="margin:8px 0 0"><strong>Ready to submit.</strong> No critical issues and every checker item is accepted.</p>';
+    } else {
+      h += '<p style="margin:8px 0 0"><strong>Not ready to submit.</strong> ' + gate.critical.length + ' critical issue(s) · ' + gate.checkerOpen + ' checker item(s) still open.</p>';
+      if (gate.critical.length) h += '<ul style="margin:8px 0">' + gate.critical.slice(0, 5).map(function (c) { return '<li><strong>' + esc(c.kind) + ' ' + esc(c.id) + '</strong> — ' + esc(c.why) + '</li>'; }).join('') + (gate.critical.length > 5 ? '<li>…and ' + (gate.critical.length - 5) + ' more — see the Critical issues above.</li>' : '') + '</ul>';
+      if (gate.checkerOpen) h += '<p class="a2s-muted" style="font-size:13px;margin:4px 0 0">' + gate.checkerOpen + ' transfer point(s) still awaiting a decision or rejected — see the Reviewer checklist.</p>';
+    }
+    if (!name) h += '<p class="a2s-warn" style="margin:8px 0 0">Enter your name in Design settings first — every issue stamp is recorded with the engineer\u2019s name.</p>';
+    h += '<p style="margin:12px 0 0"><button type="button" class="a2s-btn a2s-btn-primary" data-wb-issue-stamp' + (gate.ready && name ? '' : ' disabled') + '>' + (gate.issued && gate.ready ? 'Re-stamp as issued' : 'Mark as issued') + '</button> ' +
+      '<a class="a2s-btn" href="#/app/project/' + project.id + '/issue">Open the Issue report →</a></p>' +
+      '<p class="a2s-muted" data-wb-issue-stamp-status style="font-size:13px">' + (gate.ready && name ? 'The gate is clear — stamping records your name and today\u2019s date on the project.' : 'The stamp stays refused until every critical issue is fixed and every checker item is accepted.') + '</p>';
+    return h;
+  }
+  // One shared stamp action for the Export page and the Issue
+  // Report page: re-check the gate live (never trust the rendered
+  // copy), enforce the engineer-name gate, stamp, save, re-render.
+  function wbApplyIssueStamp(rootEl, project, active, ctx, btn) {
+    var name = wbEngineerName(project);
+    if (!name) { toast(ctx, 'Enter your name in Design settings first — every change is recorded with the engineer\u2019s name.'); return; }
+    var statusEl = rootEl ? rootEl.querySelector('[data-wb-issue-stamp-status]') : null;
+    if (statusEl) statusEl.textContent = 'Checking the gate…';
+    if (btn) setBusy(btn, true, 'Checking…');
+    setTimeout(function () {
+      try {
+        var run = null;
+        try { run = computeDesignFor(project); } catch (e) { run = null; }
+        var layouts = null;
+        try { layouts = computeLayouts(project); } catch (e) { layouts = []; }
+        var gate = wbIssueGate(project, run, layouts);
+        if (!gate.ready) {
+          toast(ctx, 'The issue stamp is refused — ' + gate.critical.length + ' critical issue(s) and ' + gate.checkerOpen + ' open checker item(s) remain. See the Issue report.');
+          if (statusEl) statusEl.textContent = 'Stamp refused — ' + gate.critical.length + ' critical issue(s) · ' + gate.checkerOpen + ' checker item(s) open.';
+          if (btn) setBusy(btn, false);
+          return;
+        }
+        project.issued = { by: name, at: nowISO() };
+        saveProject(project);
+        toast(ctx, 'Marked as issued by ' + name + ' — ' + String(project.issued.at).slice(0, 10) + '.');
+        var route = 'editor';
+        WB_FLOW.forEach(function (f) { if (f.key === active) route = f.route; });
+        if (active === 'issue') route = 'issue';
+        go(ctx, '#/app/project/' + project.id + '/' + route);
+      } finally {
+        if (btn) setBusy(btn, false);
+      }
+    }, 60);
+  }
+  function wbBindIssueStamp(rootEl, project, active, ctx) {
+    if (!rootEl || !rootEl.querySelectorAll) return;
+    rootEl.querySelectorAll('[data-wb-issue-stamp]').forEach(function (b) {
+      b.addEventListener('click', function () { wbApplyIssueStamp(rootEl, project, active, ctx, b); });
+    });
   }
 
   function openConditionsModal(project, ctx, active) {
@@ -2543,6 +3005,14 @@
     rootEl.querySelectorAll('[data-wb-conditions]').forEach(function (b) {
       b.addEventListener('click', function () {
         openConditionsModal(project, ctx, active);
+      });
+    });
+    // Stage D — Quick Fix: the one-tap Fix-it shortcut in the
+    // properties panel. Bound here (with the other panel buttons)
+    // so wbRefreshPanel rebinds it on every panel refresh.
+    rootEl.querySelectorAll('[data-wb-quick-fix]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        wbApplyQuickFix(rootEl, project, active, ctx, b);
       });
     });
   }
@@ -3917,7 +4387,9 @@
     if (!project) return;
     var state = {
       floor: 0, selected: null, selectedBeam: null, addMode: false,
-      layers: { walls: true, columns: true, beams: true, rooms: true, stairs: true, ghosts: true },
+      // Stage D: the layer toggles live in wbState, so a tab switch
+      // (plan → frame → plan) never resets what the engineer hid.
+      layers: wbState.planLayers || { walls: true, columns: true, beams: true, rooms: true, stairs: true, ghosts: true },
       highlightNew: false,
       layouts: null, draftPrefs: normPrefs(project.prefs),
       loadError: ''
@@ -4209,6 +4681,11 @@
         '<h1>' + esc(project.name) + ' <span class="a2s-badge a2s-badge-' + esc(project.status || 'Draft') + '">' + esc(project.status || 'Draft') + '</span></h1>' +
         warningsBanner(project.prefs) +
         (state.loadError ? '<div class="a2s-error">' + esc(state.loadError) + '</div>' : '') +
+        // Stage D — viewport tabs: 2D Plan / 3D Frame / Footings /
+        // Roof Truss in the same workspace. The plan below is the
+        // 2D Plan tab; the other tabs open the same workspace on
+        // that view, with the selection and storey carried over.
+        wbViewportTabsHTML('plan') +
         '<div class="a2s-grid a2s-editor-grid">' +
         '<div><div class="a2s-card">' +
         '<div class="a2s-tabs a2s-storey-tabs" role="tablist" aria-label="Storeys">' +
@@ -4243,7 +4720,7 @@
           selectedBeamId: state.selectedBeam ? state.selectedBeam.id : null,
           highlightNew: state.highlightNew,
           layers: state.layers,
-          onLayerChange: function (layers) { state.layers = layers; },
+          onLayerChange: function (layers) { state.layers = layers; wbState.planLayers = layers; },
           addMode: state.addMode,
           labelMode: true,
           // Workbench status bar: live cursor X/Y + zoom %.
@@ -4420,6 +4897,9 @@
       if (controlsEl) controlsEl.addEventListener('click', function () {
         setTimeout(function () { if (planHandle && planHandle.zoomPct) wbSetZoom(planHandle.zoomPct()); }, 0);
       });
+      // Stage D — viewport tabs (2D Plan is this tab; the others
+      // open the same workspace on that view, same storey).
+      wbBindViewportTabs(rootEl, project, 'plan', ctx, state.floor);
       bindWorkbench(rootEl, project, 'editor', ctx);
     }
 
@@ -4478,6 +4958,10 @@
       '<h1>' + esc(project.name) + ' — Frame view</h1>' +
       warningsBanner(project.prefs) +
       (loadError ? '<div class="a2s-error">' + esc(loadError) + '</div>' : '') +
+      // Stage D — viewport tabs: the 3D Frame is one tab of the same
+      // workspace; the plan, footings and truss tabs open the same
+      // workspace on that view, with the selection and storey kept.
+      wbViewportTabsHTML('frame') +
       '<div class="a2s-card"><div data-frame></div></div>' +
       '<p class="a2s-muted">Drag the frame to rotate it. Top shows the whole layout from above; Wireframe shows every member at once without rotating; Slabs hides the floor plates that cover the floors below. Select a column or a beam to inspect it in the properties panel; new columns can be verified against the beam below. Failing members draw red.</p></div>' +
       wbShellClose(project, 'frame', ctx);
@@ -4531,6 +5015,12 @@
       // Bind the shell first so the status-bar elements exist for
       // the zoom / pending updates below.
       bindWorkbench(rootEl, project, 'frame', ctx);
+      // Stage D — viewport tabs: the storey travels with the tab
+      // switch (the selection's floor, else the floor the last tab
+      // switch landed on, else ground).
+      var vpFloor = wbState.selection ? (wbState.selection.floorIndex || 0)
+        : (wbState.pendingFloor != null ? wbState.pendingFloor : 0);
+      wbBindViewportTabs(rootEl, project, 'frame', ctx, vpFloor);
       if (frameHandle && frameHandle.zoomPct) wbSetZoom(frameHandle.zoomPct());
       // Pending navigation (ribbon View tab / command line): a view
       // preset to apply, and/or a member to select, on first paint.
@@ -4566,6 +5056,9 @@
     } catch (e) {
       host.innerHTML = '<div class="a2s-error">Frame could not be drawn: ' + esc(e.message) + '</div>';
       bindWorkbench(rootEl, project, 'frame', ctx);
+      // Stage D — the viewport tabs still work when the frame itself
+      // fails to draw (the plan, footings and truss tabs are usable).
+      wbBindViewportTabs(rootEl, project, 'frame', ctx, wbState.selection ? (wbState.selection.floorIndex || 0) : 0);
     }
   };
 
@@ -4727,6 +5220,19 @@
           return '<div class="a2s-card"><h2 style="margin-top:0">Loads &amp; takedown (Phase A)</h2><p style="margin:0">Loads could not be computed: ' + esc(e.message) + '</p></div>';
         }
       })() +
+      (function () {
+        // Stage D — the pre-submission gate, one line + the way in.
+        // The full lists live on the Issue Report page; this card
+        // says whether the gate is clear, from the live run.
+        try {
+          var c = wbDesignRun(project);
+          if (!c.run) return '';
+          var g = wbIssueGate(project, c.run, layouts);
+          return '<div class="a2s-card"><h2 style="margin-top:0">Issue report — the pre-submission gate</h2>' +
+            '<p style="margin:0"><strong>' + (g.ready ? '✓ Ready to submit — no critical issues, every checker item accepted.' : '✗ Not ready to submit — ' + g.critical.length + ' critical issue(s) · ' + g.checkerOpen + ' checker item(s) still open.') + '</strong> ' + g.passing.length + ' passing check(s) · ' + g.warnings.length + ' warning(s).</p>' +
+            '<p style="margin:8px 0 0"><a class="a2s-btn a2s-btn-primary" href="#/app/project/' + project.id + '/issue">Open the Issue report →</a></p></div>';
+        } catch (e) { return ''; }
+      })() +
       reportSectionHTML(project, layouts) +
       '<div class="a2s-card"><h2 style="margin-top:0">Per-storey summary</h2>' +
       '<table class="a2s-table"><thead><tr><th>Storey</th><th>Columns</th><th>Beams</th><th>Longest span</th><th>Shortest span</th><th>Stairs</th><th>Warnings</th></tr></thead><tbody>';
@@ -4855,6 +5361,104 @@
     }
 
     render();
+  };
+
+  /* ---------- Stage D — Issue Report (pre-submission gate) ---------- */
+  // The gate before anything is stamped issued: Critical issues
+  // (real engine failures), Warnings (real engine warnings),
+  // Passing checks (real per-kind counts), the Reviewer checklist
+  // (the transfer proposal's own per-point statuses) and the
+  // Ready to submit / Engineer sign-off panel. Every figure comes
+  // from wbIssueGate — the live engine run — never hardcoded.
+  // Reachable from the ribbon (Export tab), the tree (Output) and
+  // the Report page. The Export page refuses the issue stamp while
+  // this gate is not ready.
+  A2S.routes['app/project/:id/issue'] = function (rootEl, ctx) {
+    injectStyle();
+    var project = loadProjectOrError(rootEl, ctx, 'issue');
+    if (!project) return;
+    var layouts = null, loadError = '';
+    try { layouts = computeLayouts(project); } catch (e) { loadError = e.message; layouts = []; }
+    var cached = wbDesignRun(project);
+    var run = cached.run, runError = cached.error || '';
+    var gate = wbIssueGate(project, run, layouts);
+    var html = wbShellOpen(project, 'issue', ctx, { layouts: layouts }) +
+      '<h1>' + esc(project.name) + ' — Issue report</h1>' +
+      '<p class="a2s-muted" style="font-size:13px">The pre-submission gate: every critical issue and every open checker item must be cleared before anything is stamped issued. Nothing here is typed by hand — every count, every issue and every status is read off the live engine run.</p>' +
+      (loadError ? '<div class="a2s-error">' + esc(loadError) + '</div>' : '') +
+      (!run ? '<div class="a2s-error">The design could not be run, so the gate cannot be checked: ' + esc(runError) + '</div>' : '') +
+      '<div class="a2s-card"><p style="margin:0"><strong>' + (gate.ready ? '✓ Ready to submit — no critical issues, every checker item accepted.' : '✗ Not ready to submit — ' + gate.critical.length + ' critical issue(s) · ' + gate.checkerOpen + ' checker item(s) still open.') + '</strong></p></div>';
+
+    // Critical issues.
+    html += '<div class="a2s-card"><h2 style="margin-top:0">Critical issues (' + gate.critical.length + ')</h2>';
+    if (!gate.critical.length) html += '<p>None — no member fails, no design is blocked, and no transfer or stair load is unresolved.</p>';
+    gate.critical.forEach(function (c) {
+      html += '<div class="a2s-issue-row"><span class="a2s-issue-id">✗ ' + esc(c.kind) + ' ' + esc(c.id) + '</span>' +
+        '<span class="a2s-issue-why">' + esc(c.why) + '</span>' +
+        (c.ratio != null ? '<span class="a2s-muted">ratio ' + (c.ratio >= 99 ? '—' : fmtNum(c.ratio, 2)) + '</span>' : '') +
+        (c.route ? '<button type="button" class="a2s-btn" data-issue-open="' + esc(c.route + '|' + (c.memberKey || '')) + '">Open →</button>' : '') +
+        '</div>';
+    });
+    html += '</div>';
+
+    // Warnings.
+    html += '<div class="a2s-card"><h2 style="margin-top:0">Warnings (' + gate.warnings.length + ')</h2>';
+    if (!gate.warnings.length) html += '<p>None.</p>';
+    gate.warnings.forEach(function (w) {
+      html += '<div class="a2s-issue-row"><span>⚠</span><span class="a2s-issue-why">' + esc(w.text) + '</span></div>';
+    });
+    html += '</div>';
+
+    // Passing checks.
+    html += '<div class="a2s-card"><h2 style="margin-top:0">Passing checks (' + gate.passing.length + ')</h2>';
+    if (!gate.passing.length) html += '<p>No passing checks yet — every kind is blocked or undesigned.</p>';
+    gate.passing.forEach(function (p) {
+      html += '<div class="a2s-issue-row"><span>✓</span><span class="a2s-issue-why">' + esc(p.text) + '</span></div>';
+    });
+    html += '</div>';
+
+    // Reviewer checklist — the transfer proposal's per-point statuses.
+    html += '<div class="a2s-card"><h2 style="margin-top:0">Reviewer checklist (' + gate.checker.length + ')</h2>';
+    if (!gate.checker.length) html += '<p>No items awaiting review — there is no transfer proposal on this project, so every transfer load already has a path to the footings.</p>';
+    gate.checker.forEach(function (c) {
+      var st = c.status === 'accepted' ? '<span class="a2s-verdict a2s-verdict-pass">✓ ACCEPTED</span>'
+        : c.status === 'rejected' ? '<span class="a2s-verdict a2s-verdict-fail">✗ REJECTED</span>'
+        : '<span class="a2s-verdict a2s-verdict-nogeo">AWAITING DECISION</span>';
+      html += '<div class="a2s-issue-row"><span class="a2s-issue-id">' + esc(c.id) + '</span>' +
+        '<span class="a2s-issue-why">' + esc(c.label) + '</span>' + st +
+        (c.by ? '<span class="a2s-muted">by ' + esc(c.by) + '</span>' : '') +
+        (c.reason ? '<span class="a2s-muted">— ' + esc(c.reason) + '</span>' : '') +
+        '</div>';
+    });
+    if (gate.checker.length) html += '<p style="margin:12px 0 0"><button type="button" class="a2s-btn" data-issue-proposal>Review the transfer proposal on the Footings page →</button></p>';
+    html += '</div>';
+
+    // Sign-off panel.
+    html += '<div class="a2s-card"><h2 style="margin-top:0">Ready to submit / Engineer sign-off</h2>' + wbIssueSignoffHTML(project, gate) + '</div>';
+    html += '<p><a class="a2s-btn" href="#/app/project/' + project.id + '/report">← Back to Report</a> <a class="a2s-btn a2s-btn-primary" href="#/app/project/' + project.id + '/export">Continue to Export →</a></p></div>' +
+      wbShellClose(project, 'issue', ctx);
+    rootEl.innerHTML = html;
+
+    bindWorkbench(rootEl, project, 'issue', ctx);
+    wbBindIssueStamp(rootEl, project, 'issue', ctx);
+    rootEl.querySelectorAll('[data-issue-open]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var parts = (b.getAttribute('data-issue-open') || '').split('|');
+        var route = parts[0], memberKey = parts[1] || '';
+        if (route === 'loads') wbState.pendingLoadsView = 'takedown';
+        if (memberKey) {
+          var mp = memberKey.split(':');
+          wbState.selection = { kind: mp[0], floorIndex: parseInt(mp[1], 10) || 0, id: mp.slice(2).join(':') };
+        }
+        go(ctx, '#/app/project/' + project.id + '/' + route);
+      });
+    });
+    rootEl.querySelectorAll('[data-issue-proposal]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        wbState.pendingProposalModal = true;
+        go(ctx, '#/app/project/' + project.id + '/footings');
+      });
+    });
   };
 
   /* ---------- Loads & takedown (analysis Phase A) ---------- */
@@ -7084,6 +7688,88 @@
       '<div class="a2s-section-cap">Ground floor plan — grey squares are the existing ground columns, red squares are the ' + points.length + ' proposed new columns (marked NEW with their point id). This is the parking floor: each new column takes a parking bay.</div></div>';
   }
 
+  // ---- Stage D — footing plan (the Footings viewport) ----
+  // The pad footings drawn on the ground-floor plan, each with its
+  // real bearing pressure (max / allowable, kN/m²) from the engine.
+  // Failing pads draw red with words, never colour alone; every pad
+  // is tappable and opens in the properties panel. Accepted
+  // transfer-proposal pads are real pads (they are in the footing
+  // totals); points still awaiting a decision or rejected draw as
+  // dashed outlines — never as built pads. When the footing design
+  // is blocked (no bearing pressure), the plan still draws the
+  // columns and says plainly that no pad can be checked yet.
+  function wbFootingPlanSvg(project, run, layouts) {
+    var ground = (layouts && layouts[0]) || {};
+    var walls = ground.walls || [];
+    var cols = ground.columns || [];
+    var d = run ? run.design : null;
+    var fs = d ? d.footings : null;
+    var pads = (fs && fs.footings) || [];
+    var tp = d ? d.transferProposal : null;
+    var xs = [], ys = [];
+    walls.forEach(function (w) { xs.push(w.x1, w.x2); ys.push(w.y1, w.y2); });
+    cols.forEach(function (c) { xs.push(c.x); ys.push(c.y); });
+    pads.forEach(function (f) { xs.push(f.x); ys.push(f.y); });
+    (tp && tp.points || []).forEach(function (p) { xs.push(p.x); ys.push(p.y); });
+    if (!xs.length) return '<p>No ground-floor plan to draw.</p>';
+    var minX = Math.min.apply(null, xs), maxX = Math.max.apply(null, xs);
+    var minY = Math.min.apply(null, ys), maxY = Math.max.apply(null, ys);
+    var spanX = Math.max(0.5, maxX - minX), spanY = Math.max(0.5, maxY - minY);
+    var s = 320 / Math.max(spanX, spanY);
+    var W = Math.ceil(spanX * s) + 40, H = Math.ceil(spanY * s) + 40;
+    function px(x) { return 20 + (x - minX) * s; }
+    function py(y) { return 20 + (y - minY) * s; }
+    var parts = ['<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Footing plan — pad footings with bearing pressures" class="a2s-footing-plan-svg">'];
+    parts.push('<rect x="1" y="1" width="' + (W - 2) + '" height="' + (H - 2) + '" fill="#F9FAFB" stroke="#9CA3AF" stroke-width="1"/>');
+    walls.forEach(function (w) {
+      parts.push('<line x1="' + px(w.x1).toFixed(1) + '" y1="' + py(w.y1).toFixed(1) + '" x2="' + px(w.x2).toFixed(1) + '" y2="' + py(w.y2).toFixed(1) + '" stroke="#D1D5DB" stroke-width="1"/>');
+    });
+    cols.forEach(function (c) {
+      var sz = 0.225 * s;
+      parts.push('<rect x="' + (px(c.x) - sz / 2).toFixed(1) + '" y="' + (py(c.y) - sz / 2).toFixed(1) + '" width="' + Math.max(4, sz).toFixed(1) + '" height="' + Math.max(4, sz).toFixed(1) + '" fill="#9CA3AF" stroke="#0F172A" stroke-width="1"/>');
+    });
+    function padRect(f, id, label, dashed, fail) {
+      var wM = (f.L || 0) / 1000, hM = (f.B || 0) / 1000;
+      var x = px(f.x) - wM * s / 2, y = py(f.y) - hM * s / 2;
+      var w = Math.max(6, wM * s), h = Math.max(6, hM * s);
+      var stroke = fail ? '#DC2626' : '#0F172A';
+      var fill = fail ? '#FEE2E2' : (dashed ? 'none' : '#fff');
+      parts.push('<g data-wb-footing="' + esc(id) + '"><rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + h.toFixed(1) + '" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + (fail ? 2 : 1.5) + '"' + (dashed ? ' stroke-dasharray="4 3"' : '') + '/>' +
+        '<text x="' + (x + w / 2).toFixed(1) + '" y="' + (y - 4).toFixed(1) + '" font-size="9" fill="' + stroke + '" text-anchor="middle">' + esc(label) + '</text></g>');
+    }
+    pads.forEach(function (f) {
+      padRect(f, f.id, 'Footing ' + f.id + ' · ' + fmtNum(f.bearingMax, 1) + '/' + fmtNum(f.bearingAllowable, 1) + ' kN/m²' + (f.pass ? '' : ' · ✗ FAIL'), false, !f.pass);
+    });
+    (tp && tp.points || []).forEach(function (p) {
+      if (p.status === 'accepted') {
+        // Accepted points are built pads — but they are NOT in the
+        // pads list (the engine keeps accepted proposal footings on
+        // the points, not in footings.footings), so they must be
+        // drawn here as solid pads or they vanish from the plan.
+        if (p.footing) {
+          padRect(p.footing, p.colId, p.colId + ' · accepted · ' + fmtNum(p.footing.bearingMax, 1) + '/' + fmtNum(p.footing.bearingAllowable, 1) + ' kN/m²', false, !p.footing.pass);
+        } else {
+          var asz = Math.max(10, 0.225 * s);
+          parts.push('<g data-wb-footing="' + esc(p.colId) + '"><rect x="' + (px(p.x) - asz / 2).toFixed(1) + '" y="' + (py(p.y) - asz / 2).toFixed(1) + '" width="' + asz.toFixed(1) + '" height="' + asz.toFixed(1) + '" fill="none" stroke="#DC2626" stroke-width="2" stroke-dasharray="4 3"/>' +
+            '<text x="' + (px(p.x) + asz / 2 + 3).toFixed(1) + '" y="' + (py(p.y) + 4).toFixed(1) + '" font-size="9" fill="#DC2626">' + esc(p.colId) + ' — accepted, no footing yet (bearing blocked)</text></g>');
+        }
+        return;
+      }
+      if (p.footing) {
+        padRect(p.footing, p.colId, p.colId + ' · proposed · ' + fmtNum(p.footing.bearingMax, 1) + '/' + fmtNum(p.footing.bearingAllowable, 1) + ' kN/m²', true, !p.footing.pass);
+      } else {
+        var sz = Math.max(10, 0.225 * s);
+        parts.push('<g data-wb-footing="' + esc(p.colId) + '"><rect x="' + (px(p.x) - sz / 2).toFixed(1) + '" y="' + (py(p.y) - sz / 2).toFixed(1) + '" width="' + sz.toFixed(1) + '" height="' + sz.toFixed(1) + '" fill="none" stroke="#DC2626" stroke-width="2" stroke-dasharray="4 3"/>' +
+          '<text x="' + (px(p.x) + sz / 2 + 3).toFixed(1) + '" y="' + (py(p.y) + 4).toFixed(1) + '" font-size="9" fill="#DC2626">' + esc(p.colId) + ' — no footing yet (' + esc(p.status) + ')</text></g>');
+      }
+    });
+    parts.push('</svg>');
+    var cap = 'Footing plan — each pad shows its bearing pressure (max / allowable, kN/m²) from the design. ' +
+      (fs && fs.blocked ? 'Footing design is blocked — no bearing pressure entered, so no pad can be checked yet. ' : '') +
+      'Tap a pad to inspect it in the properties panel. Solid pads labelled “accepted” are transfer-proposal columns the engineer accepted — built pads. Dashed pads are transfer-proposal points awaiting a decision or rejected — not built pads.';
+    return '<div class="a2s-section a2s-footing-plan">' + parts.join('') + '<div class="a2s-section-cap">' + esc(cap) + '</div></div>';
+  }
+
   function proposalPointCard(p, DS, AN, settings) {
     var statusBadge = p.status === 'accepted' ? '<span class="a2s-verdict a2s-verdict-pass">✓ ACCEPTED</span>'
       : p.status === 'rejected' ? '<span class="a2s-verdict a2s-verdict-fail">✗ REJECTED</span>'
@@ -7430,10 +8116,18 @@
       var s = designSettingsFor(project);
       var html = wbShellOpen(project, 'footings', ctx, { layouts: run ? run.layouts : null }) +
         '<h1>' + esc(project.name) + ' — Footings</h1>' +
+        // Stage D — viewport tabs: the Footings plan is one tab of
+        // the same workspace; the plan, frame and truss tabs open
+        // the same workspace on that view, ground floor kept.
+        wbViewportTabsHTML('footings') +
         '<p class="a2s-muted" style="font-size:13px">Phase D: pad footings to BS 8110 §3.11 — plan area from service loads (1.0Gk + 1.0Qk) over the allowable bearing pressure, thickness, bending and shear from ultimate loads (1.4Gk + 1.6Qk). Punching at 1.5d, then 0.75d steps (cl. 3.7.7); column-face shear min(0.8·√fcu, 5) N/mm² (cl. 3.7.7.2); line shear at 1.0d (cl. 3.11.3.3/3.11.3.4); two-thirds of the steel inside the central band (cl. 3.11.3.2). Design stress 0.95·fy = ' + (0.95 * (run && run.loads.settings.fy || 460)) + ' N/mm² (1997 edition).</p>' +
         (runError ? '<div class="a2s-error">Could not run the design: ' + esc(runError) + '</div>' : '');
 
       if (run) {
+        // Stage D — the Footings viewport: the footing plan with
+        // bearing pressures, above the list (the plan is the view;
+        // the list below is the way to find a footing).
+        html += '<div class="a2s-card"><h2 style="margin-top:0">Footing plan</h2>' + wbFootingPlanSvg(project, run, run.layouts) + '</div>';
         var d = run.design, sum = d.summary, fs = d.footings, tp = d.transferProposal;
         var bearing = fs.bearing;
 
@@ -7590,6 +8284,16 @@
 
       // ---- bind ----
       bindWorkbench(rootEl, project, 'footings', ctx);
+      // Stage D — viewport tabs (Footings is this tab; the plan,
+      // frame and truss tabs open the same workspace on that view,
+      // ground floor kept) and the footing-plan pads: a tap selects
+      // the pad into the properties panel, like a list row.
+      wbBindViewportTabs(rootEl, project, 'footings', ctx, 0);
+      rootEl.querySelectorAll('[data-wb-footing]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          wbSelectMember(rootEl, project, 'footings', ctx, 'footing', 0, b.getAttribute('data-wb-footing'));
+        });
+      });
       rootEl.querySelectorAll('[data-filter]').forEach(function (b) {
         b.addEventListener('click', function () {
           state.filter = b.getAttribute('data-filter');
@@ -8109,14 +8813,21 @@
   // TENSION/COMPRESSION in words — never colour alone. Forces shown
   // are the medium-term (dead + imposed) case; each member card
   // lists all four cases.
-  function roofTrussSvg(roof) {
+  // Stage D — the elevation is the Roof Truss viewport: with
+  // opts.selectable, every member is tappable (data-roof-member)
+  // and opens in the properties panel; failing members draw red,
+  // the selected one blue, always with words as well.
+  function roofTrussSvg(roof, opts) {
+    opts = opts || {};
     var g = roof.trusses[0].geometry;
     var W = 360, H = 190, x0 = 25, x1 = 335, yBase = 150;
     var sx = (x1 - x0) / g.spanM;
     var sy = Math.min(sx, 85 / Math.max(0.5, g.riseM));
     function px(x) { return x0 + x * sx; }
     function py(y) { return yBase - y * sy; }
-    var out = '<svg width="100%" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Timber truss elevation, ' + esc(roof.trussType) + ' truss, span ' + g.spanM + ' metres" style="max-width:360px;display:block">';
+    var failIds = {};
+    (opts.failIds || []).forEach(function (id) { failIds[id] = true; });
+    var out = '<svg width="100%" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Timber truss elevation, ' + esc(roof.trussType) + ' truss, span ' + g.spanM + ' metres" style="max-width:360px;display:block" class="a2s-truss-svg">';
     // Wall plates under the eaves.
     out += '<line x1="' + (px(0) - 14) + '" y1="' + yBase + '" x2="' + (px(0) + 14) + '" y2="' + yBase + '" stroke="#0F172A" stroke-width="3"/>';
     out += '<line x1="' + (px(g.spanM) - 14) + '" y1="' + yBase + '" x2="' + (px(g.spanM) + 14) + '" y2="' + yBase + '" stroke="#0F172A" stroke-width="3"/>';
@@ -8125,7 +8836,15 @@
       var a = g.joints.filter(function (j) { return j.id === m.from; })[0];
       var b = g.joints.filter(function (j) { return j.id === m.to; })[0];
       var w = m.role === 'web' ? 1.5 : 2.5;
-      out += '<line x1="' + px(a.x).toFixed(1) + '" y1="' + py(a.y).toFixed(1) + '" x2="' + px(b.x).toFixed(1) + '" y2="' + py(b.y).toFixed(1) + '" stroke="#0F172A" stroke-width="' + w + '"/>';
+      var stroke = failIds[m.id] ? '#DC2626' : (opts.selectedId === m.id ? '#2563EB' : '#0F172A');
+      var attr = opts.selectable ? ' data-roof-member="' + esc(m.id) + '"' : '';
+      var line = '<line x1="' + px(a.x).toFixed(1) + '" y1="' + py(a.y).toFixed(1) + '" x2="' + px(b.x).toFixed(1) + '" y2="' + py(b.y).toFixed(1) + '" stroke="' + stroke + '" stroke-width="' + w + '"' + attr + '/>';
+      if (opts.selectable) {
+        // A wide transparent hit line over the member, so a finger
+        // can tap a 1.5px web member on a phone.
+        line += '<line x1="' + px(a.x).toFixed(1) + '" y1="' + py(a.y).toFixed(1) + '" x2="' + px(b.x).toFixed(1) + '" y2="' + py(b.y).toFixed(1) + '" stroke="transparent" stroke-width="14"' + attr + '/>';
+      }
+      out += line;
     });
     // Supports: pin triangle at A, roller at B.
     out += '<path d="M ' + (px(0) - 9) + ' ' + (yBase + 2) + ' L ' + px(0) + ' ' + (yBase - 8) + ' L ' + (px(0) + 9) + ' ' + (yBase + 2) + ' Z" fill="#9CA3AF" stroke="#0F172A" stroke-width="1"/>';
@@ -8595,6 +9314,10 @@
       var html = wbShellOpen(project, 'roof', ctx, { layouts: run ? run.layouts : null }) +
         '<div class="a2s-page-head"><h1>' + esc(project.name) + ' — Roof</h1>' +
         '<button type="button" class="a2s-btn" data-roof-settings>Roof settings</button></div>' +
+        // Stage D — viewport tabs: the Roof Truss is one tab of the
+        // same workspace; the plan, frame and footings tabs open the
+        // same workspace on that view, top floor kept.
+        wbViewportTabsHTML('roof') +
         '<div class="a2s-warn"><strong>BS 5268-2:2002 and BS 5268-3:2006 were WITHDRAWN in 2009/2010 and replaced by BS EN 1995-1-1 (Eurocode 5).</strong> This roof is designed to BS 5268-2 because Nigerian practice still uses it — it is NOT the current code. Truss joints (punched metal plates, nail plates, gussets) are NOT designed here: they are fabricator-designed per BS 5268-3. The site sizes members only; the truss designer details the joints, the bracing diagram and the fixings.</div>' +
         '<p class="a2s-muted" style="font-size:13px">Phase F: the truss span is derived from the top-floor drawn walls (wall-plate to wall-plate); the pitch is the engineer\u2019s required input (standard range 15–45°); member forces come from a real pin-jointed truss analysis (joint equilibrium — never coefficients); members are checked to BS 5268-2 (tension, compression with buckling K12, bending between panel points, combined axial + bending, bearing at the wall plate, truss deflection 0.003 × span). Purlins sit at the panel points and span between trusses. The concrete-slab option is the Phase C slab design on the roof plan.</p>' +
         (runError ? '<div class="a2s-error">Could not run the design: ' + esc(runError) + '</div>' : '');
@@ -8662,8 +9385,24 @@
           shownSlabs.forEach(function (m) { html += roofSlabRow(m); });
           html += '</div>';
         } else {
-          html += '<div class="a2s-card"><h2 style="margin-top:0">Truss T1 — ' + esc(roof.trussType) + ' truss (one member set, ' + roof.trussCount + ' trusses)</h2>' +
-            roofTrussSvg(roof);
+          // Stage D — the Roof Truss viewport: a truss picker (the
+          // engine holds ONE member set, so every truss is identical
+          // — the picker says so plainly and never invents a
+          // different truss) above the elevation, and the elevation
+          // itself is tappable: a member opens in the panel.
+          var pickedTruss = wbState.roofTruss || 'T1';
+          var trussIds = [];
+          for (var ti = 1; ti <= (roof.trussCount || 1); ti++) trussIds.push('T' + ti);
+          if (trussIds.indexOf(pickedTruss) === -1) pickedTruss = 'T1';
+          var failMemberIds = (roof.members || []).filter(function (m) { return !m.pass; }).map(function (m) { return m.id; });
+          var selMemberId = (wbState.selection && wbState.selection.kind === 'roof-member') ? wbState.selection.id : null;
+          html += '<div class="a2s-card"><h2 style="margin-top:0">Truss ' + esc(pickedTruss) + ' — ' + esc(roof.trussType) + ' truss (one member set, ' + roof.trussCount + ' trusses)</h2>' +
+            '<div class="a2s-tabs a2s-storey-tabs" role="tablist" aria-label="Trusses">' +
+            trussIds.map(function (tid) {
+              return '<button type="button" class="a2s-tab" role="tab" aria-selected="' + (tid === pickedTruss) + '" data-roof-truss="' + esc(tid) + '">' + esc(tid) + '</button>';
+            }).join('') + '</div>' +
+            '<p class="a2s-muted" style="font-size:13px">One member set — all ' + roof.trussCount + ' trusses are identical, so the elevation below shows the selected truss with the same members and forces. Tap a member on the elevation to inspect it in the properties panel.</p>' +
+            roofTrussSvg(roof, { selectable: true, selectedId: selMemberId, failIds: failMemberIds });
           var members = roof.members.slice().sort(function (a, b) { return (b.worstRatio || 0) - (a.worstRatio || 0); });
           var memberCounts = { failed: members.filter(function (m) { return !m.pass; }).length, all: members.length, passing: members.filter(function (m) { return m.pass; }).length };
           html += filterRowHTML(memberCounts);
@@ -8697,6 +9436,27 @@
       rootEl.innerHTML = html;
 
       bindWorkbench(rootEl, project, 'roof', ctx);
+      // Stage D — viewport tabs (Roof Truss is this tab; the plan,
+      // frame and footings tabs open the same workspace on that
+      // view, top floor kept), the truss picker, and the elevation
+      // itself: a tap on a member selects it into the panel.
+      wbBindViewportTabs(rootEl, project, 'roof', ctx, project.storeys.length - 1);
+      rootEl.querySelectorAll('[data-roof-truss]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          wbState.roofTruss = b.getAttribute('data-roof-truss');
+          render();
+        });
+      });
+      rootEl.querySelectorAll('[data-roof-member]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          var mid = b.getAttribute('data-roof-member');
+          var fi = project.storeys.length - 1;
+          if (run && run.design.roof) {
+            (run.design.roof.members || []).forEach(function (m) { if (m.id === mid) fi = m.floorIndex; });
+          }
+          wbSelectMember(rootEl, project, 'roof', ctx, 'roof-member', fi, mid);
+        });
+      });
       rootEl.querySelectorAll('[data-fix]').forEach(function (b) {
         b.addEventListener('click', onFix);
       });
@@ -9408,6 +10168,17 @@
       (loadError ? '<div class="a2s-error">' + esc(loadError) + '</div>' : '') +
       '<div class="a2s-card"><p style="margin:0"><strong>Member sizes are PRELIMINARY — final design and analysis happen in ProtaStructure.</strong> Exports are real files downloaded to your device. ' + (multiFloor ? 'Every download offers the whole project AND one floor on its own — the ProtaStructure workflow is floor by floor.' : 'Single-floor project — whole-project downloads only.') + '</p>' +
       (runError ? '<p class="a2s-warn" style="margin:8px 0 0"><strong>Design not available for the extended exports:</strong> ' + esc(runError) + ' IFC/SAF carry columns and beams only until the design runs.</p>' : '') + '</div>' +
+      (function () {
+        // Stage D — the issue stamp: refused while the gate is not
+        // ready, with the blockers named plainly. The stamp is
+        // recorded on the project (engineer + date) and shown here
+        // and on the Issue Report page.
+        try {
+          if (!run) return '<div class="a2s-card"><h2 style="margin-top:0">Issue stamp</h2><p style="margin:0">The design could not be run, so the issue stamp cannot be checked.</p></div>';
+          var g = wbIssueGate(project, run, layouts);
+          return '<div class="a2s-card"><h2 style="margin-top:0">Issue stamp</h2>' + wbIssueSignoffHTML(project, g) + '</div>';
+        } catch (e) { return ''; }
+      })() +
       '<div class="a2s-project-grid">' +
       exportCard('ifc', 'IFC model', 'IFC2x3 model for BIM tools.', esc(base) + '-whole.ifc' + (multiFloor ? ' · ' + esc(base) + '-ground-floor.ifc …' : '')) +
       exportCard('saf', 'SAF model (.xlsx)', 'Structural Analysis Format — the analytical handoff for ProtaStructure to re-analyse.', esc(base) + '-whole.saf.xlsx' + (multiFloor ? ' · ' + esc(base) + '-ground-floor.saf.xlsx …' : '')) +
@@ -9425,6 +10196,9 @@
     rootEl.innerHTML = html;
 
     bindWorkbench(rootEl, project, 'export', ctx);
+    // Stage D — the issue stamp action (shared with the Issue
+    // Report page): refused while the gate is not ready.
+    wbBindIssueStamp(rootEl, project, 'export', ctx);
     rootEl.querySelectorAll('[data-export-open]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         openExportScopeModal(btn.getAttribute('data-export-open'));
