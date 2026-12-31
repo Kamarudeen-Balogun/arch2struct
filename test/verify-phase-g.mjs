@@ -131,6 +131,105 @@ check(flagBack.stairs.every(function (s) {
 check(flagBack.stairs.every(function (s) { return s.z === 0 || s.z === 3 || s.z === 6; }),
   'flagship IFC round-trip: every flight starts at its storey level (z = 0, 3 or 6)');
 
+/* ---------- IFC absolute-Z (31 Dec 2026, Prota IFC fix) ----------
+ * The writer used to put the ABSOLUTE elevation into each member's
+ * local placement point while nesting it under a storey placement
+ * that ALSO carried elev — so a conformant reader (Prota) added the
+ * two and every member above ground sat one storey too high (first
+ * floor at 6–9 m, second at 12–15 m, truss apex at 17 m), which made
+ * Prota create a spurious storey at 21 m and pile the beams onto it.
+ * The site's own reader shared the blind spot (it dropped
+ * PlacementRelTo), so the round-trip never caught it. These pins
+ * resolve the placement chain INDEPENDENTLY from the raw IFC text
+ * (not through modelimport) and assert the absolute geometry is the
+ * 9 m building: storeys 0/3/6, members at 0–3 / 3–6 / 6–9, truss
+ * apex 11.08. */
+function ifcAbsZ(text) {
+  var ents = {};
+  text.split('\n').forEach(function (line) {
+    var m = line.match(/^#(\d+)=(IFC[A-Z0-9_]+)\((.*)\);$/);
+    if (m) ents[m[1]] = { type: m[2], args: m[3] };
+  });
+  function sArgs(s) {
+    var out = [], depth = 0, cur = '';
+    for (var i = 0; i < s.length; i++) {
+      var ch = s[i];
+      if (ch === '(') depth++;
+      if (ch === ')') depth--;
+      if (ch === ',' && depth === 0) { out.push(cur.trim()); cur = ''; } else cur += ch;
+    }
+    if (cur.trim() !== '') out.push(cur.trim());
+    return out;
+  }
+  function rid(s) { var m = /#(\d+)/.exec(s || ''); return m ? m[1] : null; }
+  function ptOf(id) {
+    var e = ents[id];
+    if (!e || e.type !== 'IFCCARTESIANPOINT') return null;
+    var ns = e.args.replace(/[()]/g, ' ').split(',').map(function (v) { return parseFloat(v); });
+    return ns.length >= 3 ? [ns[0], ns[1], ns[2]] : null;
+  }
+  function absOf(locId) {
+    var x = 0, y = 0, z = 0, cur = locId, guard = 0;
+    while (cur && ents[cur] && ents[cur].type === 'IFCLOCALPLACEMENT' && guard++ < 10) {
+      var a = sArgs(ents[cur].args);
+      var rel = ents[rid(a[1])];
+      if (rel && rel.type === 'IFCAXIS2PLACEMENT3D') {
+        var p = ptOf(rid(sArgs(rel.args)[0]));
+        if (p) { x += p[0]; y += p[1]; z += p[2]; }
+      }
+      cur = rid(a[0]);
+    }
+    return [x, y, z];
+  }
+  var storeyName = {};
+  Object.keys(ents).forEach(function (id) {
+    if (ents[id].type === 'IFCBUILDINGSTOREY') {
+      var a = sArgs(ents[id].args);
+      storeyName[id] = (a[2] || '').replace(/'/g, '');
+    }
+  });
+  var contained = {};
+  Object.keys(ents).forEach(function (id) {
+    if (ents[id].type !== 'IFCRELCONTAINEDINSPATIALSTRUCTURE') return;
+    var a = sArgs(ents[id].args);
+    (a[4].match(/#\d+/g) || []).forEach(function (r) { contained[r.slice(1)] = storeyName[rid(a[5])]; });
+  });
+  var out = [];
+  Object.keys(ents).forEach(function (id) {
+    var e = ents[id];
+    if (!/^(IFCCOLUMN|IFCBEAM|IFCSLAB|IFCSTAIRFLIGHT|IFCFOOTING|IFCMEMBER)$/.test(e.type)) return;
+    var a = sArgs(e.args);
+    out.push({ type: e.type, name: (a[2] || '').replace(/'/g, ''), storey: contained[id] || '?', absZ: absOf(rid(a[5]))[2] });
+  });
+  return out;
+}
+var absRows = ifcAbsZ(flagIfc);
+function absZs(type, storey) {
+  return absRows.filter(function (r) { return r.type === type && r.storey === storey; }).map(function (r) { return r.absZ; });
+}
+function allEqAbs(vals, want, msg) {
+  check(vals.length > 0 && vals.every(function (v) { return Math.abs(v - want) < 0.01; }), msg + ' (n=' + vals.length + ', want all ' + want + ')');
+}
+allEqAbs(absZs('IFCCOLUMN', 'Ground floor'), 0, 'flagship IFC absolute Z: ground columns at 0 m');
+allEqAbs(absZs('IFCCOLUMN', 'First floor'), 3, 'flagship IFC absolute Z: first-floor columns at 3 m (not 6 — the doubled-Z bug)');
+allEqAbs(absZs('IFCCOLUMN', 'Second floor'), 6, 'flagship IFC absolute Z: second-floor columns at 6 m (not 12)');
+allEqAbs(absZs('IFCBEAM', 'Ground floor'), 2.55, 'flagship IFC absolute Z: ground beams at 2.55 m');
+allEqAbs(absZs('IFCBEAM', 'First floor'), 5.55, 'flagship IFC absolute Z: first-floor beams at 5.55 m (not 8.55)');
+allEqAbs(absZs('IFCBEAM', 'Second floor'), 8.55, 'flagship IFC absolute Z: second-floor beams at 8.55 m (not 14.55)');
+allEqAbs(absZs('IFCSLAB', 'Ground floor'), 2.85, 'flagship IFC absolute Z: z=3 ceiling slabs at 2.85 m');
+allEqAbs(absZs('IFCSLAB', 'First floor'), 5.85, 'flagship IFC absolute Z: first-floor slabs at 5.85 m');
+allEqAbs(absZs('IFCSLAB', 'Second floor'), 8.85, 'flagship IFC absolute Z: second-floor slabs at 8.85 m');
+eq(absZs('IFCCOLUMN', 'Ground floor').length, 22, 'flagship IFC absolute Z: 22 ground columns');
+eq(absZs('IFCCOLUMN', 'First floor').length, 26, 'flagship IFC absolute Z: 26 first-floor columns');
+eq(absZs('IFCCOLUMN', 'Second floor').length, 26, 'flagship IFC absolute Z: 26 second-floor columns');
+var maxAbsZ = Math.max.apply(null, absRows.map(function (r) { return r.absZ; }));
+check(maxAbsZ <= 11.1, 'flagship IFC absolute Z: no member above 11.1 m (truss apex 11.08; was 17.08 before the fix — the 9 m building, not a 17 m one)');
+check(flagBack.columns.filter(function (c) { return c.storey === 0; }).every(function (c) { return c.z0 === 0 && c.z1 === 3; }), 'flagship IFC round-trip (reader): ground columns span z 0–3');
+check(flagBack.columns.filter(function (c) { return c.storey === 1; }).every(function (c) { return c.z0 === 3 && c.z1 === 6; }), 'flagship IFC round-trip (reader): first-floor columns span z 3–6 (the reader now resolves the storey offset)');
+check(flagBack.columns.filter(function (c) { return c.storey === 2; }).every(function (c) { return c.z0 === 6 && c.z1 === 9; }), 'flagship IFC round-trip (reader): second-floor columns span z 6–9');
+check(flagBack.beams.filter(function (b) { return b.storey === 1; }).every(function (b) { return Math.abs(b.z1 - 5.55) < 0.01; }), 'flagship IFC round-trip (reader): first-floor beams at z 5.55');
+check(Math.max.apply(null, flagBack.trussMembers.map(function (t) { return Math.max(t.z1, t.z2); })) <= 11.1, 'flagship IFC round-trip (reader): truss apex at most 11.1 m');
+
 console.log('\n== flagship: per-floor IFC containment ==');
 [0, 1, 2].forEach(function (fi) {
   var fIfc = ifc.exportIFC(flag.project, flag.layouts, prefs, { design: flag.design, loads: flag.loads, floorIndex: fi });

@@ -162,8 +162,23 @@
         return { point: pointOf(refId(a[0])), axis: a[1] || null, refDir: a[2] || null };
       }
       if (e.type === 'IFCLOCALPLACEMENT') {
+        // Resolve the FULL chain: absolute point = PlacementRelTo
+        // point + RelativePlacement point. The old code returned only
+        // the relative point and dropped PlacementRelTo, so a member
+        // nested under a storey placement read its storey-relative Z
+        // as absolute — the same blind spot that let the writer's
+        // doubled Z pass the round-trip test (31 Dec 2026: first-floor
+        // members at 6–9 m, second at 12–15 m, truss apex at 17 m).
+        // Parent frames here are pure translations (storey / building
+        // / site), so the points add; the member's own axis/refDir
+        // are kept from the relative placement.
         var b = splitArgs(e.args);
-        return placementOf(refId(b[1]));
+        var rel = placementOf(refId(b[1]));
+        var parent = (b[0] && b[0] !== '$') ? placementOf(refId(b[0])) : null;
+        if (!rel) return parent;
+        if (!parent || !parent.point) return rel;
+        if (!rel.point) return parent;
+        return { point: [parent.point[0] + rel.point[0], parent.point[1] + rel.point[1], parent.point[2] + rel.point[2]], axis: rel.axis, refDir: rel.refDir };
       }
       return null;
     }

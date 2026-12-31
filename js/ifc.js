@@ -24,6 +24,19 @@
  * as a valid standalone file (its own storey; footings belong to
  * the ground-floor file, the roof to the top-floor file).
  *
+ * Placement convention (31 Dec 2026 — the Prota IFC fix): a member's
+ * local placement point is RELATIVE to its storey — the storey
+ * placement at (0,0,elev) carries the elevation, so a column base is
+ * at local Z 0, a beam soffit at local Z h-bd, a slab at local Z
+ * h-thickness, a stair flight at local Z 0. Writing the ABSOLUTE
+ * elevation into the local point doubled it: a conformant reader
+ * adds the storey offset, so every member above ground sat one
+ * storey too high (first floor at 6–9 m, second at 12–15 m, truss
+ * apex at 17 m) and Prota created a spurious storey at 21 m and
+ * piled the beams onto it. The site's own reader had the same blind
+ * spot (it dropped PlacementRelTo), so the round-trip never caught
+ * it; modelimport now resolves the full placement chain.
+ *
  * Discontinued ghosts are NEVER IfcColumn entities: ghost entries live in
  * GlobalIds are deterministic: derived from project id + member id
  * (no randomness, no Date in ids) via a 128-bit FNV hash encoded as a
@@ -170,10 +183,11 @@
     var allMemberIds = [];
 
     // Generic swept-solid element (Phase G entities): placement at
-    // (px,py,pz) with local X = axis (ax), local Y = ref direction
-    // (rd), rectangular profile profX x profY extruded along (ex)
-    // by depth. `tail` is the extra attributes after Tag
-    // (e.g. ",.FLOOR." for IfcSlab, ",5,4,$" for a stair flight).
+    // (px,py,pz) RELATIVE to the storey placement (the storey carries
+    // elev — see the header note), with local X = axis (ax), local Y
+    // = ref direction (rd), rectangular profile profX x profY
+    // extruded along (ex) by depth. `tail` is the extra attributes
+    // after Tag (e.g. ",.FLOOR." for IfcSlab, ",5,4,$" for a stair flight).
     function emitSwept(type, name, seed, storeyPl, px, py, pz, ax, rd, profX, profY, ex, depth, tail) {
       var gid = guidFor(projectId + '|' + seed);
       var pt = ent('IFCCARTESIANPOINT((' + fmt(px) + ',' + fmt(py) + ',' + fmt(pz) + '))');
@@ -230,7 +244,9 @@
         var size = col.size || prefs.colSize || [225, 225];
         var w = size[0] / 1000, d = size[1] / 1000;
         var gid = guidFor(projectId + '|column|' + col.id + '|f' + fi);
-        var pt = ent('IFCCARTESIANPOINT((' + fmt(col.x) + ',' + fmt(col.y) + ',' + fmt(elev) + '))');
+        // Column base sits on the storey base: local Z is 0 — the
+        // storey placement carries elev (absolute Z = elev).
+        var pt = ent('IFCCARTESIANPOINT((' + fmt(col.x) + ',' + fmt(col.y) + ',' + fmt(0) + '))');
         var ax = ent('IFCDIRECTION((0.,0.,1.))');
         var rd = ent('IFCDIRECTION((1.,0.,0.))');
         var pl = ent('IFCAXIS2PLACEMENT3D(' + ref(pt) + ',' + ref(ax) + ',' + ref(rd) + ')');
@@ -254,7 +270,7 @@
         var ux = dx / len, uy = dy / len;
         var span = (bm.span != null) ? bm.span : len;
         var gid = guidFor(projectId + '|beam|' + bm.id + '|f' + fi);
-        var z0 = elev + h - bd; // beam top flush with the slab top
+        var z0 = h - bd; // beam top flush with the slab top, RELATIVE to the storey base (the storey placement carries elev)
         var pt = ent('IFCCARTESIANPOINT((' + fmt(bm.x1) + ',' + fmt(bm.y1) + ',' + fmt(z0) + '))');
         var ax = ent('IFCDIRECTION((' + fmt(ux) + ',' + fmt(uy) + ',0.))');
         var rd = ent('IFCDIRECTION((0.,0.,1.))');
@@ -294,7 +310,7 @@
           var minY = Math.min.apply(null, ys), maxY = Math.max.apply(null, ys);
           if (maxX - minX <= 0 || maxY - minY <= 0) return;
           emitMember('IFCSLAB', panel.id, 'slab|' + panel.id + '|f' + fi, storeyPl,
-            minX, minY, elev + h - slabThkMm / 1000, [0, 0, 1], [1, 0, 0],
+            minX, minY, h - slabThkMm / 1000, [0, 0, 1], [1, 0, 0],
             maxX - minX, maxY - minY, [0, 0, 1], slabThkMm / 1000, ',.FLOOR.', members, allMemberIds);
         });
 
@@ -314,7 +330,7 @@
               if (p.status !== 'accepted' || !p.column) return;
               var bw = (p.column.b || 225) / 1000, bd = (p.column.h || 225) / 1000;
               emitMember('IFCCOLUMN', p.colId, 'column|' + p.colId + '|f0', storeyPl,
-                p.x, p.y, elev, [0, 0, 1], [1, 0, 0], bw, bd, [0, 0, 1], h, '', members, allMemberIds);
+                p.x, p.y, 0, [0, 0, 1], [1, 0, 0], bw, bd, [0, 0, 1], h, '', members, allMemberIds);
               if (p.footing) {
                 var pf = p.footing;
                 emitMember('IFCFOOTING', pf.id, 'footing|' + pf.id, storeyPl,
@@ -367,7 +383,7 @@
           var widthM = ((d.widthMm || 1000)) / 1000;
           var ax = [ux * runM / slopeM, uy * runM / slopeM, riseM / slopeM];
           var flightId = emitMember('IFCSTAIRFLIGHT', s.id, 'stairflight|' + s.id + '|f' + fi, storeyPl,
-            sx, sy, elev, ax, [0, 0, 1], waistM, widthM, ax, slopeM, ',' + treads + ',' + treads + ',$', members, allMemberIds);
+            sx, sy, 0, ax, [0, 0, 1], waistM, widthM, ax, slopeM, ',' + treads + ',' + treads + ',$', members, allMemberIds);
           var group = s.id.split('-F')[0];
           (stairGroups[group] = stairGroups[group] || []).push(flightId);
         });
@@ -399,7 +415,10 @@
           geom.joints.forEach(function (j) { jointsById[j.id] = j; });
           var memberSec = {};
           (roof.members || []).forEach(function (m) { memberSec[m.id] = [m.bMm || 50, m.hMm || 100]; });
-          var topElev = elev + h; // this floor IS the top floor here
+          // Joint heights are RELATIVE to this storey base: the truss
+          // sits on the top floor (base elev + h), so a joint at
+          // height j.y above the wall top is at h + j.y here; the
+          // storey placement carries elev.
           for (var ti = 0; ti < nTruss; ti++) {
             var pos = (horizontal ? tMinX : tMinY) + ti * spacing;
             var nodeFor = {};
@@ -407,7 +426,7 @@
               var px, py;
               if (horizontal) { px = pos; py = tMinY + j.x; }
               else { px = tMinX + j.x; py = pos; }
-              nodeFor[j.id] = [px, py, topElev + j.y];
+              nodeFor[j.id] = [px, py, h + j.y];
             });
             geom.members.forEach(function (m) {
               var a = jointsById[m.from], b = jointsById[m.to];

@@ -406,6 +406,15 @@ necessity rule in js/engine.js. Test: `node test/dwg-smoke.mjs`.
   ONLY where the engineer accepted them. Correct storey assignment, metre
   units, GlobalIds unique (deterministic from project id + member id — no
   randomness). Discontinued ghosts are NEVER IfcColumn entities.
+  PLACEMENT RULE (31 Dec 2026, Prota IFC fix): a member's local placement
+  point is RELATIVE to its storey — the storey placement at (0,0,elev)
+  carries the elevation. Writing the absolute elevation into the local
+  point doubled it (first floor at 6–9 m, second at 12–15 m, truss apex
+  at 17 m), so Prota created a spurious storey at 21 m and piled the
+  beams onto it. The site's own reader had the same blind spot (it
+  dropped PlacementRelTo), so the round-trip never caught it; the reader
+  now resolves the full placement chain, and phase-g pins the absolute
+  Z per floor (max 11.08 m).
   IfcReinforcingBar is deliberately NOT emitted: whether ProtaStructure
   imports it usefully is still must-verify. Include a header comment
   stating the file is a proposal, not a design.
@@ -526,7 +535,11 @@ necessity rule in js/engine.js. Test: `node test/dwg-smoke.mjs`.
   paren-depth + quote-aware entity walk, placement chain, rectangular
   profiles, storey assignment via RelContainedInSpatialStructure) and
   `parseSAF(bytes, inflate, fileName)` / `parseSAFAsync` (reads the .xlsx
-  via `js/xlsx.js`). Classification trusts the IFC TYPE first
+  via `js/xlsx.js`). The placement chain is resolved in FULL — absolute
+  point = PlacementRelTo point + RelativePlacement point (31 Dec 2026:
+  the old code dropped PlacementRelTo, so it read storey-relative Z as
+  absolute and let the writer's doubled Z pass the round-trip).
+  Classification trusts the IFC TYPE first
   (IfcColumn/IfcBeam/IfcMember), falling back to the extrusion direction —
   a vertical truss web is a truss member, not a column. `modelChecks(model)`
   mirrors ProtaStructure's Building Model Check: duplicate-members,
