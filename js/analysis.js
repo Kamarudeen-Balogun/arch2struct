@@ -503,7 +503,32 @@
   // panel. Panels are rectangular when they have 4 vertices; anything
   // else is a non-rectangular panel (load shared to edge beams by edge
   // length — approximate, and flagged as such).
-  function detectPanels(layout, floor) {
+  //
+  // GROUND-BEARING ROOM AREAS (2026-12-31): on the ground floor the
+  // slab bears on the ground, not on beams — so a room whose walls close
+  // but which has no beam on one or more sides is NOT an unresolved
+  // room: it is a ground-bearing slab area, and it is recorded as a
+  // panel built from the room's own wall-face polygon (marked
+  // roomFace), with wall edges (no beam on any edge) and the room's own
+  // use. Its load is computed and shown like any other ground-floor
+  // panel and excluded from the frame by the existing groundBearing
+  // branch in computeLoads. This only happens when opts.groundBearing
+  // is true — the caller passes fi2 === 0 && !settings.groundSlabCarried,
+  // so a ground slab the engineer opted into the frame keeps its rooms
+  // unresolved (a room-face panel has no beam to carry its load), and
+  // suspended floors are untouched: a room with no beam-closed panel
+  // above the ground stays unresolved, never guessed. No geometry is
+  // invented — the panel IS the room's drawn wall face, and a room that
+  // is not a closed wall loop (the open parking bay, open to the outside
+  // on one side) gets no panel at all. On the owner's drawing this
+  // closes all 9 ground-floor rooms (the north parking band: the north
+  // wall has open entrance gaps at x 9.38–13.66 and 24.53–28.81, so no
+  // beam can run along it, and the partitions are short stubs with no
+  // D2 columns, so no beams run along them either) and resolves the
+  // wall-on-slab loads that stood on those rooms; the one wall that
+  // stands on no panel and no beam (the 1.79 m south-wall stub at the
+  // open bay) stays unresolved, honestly.
+  function detectPanels(layout, floor, opts) {
     var beams = (layout && layout.beams) || [];
     var nodes = {};
     var out = {};
@@ -629,6 +654,43 @@
         });
       }
     });
+    // Ground-bearing room areas (see the header note above): a room on
+    // the ground floor that no beam-closed panel covers becomes a panel
+    // from its own wall face — never an unresolved room, never a guessed
+    // beam. lx/ly come from the bounding box (the same rule as a
+    // non-rectangular beam panel); they are display-only, because a
+    // ground-bearing panel is never designed as a suspended slab.
+    if (opts && opts.groundBearing) {
+      var stillUnresolved = [];
+      unresolvedRooms.forEach(function (r) {
+        var room = rooms[r.index];
+        var poly = (room && room.polygon) || [];
+        if (!room || poly.length < 3 || r.area < 0.05) { stillUnresolved.push(r); return; }
+        var corners = poly.map(function (c) { return [r2(c[0]), r2(c[1])]; });
+        var xs = corners.map(function (c) { return c[0]; });
+        var ys = corners.map(function (c) { return c[1]; });
+        var w = Math.max.apply(null, xs) - Math.min.apply(null, xs);
+        var h = Math.max.apply(null, ys) - Math.min.apply(null, ys);
+        var edges = [];
+        for (var ei = 0; ei < corners.length; ei++) {
+          var p0 = corners[ei], p1 = corners[(ei + 1) % corners.length];
+          edges.push({ beamId: null, length: r3(Math.hypot(p1[0] - p0[0], p1[1] - p0[1])), condition: 'simply supported', reason: 'Ground-bearing slab edge — the slab bears on the ground; no beam on this edge.' });
+        }
+        panels.push({
+          id: 'S' + (panels.length + 1),
+          corners: corners,
+          area: r.area,
+          lx: r2(Math.min(w, h)), ly: r2(Math.max(w, h)), ratio: r2(Math.min(w, h) > 0 ? Math.max(w, h) / Math.min(w, h) : 0),
+          type: (Math.min(w, h) > 0 && Math.max(w, h) / Math.min(w, h) >= 2) ? 'one-way' : 'two-way',
+          rectangular: corners.length === 4,
+          edges: edges,
+          rooms: [{ index: r.index, name: r.name, type: r.type, area: r.area }],
+          roomFace: true, roomIndex: r.index,
+          use: null, qk: null
+        });
+      });
+      unresolvedRooms = stillUnresolved;
+    }
     return { panels: panels, unresolvedRooms: unresolvedRooms };
   }
 
@@ -1019,7 +1081,11 @@
       perFloor.push(floorRec);
 
       // --- panels + slab loads ---
-      var det = detectPanels(layout, floor);
+      // The ground floor slab bears on the ground (unless the engineer
+      // opted it into the frame), so rooms there that no beam-closed
+      // panel covers are recorded as ground-bearing room areas, not
+      // unresolved rooms — see detectPanels.
+      var det = detectPanels(layout, floor, { groundBearing: fi2 === 0 && !settings.groundSlabCarried });
       floorRec.unresolvedRooms = det.unresolvedRooms;
       det.unresolvedRooms.forEach(function (r) {
         unresolved.panels.push({ floorIndex: fi2, floorName: floorRec.name, room: r.name, area: r.area, reason: r.reason });
@@ -1030,9 +1096,16 @@
       det.panels.forEach(function (panel) {
         var c = polyCentroid(panel.corners);
         var roomHit = null;
-        (floor.rooms || []).forEach(function (room, ri) {
-          if (pointInPolygon(c[0], c[1], room.polygon)) roomHit = { room: room, index: ri };
-        });
+        // A ground-bearing room-area panel IS its room — use the room
+        // it was built from, never the centroid lookup (a concave room's
+        // centroid can fall outside its own polygon, into a neighbour).
+        if (panel.roomFace && (floor.rooms || [])[panel.roomIndex]) {
+          roomHit = { room: floor.rooms[panel.roomIndex], index: panel.roomIndex };
+        } else {
+          (floor.rooms || []).forEach(function (room, ri) {
+            if (pointInPolygon(c[0], c[1], room.polygon)) roomHit = { room: room, index: ri };
+          });
+        }
         var useKey = roomHit ? useAt(fi2, roomHit.index) : (settings.floorUses[fi2] || 'dwelling');
         var imp = imposedFor(useKey, settings, fi2);
         panel.use = useKey;

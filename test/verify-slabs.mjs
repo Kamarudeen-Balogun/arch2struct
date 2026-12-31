@@ -249,15 +249,15 @@ eq(flagSum.slabsPass, 6, 'flagship: 6 of 14 slabs pass at 150 mm (floors 1–2: 
 eq(flagSum.slabsFail, 8, 'flagship: 8 of 14 slabs fail at 150 mm');
 eq(flagRun.design.summary.worstSlabs[0].id, 'S2', 'flagship: worst slab is S2 (floor 1, ratio 1.691 — deflection L/d 45.73 vs allowable 27.03)');
 near(flagRun.design.summary.worstSlabs[0].ratio, 1.691, 0.01, 'flagship: worst slab ratio 1.691');
-eq(flagSum.slabsGroundBearing, 6, 'flagship: 6 ground-floor panels are ground-bearing, not designed');
-eq(flagSum.slabsUndesigned, 11, 'flagship: 11 undesigned (9 unresolved rooms on floor 0 + 1 on each upper floor)');
+eq(flagSum.slabsGroundBearing, 15, 'flagship: 15 ground-floor panels are ground-bearing, not designed (6 beam-closed + 9 ground-bearing room areas — panel closure, 2026-12-31)');
+eq(flagSum.slabsUndesigned, 2, 'flagship: 2 undesigned (the stairwell room on each upper floor — the ground floor now resolves)');
 eq(flagRun.design.summary.perFloor[0].slabs || 0, 0, 'flagship floor 0: 0 suspended slabs (all ground-bearing)');
 eq(flagRun.design.summary.perFloor[1].slabs, 7, 'flagship floor 1: 7 slabs');
 eq(flagRun.design.summary.perFloor[2].slabs, 7, 'flagship floor 2: 7 slabs');
 var flagGround = flagRun.design.slabs.filter(function (s) { return s.groundBearing; });
-check(flagGround.length === 6 && flagGround.every(function (s) { return s.design === null && s.reason.indexOf('Ground-bearing') === 0; }), 'flagship: ground-bearing slabs are listed, not designed, with the reason');
+check(flagGround.length === 15 && flagGround.every(function (s) { return s.design === null && s.reason.indexOf('Ground-bearing') === 0; }), 'flagship: ground-bearing slabs are listed, not designed, with the reason');
 var flagUnd = flagRun.design.unresolvedSlabs;
-eq(flagUnd.length, 11, 'flagship: 11 unresolved slab records');
+eq(flagUnd.length, 2, 'flagship: 2 unresolved slab records');
 check(flagUnd.every(function (s) { return s.reason && s.reason.length > 0; }), 'flagship: every undesigned slab names its reason');
 walkSlabsTraced(flagRun, 'flagship');
 

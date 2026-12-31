@@ -2798,13 +2798,18 @@
 
       if (result) {
         // ---- status ----
-        var totalRooms = 0, unresRooms = 0, totalPanels = 0;
+        var totalRooms = 0, unresRooms = 0, totalPanels = 0, roomFacePanels = 0;
         result.perFloor.forEach(function (f) {
           totalPanels += f.panels.length;
           unresRooms += f.unresolvedRooms.length;
+          f.panels.forEach(function (p) { if (p.roomFace) roomFacePanels++; });
         });
         project.storeys.forEach(function (fl) { totalRooms += (fl.rooms || []).length; });
         var resolvedRooms = totalRooms - unresRooms;
+        var panelsText = 'Panels: ' + resolvedRooms + ' of ' + totalRooms + ' rooms in panels (' + totalPanels + ' panels';
+        panelsText += roomFacePanels
+          ? ' — ' + (totalPanels - roomFacePanels) + ' beam-closed, ' + roomFacePanels + ' ground-bearing room areas)'
+          : ' — beam-closed)';
         var windText = result.wind.state === 'missing' ? 'Wind: not entered — wind checks blocked (gravity takedown runs)' :
           result.wind.state === 'not-governing' ? 'Wind: not governing — engineer assumption recorded' :
           'Wind: ' + result.wind.message;
@@ -2812,7 +2817,7 @@
           confState.confirmed ? 'Confirmation: ✓ confirmed' :
           'Confirmation: ⚠ stale — loads changed since confirmation';
         html += '<div class="a2s-card"><h2 style="margin-top:0">Status</h2><div class="a2s-status">' +
-          loadsStatusItem(unresRooms ? '⚠' : '✓', 'Panels: ' + resolvedRooms + ' of ' + totalRooms + ' rooms in beam-closed panels (' + totalPanels + ' panels)') +
+          loadsStatusItem(unresRooms ? '⚠' : '✓', panelsText) +
           loadsStatusItem(result.totals.unresolvedTransfer.value > 0 ? '⚠' : '✓', 'Transfer loads with no path: ' + result.unresolved.transfers.length + ' items · ' + AN.renderTraced(result.totals.unresolvedTransfer)) +
           loadsStatusItem(result.totals.unresolvedWall.value > 0 ? '⚠' : '✓', 'Wall loads with no path: ' + AN.renderTraced(result.totals.unresolvedWall)) +
           loadsStatusItem(result.totals.unresolvedStair.value > 0 ? '⚠' : '✓', 'Stair loads with no path: ' + AN.renderTraced(result.totals.unresolvedStair)) +
@@ -2960,13 +2965,16 @@
         // ---- panels + takedown + beams (floor tabs) ----
         var fl = result.perFloor[state.floor];
         html += '<div class="a2s-card"><h2 style="margin-top:0">Slab panels &amp; takedown — ' + esc(fl.name) + '</h2>' + floorTabs();
-        html += '<h3>Panels (' + fl.panels.length + ' beam-closed)</h3>';
+        var nBeamClosed = fl.panels.filter(function (p) { return !p.roomFace; }).length;
+        var nRoomFace = fl.panels.length - nBeamClosed;
+        html += '<h3>Panels (' + fl.panels.length + (nRoomFace ? ' — ' + nBeamClosed + ' beam-closed, ' + nRoomFace + ' ground-bearing room areas' : ' beam-closed') + ')</h3>';
         if (!fl.panels.length) html += '<p>No beam-closed panels on this floor.</p>';
         fl.panels.forEach(function (p) {
           var cont = 0, simp = 0;
           (p.edges || []).forEach(function (e) { if (e.condition === 'continuous') cont++; else simp++; });
           html += '<div class="a2s-col-card"><div class="a2s-col-head"><strong>' + esc(p.id) + '</strong> · ' + esc(p.type) + ' · ' + fmtNum(p.lx, 2) + ' × ' + fmtNum(p.ly, 2) + ' m · ' + fmtNum(p.area, 2) + ' m²' +
-            (p.rectangular === false ? ' · non-rectangular (distribution by edge length — approximate)' : '') + '</div>' +
+            (p.groundBearing ? ' · ground-bearing' : '') +
+            ((p.rectangular === false && !p.groundBearing) ? ' · non-rectangular (distribution by edge length — approximate)' : '') + '</div>' +
             '<div class="a2s-col-body"><dl class="a2s-kv">' +
             '<div><dt>Use</dt><dd>' + esc((AN.IMPOSED[p.use] || {}).label || p.use) + '</dd></div>' +
             '<div><dt>Ratio ly/lx</dt><dd>' + fmtNum(p.ratio, 2) + '</dd></div>' +
@@ -5814,7 +5822,7 @@
       '<div class="a2s-fix-row"><button type="button" class="a2s-btn a2s-btn-primary" data-export="ifc" data-floor="whole">Download IFC — whole project</button></div>' + floorButtons('ifc') + '</article>' +
       '<article class="a2s-card"><h2 style="margin-top:0">SAF model (.xlsx)</h2>' +
       '<p>Structural Analysis Format 2.1.0 (saf.guide) — the analytical handoff for ProtaStructure to re-analyse. <strong>Contains:</strong> nodes, curve members (columns, beams, truss chords/diagonals), surface members (slabs), cross-sections, materials (C30 concrete, timber grades), fixed supports at footing bases.</p>' +
-      '<p><strong>Does NOT contain:</strong> loads (load cases not verified in this pass — carry the report JSON alongside); stairs; footings as members (their bases are the support nodes); RelConnectsStructuralMember (connectivity is carried by shared node names). <strong>Must-verify:</strong> the Material / Cross-section / Support sheet headers and the concrete E value — check on import into ProtaStructure before relying on them (see the "A2S Notes" sheet in the file).</p>' +
+      '<p><strong>Does NOT contain:</strong> loads (load cases not verified in this pass — carry the report JSON alongside); stairs; footings as members (their bases are the support nodes); RelConnectsStructuralMember (connectivity is carried by shared node names). <strong>Must-verify:</strong> the Material / Cross-section / Support sheet headers and the concrete E value — check on import into ProtaStructure before relying on them (listed on this page and in the report).</p>' +
       '<p class="a2s-muted">Files: ' + esc(base) + '-whole.saf.xlsx' + (multiFloor ? ' · ' + esc(base) + '-ground-floor.saf.xlsx …' : '') + '</p>' +
       '<div class="a2s-fix-row"><button type="button" class="a2s-btn a2s-btn-primary" data-export="saf" data-floor="whole">Download SAF — whole project</button></div>' + floorButtons('saf') + '</article>' +
       '<article class="a2s-card"><h2 style="margin-top:0">Prota-friendly DXF</h2>' +
@@ -5870,7 +5878,7 @@
               name = base + '-' + floorPart + '.saf.xlsx';
               var saf = A2S.saf.buildSAF(project, layouts, run.loads, run.design, { prefs: prefs, floorIndex: floorIdx });
               downloadBytes(name, saf.bytes, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-              toast(ctx, 'Downloaded ' + name + ' (' + saf.counts.nodes + ' nodes, ' + (saf.counts.columns + saf.counts.beams + saf.counts.trussMembers) + ' curve members, ' + saf.counts.slabs + ' slabs). ' + saf.omitted.length + ' omission(s) listed in the file\u2019s A2S Notes sheet.');
+              toast(ctx, 'Downloaded ' + name + ' (' + saf.counts.nodes + ' nodes, ' + (saf.counts.columns + saf.counts.beams + saf.counts.trussMembers) + ' curve members, ' + saf.counts.slabs + ' slabs). ' + saf.omitted.length + ' omission(s) listed on this page.');
               project.status = 'Exported';
               saveProject(project);
               btn.disabled = false;

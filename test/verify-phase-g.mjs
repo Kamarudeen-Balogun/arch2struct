@@ -138,8 +138,14 @@ console.log('\n== flagship: SAF .xlsx ==');
 const flagSaf = saf.buildSAF(flag.project, flag.layouts, flag.loads, flag.design, { prefs: prefs });
 check(flagSaf.bytes instanceof Uint8Array && flagSaf.bytes.length > 1000, 'flagship SAF: non-trivial .xlsx bytes produced');
 const flagXlsx = xlsx.parseWorkbook(flagSaf.bytes, inflateRawSync);
-['Model', 'StructuralMaterial', 'StructuralCrossSection', 'StructuralPointConnection', 'StructuralCurveMember', 'StructuralSurfaceMember', 'StructuralPointSupport', 'A2S Notes'].forEach(function (s) {
+['Model', 'StructuralMaterial', 'StructuralCrossSection', 'StructuralPointConnection', 'StructuralCurveMember', 'StructuralSurfaceMember', 'StructuralPointSupport'].forEach(function (s) {
   check(Array.isArray(flagXlsx.sheets[s]) && flagXlsx.sheets[s].length > 0, 'flagship SAF: sheet "' + s + '" present with rows');
+});
+eq(Object.keys(flagXlsx.sheets).length, 7, 'flagship SAF: exactly the 7 SAF sheets, no extra sheet (ProtaStructure reads every sheet — a non-SAF sheet broke its import on 31 Dec 2026 with "Cannot find column 1")');
+check(!flagXlsx.sheets['A2S Notes'], 'flagship SAF: no A2S Notes sheet in the file (notes live on the Export page and in the report)');
+Object.keys(flagXlsx.sheets).forEach(function (s) {
+  var headerCols = flagXlsx.sheets[s][0].length;
+  check(headerCols >= 2 && flagXlsx.sheets[s].every(function (r) { return r.length === headerCols; }), 'flagship SAF: sheet "' + s + '" every row carries the header column count (' + headerCols + ')');
 });
 eq(flagXlsx.sheets['Model'][0][1], '2.1.0', 'flagship SAF: Model sheet says SAF Version 2.1.0');
 eq(flagXlsx.sheets['StructuralCurveMember'].length, 1 + 74 + 91 + 624, 'flagship SAF: StructuralCurveMember has header + 789 members');
@@ -223,7 +229,7 @@ eq(flagRepF1.scope, 'floor', 'per-floor report: scope floor');
 eq(flagRepF1.members.beams.length, 32, 'per-floor report (first floor): 32 beams');
 eq(flagRepF1.members.columns.length, 26, 'per-floor report (first floor): 26 columns');
 eq(flagRepF1.members.slabs.length, 7, 'per-floor report (first floor): 7 slabs');
-eq(flagRep.unresolved.rooms.length, 11, 'flagship report: 11 unresolved rooms listed (9 ground + 1 + 1), not counted as slab members');
+eq(flagRep.unresolved.rooms.length, 2, 'flagship report: 2 unresolved rooms listed (the stairwell room on each upper floor — the ground floor now resolves as ground-bearing room areas, 2026-12-31), not counted as slab members');
 check(flagRep.unresolved.rooms.every(function (r) { return r.floorIndex != null; }), 'flagship report: every unresolved room carries its floor');
 eq(reportMod.walkTraced(flagRepF1).length, 0, 'per-floor report: every number traced');
 // Bare-number form (the live call sites pass floorIdx straight

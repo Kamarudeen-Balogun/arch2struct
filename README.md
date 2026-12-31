@@ -109,8 +109,14 @@ items and interpretation decisions: `../analysis-factcheck.md`.
   lx/5, half where one edge is discontinuous); min steel Table 3.25
   (0.13%); max spacing 3d/750 mm. Ground-bearing ground-floor panels are
   listed, not designed; unresolved rooms and panels with no imposed load
-  are undesigned with the reason, never guessed. Slab thickness is one
-  thickness per project (default 150 mm) — the "thicken slab" Fix-it
+  are undesigned with the reason, never guessed. A ground-floor room
+  whose walls close but which has no beam on one or more sides is not
+  unresolved: the ground slab bears on the ground, so the room is
+  recorded as a ground-bearing panel built from its own wall face
+  (wall-only edges, the room's own use) — 9 such rooms on the flagship
+  ground floor (15 ground panels: 6 beam-closed + 9 room areas), 2
+  unresolved rooms left (the stairwell on each upper floor). Slab
+  thickness is one thickness per project (default 150 mm) — the "thicken slab" Fix-it
   re-runs the loads (self-weight changes) and the loads confirmation goes
   stale. Flagship: slabs 6/14 pass (floors 1–2: 3/7 each; all 8 failures
   are deflection — 5.35 m spans at 150 mm; thickening to 200 mm clears
@@ -221,7 +227,8 @@ items and interpretation decisions: `../analysis-factcheck.md`.
   proposal, the assumptions box (bearing, wind, storey height,
   covering — each with value + source or ASSUMED flag), the must-verify
   list, and the unresolved items (19 transfer points with their traced
-  loads; 11 unresolved rooms; the stair reconciliation note). The JSON
+  loads; 2 unresolved rooms — the stairwell on each upper floor, the
+  ground floor now resolving as ground-bearing room areas; the stair reconciliation note). The JSON
   report (`<project>-whole-report.json`, plus one-floor-on-its-own)
   carries every number as a traced value (value + source + formula +
   clause + inputs); `test/verify-phase-g.mjs` asserts the walk is

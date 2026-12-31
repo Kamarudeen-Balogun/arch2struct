@@ -20,8 +20,17 @@
  *                               Thickness [mm] / System plane at / Nodes / Edges.
  *   StructuralPointSupport      Name / Node / Constraint X/Y/Z /
  *                               Rotation X/Y/Z.
- *   A2S Notes                   what is in the file, what is NOT, and
- *                               every must-verify item (not a SAF sheet).
+ *
+ * No extra sheet rides in the file. An earlier build added an
+ * `A2S Notes` sheet (not a SAF sheet) listing counts, omissions and
+ * must-verify items — ProtaStructure's SAF reader reads every sheet
+ * in the workbook, and that sheet broke its import on 31 Dec 2026
+ * ("Cannot find column 1", IndexOutOfRangeException: the sheet's
+ * first row had a single column). The notes now live only in the
+ * export result (shown on the Export page and in the report), never
+ * inside the .xlsx. Regression test in verify-phase-g.mjs: the
+ * workbook holds exactly the seven SAF sheets above, and every row
+ * in every sheet carries the header's column count.
  *
  * Verified against saf.guide 2.1.0 in this pass (see
  * analysis-factcheck.md, Phase G): the StructuralPointConnection,
@@ -30,7 +39,7 @@
  * Rafter/Purlin/TrussChord/TrussDiagonal/…), the "N2; N3" node
  * format, "Line" segments, and the Model sheet's row layout.
  * NOT verified against the saf.guide 2.1.0 text in this pass, so
- * flagged must-verify in the Notes sheet, on the export page and in
+ * flagged must-verify in the export result, on the export page and in
  * the report: the StructuralMaterial / StructuralCrossSection /
  * StructuralPointSupport column headers (taken from the SAF-using
  * tools' published summaries), the concrete E value (20 + 0.2·fcu
@@ -38,7 +47,8 @@
  * and Poisson's ratio 0.2. Check the file on import into
  * ProtaStructure before relying on those three sheets.
  *
- * OMITTED, stated in the Notes sheet (never a malformed sheet):
+ * OMITTED, stated in the export result (shown on the Export page
+ * and in the report):
  *   - RelConnectsStructuralMember — connectivity is carried by
  *     shared node names; the sheet's columns were not verified.
  *   - Loads (StructuralLoadCase / StructuralPointAction / …) —
@@ -372,14 +382,7 @@
       ].concat(surfaceMembers) },
       { name: 'StructuralPointSupport', rows: [
         ['Name', 'Node', 'Constraint X', 'Constraint Y', 'Constraint Z', 'Rotation X', 'Rotation Y', 'Rotation Z']
-      ].concat(supports) },
-      { name: 'A2S Notes', rows: [
-        ['Arch2Struct SAF export — proposal, not a design. BS 8110-1:1997, design stress 0.95·fy, fy ' + fy + ' N/mm², fcu ' + fcu + ' N/mm².'],
-        ['Source', 'SAF 2.1.0, https://www.saf.guide — Structural Analysis Format (Nemetschek initiative), Excel-based.'],
-        ['Counts', 'Nodes ' + counts.nodes + ' · curve members ' + curveMembers.length + ' (columns ' + counts.columns + ' incl. ' + counts.proposalColumns + ' accepted proposal columns, beams ' + counts.beams + ', truss members ' + counts.trussMembers + ') · surface members ' + surfaceMembers.length + ' · supports ' + supports.length + '.'],
-        ['Must-verify', ''].concat(mustVerify.map(function (m) { return ['Must-verify', m]; })).map(function (r) { return r; }),
-        ['Not in this file', ''].concat(omitted.map(function (o) { return ['Not in this file', o]; }))
-      ] }
+      ].concat(supports) }
     ];
 
     var bytes = A2S.xlsx.buildWorkbook(sheets);

@@ -384,12 +384,33 @@ flagCont.forEach(function (lay, fi) {
   eq(lay.columns.length, [22, 26, 26][fi], 'flagship floor ' + fi + ' columns ' + [22, 26, 26][fi]);
   eq(lay.beams.length, [27, 32, 32][fi], 'flagship floor ' + fi + ' beams ' + [27, 32, 32][fi] + ' (27 on the ground after the NE beam restoration)');
 });
-eq(flag.perFloor[0].panels.length, 6, 'ground floor: 6 beam-closed panels (was 5 before the NE corner fix)');
+// Ground-floor panel closure (2026-12-31, method change): the 9
+// north-band rooms that no beam-closed panel covered are now
+// ground-bearing room-area panels built from their own wall faces
+// (detectPanels opts.groundBearing) — 6 beam-closed + 9 room areas =
+// 15 panels, 0 unresolved rooms. The footing totals are unchanged:
+// the ground slab stays excluded from the frame.
+eq(flag.perFloor[0].panels.length, 15, 'ground floor: 15 panels (6 beam-closed + 9 ground-bearing room areas)');
 eq(flag.perFloor[1].panels.length, 7, 'first floor: 7 panels');
 eq(flag.perFloor[2].panels.length, 7, 'second floor: 7 panels');
-eq(flag.perFloor[0].unresolvedRooms.length, 9, 'ground floor: 9 unresolved rooms (open parking band, no beam-closed panels)');
+eq(flag.perFloor[0].unresolvedRooms.length, 0, 'ground floor: 0 unresolved rooms (the north parking band now resolves as ground-bearing room areas)');
 eq(flag.perFloor[1].unresolvedRooms.length, 1, 'first floor: 1 unresolved room (central strip)');
 eq(flag.perFloor[2].unresolvedRooms.length, 1, 'second floor: 1 unresolved room (central strip)');
+// The 9 room-area panels are honest room faces, not invented beams:
+// ids continue S7–S15, areas are exactly the 9 room areas, every edge
+// is wall-supported (beamId null), and the wall loads that stood on
+// those rooms now reach the ground slab instead of staying unresolved.
+{
+  var roomFace = flag.perFloor[0].panels.filter(function (p) { return p.roomFace; });
+  eq(roomFace.length, 9, 'ground floor: 9 ground-bearing room-area panels');
+  eq(roomFace.map(function (p) { return p.id; }).join(','), 'S7,S8,S9,S10,S11,S12,S13,S14,S15', 'ground floor: room-area panels are S7–S15');
+  approx(roomFace.reduce(function (a, p) { return a + p.area; }, 0), 85.36, 0.01, 'ground floor: room-area panels cover 85.36 m² (the 9 room areas)');
+  check(roomFace.every(function (p) { return p.groundBearing && p.edges.every(function (e) { return e.beamId == null; }); }),
+    'ground floor: every room-area panel is ground-bearing with wall-only edges (no beam invented)');
+  approx(flag.totals.unresolvedWall.value, 316.71, 0.01, 'flagship: unresolved wall load 316.71 kN (was 732.87 — the 416.16 kN of north-band partition walls now bears on the ground slab)');
+  eq(flag.perFloor[0].unresolvedWalls.length, 1, 'ground floor: 1 unresolved wall left — the 1.79 m south-wall stub at the open parking bay, which stands on no panel and no beam');
+  approx(flag.totals.groundSlabExcluded.value, 1645.383, 0.01, 'flagship: ground-slab excluded load 1,645.383 kN (was 623.167 — the 9 room areas + their wall loads, still excluded from the frame)');
+}
 // Wind blocks wind checks but NOT the gravity takedown.
 check(flag.wind.state === 'missing' && flag.wind.blocked, 'flagship wind missing -> wind checks blocked');
 check(flag.totals.footing.serviceTotal.value > 3000, 'gravity takedown still runs with wind missing (footing service > 3000 kN)');

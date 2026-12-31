@@ -417,8 +417,15 @@ necessity rule in js/engine.js. Test: `node test/dwg-smoke.mjs`.
   (Column/Beam/TrussChord/TrussDiagonal, LCS `y by vector` for columns,
   `z by vector` for beams/truss), StructuralSurfaceMember (Plate, Constant
   thickness, System plane Top), StructuralPointSupport (Fixed ×6 at footing
-  bases), plus an `A2S Notes` sheet (not a SAF sheet) listing counts,
-  must-verify items and omissions. Omitted and stated: RelConnectsStructuralMember
+  bases). No extra sheet rides in the file: an earlier build added an
+  `A2S Notes` sheet (not a SAF sheet) listing counts, must-verify items
+  and omissions — ProtaStructure's SAF reader reads every sheet in the
+  workbook, and that sheet broke its import on 31 Dec 2026 ("Cannot find
+  column 1", IndexOutOfRangeException: the sheet's first row had a single
+  column, and its Must-verify / Not-in-this-file rows were built with a
+  broken concat that nested arrays as cells). The notes now live only in
+  the export result (`omitted`, `mustVerify`), shown on the Export page
+  and in the report. Omitted and stated: RelConnectsStructuralMember
   (connectivity is by shared node names), loads, stairs, footings as members.
   The StructuralMaterial / StructuralCrossSection / StructuralPointSupport
   column headers, concrete E = 20 + 0.2·fcu GPa and Poisson 0.2 are
@@ -647,12 +654,28 @@ the same traced-value rule as the engine: every report figure is an
 `AN.trace(...)` value (formula + substituted inputs + clause); the renderer
 refuses bare numbers.
 
-- **Phase A — Loads (`js/analysis.js`, `test/verify-analysis.mjs`, 145
+- **Phase A — Loads (`js/analysis.js`, `test/verify-analysis.mjs`, 169
   checks):** `computeLoads(project, layouts, settings, prefs)` — panels,
   beam rows, column rows, unresolved items, footing totals. Table 2
   reductions apply to categories A–D only (parking/storage/plant/roof
   imposed stay unreduced, carried as separate figures through the whole
-  takedown). Route `#/app/project/:id/loads`.
+  takedown). Route `#/app/project/:id/loads`. **Ground-bearing room
+  areas (2026-12-31):** panels are beam-closed faces — except on the
+  ground floor, where the slab bears on the ground, not on beams. A
+  ground-floor room whose walls close but which has no beam on one or
+  more sides is recorded as a ground-bearing panel built from the
+  room's own wall face (`detectPanels` with `opts.groundBearing`,
+  only when the slab is not opted into the frame), with wall-only
+  edges and the room's own use; its load is computed, shown, and
+  excluded from the frame. No geometry is invented and no beam is
+  invented — a room that is not a closed wall loop (the open parking
+  bay) gets no panel, and a suspended-floor room with no beam-closed
+  panel stays unresolved. On the flagship this closes all 9
+  ground-floor rooms (15 ground panels: 6 beam-closed + 9 room areas),
+  resolves 416.16 kN of north-band wall load onto the ground slab
+  (unresolved wall 732.87 → 316.71 kN), and leaves 2 unresolved rooms
+  (the stairwell on each upper floor); the footing totals are
+  unchanged (3,592.881 kN service).
 - **Phase B — Beams + Columns (`js/design.js`, `test/verify-design.mjs`,
   170 checks; `test/verify-design-ui.cjs`, 94 checks):**
   `computeDesign(loads, layouts, project, designInput)` — beam lines by

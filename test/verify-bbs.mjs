@@ -382,7 +382,7 @@ flagBBS.totalsBySize.forEach(function (t) {
   console.log('    ' + t.label + ': ' + t.barCount + ' bars, ' + t.totalLengthM + ' m, ' + t.totalWeightKg + ' kg');
 });
 eq(flagBBS.lines.length, 581, 'flagship: 581 BBS lines');
-eq(flagBBS.members.length, 226, 'flagship: 226 BBS members (was 243 — the 6 ground-bearing ground-floor slabs and the 11 unresolved-room records are no longer scheduled as members; they carry no steel)');
+eq(flagBBS.members.length, 226, 'flagship: 226 BBS members (was 243 — the ground-bearing ground-floor slabs and the unresolved-room records are no longer scheduled as members; they carry no steel — 15 ground-bearing panels and 2 unresolved rooms since the 2026-12-31 panel closure)');
 eq(flagBBS.totalWeightKg, 10673.85, 'flagship: total steel 10,673.85 kg');
 eq(flagBBS.totalBars, 6276, 'flagship: total 6,276 bars');
 eq(flagBBS.failedWeightKg, 4825.03, 'flagship: FAILED members carry 4,825.03 kg (designed steel, not passing design)');
@@ -525,7 +525,7 @@ check(flagBBS.notes.some(function (n) { return n.indexOf('Totals include FAILED 
 check(!flagBBS.members.some(function (m) { return m.id.indexOf('room:') === 0; }),
   'flagship: no unresolved-room record is scheduled as a BBS member');
 check(flagBBS.members.filter(function (m) { return m.kind === 'slab'; }).length === 14,
-  'flagship: 14 slab members — the designed slabs only (6 ground-bearing ground-floor panels carry no steel and are not members)');
+  'flagship: 14 slab members — the designed slabs only (15 ground-bearing ground-floor panels carry no steel and are not members)');
 check(flagBBS.notes.some(function (n) { return n.indexOf('Ground-bearing ground-floor slabs carry no reinforcement') !== -1; }),
   'flagship: BBS notes explain why ground-bearing slabs have no lines');
 // (c) The unresolved-slab note renders values, never an object:
@@ -536,8 +536,8 @@ check(flagBBS.notes.some(function (n) { return n.indexOf('Ground-bearing ground-
   var unresNote = flagBBS.notes.filter(function (n) { return n.indexOf('Unresolved slab load') === 0; });
   eq(unresNote.length, 1, 'flagship: exactly one unresolved-slab note');
   check(unresNote[0].indexOf('[object Object]') === -1, 'flagship: unresolved-slab note has no [object Object]');
-  check(unresNote[0].indexOf('11 item(s)') !== -1 && unresNote[0].indexOf('room:Unlabelled') !== -1,
-    'flagship: unresolved-slab note names the count and the room (11 items, room:Unlabelled)');
+  check(unresNote[0].indexOf('2 item(s)') !== -1 && unresNote[0].indexOf('room:Unlabelled') !== -1,
+    'flagship: unresolved-slab note names the count and the room (2 items, room:Unlabelled — was 11 before the ground-floor panel closure, 2026-12-31)');
   check(bbs.bbsToCSV(flagBBS).indexOf('[object Object]') === -1, 'flagship: BBS CSV has no [object Object]');
 }
 // Determinism: a second fresh run gives the same BBS.
