@@ -731,6 +731,18 @@
       '.a2s-status{display:flex;flex-wrap:wrap;gap:8px}' +
       '.a2s-status-item{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:8px 12px;border:1px solid #E5E7EB;border-radius:8px;background:#F9FAFB;font-size:13px}' +
       '.a2s-sheet-wide{max-width:720px}' +
+      // Design conditions picker (Stage B): two approach cards side
+      // by side on desktop, stacked on the phone; the card for the
+      // approach in force carries a green left bar + an "In force"
+      // badge (never colour alone — the badge says it in words).
+      '.a2s-cond-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}' +
+      '@media(max-width:760px){.a2s-cond-grid{grid-template-columns:1fr}}' +
+      '.a2s-cond-card{border:1px solid #D1D5DB;border-radius:10px;padding:12px;background:#fff}' +
+      '.a2s-cond-card-inforce{border-left:5px solid #16A34A;background:#F0FDF4}' +
+      '.a2s-cond-card h3{margin:0 0 6px;font-size:15px}' +
+      '.a2s-cond-badge{display:inline-block;background:#16A34A;color:#fff;border-radius:6px;padding:2px 8px;font-size:12px;font-weight:700;margin-left:8px}' +
+      '.a2s-cond-card p{margin:6px 0;font-size:13px}' +
+      '.a2s-cond-card .a2s-btn{margin-top:8px}' +
       // Loading feedback (Piece 1 foundation): indeterminate spinner
       // for busy buttons / progress modals, grey-bar skeleton for a
       // panel whose content is not ready yet. No fake percentages.
@@ -1280,9 +1292,11 @@
    *
    * Rules the shell keeps:
    *  - Every ribbon tool navigates to a real route or runs a real
-   *    action — no dead buttons. The one exception is the Stage B
-   *    placeholder ("Design conditions — Stage B"): a DISABLED button
-   *    that says so, so Stage B has a marked place to land.
+   *    action — no dead buttons. The Stage B placeholder ("Design
+   *    conditions — Stage B") was wired in Stage B: the ribbon's
+   *    Design and Loads tabs now open the real conditions picker
+   *    (openConditionsModal), and the properties panel carries a
+   *    Conditions section with the same picker.
    *  - Never default an unknown member to PASS: the tree and the
    *    status bar read the REAL design run (cached per project
    *    state); when the run is unavailable they show "—", not PASS.
@@ -1305,6 +1319,7 @@
     selection: null, // {kind:'beam'|'column', id, floorIndex}
     pendingSelection: null, pendingFloor: null, pendingFrameView: null,
     pendingLoadsView: null, pendingMemberModal: null,
+    pendingProposalModal: false,
     treeOpen: false, treeGroups: {},
     cmdMsg: '', cmdMsgKind: '',
     cursor: null, zoomPct: null,
@@ -1338,6 +1353,7 @@
       key = (project.id || '') + '|' + (project.updatedAt || '') + '|' +
         JSON.stringify((project.analysis && project.analysis.settings) || null) + '|' +
         JSON.stringify((project.analysis && project.analysis.designSettings) || null) + '|' +
+        JSON.stringify((project.analysis && project.analysis.transferProposal) || null) + '|' +
         JSON.stringify((project.analysis && project.analysis.designOverrides) || null) + '|' +
         JSON.stringify(project.overrides || null) + '|' +
         JSON.stringify(project.prefs || null);
@@ -1385,8 +1401,7 @@
 
   // Ribbon tool groups (steer 1 layout contract). kind: 'nav' =
   // plain link to a real route; 'act' = shell action id handled in
-  // bindWorkbench (save, loads views, frame views); 'off' = honest
-  // disabled placeholder (Stage B only).
+  // bindWorkbench (save, loads views, frame views, conditions).
   function wbRibbonGroups(project, tab) {
     var id = project.id;
     var P = '#/app/project/' + id + '/';
@@ -1403,15 +1418,19 @@
     if (tab === 'Loads') return [
       { label: 'BS 6399-1', tools: [act('Imposed', 'loads-inputs'), act('Finishes', 'loads-inputs'), act('Wall load', 'loads-inputs')] },
       { label: 'Analysis', tools: [act('Takedown', 'loads-takedown')] },
-      { label: 'Confirm', tools: [act('Confirm loads', 'loads-inputs')] }
+      { label: 'Confirm', tools: [act('Confirm loads', 'loads-inputs')] },
+      // Stage B: conditions drive the loads too (grades, cover,
+      // imposed, finishes) — the picker lives here as well as
+      // under Design.
+      { label: 'Conditions', tools: [act('Design conditions', 'design-conditions')] }
     ];
     if (tab === 'Design') return [
       { label: 'Members', tools: [nav('Beams', P + 'beams'), nav('Columns', P + 'columns'), nav('Slabs', P + 'slabs'), nav('Footings', P + 'footings')] },
       { label: 'Other', tools: [nav('Stairs', P + 'stairs'), nav('Roof', P + 'roof'), nav('Lateral', P + 'lateral')] },
-      // Stage B placeholder (steer 1): the design-conditions picker
-      // lands here. Disabled on purpose — no stub toast, no dead
-      // button that pretends to work.
-      { label: 'Conditions — Stage B', tools: [{ label: 'Design conditions', kind: 'off', target: '' }] }
+      // Stage B: the design-conditions picker (approach + settings)
+      // lives here — it drives the design, so it sits on the Design
+      // tab and on the Loads tab.
+      { label: 'Conditions', tools: [act('Design conditions', 'design-conditions')] }
     ];
     if (tab === 'View') return [
       { label: 'Projection', tools: [act('Top', 'frame-view:top'), act('Isometric', 'frame-view:iso'), act('Front', 'frame-view:front'), act('Side', 'frame-view:side')] },
@@ -1427,7 +1446,6 @@
     return wbRibbonGroups(project, tab).map(function (g) {
       var tools = g.tools.map(function (t) {
         if (t.kind === 'nav') return '<a class="a2s-ribbon-tool" href="' + esc(t.target) + '">' + esc(t.label) + '</a>';
-        if (t.kind === 'off') return '<button type="button" class="a2s-ribbon-tool" disabled title="Stage B — not built yet">' + esc(t.label) + ' — Stage B</button>';
         return '<button type="button" class="a2s-ribbon-tool" data-wb-act="' + esc(t.target) + '">' + esc(t.label) + '</button>';
       }).join('');
       return '<div class="a2s-ribbon-group"><span class="a2s-ribbon-group-label">' + esc(g.label) + '</span><span class="a2s-ribbon-group-tools">' + tools + '</span></div>';
@@ -1608,7 +1626,25 @@
       body += '<p class="a2s-muted">The design has not run yet, so no counts are shown — open the Loads page to run it.</p>';
     }
     if (next) body += '<p style="margin:12px 0 0"><a class="a2s-btn a2s-btn-primary" href="#/app/project/' + project.id + '/' + next.route + '">Continue to ' + esc(next.label) + ' →</a></p>';
-    return '<div class="a2s-card"><h2 style="margin-top:0">Summary</h2>' + body + '</div>';
+    // Stage B — Conditions, at a glance, above the summary: the
+    // approach in force and the current grades / cover / loads, with
+    // the picker one tap away. (With a member selected the panel
+    // shows that member instead — R3 — and the picker stays one tap
+    // away on the ribbon. The Editor's own panel calls the same
+    // helper — see panelHTML in the editor route.)
+    return wbConditionsCardHTML(project) + '<div class="a2s-card"><h2 style="margin-top:0">Summary</h2>' + body + '</div>';
+  }
+  // Stage B — the Conditions card, shared by the default panel
+  // (wbPageSummaryHTML above) and the Editor's own panel.
+  function wbConditionsCardHTML(project) {
+    var cond = wbConditionsState(project);
+    return '<div class="a2s-card"><h2 style="margin-top:0">Conditions</h2>' +
+      '<p style="margin:0 0 8px"><strong>Approach: ' + esc(wbApproachText(cond.tp)) + '</strong></p>' +
+      (cond.run
+        ? '<p class="a2s-muted" style="font-size:13px;margin:0 0 8px">Footing service ' + fmtNum(cond.serviceNow, 1) + ' kN now · ' + fmtNum(cond.serviceWith, 1) + ' kN with the proposal accepted · ' + fmtNum(cond.remaining, 1) + ' kN transfer still unresolved</p>'
+        : '<p class="a2s-muted" style="font-size:13px;margin:0 0 8px">The design has not run yet — open the Loads page to run it.</p>') +
+      '<p class="a2s-muted" style="font-size:13px;margin:0 0 8px">' + wbSettingsGlance(project) + '</p>' +
+      '<p style="margin:8px 0 0"><button type="button" class="a2s-btn" data-wb-conditions>Design conditions…</button></p></div>';
   }
   function wbPanelContent(project, active, ctx, opts) {
     opts = opts || {};
@@ -1644,6 +1680,13 @@
       try { un = run.loads.totals.unresolvedTransfer.value + run.loads.totals.unresolvedStair.value; } catch (e) { un = 0; }
       if (un > 0) unres = 'Unresolved ' + fmtNum(un, 1) + ' kN';
     }
+    // Stage B: the approach in force is always visible (slash form,
+    // like the other status-bar counts — never "X of Y" here).
+    var approach = '';
+    if (run && run.design.transferProposal) {
+      var ap = wbApproachOf(run.design.transferProposal);
+      if (ap.key !== 'none') approach = 'Approach ' + (ap.key === 'transfer' ? 'Transfer-beam ' : 'Main frame only ') + ap.accepted + '/' + ap.total;
+    }
     var next = wbNextStep(active);
     var xy = wbState.cursor ? ('X ' + fmtNum(wbState.cursor.x * 1000, 0) + ' mm · Y ' + fmtNum(wbState.cursor.y * 1000, 0) + ' mm') : 'X — mm · Y — mm';
     var zoom = wbState.zoomPct != null ? ('Zoom ' + wbState.zoomPct + '%') : 'Zoom —%';
@@ -1656,8 +1699,349 @@
       '<span>' + esc(verdict) + '</span>' +
       '<span>' + esc(counts) + '</span>' +
       (unres ? '<span>' + esc(unres) + '</span>' : '') +
+      (approach ? '<span>' + esc(approach) + '</span>' : '') +
       (next ? '<span class="a2s-wb-status-next"><a href="#/app/project/' + project.id + '/' + next.route + '">Continue to ' + esc(next.label) + ' →</a></span>' : '') +
       '</div>';
+  }
+
+  // ---- design conditions picker (Stage B) ----
+  // The picker is a new front door to EXISTING mechanisms — it
+  // changes no engine, number, clause, standard or default:
+  //  - the structural approach is the transfer proposal's own
+  //    per-point decisions (project.analysis.transferProposal.
+  //    decisions, Piece 3): "Accept all 19" / "Reject all 19" set
+  //    all 19 decisions at once, recorded by engineer name (a
+  //    rejection carries one recorded reason, as the per-point
+  //    reject does); "Choose per point…" opens the existing
+  //    transfer proposal modal on the Footings page.
+  //  - the design settings are the loads settings
+  //    (project.analysis.settings via loadsSettings /
+  //    saveLoadsSettings): fcu, fy, exposure (cover follows from
+  //    BS 8110 Table 3.3), finishes, per-floor imposed use. The
+  //    same standards text as the Loads page sits beside every
+  //    field; deviations are flagged by name (AN.validateSettings)
+  //    and always allowed.
+  // Nothing is applied silently: approach buttons save and re-run
+  // at once (spinner + status line, button disabled while it runs);
+  // settings are staged until "Apply settings" (R4), which saves
+  // once, re-runs once and closes. The engineer-name gate (the
+  // same message as the design settings / proposal modals) is
+  // enforced on every apply. After an apply the page behind
+  // re-renders (same-hash navigate), so the status bar, tree and
+  // panel show the new state while the picker stays open.
+  function wbGetTransferProposal(project) {
+    return (project.analysis && project.analysis.transferProposal) || { decisions: {} };
+  }
+  function wbSaveTransferProposal(project, tp) {
+    project.analysis = project.analysis || {};
+    project.analysis.transferProposal = tp;
+    saveProject(project);
+  }
+  function wbEngineerName(project) {
+    var s = designSettingsFor(project);
+    return s ? (s.engineerName || '').trim() : '';
+  }
+  // The approach in force, from the proposal's own counts: the
+  // transfer-beam approach is in force whenever at least one point
+  // is accepted; main-frame-only is 0 accepted.
+  function wbApproachOf(tp) {
+    if (!tp || !tp.totalCount) return { key: 'none', name: 'No transfer proposal', accepted: 0, total: 0, rejected: 0, proposed: 0 };
+    var acc = tp.acceptedCount || 0;
+    return {
+      key: acc === 0 ? 'main' : 'transfer',
+      name: acc === 0 ? 'Main frame only' : 'Transfer-beam',
+      accepted: acc, total: tp.totalCount,
+      rejected: tp.rejectedCount || 0, proposed: tp.proposedCount || 0
+    };
+  }
+  function wbApproachText(tp) {
+    var a = wbApproachOf(tp);
+    if (a.key === 'none') return 'No transfer proposal — every transfer load already has a path to the footings';
+    return a.name + ' — ' + a.accepted + ' of ' + a.total + ' accepted';
+  }
+  // Current conditions, from the live design run: footing service
+  // total now, footing service total with the proposal accepted,
+  // transfer service still unresolved, and the approach.
+  function wbConditionsState(project) {
+    var cached = wbDesignRun(project);
+    var run = cached.run;
+    if (!run) return { run: null, tp: null, approach: wbApproachOf(null), serviceNow: null, serviceWith: null, remaining: null, unresolved: null };
+    var tp = run.design.transferProposal;
+    return {
+      run: run, tp: tp, approach: wbApproachOf(tp),
+      serviceNow: run.loads.totals.footing.serviceTotal.value,
+      serviceWith: tp.totalsWithProposal.serviceTotal.value,
+      remaining: tp.remainingService,
+      unresolved: run.loads.totals.unresolvedTransfer.value
+    };
+  }
+  function wbSettingsGlance(project) {
+    try {
+      var s = loadsSettings(project);
+      if (!s) return '';
+      var AN = A2S.analysis;
+      var cover = AN ? AN.coverFor(s.exposure, s.fcu) : null;
+      var uses = (project.storeys || []).map(function (f, i) {
+        var u = (s.floorUses || [])[i] || 'dwelling';
+        var d = AN && AN.IMPOSED ? AN.IMPOSED[u] : null;
+        return esc(f.name || floorName(i)) + ' ' + (d ? d.label + ' ' + (d.qk == null ? 'to be determined' : d.qk + ' kN/m²') : u);
+      }).join(' · ');
+      return 'C' + s.fcu + ' · fy ' + s.fy + ' N/mm² · cover ' + (cover && cover.permitted ? cover.coverMm + ' mm (' + esc(s.exposure) + ', BS 8110 Table 3.3)' : 'not permitted for C' + s.fcu + ' / ' + esc(s.exposure)) +
+        ' · finishes ' + s.finishes + ' kN/m² · slab ' + s.slabThicknessMm + ' mm' +
+        (uses ? ' · ' + uses : '');
+    } catch (e) { return ''; }
+  }
+
+  function openConditionsModal(project, ctx, active) {
+    var AN = A2S.analysis;
+    if (!AN) { toast(ctx, 'Loads analysis is unavailable — js/analysis.js did not load.'); return; }
+    var id = project.id;
+    var route = '#/app/project/' + id + '/' + (active || 'editor');
+    // Re-render the page behind the modal (same-hash navigate
+    // re-renders in the browser; the modal lives in #modal-root,
+    // so it stays open over the fresh page).
+    function rerenderBehind() { go(ctx, route); }
+
+    function condBodyHTML() {
+      var st = wbConditionsState(project);
+      var tp = st.tp;
+      var a = st.approach;
+      var s = loadsSettings(project) || AN.normalizeSettings(null, project.storeys.length);
+      var ds = designSettingsFor(project) || {};
+      function coverLine(fcu, exposure) {
+        var c = AN.coverFor(exposure, fcu);
+        if (c.permitted) return 'Nominal cover: <strong>' + c.coverMm + ' mm</strong> for C' + fcu + ' / ' + esc(exposure) + ' exposure (BS 8110 Table 3.3).';
+        return '<strong>' + esc(c.message || 'That grade is not permitted for this exposure.') + '</strong>';
+      }
+      function floorUseOptions(sel) {
+        return AN.FLOOR_USES.map(function (u) {
+          var d = AN.IMPOSED[u];
+          return '<option value="' + esc(u) + '"' + (u === sel ? ' selected' : '') + '>' + esc(d.label) + ' — ' + (d.qk == null ? 'to be determined' : d.qk + ' kN/m²') + '</option>';
+        }).join('');
+      }
+      var noRun = !st.run;
+      var html = '<p style="margin-top:0"><strong>Approach: ' + esc(wbApproachText(tp)) + '</strong>' +
+        (a.key === 'none' ? '' : ' · ' + a.rejected + ' rejected · ' + a.proposed + ' awaiting decision') + '</p>';
+      if (noRun) {
+        html += '<div class="a2s-error">The design has not run yet, so the current effect cannot be shown — open the Loads page to run it.</div>';
+      } else {
+        html += '<div class="a2s-cond-grid">' +
+          '<div class="a2s-cond-card' + (a.key === 'main' ? ' a2s-cond-card-inforce' : '') + '">' +
+          '<h3>Main frame only' + (a.key === 'main' ? '<span class="a2s-cond-badge">In force</span>' : '') + '</h3>' +
+          '<p>The 19 transfer columns are <strong>not</strong> built. Their loads stay unresolved and excluded from the footing totals.</p>' +
+          '<p><strong>Trade-off:</strong> no new columns in the parking floor — but ' + fmtNum(st.remaining, 1) + ' kN has no path to the footings and the affected first-floor columns stay discontinuous.</p>' +
+          '<p>Footing service total now: <strong>' + fmtNum(st.serviceNow, 1) + ' kN</strong> · transfer service still unresolved: <strong>' + fmtNum(st.remaining, 1) + ' kN</strong></p>' +
+          '<div class="a2s-field"><label for="a2s-cond-reason">Reason for rejecting (recorded on every point)</label>' +
+          '<input id="a2s-cond-reason" type="text" data-cond-reason value="" placeholder="e.g. Keep the parking floor clear — revisit after the grid is re-spaced">' +
+          '<div class="a2s-std">Required — a rejection without a reason is not recorded. Accepted points return to unresolved with this reason.</div></div>' +
+          '<p><button type="button" class="a2s-btn" data-cond-reject-all>Reject all ' + (tp ? tp.totalCount : 19) + '</button></p>' +
+          '</div>' +
+          '<div class="a2s-cond-card' + (a.key === 'transfer' ? ' a2s-cond-card-inforce' : '') + '">' +
+          '<h3>Transfer-beam approach — the tutor\u2019s approach' + (a.key === 'transfer' ? '<span class="a2s-cond-badge">In force</span>' : '') + '</h3>' +
+          '<p>Accept the transfer proposal — new 225 × 225 ground columns under the transfer points, on their own pad footings, so the transfer loads flow to the footings.</p>' +
+          '<p><strong>Trade-off:</strong> 19 new columns in the parking floor — but every transfer load reaches a footing.</p>' +
+          '<p>Footing service total with the points accepted so far: <strong>' + fmtNum(st.serviceWith, 1) + ' kN</strong> · with all ' + tp.totalCount + ' accepted: <strong>' + fmtNum(st.serviceNow + st.remaining, 1) + ' kN</strong> · transfer service still unresolved then: <strong>0 kN</strong></p>' +
+          '<p><button type="button" class="a2s-btn a2s-btn-primary" data-cond-accept-all>Accept all ' + (tp ? tp.totalCount : 19) + '</button></p>' +
+          '</div></div>' +
+          '<p><button type="button" class="a2s-btn" data-cond-per-point>Choose per point…</button> <span class="a2s-muted" style="font-size:13px">Opens the transfer proposal on the Footings page — accept or reject each of the 19 points with its own reason.</span></p>';
+      }
+      html += '<h3>Design settings</h3>' +
+        '<p class="a2s-muted" style="font-size:13px">The same settings as the Loads page, with the same standards beside them. A deviation is flagged by name and always allowed. Nothing re-runs until you tap Apply settings.</p>' +
+        '<div class="a2s-field"><label for="a2s-cond-name">Engineer name (recorded on every change)</label>' +
+        '<input id="a2s-cond-name" type="text" data-cond-name value="' + esc(ds.engineerName || '') + '" placeholder="e.g. B. K. Ayomide">' +
+        '<div class="a2s-std">Required before any accept, reject or settings change</div></div>' +
+        '<div class="a2s-edit-grid">' +
+        '<div class="a2s-field"><label for="a2s-cond-fcu">Concrete grade fcu (N/mm²)</label>' +
+        '<input id="a2s-cond-fcu" type="number" step="any" data-cond-set="fcu" value="' + s.fcu + '" inputmode="decimal">' +
+        '<div class="a2s-std">Standard: C30 (BS 8110-1:1997)</div></div>' +
+        '<div class="a2s-field"><label for="a2s-cond-fy">Steel fy (N/mm²)</label>' +
+        '<input id="a2s-cond-fy" type="number" step="any" data-cond-set="fy" value="' + s.fy + '" inputmode="decimal">' +
+        '<div class="a2s-std">Standard: 460 N/mm² (BS 8110-1:1997)</div></div>' +
+        '<div class="a2s-field"><label for="a2s-cond-exposure">Exposure</label>' +
+        '<select id="a2s-cond-exposure" data-cond-set="exposure">' +
+        AN.EXPOSURES.map(function (e) { return '<option value="' + esc(e) + '"' + (e === s.exposure ? ' selected' : '') + '>' + esc(e) + '</option>'; }).join('') +
+        '</select><div class="a2s-std">Standard: Mild (BS 8110 Table 3.3)</div></div>' +
+        '<div class="a2s-field"><label>Nominal cover (from grade + exposure)</label>' +
+        '<div data-cond-cover style="min-height:44px;padding:8px 0">' + coverLine(s.fcu, s.exposure) + '</div>' +
+        '<div class="a2s-std">Standard: BS 8110 Table 3.3 — cover is set by the exposure and grade, not typed directly</div></div>' +
+        '<div class="a2s-field"><label for="a2s-cond-finishes">Finishes + partitions (kN/m²)</label>' +
+        '<input id="a2s-cond-finishes" type="number" step="any" data-cond-set="finishes" value="' + s.finishes + '" inputmode="decimal">' +
+        '<div class="a2s-std">Standard: 1.0 kN/m²</div></div>' +
+        '<div class="a2s-field"><label for="a2s-cond-slab">Slab thickness (mm)</label>' +
+        '<input id="a2s-cond-slab" type="number" step="any" data-cond-set="slabThicknessMm" value="' + s.slabThicknessMm + '" inputmode="decimal">' +
+        '<div class="a2s-std">Standard: 150 mm (starting default)</div></div>' +
+        '</div>' +
+        '<h3 style="margin-top:12px">Imposed load by floor — BS 6399-1 Table 1</h3>' +
+        (project.storeys || []).map(function (f, i) {
+          var u = (s.floorUses || [])[i] || 'dwelling';
+          return '<div class="a2s-field"><label for="a2s-cond-use-' + i + '">' + esc(f.name || floorName(i)) + ' use</label>' +
+            '<select id="a2s-cond-use-' + i + '" data-cond-set="floorUses:' + i + '">' + floorUseOptions(u) + '</select>' +
+            '<div class="a2s-std">Standard: BS 6399-1 Table 1 — the use sets the imposed load for the whole floor</div></div>';
+        }).join('') +
+        '<div data-cond-warnings></div>' +
+        '<p><button type="button" class="a2s-btn a2s-btn-primary" data-cond-apply-settings>Apply settings</button> <span class="a2s-muted" style="font-size:13px">Saves once and re-runs the design once.</span></p>';
+      return html;
+    }
+
+    function readName(sheet) {
+      var el = sheet.querySelector('[data-cond-name]');
+      return el ? (el.value || '').trim() : '';
+    }
+    // The engineer-name gate, enforced on every apply — the same
+    // message as the design settings and proposal modals. A name
+    // typed here is saved into the design settings first, so it is
+    // recorded on the change and survives the re-render.
+    function ensureName(sheet) {
+      var name = readName(sheet);
+      if (!name) {
+        toast(ctx, 'Enter your name in Design settings first — every change is recorded with the engineer\u2019s name.');
+        var el = sheet.querySelector('[data-cond-name]');
+        if (el && el.focus) el.focus();
+        return null;
+      }
+      var s = designSettingsFor(project) || {};
+      if ((s.engineerName || '') !== name) {
+        var next = clone(s);
+        next.engineerName = name;
+        saveDesignSettings(project, next);
+      }
+      return name;
+    }
+    function readStaged(sheet) {
+      var s = clone(loadsSettings(project) || AN.normalizeSettings(null, project.storeys.length));
+      function numVal(key) {
+        var el = sheet.querySelector('[data-cond-set="' + key + '"]');
+        if (!el || el.value === '') return undefined;
+        var v = parseFloat(el.value);
+        return isNaN(v) ? undefined : v;
+      }
+      function strVal(key) {
+        var el = sheet.querySelector('[data-cond-set="' + key + '"]');
+        return el ? el.value : undefined;
+      }
+      var fcu = numVal('fcu'); if (fcu !== undefined) s.fcu = fcu;
+      var fy = numVal('fy'); if (fy !== undefined) s.fy = fy;
+      var ex = strVal('exposure'); if (ex) s.exposure = ex;
+      var fin = numVal('finishes'); if (fin !== undefined) s.finishes = fin;
+      var th = numVal('slabThicknessMm'); if (th !== undefined) s.slabThicknessMm = th;
+      (project.storeys || []).forEach(function (f, i) {
+        var u = strVal('floorUses:' + i);
+        if (u && AN.IMPOSED[u]) { s.floorUses = s.floorUses || []; s.floorUses[i] = u; }
+      });
+      return s;
+    }
+    function refreshWarnings(sheet) {
+      var box = sheet.querySelector('[data-cond-warnings]');
+      if (!box) return;
+      var s = readStaged(sheet);
+      var warns = [];
+      try { warns = AN.validateSettings(s) || []; } catch (e) { warns = []; }
+      var coverEl = sheet.querySelector('[data-cond-cover]');
+      if (coverEl) {
+        var c = AN.coverFor(s.exposure, s.fcu);
+        coverEl.innerHTML = c.permitted
+          ? 'Nominal cover: <strong>' + c.coverMm + ' mm</strong> for C' + s.fcu + ' / ' + esc(s.exposure) + ' exposure (BS 8110 Table 3.3).'
+          : '<strong>' + esc(c.message || 'That grade is not permitted for this exposure.') + '</strong>';
+      }
+      box.innerHTML = warns.length
+        ? warns.map(function (w) { return '<div class="a2s-mustverify"><strong>Deviation — still allowed:</strong> ' + esc(w) + '</div>'; }).join('')
+        : '';
+    }
+
+    openA2sModal({
+      title: 'Design conditions',
+      wide: true,
+      bodyHTML: '<div data-cond-body></div>',
+      actions: [{ label: 'Close' }],
+      onOpen: function (sheet, close) {
+        var body = sheet.querySelector('[data-cond-body]');
+        function paint() {
+          if (!body) return;
+          body.innerHTML = condBodyHTML();
+          bindBody();
+        }
+        function bindBody() {
+          if (!body) return;
+          body.querySelectorAll('[data-cond-set]').forEach(function (el) {
+            el.addEventListener('change', function () { refreshWarnings(sheet); });
+            el.addEventListener('input', function () { refreshWarnings(sheet); });
+          });
+          refreshWarnings(sheet);
+          var acceptBtn = body.querySelector('[data-cond-accept-all]');
+          if (acceptBtn) acceptBtn.addEventListener('click', function () {
+            if (acceptBtn._a2sBusy) return;
+            var name = ensureName(sheet);
+            if (!name) return;
+            var st = wbConditionsState(project);
+            if (!st.tp || !st.tp.totalCount) { toast(ctx, 'There is no transfer proposal on this project.'); return; }
+            var tp = wbGetTransferProposal(project);
+            tp.decisions = tp.decisions || {};
+            var n = 0;
+            st.tp.points.forEach(function (p) {
+              if (!tp.decisions[p.id] || tp.decisions[p.id].status !== 'accepted') {
+                tp.decisions[p.id] = { status: 'accepted', by: name, reason: '' };
+                n++;
+              }
+            });
+            if (!n) { toast(ctx, 'All ' + st.tp.totalCount + ' transfer points are already accepted.'); return; }
+            setBusy(acceptBtn, true, 'Applying…');
+            try { wbSaveTransferProposal(project, tp); } finally { setBusy(acceptBtn, false); }
+            toast(ctx, n + ' transfer column' + (n > 1 ? 's' : '') + ' accepted by ' + name + ' — footing totals updated.');
+            paint();
+            rerenderBehind();
+          });
+          var rejectBtn = body.querySelector('[data-cond-reject-all]');
+          if (rejectBtn) rejectBtn.addEventListener('click', function () {
+            if (rejectBtn._a2sBusy) return;
+            var name = ensureName(sheet);
+            if (!name) return;
+            var reasonEl = body.querySelector('[data-cond-reason]');
+            var reason = reasonEl ? (reasonEl.value || '').trim() : '';
+            if (!reason) {
+              toast(ctx, 'Give a reason for rejecting the transfer points — the loads stay unresolved with that reason.');
+              if (reasonEl && reasonEl.focus) reasonEl.focus();
+              return;
+            }
+            var st = wbConditionsState(project);
+            if (!st.tp || !st.tp.totalCount) { toast(ctx, 'There is no transfer proposal on this project.'); return; }
+            var tp = wbGetTransferProposal(project);
+            tp.decisions = tp.decisions || {};
+            var n = 0;
+            st.tp.points.forEach(function (p) {
+              if (!tp.decisions[p.id] || tp.decisions[p.id].status !== 'rejected') {
+                tp.decisions[p.id] = { status: 'rejected', by: name, reason: reason };
+                n++;
+              }
+            });
+            if (!n) { toast(ctx, 'All ' + st.tp.totalCount + ' transfer points are already rejected.'); return; }
+            setBusy(rejectBtn, true, 'Applying…');
+            try { wbSaveTransferProposal(project, tp); } finally { setBusy(rejectBtn, false); }
+            toast(ctx, n + ' transfer point' + (n > 1 ? 's' : '') + ' rejected by ' + name + ' — the loads stay unresolved.');
+            paint();
+            rerenderBehind();
+          });
+          var perPointBtn = body.querySelector('[data-cond-per-point]');
+          if (perPointBtn) perPointBtn.addEventListener('click', function () {
+            wbState.pendingProposalModal = true;
+            close();
+            go(ctx, '#/app/project/' + id + '/footings');
+          });
+          var applyBtn = body.querySelector('[data-cond-apply-settings]');
+          if (applyBtn) applyBtn.addEventListener('click', function () {
+            if (applyBtn._a2sBusy) return;
+            var name = ensureName(sheet);
+            if (!name) return;
+            var next = readStaged(sheet);
+            setBusy(applyBtn, true, 'Applying…');
+            try { saveLoadsSettings(project, next); } finally { setBusy(applyBtn, false); }
+            toast(ctx, 'Design settings applied by ' + name + ' — design re-run.');
+            close();
+            rerenderBehind();
+          });
+        }
+        paint();
+      }
+    });
   }
 
   // ---- command line ----
@@ -1829,6 +2213,8 @@
         } else if (act === 'loads-takedown') {
           wbState.pendingLoadsView = 'takedown';
           go(ctx, '#/app/project/' + project.id + '/loads');
+        } else if (act === 'design-conditions') {
+          openConditionsModal(project, ctx, active);
         } else if (act && act.indexOf('frame-view:') === 0) {
           wbApplyFrameView(project, active, ctx, act.slice('frame-view:'.length));
         }
@@ -1852,6 +2238,13 @@
         wbState.pendingMemberModal = sel.kind + ':' + sel.floorIndex + ':' + sel.id;
         wbState.pendingFloor = sel.floorIndex;
         go(ctx, '#/app/project/' + project.id + '/' + (sel.kind === 'beam' ? 'beams' : 'columns'));
+      });
+    });
+    // Stage B — the picker's other front door: the Conditions
+    // section in the properties panel.
+    rootEl.querySelectorAll('[data-wb-conditions]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        openConditionsModal(project, ctx, active);
       });
     });
   }
@@ -3364,7 +3757,7 @@
         var st = l.stats || computeStats(l.columns, l.beams);
         totCols += st.columns; totBeams += st.beams;
       });
-      return '<div class="a2s-card"><h2 style="margin-top:0">Summary — ' + esc(currentFloor().name) + '</h2>' +
+      return wbConditionsCardHTML(project) + '<div class="a2s-card"><h2 style="margin-top:0">Summary — ' + esc(currentFloor().name) + '</h2>' +
         '<p style="margin:0"><strong>' + stats.columns + '</strong> columns · <strong>' + stats.beams + '</strong> beams · longest span <strong>' + fmtNum(stats.longestSpan) + ' m</strong></p>' +
         '<p class="a2s-muted" style="font-size:13px;margin:8px 0 0">Whole building: <strong>' + totCols + '</strong> columns · <strong>' + totBeams + '</strong> beams across ' + state.layouts.length + ' floors. This plan shows ' + esc(currentFloor().name) + ' only — use the storey tabs above for the other floors.</p>' +
         '<p style="margin:12px 0 0"><button type="button" class="a2s-btn" data-act="warnings">⚠ Warnings: ' + warnCount + '</button></p>' +
@@ -3905,6 +4298,7 @@
       '<p style="margin:0"><strong>' + esc(verdictWords(rep.verdict)) + '</strong></p>' +
       '<p class="a2s-muted" style="margin:8px 0 0">PROPOSAL — design proposal for the engineer of record to check and sign. Not stamped, not permit-ready, not construction-ready. Code: BS 8110-1:1997 · loads BS 6399-1/-2 · timber BS 5268-2 (WITHDRAWN — see must-verify). Design stress 0.95·fy.</p>' +
       '<p style="margin:8px 0 0"><strong>Analysis method:</strong> ' + esc(methodName) + ' — ' + esc(rep.methods.beams) + ' ' + esc(rep.methods.columns) + '</p>' +
+      '<p style="margin:8px 0 0"><strong>Design approach in force:</strong> ' + esc(wbApproachText(run.design.transferProposal)) + (sum.transferProposalAccepted ? ' — the accepted transfer loads reach the footings on new 225 × 225 ground columns with their own pad footings; ' + fmtNum(run.design.transferProposal.remainingService, 1) + ' kN transfer service still unresolved.' : ' — the transfer loads stay unresolved and excluded from the footing totals.') + '</p>' +
       (rep.methods.frameSolverNote ? '<div class="a2s-mustverify"><strong>Must verify:</strong> ' + esc(rep.methods.frameSolverNote) + '</div>' : '') +
       '<h3>Per-phase summary</h3>' +
       '<table class="a2s-table"><thead><tr><th>Phase</th><th>Result</th><th>Worst</th></tr></thead><tbody>' +
@@ -3917,7 +4311,7 @@
       '<tr><td>Lateral (H3)</td><td>' + (rep.phases && rep.phases.filter(function (ph) { return ph.phase === 'Lateral (H3)'; })[0] && rep.phases.filter(function (ph) { return ph.phase === 'Lateral (H3)'; })[0].summary.blocked ? 'Blocked — ' + esc(rep.phases.filter(function (ph) { return ph.phase === 'Lateral (H3)'; })[0].summary.blockedReason || '') : 'Base shear x ' + (rep.phases.filter(function (ph) { return ph.phase === 'Lateral (H3)'; })[0].summary.baseShearX || 0) + ' kN · y ' + (rep.phases.filter(function (ph) { return ph.phase === 'Lateral (H3)'; })[0].summary.baseShearY || 0) + ' kN' + (rep.phases.filter(function (ph) { return ph.phase === 'Lateral (H3)'; })[0].summary.frameOnly ? ' · frame-only (no shear walls)' : '')) + '</td><td>' + (rep.phases.filter(function (ph) { return ph.phase === 'Lateral (H3)'; })[0].summary.shearWalls ? rep.phases.filter(function (ph) { return ph.phase === 'Lateral (H3)'; })[0].summary.shearWallsPass + ' of ' + rep.phases.filter(function (ph) { return ph.phase === 'Lateral (H3)'; })[0].summary.shearWalls + ' walls pass' : '—') + '</td></tr>' +
       '<tr><td>Stairs</td><td>' + (sum.stairsBlocked ? 'Blocked — needs storey height' : sum.stairsPass + ' of ' + sum.stairs + ' pass') + (sum.stairsUndesigned ? ' · ' + sum.stairsUndesigned + ' undesigned' : '') + '</td><td>' + (sum.worstStairs[0] ? esc(sum.worstStairs[0].id) + ' — ratio ' + sum.worstStairs[0].ratio : '—') + '</td></tr>' +
       '<tr><td>Roof</td><td>' + (sum.roofBlocked ? 'Blocked — ' + esc(sum.roofBlockedReason || '') : (sum.roofType === 'slab' ? sum.roofSlabsPass + ' of ' + sum.roofSlabs + ' roof slabs pass' : sum.roofPass + ' of ' + sum.roofMembers + ' truss members pass · ' + sum.roofTrussCount + ' trusses')) + '</td><td>' + (sum.worstRoof[0] ? esc(sum.worstRoof[0].id) + ' — ratio ' + sum.worstRoof[0].ratio : '—') + '</td></tr>' +
-      '<tr><td>Transfer proposal</td><td>' + sum.transferProposalAccepted + ' of ' + sum.transferProposal + ' accepted · ' + sum.transferProposalRejected + ' rejected</td><td>' + (rep.transferProposal && rep.transferProposal.total ? 'Proposal only — never assumed accepted' : '—') + '</td></tr>' +
+      '<tr><td>Transfer proposal</td><td>' + esc(wbApproachText(run.design.transferProposal)) + ' · ' + sum.transferProposalRejected + ' rejected</td><td>' + (rep.transferProposal && rep.transferProposal.total ? 'Proposal only — never assumed accepted' : '—') + '</td></tr>' +
       '</tbody></table>';
 
     // Bar bending schedule summary (Phase H2) — the same BBS as
@@ -6302,6 +6696,11 @@
     // it is the required input for this page.
     var state = { filter: 'failed' };
     var run = null, runError = '';
+    // Workbench pending navigation (conditions picker "Choose per
+    // point…"): the transfer proposal modal opens on first paint.
+    // Consumed once — later renders do not re-open it.
+    var pendingProposal = wbState.pendingProposalModal || false;
+    wbState.pendingProposalModal = false;
 
     function getTransferProposal() {
       return (project.analysis && project.analysis.transferProposal) || { decisions: {} };
@@ -6750,6 +7149,12 @@
       });
       var proposalBtn = rootEl.querySelector('[data-proposal-open]');
       if (proposalBtn) proposalBtn.addEventListener('click', openProposalModal);
+      // Pending proposal modal (conditions picker "Choose per
+      // point…"): open it on first paint, after the list is bound.
+      if (pendingProposal) {
+        pendingProposal = false;
+        if (run && run.design.transferProposal.totalCount) openProposalModal();
+      }
     }
 
     render();

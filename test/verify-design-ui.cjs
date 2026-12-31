@@ -1333,6 +1333,163 @@ console.log('\n== Workbench shell (Stage A: ribbon, tree, panel, status, command
   A2S.store.deleteProject('p-shell');
 }
 
+console.log('\n== Design conditions picker (Stage B: approach + settings) ==');
+{
+  // Fresh flagship clone, same test inputs as the shell block.
+  const cd = JSON.parse(JSON.stringify(A2S.data.EXAMPLES[0]));
+  cd.id = 'p-cond'; delete cd.builtin;
+  const cst = A2S.analysis.defaultSettings(3);
+  cst.floorUses = ['parking-F', 'dwelling', 'dwelling']; cst.stairUse = 'shared-stair'; cst.roof = { deadBuildUp: 4.6, access: false };
+  cd.analysis = { settings: cst };
+  cd.analysis.designSettings = { bearingPressure: 150, bearingSource: 'soil-report', bearingSourceNote: 'TEST INPUT — explicit test value, not a site default' };
+  A2S.store.saveProject(cd);
+  function renderNavC(route, id) {
+    const root = fakeRoot();
+    const navs = [];
+    const toasts = [];
+    const ctx = { params: { id: id }, navigate: (r) => { navs.push(r); }, toast: (m) => { toasts.push(m); } };
+    A2S.routes[route](root, ctx);
+    return { root: root, html: root.innerHTML, ctx: ctx, navs: navs, toasts: toasts };
+  }
+  function fire(el, type) {
+    (el._listeners[type] || []).slice().forEach(function (fn) { fn({ target: el, currentTarget: el, preventDefault: function () {} }); });
+  }
+  function setVal(el, v) { el.value = v; fire(el, 'input'); fire(el, 'change'); }
+  // The picker re-renders its body with innerHTML, and the stub's
+  // innerHTML getter returns the string it was first set with — so
+  // sheetHTML() goes stale after a paint. Read the LIVE subtree
+  // instead: text nodes + input/select values.
+  function sheetText() {
+    const s = sheetEl();
+    if (!s) return '';
+    let out = '';
+    (function walk(n) {
+      if (!n) return;
+      if (n.nodeType === 3) { out += n.textContent || ''; return; }
+      if (n.tagName === 'INPUT' || n.tagName === 'SELECT' || n.tagName === 'TEXTAREA') out += ' ' + (n.value || '');
+      (n.children || []).forEach(walk);
+    })(s);
+    return out;
+  }
+  // Live text of any stub element (the stub's innerHTML getter is
+  // empty for elements populated by parsing on first paint).
+  function elText(el) {
+    if (!el) return '';
+    let out = '';
+    (function walk(n) {
+      if (!n) return;
+      if (n.nodeType === 3) { out += n.textContent || ''; return; }
+      (n.children || []).forEach(walk);
+    })(el);
+    return out;
+  }
+  function openPicker(root) {
+    root.querySelector('[data-wb-tab="Design"]').click();
+    const btn = root.querySelector('[data-wb-act="design-conditions"]');
+    check('cond: Design tab has the Design conditions tool', !!btn);
+    btn.click();
+    check('cond: picker sheet opens', openSheets().length === 1, 'sheets ' + openSheets().length);
+    return sheetEl();
+  }
+  function saved() { return A2S.store.getProject('p-cond'); }
+  function decisions() { const p = saved(); return (p.analysis && p.analysis.transferProposal && p.analysis.transferProposal.decisions) || {}; }
+  function acceptedCount() {
+    const d = decisions();
+    return Object.keys(d).filter(function (k) { return d[k].status === 'accepted'; }).length;
+  }
+
+  // Ribbon: the Stage B placeholder is gone; the picker is on the
+  // Design tab and on the Loads tab. Status bar + panel show the
+  // approach without opening anything.
+  const e = renderNavC('app/project/:id/editor', 'p-cond');
+  e.root.querySelector('[data-wb-tab="Design"]').click();
+  const designTools = e.root.querySelector('[data-wb-tools]').innerHTML;
+  check('cond: Design tab shows Design conditions, no Stage B placeholder', designTools.indexOf('Design conditions') !== -1 && designTools.indexOf('Stage B') === -1 && !e.root.querySelector('[data-wb-act="design-conditions"]').disabled);
+  const ld = renderNavC('app/project/:id/loads', 'p-cond');
+  check('cond: Loads tab also shows Design conditions', elText(ld.root.querySelector('[data-wb-tools]')).indexOf('Design conditions') !== -1);
+  // 390px: the two approach cards stack to one column (the picker
+  // itself is the shared fixed bottom sheet on the phone — the same
+  // .a2s-sheet-overlay as every other modal — so it never pushes
+  // content down).
+  const styleEl = headEl.children.filter(function (c) { return c.tagName === 'STYLE'; })[0];
+  check('cond: approach cards stack to one column at phone width', !!styleEl && (styleEl.textContent || '').indexOf('@media(max-width:760px){.a2s-cond-grid{grid-template-columns:1fr}}') !== -1);
+  const statusSlice = e.html.slice(e.html.indexOf('data-wb-status'));
+  check('cond: status bar shows Approach Main frame only 0/19', statusSlice.indexOf('Approach Main frame only 0/19') !== -1, statusSlice.slice(0, 400));
+  check('cond: panel has a Conditions section with the approach at a glance', e.html.indexOf('Conditions') !== -1 && e.html.indexOf('Approach: Main frame only — 0 of 19 accepted') !== -1 && e.html.indexOf('Design conditions…') !== -1);
+  check('cond: panel glance shows grades and cover', e.html.indexOf('C30') !== -1 && e.html.indexOf('cover 25 mm') !== -1 && e.html.indexOf('finishes 1') !== -1);
+
+  // Picker: both approaches with trade-offs and current figures.
+  const sheet1 = openPicker(e.root);
+  let sh = sheetText();
+  check('cond: picker names both approaches', sh.indexOf('Main frame only') !== -1 && sh.indexOf('Transfer-beam approach') !== -1);
+  check('cond: picker states the current approach and count', sh.indexOf('Approach: Main frame only — 0 of 19 accepted') !== -1);
+  check('cond: picker shows the live footing totals', sh.indexOf('3771.8') !== -1 && sh.indexOf('8243.3') !== -1 && sh.indexOf('4471.6') !== -1, sh.slice(0, 600));
+  check('cond: picker shows the parking-floor trade-off', sh.indexOf('19 new columns in the parking floor') !== -1 && sh.indexOf('no new columns in the parking floor') !== -1);
+  check('cond: picker has Accept all 19, Reject all 19 and per-point', !!sheet1.querySelector('[data-cond-accept-all]') && !!sheet1.querySelector('[data-cond-reject-all]') && !!sheet1.querySelector('[data-cond-per-point]'));
+  check('cond: picker has the settings fields with standards', sh.indexOf('Concrete grade fcu') !== -1 && sh.indexOf('C30 (BS 8110-1:1997)') !== -1 && sh.indexOf('460 N/mm² (BS 8110-1:1997)') !== -1 && sh.indexOf('BS 8110 Table 3.3') !== -1 && sh.indexOf('1.0 kN/m²') !== -1);
+
+  // Accept-all is gated on the engineer name, then applies and
+  // re-runs: the sheet refreshes and the page behind re-renders.
+  sheet1.querySelector('[data-cond-accept-all]').click();
+  check('cond: Accept all without a name is blocked', e.toasts.some(function (t) { return t.indexOf('Enter your name') !== -1; }) && acceptedCount() === 0, e.toasts.join(' | '));
+  setVal(sheetEl().querySelector('[data-cond-name]'), 'B. K. Ayomide');
+  sheetEl().querySelector('[data-cond-accept-all]').click();
+  check('cond: Accept all 19 saves all 19 decisions', acceptedCount() === 19, 'accepted ' + acceptedCount());
+  check('cond: Accept all records the engineer name', Object.keys(decisions()).every(function (k) { return decisions()[k].by === 'B. K. Ayomide'; }));
+  check('cond: picker sheet refreshes to Transfer-beam 19 of 19', sheetText().indexOf('Approach: Transfer-beam — 19 of 19 accepted') !== -1 && sheetText().indexOf('0 kN') !== -1);
+  check('cond: Accept all re-renders the page behind', e.navs.indexOf('#/app/project/p-cond/editor') !== -1, e.navs.join(', '));
+  const e2 = renderNavC('app/project/:id/editor', 'p-cond');
+  check('cond: status bar shows Approach Transfer-beam 19/19 after accept', e2.html.slice(e2.html.indexOf('data-wb-status')).indexOf('Approach Transfer-beam 19/19') !== -1);
+  closeTopSheet();
+
+  // Reject-all needs a reason, then reverts the approach: the
+  // footing totals and the status bar go back.
+  const sheet2 = openPicker(e2.root);
+  sheet2.querySelector('[data-cond-reject-all]').click();
+  check('cond: Reject all without a reason is blocked', e2.toasts.some(function (t) { return t.indexOf('Give a reason') !== -1; }) && acceptedCount() === 19, e2.toasts.join(' | '));
+  setVal(sheetEl().querySelector('[data-cond-reason]'), 'Keep the parking floor clear — revisit after the grid is re-spaced');
+  sheetEl().querySelector('[data-cond-reject-all]').click();
+  check('cond: Reject all 19 reverts every point', acceptedCount() === 0 && Object.keys(decisions()).filter(function (k) { return decisions()[k].status === 'rejected'; }).length === 19, 'accepted ' + acceptedCount());
+  check('cond: Reject all records the reason on every point', Object.keys(decisions()).every(function (k) { return decisions()[k].reason === 'Keep the parking floor clear — revisit after the grid is re-spaced'; }));
+  check('cond: picker sheet refreshes to Main frame only 0 of 19', sheetText().indexOf('Approach: Main frame only — 0 of 19 accepted') !== -1 && sheetText().indexOf('4471.6') !== -1);
+  closeTopSheet();
+
+  // Per-point choice opens the EXISTING transfer proposal modal on
+  // the Footings page.
+  const e3 = renderNavC('app/project/:id/editor', 'p-cond');
+  openPicker(e3.root);
+  sheetEl().querySelector('[data-cond-per-point]').click();
+  check('cond: per-point navigates to Footings', e3.navs.indexOf('#/app/project/p-cond/footings') !== -1, e3.navs.join(', '));
+  check('cond: picker sheet closes on per-point', openSheets().length === 0);
+  renderNavC('app/project/:id/footings', 'p-cond');
+  check('cond: Footings page auto-opens the transfer proposal modal', openSheets().length === 1 && sheetHTML().indexOf('Transfer columns — proposed fix') !== -1, 'sheets ' + openSheets().length);
+  closeTopSheet();
+
+  // Review & report states the approach in force.
+  const rep = renderNavC('app/project/:id/report', 'p-cond');
+  check('cond: report states the approach in force', rep.html.indexOf('Design approach in force:') !== -1 && rep.html.indexOf('Main frame only — 0 of 19 accepted') !== -1);
+  check('cond: report Transfer proposal row names the approach', rep.html.indexOf('Main frame only — 0 of 19 accepted') !== -1);
+
+  // Settings: a deviation is flagged by name and still allowed;
+  // Apply is gated on the engineer name, then saves once and
+  // re-runs once.
+  const e4 = renderNavC('app/project/:id/editor', 'p-cond');
+  const sheet4 = openPicker(e4.root);
+  setVal(sheetEl().querySelector('[data-cond-set="finishes"]'), '0.5');
+  check('cond: finishes below standard is flagged by name', sheetText().indexOf('Finishes + partitions 0.5 kN/m² is below the standard 1 kN/m²') !== -1, sheetText().slice(sheetText().indexOf('Deviation'), sheetText().indexOf('Deviation') + 200));
+  setVal(sheetEl().querySelector('[data-cond-set="fcu"]'), '35');
+  check('cond: cover follows the staged grade (C35 / Mild = 20 mm)', sheetText().indexOf('Nominal cover: 20 mm for C35 / Mild exposure') !== -1);
+  setVal(sheetEl().querySelector('[data-cond-set="fcu"]'), '30');
+  sheetEl().querySelector('[data-cond-name]').value = '';
+  sheetEl().querySelector('[data-cond-apply-settings]').click();
+  check('cond: Apply settings without a name is blocked', e4.toasts.some(function (t) { return t.indexOf('Enter your name') !== -1; }) && saved().analysis.settings.finishes === 1, 'finishes ' + saved().analysis.settings.finishes);
+  setVal(sheetEl().querySelector('[data-cond-name]'), 'B. K. Ayomide');
+  sheetEl().querySelector('[data-cond-apply-settings]').click();
+  check('cond: Apply settings closes the picker and re-renders', openSheets().length === 0 && e4.navs.indexOf('#/app/project/p-cond/editor') !== -1, 'sheets ' + openSheets().length + ' navs ' + e4.navs.join(', '));
+  check('cond: Apply settings saves the loads setting and the name', saved().analysis.settings.finishes === 0.5 && saved().analysis.designSettings.engineerName === 'B. K. Ayomide', 'finishes ' + saved().analysis.settings.finishes);
+  A2S.store.deleteProject('p-cond');
+}
+
 console.log('\n' + passes + ' passed, ' + failures + ' failed.');
 if (failures) { console.log('UI SMOKE TEST FAILED'); process.exit(1); }
 console.log('ALL UI SMOKE CHECKS PASSED');
