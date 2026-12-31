@@ -28,7 +28,7 @@
  * (There is no Top preset in this tree — only Iso / Front / Side.)
  *
  * Counts asserted (flagship, live-path geometry):
- *   iso: 717 polygons (columns + beams + slabs + stairs + ghosts),
+ *   iso: 744 polygons (columns + beams + slabs + stairs + ghosts),
  *     74 column hit lines (22 + 26 + 26), stair-top fill #93C5FD and
  *     slab-top fill #E5E7EB present, column navy #0F172A present,
  *     beam grey #475569 present. NOTE: the old (offline-band) geometry
@@ -39,7 +39,10 @@
  *     The 31 Dec cleanup corner fix restored the ground north-east
  *     beam (91 beams, was 90): iso 714 -> 717 (+3 faces of one beam),
  *     front/side 238 -> 239 (+1 face each).
- *   front / side: 239 polygons each (top faces hidden by design),
+ *     The 31 Dec stairwell cut splits each slab plate into 4 strips
+ *     around the stairwell opening: iso 717 -> 744 (+9 per floor),
+ *     front/side 239 -> 248 (+3 per floor), slab tops 3 -> 12.
+ *   front / side: 248 polygons each (top faces hidden by design),
  *     no stair-top or slab-top fills.
  */
 import { createRequire } from 'node:module';
@@ -209,19 +212,19 @@ function renderPreset(project, layouts, preset) {
   console.log('  iso: ' + iso.total + ' polygons, ' + iso.degen + ' degenerate, bbox ' +
     JSON.stringify(iso.bbox) + ', hit lines ' + iso.lines);
   console.log('  iso fills: ' + JSON.stringify(iso.byFill));
-  eq(iso.total, 717, 'iso: 717 polygons');
+  eq(iso.total, 744, 'iso: 744 polygons');
   eq(iso.degen, 0, 'iso: no degenerate (zero-area) polygon — the 31 Dec blank-canvas bug');
   check(iso.bboxW > 400 && iso.bboxH > 400,
     'iso: frame spans the canvas (bbox ' + Math.round(iso.bboxW) + ' x ' + Math.round(iso.bboxH) + ' px of 800 x 560)');
   eq(iso.lines, 74, 'iso: one hit line per column (74)');
   check((iso.byFill['#93C5FD'] || 0) > 0, 'iso: stair flights draw (stair-top fill #93C5FD present, ' + (iso.byFill['#93C5FD'] || 0) + ')');
-  check((iso.byFill['#E5E7EB'] || 0) === 3, 'iso: one slab top per floor (fill #E5E7EB x3, got ' + (iso.byFill['#E5E7EB'] || 0) + ')');
+  check((iso.byFill['#E5E7EB'] || 0) === 12, 'iso: four slab-top strips per floor around the stairwell opening (fill #E5E7EB x12, got ' + (iso.byFill['#E5E7EB'] || 0) + ')');
   check((iso.byFill['#0F172A'] || 0) > 0, 'iso: columns draw (navy fill #0F172A present, ' + (iso.byFill['#0F172A'] || 0) + ')');
   check((iso.byFill['#475569'] || 0) > 0, 'iso: beams draw (grey fill #475569 present, ' + (iso.byFill['#475569'] || 0) + ')');
 
   const front = renderPreset(project, layouts, 'front');
   console.log('  front: ' + front.total + ' polygons, ' + front.degen + ' degenerate, bbox ' + JSON.stringify(front.bbox));
-  eq(front.total, 239, 'front: 239 polygons (top faces hidden by design)');
+  eq(front.total, 248, 'front: 248 polygons (top faces hidden by design)');
   eq(front.degen, 0, 'front: no degenerate polygon');
   check(front.bboxW > 400 && front.bboxH > 100,
     'front: frame spans the canvas (bbox ' + Math.round(front.bboxW) + ' x ' + Math.round(front.bboxH) + ' px)');
@@ -232,7 +235,7 @@ function renderPreset(project, layouts, preset) {
 
   const side = renderPreset(project, layouts, 'side');
   console.log('  side: ' + side.total + ' polygons, ' + side.degen + ' degenerate, bbox ' + JSON.stringify(side.bbox));
-  eq(side.total, 239, 'side: 239 polygons (top faces hidden by design)');
+  eq(side.total, 248, 'side: 248 polygons (top faces hidden by design)');
   eq(side.degen, 0, 'side: no degenerate polygon');
   check(side.bboxW > 400 && side.bboxH > 400,
     'side: frame spans the canvas (bbox ' + Math.round(side.bboxW) + ' x ' + Math.round(side.bboxH) + ' px)');

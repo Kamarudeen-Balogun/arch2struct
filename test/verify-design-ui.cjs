@@ -624,7 +624,7 @@ console.log('\n== Footings route (Phase D) — live at the 150 kN/m² test beari
   closeTopSheet();
   // Proposal totals live in the proposal modal now.
   r.root.querySelector('[data-proposal-open]').click();
-  check('footings live modal: proposal totals show the before/after', sheetHTML().indexOf('3866.2') !== -1 && sheetHTML().indexOf('4566') !== -1);
+  check('footings live modal: proposal totals show the before/after', sheetHTML().indexOf('3771.8') !== -1 && sheetHTML().indexOf('4471.6') !== -1);
   closeTopSheet();
 }
 
@@ -681,7 +681,7 @@ console.log('\n== Stairs route (Phase E) — live at the 3000 mm test storey hei
   check('stairs live: route renders without throwing', html.length > 1000);
   check('stairs live: summary shows 0 of 6 pass', html.indexOf('0 of 6 flights pass') !== -1);
   check('stairs live: worst flight ST1-F1 listed', html.indexOf('ST1-F1') !== -1);
-  check('stairs live: worst ratio shown', html.indexOf('2.56') !== -1 || html.indexOf('2.559') !== -1);
+  check('stairs live: worst ratio shown', html.indexOf('1.72') !== -1 || html.indexOf('1.717') !== -1);
   check('stairs live: card shows the riser and going', html.indexOf('riser 177') !== -1 && html.indexOf('going 240') !== -1);
   check('stairs live: geometry failure is named in words', html.indexOf('too steep for its height') !== -1);
   check('stairs live: deflection failure is named in words', html.indexOf('deflect too much') !== -1);
@@ -702,8 +702,8 @@ console.log('\n== Stairs route (Phase E) — live at the 3000 mm test storey hei
   check('stairs live modal: worst row opens the stair modal', openSheets().length === 1);
   check('stairs live modal: card draws the stair side elevation', sheetHTML().indexOf('Side elevation') !== -1);
   check('stairs live modal: card draws the waist cross-section', sheetHTML().indexOf('1 m strip cross-section') !== -1);
-  check('stairs live modal: card shows the effective span and trial waist', sheetHTML().indexOf('effective span 5.44 m') !== -1 && sheetHTML().indexOf('trial waist 300 mm') !== -1);
-  check('stairs live modal: Fix-it buttons present with text labels', sheetHTML().indexOf('Thicken the waist to 300 mm') !== -1);
+  check('stairs live modal: card shows the effective span and trial waist', sheetHTML().indexOf('effective span 4.01 m') !== -1 && sheetHTML().indexOf('trial waist 225 mm') !== -1);
+  check('stairs live modal: Fix-it buttons present with text labels', sheetHTML().indexOf('Thicken the waist to 225 mm') !== -1);
   check('stairs live modal: checks table has PASS/FAIL words', sheetHTML().indexOf('✓ PASS') !== -1 && sheetHTML().indexOf('✗ FAIL') !== -1);
   check('stairs live modal: traced steps shown', sheetHTML().indexOf('Full steps') !== -1);
   check('stairs live modal: edit form present', sheetHTML().indexOf('Edit this flight') !== -1);
@@ -845,7 +845,7 @@ console.log('\n== Loads route (Phase B updates) ==');
   check('loads: Inputs view is shown by default', r.html.indexOf('Confirm loads') !== -1);
   check('loads: Inputs view hides the takedown cards', r.html.indexOf('a2s-col-card') === -1);
   check('loads: Inputs view hides the transfer cards', r.html.indexOf('Transfer beams — Phase B') === -1);
-  check('loads: Inputs status card shows the precise unresolved transfer', r.html.indexOf('4565.99 kN') !== -1);
+  check('loads: Inputs status card shows the precise unresolved transfer', r.html.indexOf('4471.56 kN') !== -1);
   // The reference tables live behind ⓘ buttons now, not inline.
   check('loads: Table 2 is NOT inline on the Inputs view', r.html.indexOf('Enforced in the takedown') === -1);
   r.root.querySelector('[data-info="table2"]').click();
@@ -867,11 +867,12 @@ console.log('\n== Loads route (Phase B updates) ==');
   check('loads: transfer card shows unresolved service', td.indexOf('still unresolved') !== -1);
   check('loads: transfer-columns Phase D card present', td.indexOf('Transfer columns — Phase D') !== -1);
   check('loads: Phase D card shows 19 points awaiting decision', td.indexOf('19 (0 accepted') !== -1 && td.indexOf('awaiting decision') !== -1);
-  // Z=3 SLAB-LEVEL RULE (31 Dec 2026): the before total is now 3866.2
-  // (was 3592.88) and the unresolved transfer 4565.99 kN (was 4880.5).
-  // The Phase D card rounds the unresolved transfer to 1dp (4566 kN);
-  // the precise 4565.99 kN is in the Inputs status card (checked above).
-  check('loads: Phase D card shows the before/after footing totals', td.indexOf('3866.2') !== -1 && td.indexOf('4566') !== -1);
+  // Stair-geometry correction (31 Dec 2026): the before total is now
+  // 3771.77 kN (was 3866.20) and the unresolved transfer 4471.56 kN
+  // (was 4565.99). The Phase D card shows the before total at 2dp
+  // (3771.77) and the unresolved transfer rounded to 1dp (4471.6);
+  // the precise 4471.56 kN is in the Inputs status card (checked above).
+  check('loads: Phase D card shows the before/after footing totals', td.indexOf('3771.77') !== -1 && td.indexOf('4471.6') !== -1);
   check('loads: Phase D card links to the Footings page', td.indexOf('Review the proposal on the Footings page') !== -1);
   check('loads: Continue to Beams', td.indexOf('Continue to Beams') !== -1);
   check('loads: unresolved chip present', td.indexOf('Unresolved:') !== -1);
@@ -1100,6 +1101,18 @@ console.log('\n== Editor plan completeness (Issues 2/5: every floor, every examp
   const ed = renderRoute('app/project/:id/editor', 'p-filt');
   check('editor: whole-building totals shown (74 columns, 91 beams, 3 floors)', ed.indexOf('Whole building: <strong>74</strong> columns · <strong>91</strong> beams across 3 floors') !== -1);
   check('editor: plan states it shows one floor only', ed.indexOf('This plan shows Ground floor only') !== -1);
+  // Stair defect (31 Dec 2026): the plan must draw the dog-legged
+  // stair as TWO distinct 1.5 m flights on opposite sides of the
+  // stairwell, joined by a landing — never one central run.
+  const stLayouts = A2S.engine.checkContinuity(A2S.data.EXAMPLES[0].storeys.map(function (f) { return A2S.engine.generateLayout(f, A2S.data.defaultPrefs()); }));
+  const stHost = makeEl('div');
+  const stSvg = makeEl('svg'); stSvg.clientWidth = 342;
+  A2S.planview.renderPlan(stSvg, A2S.data.EXAMPLES[0].storeys[0], stLayouts[0], { interactive: false, controlsEl: stHost, height: 160 });
+  const stHtml = stSvg.innerHTML;
+  check('plan stairs: east flight outline (x 19.2, w 1.5)', stHtml.indexOf('x="19.2" y="6.3" width="1.5"') !== -1);
+  check('plan stairs: west flight outline (x 17.5, w 1.5)', stHtml.indexOf('x="17.5" y="6.3" width="1.5"') !== -1);
+  check('plan stairs: landing between the flights (x 17.5, y 8.7, w 3.2)', stHtml.indexOf('x="17.5" y="8.7" width="3.2" height="1.5" fill="#DBEAFE"') !== -1);
+  check('plan stairs: one UP label per flight', (stHtml.match(/>UP</g) || []).length === 2, 'got ' + (stHtml.match(/>UP</g) || []).length);
 }
 
 console.log('\n== Frame view (Issue 3: Top, wireframe, fit, failing red) ==');
@@ -1132,7 +1145,7 @@ console.log('\n== Frame view (Issue 3: Top, wireframe, fit, failing red) ==');
   check('frame: Slabs toggle present', !!iso.toolbar.querySelector('[data-act="slabs"]'));
   const isoBox = bbox(iso.svg.innerHTML);
   check('frame: iso fits the 390px viewport (no clipping)', isoBox.minX >= 0 && isoBox.maxX <= 342 && isoBox.minY >= 0 && isoBox.maxY <= 560, 'bbox [' + Math.round(isoBox.minX) + ',' + Math.round(isoBox.minY) + '..' + Math.round(isoBox.maxX) + ',' + Math.round(isoBox.maxY) + ']');
-  check('frame: iso draws the full flagship (717 polygons, none degenerate)', isoBox.total === 717 && isoBox.degen === 0, 'got ' + isoBox.total + ' polys, ' + isoBox.degen + ' degen');
+  check('frame: iso draws the full flagship (744 polygons, none degenerate)', isoBox.total === 744 && isoBox.degen === 0, 'got ' + isoBox.total + ' polys, ' + isoBox.degen + ' degen');
   // Top view: whole layout at once, no slab plates covering it.
   iso.toolbar.querySelector('[data-preset="top"]').click();
   check('frame: Top view is the active preset', iso.toolbar.querySelector('[data-preset="top"]').getAttribute('aria-pressed') === 'true');
@@ -1217,6 +1230,107 @@ console.log('\n== Beams/Columns filters (Issue 4, revised: colour + showing line
   check('columns colour: Passing shows 20 rows (3 worst + 17)', c.root.querySelectorAll('[data-member]').length === 20);
   check('columns colour: Passing mode has no fail-tinted rows', c.root.querySelectorAll('.a2s-member-row-fail').length === 0);
   A2S.store.deleteProject('p-filt2');
+}
+
+console.log('\n== Workbench shell (Stage A: ribbon, tree, panel, status, command) ==');
+{
+  // Fresh flagship clone so the shell checks never touch the pinned
+  // counts of the main flagship project.
+  const sh = JSON.parse(JSON.stringify(A2S.data.EXAMPLES[0]));
+  sh.id = 'p-shell'; delete sh.builtin;
+  const st = A2S.analysis.defaultSettings(3);
+  st.floorUses = ['parking-F', 'dwelling', 'dwelling']; st.stairUse = 'shared-stair'; st.roof = { deadBuildUp: 4.6, access: false };
+  sh.analysis = { settings: st };
+  // Bearing pressure is an explicit test input (same 150 kN/m² as
+  // verify-footings.mjs): without it the footing design is blocked
+  // and the summary honestly reports Footings 0/0. With it, the
+  // populated state is 22/22 as the mockup specifies.
+  sh.analysis.designSettings = { bearingPressure: 150, bearingSource: 'soil-report', bearingSourceNote: 'TEST INPUT — explicit test value, not a site default' };
+  A2S.store.saveProject(sh);
+
+  function renderNav(route, id) {
+    const root = fakeRoot();
+    const navs = [];
+    const toasts = [];
+    const ctx = { params: { id: id }, navigate: (r) => { navs.push(r); }, toast: (m) => { toasts.push(m); } };
+    A2S.routes[route](root, ctx);
+    return { root: root, html: root.innerHTML, ctx: ctx, navs: navs, toasts: toasts };
+  }
+  function runCommand(root, text) {
+    const input = root.querySelector('[data-wb-cmd-input]');
+    input.value = text;
+    (input._listeners.keydown || []).forEach(function (fn) { fn({ key: 'Enter', target: input, preventDefault: function () {} }); });
+  }
+  // wbSetCmdMsg writes textContent (not innerHTML) on the stub.
+  function cmdMsg(root) {
+    const m = root.querySelector('[data-wb-cmd-msg]');
+    return m ? (m.textContent || m.innerHTML || '') : '';
+  }
+  function toolsHTML(root) {
+    const t = root.querySelector('[data-wb-tools]');
+    return t ? (t.innerHTML || '') : '';
+  }
+
+  // Ribbon: six tabs, one tab's tool groups at a time.
+  const e = renderNav('app/project/:id/editor', 'p-shell');
+  check('shell: ribbon has all six tabs', ['Home', 'Model', 'Loads', 'Design', 'View', 'Export'].every(function (t) { return !!e.root.querySelector('[data-wb-tab="' + t + '"]'); }));
+  e.root.querySelector('[data-wb-tab="Design"]').click();
+  check('shell: Design tab is selected', e.root.querySelector('[data-wb-tab="Design"]').getAttribute('aria-selected') === 'true');
+  check('shell: Design tab shows the Footings tool', toolsHTML(e.root).indexOf('Footings') !== -1);
+  e.root.querySelector('[data-wb-tab="Home"]').click();
+  check('shell: Home tab shows the Save tool', toolsHTML(e.root).indexOf('Save') !== -1);
+  // Tree: groups + real counts + failing member rows.
+  check('shell: tree present', !!e.root.querySelector('[data-wb-tree]'));
+  check('shell: tree shows Beams 83/91 and Columns 69/74', e.html.indexOf('83/91') !== -1 && e.html.indexOf('69/74') !== -1);
+  check('shell: tree lists the failing B17 row', !!e.root.querySelector('[data-wb-member="beam:0:B17"]'));
+  // Status bar: slash counts, verdict in words, next step.
+  const statusSlice = e.html.slice(e.html.indexOf('data-wb-status'));
+  check('shell: status bar has slash counts', statusSlice.indexOf('Beams 83/91') !== -1 && statusSlice.indexOf('Columns 69/74') !== -1 && statusSlice.indexOf('Footings 22/22') !== -1);
+  check('shell: status bar names the verdict in words', statusSlice.indexOf('FAIL') !== -1);
+  check('shell: status bar names the next step', statusSlice.indexOf('Continue to Loads') !== -1);
+  // Command line present on every project page; empty-state panel.
+  check('shell: command line on the editor', !!e.root.querySelector('[data-wb-cmd-input]'));
+  const ld = renderNav('app/project/:id/loads', 'p-shell');
+  check('shell: command line on Loads', !!ld.root.querySelector('[data-wb-cmd-input]'));
+  const bm = renderNav('app/project/:id/beams', 'p-shell');
+  check('shell: command line on Beams', !!bm.root.querySelector('[data-wb-cmd-input]'));
+  check('shell: panel empty state hints at selection', bm.html.indexOf('Nothing selected') !== -1);
+
+  // Command navigation (section words). Fresh render: wbSetCmdMsg
+  // writes into the most recently bound root's message element.
+  const ec = renderNav('app/project/:id/editor', 'p-shell');
+  check('shell: command line on the fresh editor', !!ec.root.querySelector('[data-wb-cmd-input]'));
+  runCommand(ec.root, 'beam');
+  check('shell cmd: beam navigates to Beams', ec.navs.indexOf('#/app/project/p-shell/beams') !== -1, 'got ' + ec.navs.join(', '));
+  runCommand(ec.root, 'loads');
+  check('shell cmd: loads navigates to Loads', ec.navs.indexOf('#/app/project/p-shell/loads') !== -1);
+  runCommand(ec.root, 'columns');
+  check('shell cmd: columns navigates to Columns', ec.navs.indexOf('#/app/project/p-shell/columns') !== -1);
+  runCommand(ec.root, 'export');
+  check('shell cmd: export navigates to Export', ec.navs.indexOf('#/app/project/p-shell/export') !== -1);
+  runCommand(ec.root, 'help');
+  check('shell cmd: help lists the commands', cmdMsg(ec.root).indexOf('beam') !== -1 && cmdMsg(ec.root).indexOf('loads') !== -1 && cmdMsg(ec.root).indexOf('B17') !== -1);
+  runCommand(ec.root, 'zzz-no-such');
+  check('shell cmd: unknown command names itself and help', cmdMsg(ec.root).indexOf('Unknown command') !== -1 && cmdMsg(ec.root).indexOf('help') !== -1);
+  check('shell cmd: unknown command is styled as an error', (ec.root.querySelector('[data-wb-cmd-msg]').className || '').indexOf('a2s-wb-cmd-msg-err') !== -1);
+
+  // Command B17: navigates to the editor, then the editor shows the
+  // failing ground-floor beam in the properties panel.
+  const e2 = renderNav('app/project/:id/editor', 'p-shell');
+  runCommand(e2.root, 'B17');
+  check('shell cmd: B17 navigates to the editor', e2.navs.indexOf('#/app/project/p-shell/editor') !== -1);
+  const e3 = renderNav('app/project/:id/editor', 'p-shell');
+  check('shell cmd: B17 lands in the properties panel on Ground', e3.html.indexOf('Beam B17') !== -1 && e3.html.indexOf('Ground') !== -1);
+
+  // Tree row B17: navigates to Beams, then the beams page opens the
+  // member modal on first paint.
+  const e4 = renderNav('app/project/:id/editor', 'p-shell');
+  e4.root.querySelector('[data-wb-member="beam:0:B17"]').click();
+  check('shell tree: B17 row navigates to Beams', e4.navs.indexOf('#/app/project/p-shell/beams') !== -1);
+  const b2 = renderNav('app/project/:id/beams', 'p-shell');
+  check('shell tree: beams page opens the B17 modal', openSheets().length === 1 && sheetHTML().indexOf('B17 — Beam') !== -1, 'sheets ' + openSheets().length);
+  closeTopSheet();
+  A2S.store.deleteProject('p-shell');
 }
 
 console.log('\n' + passes + ' passed, ' + failures + ' failed.');

@@ -3,10 +3,17 @@
  * Pure module, zero dependencies, no DOM, no Date, no randomness.
  * A room label is the engineer's answer to "what is this room for?"
  * — picked by tapping the room on the cleaned plan (new project) or
- * on the editor plan, never guessed from size, shape, position or the
- * DXF. The drawing carries no room-name labels (all 95 parsed texts
- * on the owner's drawing are UP, RAMP UP and grid bubbles), so there
- * is nothing to harvest; an unknown room stays 'Unlabelled'.
+ * on the editor plan, or GIVEN BY THE DRAWING itself. The owner's
+ * drawing DOES carry room-name labels: it writes them as MTEXT on
+ * the "dimension" layer (SITTING ROOM, KITCHEN, DINING, BEDROOM,
+ * TERRACE, HELPER'S ROOM, GYM, PARKING, GENERAL LAUNDRY), and they
+ * reach the rooms through the parser and engine.buildRooms, which
+ * assigns each one to the room whose polygon contains it. A label
+ * the drawing gave is stored like a hand-picked one (setLabel), so
+ * it drives the same loads and survives save/reload/regenerate; a
+ * hand label over it wins, and clearing the hand label restores the
+ * drawing label. Rooms the drawing did not name stay 'Unlabelled' —
+ * never guessed from size, shape, position or the DXF.
  *
  * A label feeds three things, all from this one table:
  *   1. imposed load — `use` is the BS 6399-1 Table 1 use key the
@@ -157,17 +164,49 @@
 
   // Clear a room's label: the stored entry is deleted and the room
   // goes back to what the drawing said (`prev`, or 'Unlabelled'
-  // when nothing was recorded). Returns true when a room exists.
+  // when nothing was recorded). A hand label over a drawing label
+  // restores the DRAWING ENTRY as well as the room — deleting it
+  // here would show the drawing label on screen but lose it on the
+  // next Regenerate, which re-applies only stored entries. Returns
+  // true when a room exists.
   function clearLabel(project, fi, ri) {
     var room = roomAt(project, fi, ri);
     if (!room) return false;
     var existing = getLabel(project, fi, ri);
+    var prev = (existing && existing.prev) || null;
+    // A drawing-derived label (the entry was never hand-modified:
+    // it still says what the drawing said) clears to Unlabelled —
+    // the engineer explicitly unlabelled it.
+    var isDrawingLabel = !!existing && !!prev &&
+      existing.type === prev.type &&
+      (existing.custom || existing.type) === (prev.name || prev.type);
+    if (isDrawingLabel) {
+      if (project.roomLabels && project.roomLabels[String(fi)]) {
+        delete project.roomLabels[String(fi)][String(ri)];
+      }
+      room.type = 'Unlabelled'; room.name = 'Unlabelled';
+      return true;
+    }
+    if (prev && (prev.type !== 'Unlabelled' || (prev.name && prev.name !== 'Unlabelled'))) {
+      // A hand label over a drawing label: restore the drawing label
+      // and its entry.
+      var byFloor = labelsFor(project, fi);
+      byFloor[String(ri)] = {
+        type: prev.type,
+        custom: (prev.name && prev.name !== prev.type) ? prev.name : '',
+        prev: { type: prev.type, name: prev.name || prev.type }
+      };
+      room.type = prev.type;
+      room.name = prev.name || prev.type;
+      return true;
+    }
+    // A hand label over an unlabelled room: delete the entry, the
+    // room goes back to Unlabelled.
     if (project.roomLabels && project.roomLabels[String(fi)]) {
       delete project.roomLabels[String(fi)][String(ri)];
     }
-    var prev = (existing && existing.prev) || null;
-    room.type = (prev && prev.type) || 'Unlabelled';
-    room.name = (prev && prev.name) || 'Unlabelled';
+    room.type = 'Unlabelled';
+    room.name = 'Unlabelled';
     return true;
   }
 
@@ -182,9 +221,18 @@
       var byFloor = project.roomLabels[fi] || {};
       Object.keys(byFloor).forEach(function (ri) {
         var entry = byFloor[ri];
-        if (!entry || !entry.type || entry.type === 'Unlabelled') return;
+        if (!entry || !entry.type) return;
         var room = roomAt(project, Number(fi), Number(ri));
         if (!room) return;
+        if (entry.type === 'Unlabelled') {
+          // A drawing name with no known type (GYM, HELPER'S ROOM,
+          // TERRACE): the room keeps its name — only the type stays
+          // Unlabelled. Without this a Regenerate would wipe the
+          // name, because the rebuilt room has no label text to
+          // re-derive it from.
+          if (entry.custom) room.name = entry.custom;
+          return;
+        }
         room.type = entry.type;
         room.name = entry.custom || entry.type;
       });

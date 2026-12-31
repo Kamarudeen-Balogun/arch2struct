@@ -123,21 +123,24 @@
  *   Ground upper ST1-F1: run 2400, 10 treads, riseShare 0.59.
  *   Riser = 0.59 × 3000/10 = 177.0 mm (fails 150–175 by 2.0 mm).
  *   Going = 2400/10 = 240 mm. 2R+T = 594 mm (passes).
- *   Landing gap to the lower flight = 10.98 − 8.05 = 2.93 m.
- *   Leff = 2.93 + 2.40 + 0.1125 = 5.4425 m. Trial waist:
- *   d = 5442.5/20 = 272.1; h = 25 × floor((272.1 + 25 + 6)/25)
- *   = 300 mm. Slope = sqrt(177² + 240²)/240 = 1.242;
+ *   Landing is the half-landing: the neighbouring flight's width,
+ *   1.50 m (the two 1.5 m flights sit on opposite sides of the
+ *   stairwell; the old 2.93 m gap was the drawing's misplaced
+ *   flights, corrected 2026-12-31).
+ *   Leff = 1.50 + 2.40 + 0.1125 = 4.0125 m. Trial waist:
+ *   d = 4012.5/20 = 200.6; h = 25 × floor((200.6 + 25 + 6)/25)
+ *   = 225 mm. Slope = sqrt(177² + 240²)/240 = 1.242;
  *   waist = 0.15 × 24 × 1.242 = 4.47; steps = 0.5 × 0.177 × 24
  *   = 2.12; dead = 4.47 + 2.12 + 1.0 = 7.60 kN/m²;
  *   n = 1.4 × 7.60 + 1.6 × 3.0 = 15.44 kN/m²;
- *   M = 15.44 × 5.4425²/8 = 57.15 kNm/m; V = 15.44 × 5.4425/2
- *   = 42.01 kN/m. Deflection L/d = 5442.5/119 = 45.74 vs
- *   allowable 17.87 — the worst flight (ratio 2.559).
+ *   M = 15.44 × 4.0125²/8 = 31.07 kNm/m; V = 15.44 × 4.0125/2
+ *   = 30.97 kN/m. Deflection L/d = 4012.5/117 = 34.29 vs
+ *   allowable 19.97 — the worst flight (ratio 1.717).
  *   At waist 150 mm every flagship flight fails deflection
- *   (L/d 35.65–45.74) and every flight fails at least one geometry
+ *   (L/d 27.44–34.29) and every flight fails at least one geometry
  *   check, so 0 of 6 pass overall. After the thicken-waist Fix-it
- *   to 300 mm, all six flights pass structurally (L/d 15.89–20.38
- *   vs allowable 25.23–29.07) but still fail overall on geometry
+ *   to 225 mm, all six flights pass structurally (L/d 16.88–20.90
+ *   vs allowable 26.08–29.61) but still fail overall on geometry
  *   at H = 3000 mm — the Fix-it fixes the structure, not the
  *   drawing.
  *
@@ -148,10 +151,12 @@
  *   charge the waist with the slope factor, so at the same height
  *   and waist the intensities agree exactly (flagship: both
  *   7.469–7.727 kN/m²; before the fix Phase A was 6.709–6.863).
- *   Phase A totals are NOT changed by Phase E. The 144.119 kN
- *   unresolved stair load stays excluded (was 132.732 kN before
- *   the Phase F slope-factor fix — the excluded load grew with
- *   the waist load): Phase E sizes the flights, it does not
+ *   Phase A totals are NOT changed by Phase E. The 157.021 kN
+ *   unresolved stair load stays excluded (was 144.119 kN before
+ *   the 2026-12-31 stair-geometry correction — the flights were
+ *   3.0 m wide on the drawing and are 1.5 m; was 132.732 kN
+ *   before the Phase F slope-factor fix — the excluded load grew
+ *   with the waist load): Phase E sizes the flights, it does not
  *   re-route their end reactions — a stair end with no beam
  *   within 0.6 m and no panel under the landing still has
  *   nowhere to land.
@@ -169,11 +174,11 @@
  *     (+5.970) and ultimate (reduced) 5041.152 -> 5049.510
  *     (+8.358): the RESOLVED part of the stair load flows down
  *     to the footings, and it grew with the slope factor. The
- *     unresolved part (144.119 kN) stays excluded. The task's
+ *     unresolved part (157.021 kN) stays excluded. The task's
  *     "footing totals do not change" did NOT hold — verified
  *     empirically; the corrected figures are asserted in
- *     verify-analysis.mjs and here (fix-it re-run 3631.251 kN,
- *     unresolved 204.105 kN at waist 300 mm).
+ *     verify-analysis.mjs and here (fix-it re-run 3771.771 kN,
+ *     unresolved 190.172 kN at waist 225 mm).
  */
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -400,49 +405,52 @@ var flagshipRun = null, flagshipNoHeightRun = null;
 
   var byId = {};
   sr.stairs.forEach(function (s) { byId[s.id] = s; });
-  // Geometry from the cleaned plan (probe, 2026-12-31).
+  // Geometry from the cleaned plan (probe, 2026-12-31 — flights
+  // corrected to two 1.5 m runs on opposite sides of the stairwell;
+  // the old 3.0 m-wide lower flights were the drawing's misplaced
+  // lines, not the stair).
   eq(byId['ST1-F1'].design.runMm, 2400, 'flagship ST1-F1: run 2400 mm');
   eq(byId['ST1-F1'].design.widthMm, 1500, 'flagship ST1-F1: width 1500 mm (box width, as Phase A reads it)');
   eq(byId['ST1-F1'].design.treads, 10, 'flagship ST1-F1: 10 treads');
-  eq(byId['ST1-F2'].design.runMm, 1800, 'flagship ST1-F2: run 1800 mm');
-  eq(byId['ST1-F2'].design.widthMm, 3000, 'flagship ST1-F2: width 3000 mm');
-  eq(byId['ST2-F1'].design.runMm, 2700, 'flagship ST2-F1: run 2700 mm');
-  eq(byId['ST3-F1'].design.runMm, 2700, 'flagship ST3-F1: run 2700 mm');
-  eq(byId['ST1-F1'].design.landMm, 2930, 'flagship ST1-F1: landing 2930 mm (measured gap 10.98 − 8.05 m)');
-  eq(byId['ST1-F2'].design.landMm, 2930, 'flagship ST1-F2: landing 2930 mm');
-  eq(byId['ST2-F1'].design.landMm, 2330, 'flagship ST2-F1: landing 2330 mm (measured gap 11.75 − 9.42 m)');
-  eq(byId['ST3-F2'].design.landMm, 2330, 'flagship ST3-F2: landing 2330 mm');
+  eq(byId['ST1-F2'].design.runMm, 1680, 'flagship ST1-F2: run 1680 mm (7 treads × 240)');
+  eq(byId['ST1-F2'].design.widthMm, 1500, 'flagship ST1-F2: width 1500 mm (was 3000 — the full stairwell width)');
+  eq(byId['ST2-F1'].design.runMm, 2160, 'flagship ST2-F1: run 2160 mm (9 treads × 240)');
+  eq(byId['ST3-F1'].design.runMm, 2160, 'flagship ST3-F1: run 2160 mm');
+  eq(byId['ST1-F1'].design.landMm, 1500, 'flagship ST1-F1: landing 1500 mm (half-landing = neighbouring flight width)');
+  eq(byId['ST1-F2'].design.landMm, 1500, 'flagship ST1-F2: landing 1500 mm');
+  eq(byId['ST2-F1'].design.landMm, 1500, 'flagship ST2-F1: landing 1500 mm');
+  eq(byId['ST3-F2'].design.landMm, 1500, 'flagship ST3-F2: landing 1500 mm');
   sr.stairs.forEach(function (s) { eq(s.design.supportEnds, 1, 'flagship ' + s.id + ': one beam end, one landing end'); });
   // Effective spans and trial waists.
-  eq(byId['ST1-F1'].design.leffMm, 5442.5, 'flagship ST1-F1: effective span 5442.5 mm (2930 + 2400 + 112.5)');
-  eq(byId['ST1-F2'].design.leffMm, 4842.5, 'flagship ST1-F2: effective span 4842.5 mm');
-  eq(byId['ST2-F1'].design.leffMm, 5142.5, 'flagship ST2-F1: effective span 5142.5 mm');
-  eq(byId['ST2-F2'].design.leffMm, 4242.5, 'flagship ST2-F2: effective span 4242.5 mm');
-  eq(byId['ST1-F1'].design.trialH, 300, 'flagship ST1-F1: trial waist 300 mm (span/20)');
-  eq(byId['ST1-F2'].design.trialH, 250, 'flagship ST1-F2: trial waist 250 mm');
-  eq(byId['ST2-F1'].design.trialH, 275, 'flagship ST2-F1: trial waist 275 mm');
-  eq(byId['ST2-F2'].design.trialH, 225, 'flagship ST2-F2: trial waist 225 mm');
+  eq(byId['ST1-F1'].design.leffMm, 4012.5, 'flagship ST1-F1: effective span 4012.5 mm (1500 + 2400 + 112.5)');
+  eq(byId['ST1-F2'].design.leffMm, 3292.5, 'flagship ST1-F2: effective span 3292.5 mm');
+  eq(byId['ST2-F1'].design.leffMm, 3772.5, 'flagship ST2-F1: effective span 3772.5 mm');
+  eq(byId['ST2-F2'].design.leffMm, 3292.5, 'flagship ST2-F2: effective span 3292.5 mm');
+  eq(byId['ST1-F1'].design.trialH, 225, 'flagship ST1-F1: trial waist 225 mm (span/20)');
+  eq(byId['ST1-F2'].design.trialH, 175, 'flagship ST1-F2: trial waist 175 mm');
+  eq(byId['ST2-F1'].design.trialH, 200, 'flagship ST2-F1: trial waist 200 mm');
+  eq(byId['ST2-F2'].design.trialH, 175, 'flagship ST2-F2: trial waist 175 mm');
   // Risers, goings, 2R+T at H = 3000 mm.
   near(byId['ST1-F1'].design.riserMm, 177, 0.05, 'flagship ST1-F1: riser 177.0 mm (0.59 × 3000/10)');
   near(byId['ST1-F2'].design.riserMm, 175.7, 0.05, 'flagship ST1-F2: riser 175.7 mm (0.41 × 3000/7)');
   near(byId['ST2-F1'].design.riserMm, 186.7, 0.05, 'flagship ST2-F1: riser 186.7 mm (0.56 × 3000/9)');
   near(byId['ST2-F2'].design.riserMm, 188.6, 0.05, 'flagship ST2-F2: riser 188.6 mm (0.44 × 3000/7)');
   eq(byId['ST1-F1'].design.goingMm, 240, 'flagship ST1-F1: going 240 mm');
-  near(byId['ST1-F2'].design.goingMm, 257.1, 0.05, 'flagship ST1-F2: going 257.1 mm');
-  eq(byId['ST2-F1'].design.goingMm, 300, 'flagship ST2-F1: going 300 mm');
+  eq(byId['ST1-F2'].design.goingMm, 240, 'flagship ST1-F2: going 240 mm (was 257.1 — the 3.0 m-wide flight)');
+  eq(byId['ST2-F1'].design.goingMm, 240, 'flagship ST2-F1: going 240 mm (was 300)');
   near(byId['ST1-F1'].design.twoRplusT, 594, 0.05, 'flagship ST1-F1: 2R+T 594 mm (passes 550–600)');
-  near(byId['ST1-F2'].design.twoRplusT, 608.6, 0.05, 'flagship ST1-F2: 2R+T 608.6 mm (fails)');
-  near(byId['ST2-F1'].design.twoRplusT, 673.3, 0.05, 'flagship ST2-F1: 2R+T 673.3 mm (fails)');
-  near(byId['ST2-F2'].design.twoRplusT, 634.3, 0.05, 'flagship ST2-F2: 2R+T 634.3 mm (fails)');
+  near(byId['ST1-F2'].design.twoRplusT, 591.4, 0.05, 'flagship ST1-F2: 2R+T 591.4 mm (passes now — the corrected going brings it inside the band)');
+  near(byId['ST2-F1'].design.twoRplusT, 613.3, 0.05, 'flagship ST2-F1: 2R+T 613.3 mm (fails)');
+  near(byId['ST2-F2'].design.twoRplusT, 617.1, 0.05, 'flagship ST2-F2: 2R+T 617.1 mm (fails)');
   // Worst flight, hand-checked in the header.
   eq(sum.worstStairs[0].id, 'ST1-F1', 'flagship: worst flight is ST1-F1');
-  near(sum.worstStairs[0].ratio, 2.559, 0.005, 'flagship: worst ratio 2.559 (ST1-F1 deflection)');
-  near(byId['ST1-F1'].design.M, 57.153, 0.05, 'flagship ST1-F1: M 57.15 kNm/m (hand check in the header)');
-  near(byId['ST1-F1'].design.V, 42.005, 0.05, 'flagship ST1-F1: V 42.01 kN/m');
+  near(sum.worstStairs[0].ratio, 1.717, 0.005, 'flagship: worst ratio 1.717 (ST1-F1 deflection)');
+  near(byId['ST1-F1'].design.M, 31.065, 0.05, 'flagship ST1-F1: M 31.07 kNm/m (hand check in the header)');
+  near(byId['ST1-F1'].design.V, 30.968, 0.05, 'flagship ST1-F1: V 30.97 kN/m');
   near(byId['ST1-F1'].design.wDead, 7.597, 0.01, 'flagship ST1-F1: dead 7.597 kN/m²');
   near(byId['ST1-F1'].design.n, 15.436, 0.01, 'flagship ST1-F1: ultimate 15.436 kN/m²');
-  near(byId['ST1-F1'].design.deflection.actual, 45.74, 0.02, 'flagship ST1-F1: L/d 45.74');
-  near(byId['ST1-F1'].design.deflection.allowable, 17.87, 0.02, 'flagship ST1-F1: allowable L/d 17.87 (MF below 1 — heavy steel)');
+  near(byId['ST1-F1'].design.deflection.actual, 34.29, 0.02, 'flagship ST1-F1: L/d 34.29');
+  near(byId['ST1-F1'].design.deflection.allowable, 19.97, 0.02, 'flagship ST1-F1: allowable L/d 19.97 (MF below 1 — heavy steel)');
   sr.stairs.forEach(function (s) {
     check(checkById(s.design, 'flexure').result === 'pass', 'flagship ' + s.id + ': flexure passes at waist 150 (K ' + s.design.main.K + ')');
     check(checkById(s.design, 'shear').result === 'pass', 'flagship ' + s.id + ': shear passes (v ' + s.design.shear.v + ' < vc ' + s.design.shear.vc + ')');
@@ -455,7 +463,7 @@ var flagshipRun = null, flagshipNoHeightRun = null;
   check(flagshipRun.design.mustVerify.map(function (m) { return m.key; }).indexOf('stairTransverseLanding') !== -1, 'flagship: must-verify stairTransverseLanding is raised (transverse landing not designed)');
   // Phase A totals do not move when stairs are designed.
   near(flagshipRun.loads.totals.footing.serviceTotal.value, flagshipNoHeightRun.loads.totals.footing.serviceTotal.value, 0.001, 'flagship: Phase A footing service total is unchanged by the stair design (' + fmt(flagshipRun.loads.totals.footing.serviceTotal.value) + ' kN either way)');
-  near(flagshipRun.loads.totals.unresolvedStair.value, 144.119, 0.001, 'flagship: unresolved stair load is now 144.119 kN (was 132.732 before the Phase F slope-factor fix — the excluded load grew with the waist load, it is still excluded from the totals)');
+  near(flagshipRun.loads.totals.unresolvedStair.value, 157.021, 0.001, 'flagship: unresolved stair load is now 157.021 kN (was 144.119 before the 2026-12-31 stair-geometry correction — the corrected flights resolve less onto beams; was 132.732 before the Phase F slope-factor fix — the excluded load grew with the waist load, it is still excluded from the totals)');
   // Reconciliation.
   var rc = sr.reconciliation;
   eq(rc.heightMismatch, false, 'flagship reconciliation: entered height matches the Phase A floor height, so the risers agree');
@@ -468,7 +476,7 @@ var flagshipRun = null, flagshipNoHeightRun = null;
   near(rc.flights[0].wDeadA, 7.597, 0.005, 'flagship reconciliation ST1-F1: Phase A dead 7.597 kN/m² (slope factor applied — was 6.724 before the Phase F fix)');
   near(rc.flights[0].wDeadE, 7.597, 0.005, 'flagship reconciliation ST1-F1: Phase E dead 7.597 kN/m² (slope factor applied)');
   check(rc.slopeNote.indexOf('omitted the slope factor until the Phase F fix') !== -1, 'flagship reconciliation: the slope-factor fix is stated in words (Phase A used to omit it)');
-  check(rc.unresolvedNote.indexOf('144.119') !== -1 && rc.unresolvedNote.indexOf('does NOT resolve') !== -1, 'flagship reconciliation: the unresolved load is stated as NOT resolved by Phase E, with the reason');
+  check(rc.unresolvedNote.indexOf('157.021') !== -1 && rc.unresolvedNote.indexOf('does NOT resolve') !== -1, 'flagship reconciliation: the unresolved load is stated as NOT resolved by Phase E, with the reason');
   walkStairsTraced(flagshipRun, 'flagship');
   console.log('  flagship: stairs ' + sr.passCount + '/' + sr.designedCount + ' pass · worst ' + sum.worstStairs[0].id + ' (ratio ' + sum.worstStairs[0].ratio + ') · footing service ' + fmt(flagshipRun.loads.totals.footing.serviceTotal.value) + ' kN · unresolved stair ' + fmt(flagshipRun.loads.totals.unresolvedStair.value) + ' kN');
 }
@@ -484,35 +492,35 @@ console.log('\n== Fix-it (thicken waist / bars / accept) ==');
   run.design.stairs.stairs.forEach(function (s) { if (s.id === 'ST1-F1') worst = s; });
   var fixes = design.fixProposalsFor(worst, run.design.settings);
   var ids = fixes.map(function (f) { return f.id; });
-  check(ids.indexOf('thicken-waist') !== -1, 'fix-it: ST1-F1 offers thicken-waist (trial 300 mm > waist 150 mm)');
+  check(ids.indexOf('thicken-waist') !== -1, 'fix-it: ST1-F1 offers thicken-waist (trial 225 mm > waist 150 mm)');
   check(ids.indexOf('larger-bars') !== -1, 'fix-it: ST1-F1 offers larger-bars');
   check(ids.indexOf('tighter-spacing') !== -1, 'fix-it: ST1-F1 offers tighter-spacing');
   check(ids.indexOf('accept') !== -1, 'fix-it: ST1-F1 offers accept (engineer sign-off)');
   var applied = design.applyFixToOverrides({}, worst, 'thicken-waist', 'Test Engineer', run.design.settings);
   check(!!applied.applied, 'fix-it: thicken-waist applies');
-  eq(applied.loadsChange && applied.loadsChange.stairWaistMm, 300, 'fix-it: thicken-waist returns loadsChange stairWaistMm 300 (the trial waist — one waist for all stairs)');
+  eq(applied.loadsChange && applied.loadsChange.stairWaistMm, 225, 'fix-it: thicken-waist returns loadsChange stairWaistMm 225 (the trial waist — one waist for all stairs)');
   eq(Object.keys(applied.overrides.stairs || {}).length, 0, 'fix-it: thicken-waist stores no stair override (it changes the loads setting, not a flight)');
   // Apply the loads change and re-run the whole design.
   var st2 = flagshipSettings();
   st2.stairWaistMm = applied.loadsChange.stairWaistMm;
   var run2 = runDesign(p, st2);
   var sr2 = run2.design.stairs;
-  eq(sr2.waistMm, 300, 'fix-it re-run: project waist is now 300 mm');
+  eq(sr2.waistMm, 225, 'fix-it re-run: project waist is now 225 mm');
   sr2.stairs.forEach(function (s) {
-    check(structPass(s.design), 'fix-it re-run ' + s.id + ': every structural check passes at waist 300 (L/d ' + s.design.deflection.actual + ' < ' + s.design.deflection.allowable + ')');
+    check(structPass(s.design), 'fix-it re-run ' + s.id + ': every structural check passes at waist 225 (L/d ' + s.design.deflection.actual + ' < ' + s.design.deflection.allowable + ')');
     check(!s.pass, 'fix-it re-run ' + s.id + ': still fails overall — geometry at H = 3000 mm is unchanged by thickening');
   });
   eq(sr2.passCount, 0, 'fix-it re-run: 0 of 6 pass overall — the Fix-it fixes the structure, not the drawing');
-  near(run2.loads.totals.footing.serviceTotal.value, 3904.567, 0.01, 'fix-it re-run: footing service total rises to 3904.567 kN (heavier stairs — was 3631.251 before the z=3 slab-level fix)');
-  near(run2.loads.totals.unresolvedStair.value, 204.105, 0.01, 'fix-it re-run: unresolved stair load rises to 204.105 kN (was 181.332 before the Phase F slope-factor fix) — still excluded, still not resolved into the footings');
+  near(run2.loads.totals.footing.serviceTotal.value, 3771.771, 0.01, 'fix-it re-run: footing service total stays 3771.771 kN (was 3904.567 at waist 300 — the thicker waist load lands in the unresolved bucket now: the corrected flights resolve less onto beams, so the footing total does not move)');
+  near(run2.loads.totals.unresolvedStair.value, 190.172, 0.01, 'fix-it re-run: unresolved stair load rises to 190.172 kN (was 204.105 before the stair-geometry correction) — still excluded, still not resolved into the footings');
   check(run.loads.fingerprint !== run2.loads.fingerprint, 'fix-it re-run: the loads fingerprint changed (waist is fingerprinted) — the loads confirmation goes stale until re-confirmed');
   // larger-bars stores an override and increases the provision.
   var lb = design.applyFixToOverrides({}, worst, 'larger-bars', 'Test Engineer', run.design.settings);
   check(!!lb.applied, 'fix-it: larger-bars applies');
-  eq(lb.overrides.stairs['0:ST1-F1'].mainBars.dia, 16, 'fix-it: larger-bars moves Y12 -> Y16 at the same spacing');
+  eq(lb.overrides.stairs['0:ST1-F1'].mainBars.dia, 16, 'fix-it: larger-bars stays Y16 — the corrected design already provides Y16 @ 300 (M fell 57.15 to 31.07 kNm/m), so there is no step up to make; the fix is a no-op at this provision');
   eq(lb.overrides.stairs['0:ST1-F1'].by, 'Test Engineer', 'fix-it: larger-bars records the engineer name');
   var ts = design.applyFixToOverrides({}, worst, 'tighter-spacing', 'Test Engineer', run.design.settings);
-  eq(ts.overrides.stairs['0:ST1-F1'].mainBars.spacing, 75, 'fix-it: tighter-spacing clamps at the 75 mm minimum — ST1-F1 is already Y12 @ 75, so the spacing stays 75 mm');
+  eq(ts.overrides.stairs['0:ST1-F1'].mainBars.spacing, 275, 'fix-it: tighter-spacing steps Y16 @ 300 to 275 — ST1-F1 is no longer Y12 @ 75 (the corrected span needs far less steel), so it tightens one step instead of clamping at the 75 mm minimum');
   // accept: the member shows as accepted, not passing.
   var acc = design.applyFixToOverrides({}, worst, 'accept', 'Test Engineer', run.design.settings);
   check(!!acc.applied, 'fix-it: accept applies');

@@ -25,21 +25,28 @@
  * this file, so it also works from anywhere.)
  *
  * HAND CHECK — mixed flagship footing total
- *   Uniform 3.0 m footing service: 3,592.881 kN.
- *   Mixed (ground 4.5 m, uppers 3.0 m): 4,104.178 kN.
- *   Delta 511.297 kN decomposes exactly:
+ *   Uniform 3.0 m footing service: 3,771.771 kN (was 3,592.881
+ *   before the z=3 slab-level fix; was 3,866.197 before the
+ *   2026-12-31 stair-geometry correction).
+ *   Mixed (ground 4.5 m, uppers 3.0 m): 4,281.306 kN (was
+ *   4,104.178 before the z=3 slab-level fix; was 4,377.493
+ *   before the stair-geometry correction).
+ *   Delta 509.535 kN decomposes exactly:
  *     ground wall loads:   +469.440 kN (sum of ground-beam wallDead,
  *       798.049 -> 1,267.489; every ground beam scales by
  *       (4.5 - 0.45)/(3.0 - 0.45) = 4.05/2.55 = 1.5882)
  *     ground column self:   +40.095 kN (22 columns x 0.225^2 m2
  *       x 1.5 m extra height x 24 kN/m3 = 22 x 0.050625 x 1.5 x 24)
- *     resolved stair flow:   +1.762 kN (the taller ground flight is
- *       heavier; its landing reaction on the first floor grows, and
- *       the four stair-landing columns C39/C40/C50/C51 each gain
- *       0.881 kN — those four are the ONLY upper-floor columns whose
- *       service load changes; every other upper-floor column is
- *       identical to the uniform run)
- *     469.440 + 40.095 + 1.762 = 511.297 kN exactly.
+ *     resolved stair flow:   +0.000 kN — the taller ground flight
+ *       is heavier (wDead 7.597 -> 9.554 kN/m²), but its extra load
+ *       lands in the UNRESOLVED bucket (unresolved stair 157.021
+ *       -> 162.988 kN, +5.967 kN): the corrected flights sit in the
+ *       stairwell void, so no beam within 0.6 m and no panel under
+ *       the flight ends takes the landing reaction, and the four
+ *       stair-landing columns C39/C40/C50/C51 no longer gain
+ *       anything upstairs. (Was +1.762 kN before the correction,
+ *       when the misplaced flights sat over the north-band beams.)
+ *     469.440 + 40.095 + 0.000 = 509.535 kN exactly.
  *   First/second-floor wall-load sums are unchanged (1,062.736 /
  *   1,062.740 kN in both runs) — only the ground floor's height
  *   changed, so only the ground floor's wall loads change.
@@ -162,10 +169,10 @@ flagCont.forEach(function (lay, fi) {
 });
 eq(JSON.stringify(uni.perFloor.map(f => f.height)), JSON.stringify([3, 3, 3]),
   'uniform: per-floor heights all 3.0 m');
-approx(uni.totals.footing.serviceTotal.value, 3866.197, 0.001,
-  'uniform: footing service total 3,866.197 kN (was 3,592.881 before the z=3 slab-level fix)');
-approx(uni.totals.footing.ultimateReducedTotal.value, 5442.180, 0.001,
-  'uniform: footing reduced ultimate total 5,442.180 kN (was 5,049.510 before the z=3 slab-level fix)');
+approx(uni.totals.footing.serviceTotal.value, 3771.771, 0.001,
+  'uniform: footing service total 3,771.771 kN (was 3,866.197 before the 2026-12-31 stair-geometry correction; was 3,592.881 before the z=3 slab-level fix)');
+approx(uni.totals.footing.ultimateReducedTotal.value, 5316.62, 0.001,
+  'uniform: footing reduced ultimate total 5,316.620 kN (was 5,442.180 before the stair-geometry correction; was 5,049.510 before the z=3 slab-level fix)');
 
 /* ---------- flagship MIXED: ground 4.5 m, uppers 3.0 m ---------- */
 console.log('\n== flagship mixed heights (ground 4.5 m, uppers 3.0 m) ==');
@@ -188,19 +195,20 @@ eq(JSON.stringify(mix.perFloor.map(f => f.height)), JSON.stringify([4.5, 3, 3]),
   approx(wallSum(mix, 2), wallSum(uni, 2), 0.001,
     'mixed: second-floor wall-load sum unchanged');
 }
-approx(mix.totals.footing.serviceTotal.value, 4377.493, 0.001,
-  'mixed: footing service total 4,377.493 kN (was 4,104.178 before the z=3 slab-level fix)');
+approx(mix.totals.footing.serviceTotal.value, 4281.306, 0.001,
+  'mixed: footing service total 4,281.306 kN (was 4,377.493 before the stair-geometry correction; was 4,104.178 before the z=3 slab-level fix)');
 check(mix.totals.footing.serviceTotal.value > uni.totals.footing.serviceTotal.value &&
-  mix.totals.footing.serviceTotal.value < 4657.314,
-  'mixed: footing total sits between uniform 3.0 m (3,866.197) and uniform 4.5 m (4,657.314)');
+  mix.totals.footing.serviceTotal.value < 4819.828,
+  'mixed: footing total sits between uniform 3.0 m (3,771.771) and uniform 4.5 m (4,819.828 — was 4,657.314 before the stair-geometry correction)');
 approx(mix.totals.footing.serviceTotal.value - uni.totals.footing.serviceTotal.value,
-  469.440 + 40.095 + 1.762, 0.01,
-  'mixed: footing delta 511.297 kN = wall 469.440 + column self-weight 40.095 + stair flow-through 1.762');
-approx(mix.totals.footing.ultimateReducedTotal.value, 6157.995, 0.001,
-  'mixed: footing reduced ultimate total 6,157.995 kN (was 5,765.325 before the z=3 slab-level fix)');
+  469.440 + 40.095 + 0, 0.01,
+  'mixed: footing delta 509.535 kN = wall 469.440 + column self-weight 40.095 + stair flow-through 0 (was 511.297 with a 1.762 stair flow-through before the correction)');
+approx(mix.totals.footing.ultimateReducedTotal.value, 6029.969, 0.001,
+  'mixed: footing reduced ultimate total 6,029.969 kN (was 6,157.995 before the stair-geometry correction; was 5,765.325 before the z=3 slab-level fix)');
 {
-  // Only the four stair-landing columns change on the upper floors,
-  // each by the taller ground flight's extra landing reaction.
+  // No upper-floor column changes: the taller ground flight's extra
+  // load lands in the unresolved bucket (157.021 -> 162.988 kN), so
+  // the stair-landing columns no longer gain anything upstairs.
   const changed = [];
   [1, 2].forEach(function (fi) {
     uni.perFloor[fi].columns.forEach(function (c, j) {
@@ -211,10 +219,10 @@ approx(mix.totals.footing.ultimateReducedTotal.value, 6157.995, 0.001,
     });
   });
   eq(JSON.stringify(changed.map(c => c.fi + ':' + c.id).sort()),
-    JSON.stringify(['1:C39', '1:C40', '1:C50', '1:C51']),
-    'mixed: only the four first-floor stair-landing columns change upstairs');
-  check(changed.every(c => c.d >= 0.879 && c.d <= 0.882),
-    'mixed: each stair-landing column gains ~0.881 kN (taller ground flight)');
+    JSON.stringify([]),
+    'mixed: no upper-floor column changes — the taller flight\u2019s extra load is unresolved, not carried by the stair-landing columns (was C39/C40/C50/C51, +0.881 kN each, before the correction)');
+  approx(mix.totals.unresolvedStair.value - uni.totals.unresolvedStair.value, 5.967, 0.01,
+    'mixed: unresolved stair grows 5.967 kN (the taller ground flight\u2019s extra load has nowhere to land)');
   const g0u = uni.perFloor[0].columns.find(c => c.id === 'C1');
   const g0m = mix.perFloor[0].columns.find(c => c.id === 'C1');
   approx(g0m.serviceLoad.value - g0u.serviceLoad.value, 12.409, 0.01,

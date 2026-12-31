@@ -332,7 +332,18 @@
     if (!view) throw new Error('Pick which view is this storey’s plan.');
     var clone = session.doc.clone();
     try {
-      clone.retainLayers(selectedLayers);
+      // Room labels live on text layers (the owner's drawing writes
+      // them on "dimension") — layers with no walls, so they are not
+      // in selectedLayers and retainLayers would drop them before the
+      // parser ever sees them. Retain the layers of the texts inside
+      // this view too, or the trimmed DXF loses every room name.
+      var keepLayers = (selectedLayers || []).slice();
+      ((session.parsed && session.parsed.texts) || []).forEach(function (t) {
+        if (t.x >= view.x0 - 0.01 && t.x <= view.x1 + 0.01 &&
+            t.y >= view.y0 - 0.01 && t.y <= view.y1 + 0.01 &&
+            t.layer && keepLayers.indexOf(t.layer) === -1) keepLayers.push(t.layer);
+      });
+      clone.retainLayers(keepLayers);
       clone.purgeUnused();
       var report = clone.toDxfWithReport();
       var dxfText = report.text != null ? report.text : report.dxf;

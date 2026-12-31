@@ -387,22 +387,22 @@ flagBBS.totalsBySize.forEach(function (t) {
 });
 eq(flagBBS.lines.length, 613, 'flagship: 613 BBS lines (was 581 before the z=3 slab-level fix — the 5 ceiling slabs add 32 lines)');
 eq(flagBBS.members.length, 231, 'flagship: 231 BBS members (was 226 before the z=3 slab-level fix — the 5 ceiling slabs are new members; the ground-bearing ground-floor slabs and the unresolved-room records are still not members, they carry no steel)');
-eq(flagBBS.totalWeightKg, 11834.46, 'flagship: total steel 11,834.46 kg (was 10,673.85 before the z=3 slab-level fix — the 5 ceiling slabs add 1,160.61 kg)');
-eq(flagBBS.totalBars, 7187, 'flagship: total 7,187 bars (was 6,276 before the z=3 slab-level fix)');
-eq(flagBBS.failedWeightKg, 6089.14, 'flagship: FAILED members carry 6,089.14 kg (designed steel, not passing design; was 4,825.03 before the z=3 slab-level fix)');
+eq(flagBBS.totalWeightKg, 10993.94, 'flagship: total steel 10,993.94 kg (was 11,834.46 before the 2026-12-31 stair-geometry correction — the lighter flights cut beam/column/stair steel; was 10,673.85 before the z=3 slab-level fix — the 5 ceiling slabs add 1,160.61 kg)');
+eq(flagBBS.totalBars, 7039, 'flagship: total 7,039 bars (was 7,187 before the stair-geometry correction; was 6,276 before the z=3 slab-level fix)');
+eq(flagBBS.failedWeightKg, 5357.23, 'flagship: FAILED members carry 5,357.23 kg (designed steel, not passing design; was 6,089.14 before the stair-geometry correction; was 4,825.03 before the z=3 slab-level fix)');
 eq(flagBBS.toConfirmCount, 52, 'flagship: 52 lines marked TO CONFIRM (26 new first-floor columns + 26 top-floor columns)');
 eq(flagBBS.toConfirmBars, 220, 'flagship: 220 bars on TO CONFIRM lines (was 224 before the z=3 slab-level fix)');
 (function () {
   var bySize = {};
   flagBBS.totalsBySize.forEach(function (t) { bySize[t.label] = t; });
-  eq(bySize.R8.totalWeightKg, 1271.88, 'flagship: R8 total 1,271.88 kg (was 1,277.23 before the z=3 slab-level fix)');
-  eq(bySize.Y8.totalWeightKg, 1054.19, 'flagship: Y8 total 1,054.19 kg (was 611.89 before the z=3 slab-level fix)');
-  eq(bySize.Y10.totalWeightKg, 1871.79, 'flagship: Y10 total 1,871.79 kg (was 1,681.99 before the z=3 slab-level fix)');
-  eq(bySize.Y12.totalWeightKg, 3167.12, 'flagship: Y12 total 3,167.12 kg (was 2,431.63 before the z=3 slab-level fix)');
-  eq(bySize.Y16.totalWeightKg, 2354.81, 'flagship: Y16 total 2,354.81 kg (was 1,977.90 before the z=3 slab-level fix)');
-  eq(bySize.Y20.totalWeightKg, 713.76, 'flagship: Y20 total 713.76 kg (was 1,211.73 before the z=3 slab-level fix)');
-  eq(bySize.Y25.totalWeightKg, 1400.91, 'flagship: Y25 total 1,400.91 kg (was 1,481.48 before the z=3 slab-level fix)');
-  eq(bySize.R8.barCount, 3020, 'flagship: R8 3,020 bars (links)');
+  eq(bySize.R8.totalWeightKg, 1271.37, 'flagship: R8 total 1,271.37 kg (was 1,271.88 before the stair-geometry correction; was 1,277.23 before the z=3 slab-level fix)');
+  eq(bySize.Y8.totalWeightKg, 995.68, 'flagship: Y8 total 995.68 kg (was 1,054.19 before the stair-geometry correction; was 611.89 before the z=3 slab-level fix)');
+  eq(bySize.Y10.totalWeightKg, 1794.37, 'flagship: Y10 total 1,794.37 kg (was 1,871.79 before the stair-geometry correction; was 1,681.99 before the z=3 slab-level fix)');
+  eq(bySize.Y12.totalWeightKg, 2724.32, 'flagship: Y12 total 2,724.32 kg (was 3,167.12 before the stair-geometry correction; was 2,431.63 before the z=3 slab-level fix)');
+  eq(bySize.Y16.totalWeightKg, 2208.51, 'flagship: Y16 total 2,208.51 kg (was 2,354.81 before the stair-geometry correction; was 1,977.90 before the z=3 slab-level fix)');
+  eq(bySize.Y20.totalWeightKg, 664.17, 'flagship: Y20 total 664.17 kg (was 713.76 before the stair-geometry correction; was 1,211.73 before the z=3 slab-level fix)');
+  eq(bySize.Y25.totalWeightKg, 1335.52, 'flagship: Y25 total 1,335.52 kg (was 1,400.91 before the stair-geometry correction; was 1,481.48 before the z=3 slab-level fix)');
+  eq(bySize.R8.barCount, 3019, 'flagship: R8 3,019 bars (links)');
 })();
 // Marks unique and stable.
 {
@@ -433,9 +433,9 @@ eq(flagBBS.toConfirmBars, 220, 'flagship: 220 bars on TO CONFIRM lines (was 224 
   check(fb.lines.every(function (l) { return l.floorIndex === fi; }), 'flagship floor ' + fi + ': per-floor BBS holds only floor ' + fi + ' lines');
   check(fb.members.every(function (m) { return m.floorIndex === fi; }), 'flagship floor ' + fi + ': per-floor BBS holds only floor ' + fi + ' members');
 });
-eq(bbs.bbsForFloor(flagBBS, 0).totalWeightKg, 3404.07, 'flagship floor 0: 3,404.07 kg (was 2,597.01 before the z=3 slab-level fix — the ceiling slabs are floor-0 members)');
-eq(bbs.bbsForFloor(flagBBS, 1).totalWeightKg, 3657.45, 'flagship floor 1: 3,657.45 kg');
-eq(bbs.bbsForFloor(flagBBS, 2).totalWeightKg, 4772.94, 'flagship floor 2: 4,772.94 kg (was 4,419.39 before the z=3 slab-level fix — the roof slabs carry heavier roof loads)');
+eq(bbs.bbsForFloor(flagBBS, 0).totalWeightKg, 3181.08, 'flagship floor 0: 3,181.08 kg (was 3,404.07 before the stair-geometry correction; was 2,597.01 before the z=3 slab-level fix — the ceiling slabs are floor-0 members)');
+eq(bbs.bbsForFloor(flagBBS, 1).totalWeightKg, 3387.76, 'flagship floor 1: 3,387.76 kg (was 3,657.45 before the stair-geometry correction)');
+eq(bbs.bbsForFloor(flagBBS, 2).totalWeightKg, 4425.1, 'flagship floor 2: 4,425.10 kg (was 4,772.94 before the stair-geometry correction; was 4,419.39 before the z=3 slab-level fix — the roof slabs carry heavier roof loads)');
 check(r2([0, 1, 2].reduce(function (a, fi) { return a + bbs.bbsForFloor(flagBBS, fi).totalWeightKg; }, 0)) === flagBBS.totalWeightKg,
   'flagship: per-floor weights sum to the whole-project weight');
 check([0, 1, 2].reduce(function (a, fi) { return a + bbs.bbsForFloor(flagBBS, fi).lines.length; }, 0) === flagBBS.lines.length,
@@ -561,7 +561,7 @@ console.log('\n== CSV export ==');
   check(rows[0].indexOf('BAR BENDING SCHEDULE') !== -1, 'CSV: title row');
   var dataRows = rows.filter(function (r) { return /^F[0-2]-/.test(r); });
   eq(dataRows.length, 613, 'CSV: 613 data rows (one per BBS line; was 581 before the z=3 slab-level fix)');
-  check(rows.some(function (r) { return r.indexOf('TOTAL,7187,,11834.46') === 0; }), 'CSV: TOTAL row carries 7,187 bars and 11,834.46 kg (was 6,276 bars and 10,673.85 kg before the z=3 slab-level fix)');
+  check(rows.some(function (r) { return r.indexOf('TOTAL,7039,,10993.94') === 0; }), 'CSV: TOTAL row carries 7,039 bars and 10,993.94 kg (was 7,187 bars and 11,834.46 kg before the stair-geometry correction; was 6,276 bars and 10,673.85 kg before the z=3 slab-level fix)');
   check(rows.some(function (r) { return r.indexOf(flagBBS.lines[0].mark) === 0; }),
     'CSV: bar marks appear in the data rows (first line ' + flagBBS.lines[0].mark + ')');
   var floorCsv = bbs.bbsToCSV(bbs.bbsForFloor(flagBBS, 1), 'Flagship');
@@ -577,9 +577,9 @@ console.log('\n== report wiring (bbsSummary) ==');
 {
   var rep = reportMod.buildReport(flagship, flagRun.layouts, flagRun.loads, flagRun.design, null, flagBBS);
   check(!!rep.bbsSummary, 'report: bbsSummary present when the BBS is passed in');
-  eq(rep.bbsSummary.totalWeightKg, 11834.46, 'report: bbsSummary total weight 11,834.46 kg (was 10,673.85 before the z=3 slab-level fix)');
-  eq(rep.bbsSummary.totalBars, 7187, 'report: bbsSummary 7,187 bars (was 6,276 before the z=3 slab-level fix)');
-  eq(rep.bbsSummary.failedWeightKg, 6089.14, 'report: bbsSummary FAILED weight 6,089.14 kg (was 4,825.03 before the z=3 slab-level fix)');
+  eq(rep.bbsSummary.totalWeightKg, 10993.94, 'report: bbsSummary total weight 10,993.94 kg (was 11,834.46 before the stair-geometry correction; was 10,673.85 before the z=3 slab-level fix)');
+  eq(rep.bbsSummary.totalBars, 7039, 'report: bbsSummary 7,039 bars (was 7,187 before the stair-geometry correction; was 6,276 before the z=3 slab-level fix)');
+  eq(rep.bbsSummary.failedWeightKg, 5357.23, 'report: bbsSummary FAILED weight 5,357.23 kg (was 6,089.14 before the stair-geometry correction; was 4,825.03 before the z=3 slab-level fix)');
   eq(rep.bbsSummary.toConfirmLines, 52, 'report: bbsSummary 52 lines to confirm');
   eq(rep.bbsSummary.totalsBySize.length, 7, 'report: bbsSummary totals for 7 bar sizes');
   eq(reportMod.walkTraced(rep).length, 0, 'report: every number traced (bbsSummary is plain numbers, never {value} traces)');
@@ -587,7 +587,7 @@ console.log('\n== report wiring (bbsSummary) ==');
   eq(repNoBBS.bbsSummary, null, 'report: bbsSummary is null when no BBS is passed in (no crash)');
   var repF1 = reportMod.buildReport(flagship, flagRun.layouts, flagRun.loads, flagRun.design, { floorIndex: 1 }, flagBBS);
   eq(repF1.bbsSummary.scope, 'floor', 'report: per-floor report takes the floor slice of the same BBS');
-  eq(repF1.bbsSummary.totalWeightKg, 3657.45, 'report: per-floor bbsSummary is floor 1 (3,657.45 kg)');
+  eq(repF1.bbsSummary.totalWeightKg, 3387.76, 'report: per-floor bbsSummary is floor 1 (3,387.76 kg)');
   eq(reportMod.walkTraced(repF1).length, 0, 'report: per-floor report stays fully traced');
 }
 

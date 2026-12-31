@@ -324,8 +324,8 @@ var gB1 = geomRows.find(function (r) { return r.type === 'IFCBEAM' && r.name ===
 check(gB1 && Math.abs(gB1.geom[0] - 5.55) < 0.01 && Math.abs(gB1.geom[1] - 4.95) < 0.01 && Math.abs(gB1.geom[2] - 2.55) < 0.01,
   'flagship IFC solid Position: ground beam B1 geometry at (5.55, 4.95, 2.55) — not doubled to (11.10, 9.90, 5.10)');
 var gStair = geomRows.find(function (r) { return r.type === 'IFCSTAIRFLIGHT' && r.name === 'ST1-F1'; });
-check(gStair && Math.abs(gStair.geom[0] - 19.84) < 0.01 && Math.abs(gStair.geom[1] - 10.98) < 0.01 && Math.abs(gStair.geom[2] - 0) < 0.01,
-  'flagship IFC solid Position: stair flight ST1-F1 geometry at (19.84, 10.98, 0) — inside the building, not doubled to (39.68, 21.96, 0) outside it');
+check(gStair && Math.abs(gStair.geom[0] - 19.95) < 0.01 && Math.abs(gStair.geom[1] - 6.3) < 0.01 && Math.abs(gStair.geom[2] - 0) < 0.01,
+  'flagship IFC solid Position: stair flight ST1-F1 geometry at (19.95, 6.3, 0) — inside the stairwell, not doubled to (39.90, 12.60, 0) outside it (was 19.84, 10.98 before the 2026-12-31 stair-geometry correction)');
 check(geomRows.every(function (r) { return r.geom && r.geom[0] >= 4.0 && r.geom[0] <= 34.0 && r.geom[1] >= 3.5 && r.geom[1] <= 16.5; }),
   'flagship IFC solid Position: every member geometry sits inside the building envelope (x 4.0–34.0, y 3.5–16.5 — footing pad corners reach x 4.83 / y 4.08, just outside the column grid) — nothing placed outside it by doubling');
 check(Math.max.apply(null, geomRows.map(function (r) { return r.geom[2]; })) <= 11.1,
@@ -474,8 +474,8 @@ console.log('\n== flagship: report JSON ==');
 const flagRep = reportMod.buildReport(flag.project, flag.layouts, flag.loads, flag.design, null);
 eq(flagRep.scope, 'whole-project', 'flagship report: whole-project scope');
 eq(flagRep.verdict, 'fail', 'flagship report: verdict fail (stairs fail on geometry at H = 3000 mm)');
-approx(flagRep.totals.serviceTotal.value, 3866.197, 0.01, 'flagship report: footing service total 3,866.197 kN (traced; was 3,592.881 before the z=3 slab-level fix)');
-approx(flagRep.totals.ultimateReducedTotal.value, 5442.180, 0.01, 'flagship report: footing ultimate (reduced) 5,442.180 kN (traced; was 5,049.510 before the z=3 slab-level fix)');
+approx(flagRep.totals.serviceTotal.value, 3771.771, 0.01, 'flagship report: footing service total 3,771.771 kN (traced; was 3,866.197 before the 2026-12-31 stair-geometry correction; was 3,592.881 before the z=3 slab-level fix)');
+approx(flagRep.totals.ultimateReducedTotal.value, 5316.62, 0.01, 'flagship report: footing ultimate (reduced) 5,316.620 kN (traced; was 5,442.180 before the stair-geometry correction; was 5,049.510 before the z=3 slab-level fix)');
 check(reportMod.isTraced(flagRep.totals.serviceTotal), 'flagship report: footing service total is a traced value');
 eq(reportMod.walkTraced(flagRep).length, 0, 'flagship report: every number traced (no bare numbers)');
 eq(flagRep.unresolved.transfers.length, 19, 'flagship report: 19 unresolved transfer points');
@@ -490,20 +490,22 @@ check(!!p0, 'flagship report: first transfer point matches a design point by sou
 approx(t0.serviceLoad.value, p0.serviceN, 0.01, 'flagship report: first transfer point service load matches the design point');
 approx(t0.ultimateLoad.value, p0.ultN, 0.01, 'flagship report: first transfer point ultimate load matches the design point');
 approx(t0.ultimateReducedLoad.value, p0.ultNRed, 0.01, 'flagship report: first transfer point reduced ultimate matches the design point');
-approx(flagRep.unresolved.transfers.reduce(function (s, t) { return s + t.serviceLoad.value; }, 0), 4565.989, 0.01, 'flagship report: the 19 per-point service loads sum to the transfer total (was 4,880.498 before the z=3 slab-level fix)');
-approx(flagRep.unresolved.transfers.reduce(function (s, t) { return s + t.ultimateReducedLoad.value; }, 0), 6448.27, 0.01, 'flagship report: the 19 per-point reduced ultimates sum to 6,448.27 kN (was 6,867.743 before the z=3 slab-level fix)');
+approx(flagRep.unresolved.transfers.reduce(function (s, t) { return s + t.serviceLoad.value; }, 0), 4471.564, 0.01, 'flagship report: the 19 per-point service loads sum to the transfer total (was 4,565.989 before the stair-geometry correction; was 4,880.498 before the z=3 slab-level fix)');
+approx(flagRep.unresolved.transfers.reduce(function (s, t) { return s + t.ultimateReducedLoad.value; }, 0), 6316.8, 0.01, 'flagship report: the 19 per-point reduced ultimates sum to 6,316.80 kN (was 6,448.27 before the stair-geometry correction; was 6,867.743 before the z=3 slab-level fix)');
 check(flagRep.transferProposal.points.every(function (p) { return reportMod.isTraced(p.serviceLoad); }), 'flagship report: transfer-proposal points carry traced loads too');
-check(flagRep.footingTotalsAfterProposal && flagRep.footingTotalsAfterProposal.serviceTotal.value === 3866.197, 'flagship report: footing totals after proposal present (nothing accepted yet, so equal to before; was 3,592.881 before the z=3 slab-level fix)');
+check(flagRep.footingTotalsAfterProposal && flagRep.footingTotalsAfterProposal.serviceTotal.value === 3771.771, 'flagship report: footing totals after proposal present (nothing accepted yet, so equal to before; was 3,866.197 before the stair-geometry correction; was 3,592.881 before the z=3 slab-level fix)');
 // NOTE (Phase G, 2026-12-31): the handoff figure for the unresolved
 // transfer total was 4,874.528 kN, but the live engine computes
 // 4,880.498 kN with the canonical settings (verify-analysis.mjs pins
 // only "> 4000 kN", so no suite ever asserted the 4,874.528). The
-// stair load (144.119) and both footing totals reproduce exactly, so
+// stair load (157.021) and both footing totals reproduce exactly, so
 // the 4,874.528 was stale, not the engine. Asserted here against the
-// live value, cross-checked against loads.totals below.
-approx(flagRep.unresolved.transferLoadTotal.value, 4565.989, 0.01, 'flagship report: unresolved transfer load 4,565.989 kN (traced; was 4,880.498 before the z=3 slab-level fix)');
+// live value, cross-checked against loads.totals below. The stair
+// load is now 157.021 (was 144.119 before the stair-geometry
+// correction).
+approx(flagRep.unresolved.transferLoadTotal.value, 4471.564, 0.01, 'flagship report: unresolved transfer load 4,471.564 kN (traced; was 4,565.989 before the stair-geometry correction; was 4,880.498 before the z=3 slab-level fix)');
 approx(flagRep.unresolved.transferLoadTotal.value, flag.loads.totals.unresolvedTransfer.value, 0.001, 'flagship report: transfer total matches the loads object it came from');
-approx(flagRep.unresolved.stairLoadTotal.value, 144.119, 0.01, 'flagship report: unresolved stair load 144.119 kN (traced)');
+approx(flagRep.unresolved.stairLoadTotal.value, 157.021, 0.01, 'flagship report: unresolved stair load 157.021 kN (traced; was 144.119 before the stair-geometry correction)');
 check(flagRep.mustVerify.some(function (m) { return m.key === 'corner125'; }), 'flagship report: must-verify includes the Phase D corner-pressure item');
 check(flagRep.mustVerify.some(function (m) { return m.key === 'bs5268Withdrawn'; }), 'flagship report: must-verify includes the BS 5268-2 withdrawal');
 check(flagRep.assumptions.some(function (a) { return a.item === 'Allowable bearing pressure' && a.value.indexOf('150') !== -1 && !a.assumed; }), 'flagship report: bearing pressure 150 kN/m² from a soil report (not ASSUMED)');

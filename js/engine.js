@@ -124,13 +124,24 @@
     faces.forEach(function (face) {
       var area = geometry.polygonArea(face);
       if (area < 0.5) return; // slivers are not rooms
+      // Several label texts can fall inside one room (the owner's
+      // drawing writes TERRACE at a room's edge and SITTING ROOM at
+      // its centre). Prefer a text that names a known room type;
+      // among those, the one nearest the room centroid — never DXF
+      // order, which would let an edge note rename the room.
       var label = null;
       var labelIdx = -1;
+      var bestScore = null;
+      var cen = geometry.polygonCentroid(face);
       for (var i = 0; i < (texts || []).length; i++) {
         if (usedTexts[i]) continue;
         var tp = { x: texts[i].x, y: texts[i].y };
         var where = geometry.pointInPolygon(tp, face);
-        if (where === 'inside' || where === 'boundary') { label = texts[i]; labelIdx = i; break; }
+        if (where !== 'inside' && where !== 'boundary') continue;
+        var known = roomTypeFromLabel(texts[i].text) !== 'Unlabelled' ? 0 : 1;
+        var d = Math.hypot(tp.x - cen.x, tp.y - cen.y);
+        var score = known * 1e6 + d;
+        if (bestScore === null || score < bestScore) { bestScore = score; label = texts[i]; labelIdx = i; }
       }
       var type, name, labelAt;
       if (label) {

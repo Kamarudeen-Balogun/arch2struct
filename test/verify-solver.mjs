@@ -111,7 +111,9 @@
  *   method assumes a pinned end; (b) five ground-floor columns
  *   (C5, C18, C19, C20, C22) flip from FAIL under coefficients to
  *   PASS under the solver — their design moments fall (e.g. C19:
- *   103.36 -> 39.04 kNm; was 110.12 -> 41.58 before the z=3
+ *   103.36 -> 35.05 kNm; was 39.04 before the 2026-12-31 stair-
+ *   geometry correction — the lighter 1.5 m flights cut the transfer
+ *   point load on the span; was 110.12 -> 41.58 before the z=3
  *   slab-level fix) because the substitute frame's exterior-
  *   joint rule hands the column a share of the full fixed-end moment
  *   of a span carrying a 300-460 kN transfer point load, while the
@@ -446,7 +448,7 @@ check(!flagCoeff.design.mustVerify.some(function (m) { return m.key === 'frameSo
   // The solver's column moments are smaller at those joints: e.g. C19.
   const c19c = flagCoeff.design.columns.find(function (c) { return c.id === 'C19' && c.floorIndex === 0; });
   const c19s = flagSolver.design.columns.find(function (c) { return c.id === 'C19' && c.floorIndex === 0; });
-  approx(c19s.design.designM.x, 39.04, 0.05, 'flagship: C19 solver design moment Mx ~39.04 kNm (coefficients: ' + c19c.design.designM.x + ' kNm; was 41.58 before the z=3 slab-level fix)');
+  approx(c19s.design.designM.x, 35.05, 0.05, 'flagship: C19 solver design moment Mx ~35.05 kNm (coefficients: ' + c19c.design.designM.x + ' kNm; was 39.04 before the 2026-12-31 stair-geometry correction)');
   check(c19s.design.designM.x < c19c.design.designM.x, 'flagship: C19 solver moment is smaller than the coefficients moment');
   // Determinism: a second solver run gives the same summary.
   const flagSolver2 = runDesign(flagship, flagSettings, 'solver');

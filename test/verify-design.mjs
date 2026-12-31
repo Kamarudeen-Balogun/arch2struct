@@ -436,7 +436,7 @@ console.log('  footing after resolution:  service ' + ftAfter.serviceTotal.value
 console.log('  unresolved transfer service still excluded: ' + flagRun.design.resolution.unresolvedService + ' kN');
 check(Math.abs(ftAfter.serviceTotal.value - ftBefore.serviceTotal.value) < 0.05, 'flagship: footing service total unchanged (nothing resolved)');
 check(Math.abs(ftAfter.ultimateReducedTotal.value - ftBefore.ultimateReducedTotal.value) < 0.05, 'flagship: footing ultimate (reduced) total unchanged (nothing resolved)');
-eq(flagRun.design.resolution.unresolvedService, 4565.989, 'flagship: all 4,565.989 kN of transfer service stays excluded (was 4,880.498 before the z=3 slab-level fix — the first-floor load now reaches the footings through the ceiling, so less is stranded on transfer columns)');
+eq(flagRun.design.resolution.unresolvedService, 4471.564, 'flagship: all 4,471.564 kN of transfer service stays excluded (was 4,565.989 before the stair-geometry correction; was 4,880.498 before the z=3 slab-level fix — the first-floor load now reaches the footings through the ceiling, so less is stranded on transfer columns)');
 check(flagRun.design.transferBeams.every(function (t) { return t.nearestLine >= 0.6 && t.reason.indexOf('column below') !== -1; }), 'flagship: every transfer record names its nearest ground-column line (≥ 0.6 m) and the column-below fix');
 walkDesignTraced(flagRun, 'flagship');
 // Every beam and column member has a full design with checks.

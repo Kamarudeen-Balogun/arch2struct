@@ -161,43 +161,60 @@ Object.keys(wantWeights).forEach(function (t) {
 });
 eq(engine.roomWeight({ type: 'Attic' }, prefs), 2, 'engine roomWeight: unknown type falls back to Medium (2), never a guess');
 
-/* ---------- setLabel / clearLabel on a flagship clone ---------- */
+/* ---------- setLabel / clearLabel on a flagship clone ----------
+ * The flagship now starts with DRAWING labels (5 of 16 on the first
+ * floor: Sitting Room ×2, Bedroom ×3, from the DWG's own MTEXT).
+ * A hand label over one records the DRAWING state in `prev`, and
+ * clearing the hand label restores the drawing label — never
+ * Unlabelled, unless the drawing itself left the room unlabelled. */
 console.log('\n== setLabel / clearLabel on the flagship ==');
 {
   var p = clone(data.EXAMPLES[0]);
-  eq(labels.labelledCount(p, 1).labelled, 0, 'flagship first floor starts 0 of 16 labelled');
+  eq(labels.labelledCount(p, 1).labelled, 5, 'flagship first floor starts 5 of 16 labelled (drawing labels)');
   eq(labels.labelledCount(p, 1).total, 16, 'flagship first floor has 16 rooms');
-  check(labels.setLabel(p, 1, 0, 'Stairwell'), 'setLabel floor 1 room 0 Stairwell applies');
+  eq(p.storeys[1].rooms[0].type, 'Sitting Room', 'room 0 starts as the drawing Sitting Room');
+  eq(p.storeys[1].rooms[0].name, 'SITTING ROOM', 'room 0 name is the drawing text');
+  check(labels.setLabel(p, 1, 0, 'Stairwell'), 'setLabel floor 1 room 0 Stairwell applies over the drawing label');
   eq(p.storeys[1].rooms[0].type, 'Stairwell', 'room 0 type is Stairwell after labelling');
   eq(p.storeys[1].rooms[0].name, 'Stairwell', 'room 0 name is the type when no custom name is given');
-  eq(p.roomLabels['1']['0'].prev.type, 'Unlabelled', 'prev records the drawing state (Unlabelled) on first write');
+  eq(p.roomLabels['1']['0'].prev.type, 'Sitting Room', 'prev records the drawing state (Sitting Room) on first write');
+  eq(p.roomLabels['1']['0'].prev.name, 'SITTING ROOM', 'prev records the drawing name (SITTING ROOM) on first write');
   check(labels.setLabel(p, 1, 1, 'Bedroom', "Mum's room"), 'setLabel with a custom name applies');
   eq(p.storeys[1].rooms[1].type, 'Bedroom', 'custom-named room keeps its derived type');
   eq(p.storeys[1].rooms[1].name, "Mum's room", 'custom-named room shows the typed name');
   eq(p.roomLabels['1']['1'].custom, "Mum's room", 'custom name is stored');
-  eq(labels.labelledCount(p, 1).labelled, 2, 'first floor now 2 of 16 labelled');
-  // Floor isolation: floors 0 and 2 are untouched.
-  check(p.storeys[0].rooms.every(function (r) { return r.type === 'Unlabelled'; }), 'floor 0 rooms all still Unlabelled');
-  check(p.storeys[2].rooms.every(function (r) { return r.type === 'Unlabelled'; }), 'floor 2 rooms all still Unlabelled');
-  check(!p.roomLabels['0'] && !p.roomLabels['2'], 'no label entries exist for floors 0 or 2');
+  eq(labels.labelledCount(p, 1).labelled, 5, 'first floor still 5 of 16 labelled (the hand labels replace drawing labels, they do not add rooms)');
+  // Floor isolation: floors 0 and 2 keep their own drawing labels.
+  eq(p.storeys[0].rooms[0].type, 'Unlabelled', 'floor 0 room 0 keeps its drawing name GYM (Unlabelled type)');
+  eq(p.storeys[0].rooms[0].name, 'GYM', 'floor 0 room 0 name is still GYM');
+  eq(p.storeys[2].rooms[0].type, 'Sitting Room', 'floor 2 room 0 still the drawing Sitting Room');
+  eq(labels.labelledCount(p, 0).labelled, 8, 'floor 0 still 8 of 15 labelled (drawing labels untouched)');
+  eq(labels.labelledCount(p, 2).labelled, 5, 'floor 2 still 5 of 16 labelled (drawing labels untouched)');
   // Relabel keeps the ORIGINAL prev (first write only).
   labels.setLabel(p, 1, 0, 'Bedroom');
-  eq(p.roomLabels['1']['0'].prev.type, 'Unlabelled', 'relabel keeps the original prev, not the previous label');
-  // Clearing restores what the drawing said.
+  eq(p.roomLabels['1']['0'].prev.type, 'Sitting Room', 'relabel keeps the original prev, not the previous label');
+  // Clearing restores what the drawing said — room AND entry, so
+  // the drawing label survives a later Regenerate.
   labels.clearLabel(p, 1, 0);
-  eq(p.storeys[1].rooms[0].type, 'Unlabelled', 'clear restores the drawing type');
-  eq(p.storeys[1].rooms[0].name, 'Unlabelled', 'clear restores the drawing name');
-  check(!p.roomLabels['1']['0'], 'clear deletes the stored entry');
+  eq(p.storeys[1].rooms[0].type, 'Sitting Room', 'clear restores the drawing type');
+  eq(p.storeys[1].rooms[0].name, 'SITTING ROOM', 'clear restores the drawing name');
+  check(!!p.roomLabels['1']['0'] && p.roomLabels['1']['0'].type === 'Sitting Room', 'clear restores the drawing entry, not just the room');
   labels.clearLabel(p, 1, 1);
-  eq(p.storeys[1].rooms[1].name, 'Unlabelled', 'clear restores a custom-named room to Unlabelled');
-  eq(labels.labelledCount(p, 1).labelled, 0, 'first floor back to 0 of 16 labelled');
+  eq(p.storeys[1].rooms[1].name, 'SITTING ROOM', 'clear restores a custom-named room to the drawing name');
+  eq(labels.labelledCount(p, 1).labelled, 5, 'first floor back to 5 of 16 labelled (drawing labels)');
+  // A drawing label cleared directly (never hand-modified) goes to
+  // Unlabelled — the engineer explicitly unlabelled it.
+  labels.clearLabel(p, 1, 2);
+  eq(p.storeys[1].rooms[2].type, 'Unlabelled', 'clearing a pure drawing label goes to Unlabelled');
+  eq(p.storeys[1].rooms[2].name, 'Unlabelled', 'clearing a pure drawing label clears the name');
+  eq(labels.labelledCount(p, 1).labelled, 4, 'first floor now 4 of 16 labelled after clearing one drawing label');
   // Never crash, never invent.
   check(!labels.setLabel(p, 9, 0, 'Bedroom'), 'setLabel out-of-range floor returns false, no crash');
   check(!labels.setLabel(p, 1, 99, 'Bedroom'), 'setLabel out-of-range room returns false, no crash');
   check(!labels.setLabel(p, 1, 0, 'Attic'), 'setLabel unknown type returns false, no crash');
   check(!labels.clearLabel(p, 9, 0), 'clearLabel out-of-range returns false, no crash');
-  // Persistence: JSON round-trip + applyLabels re-applies; a fresh
-  // clone without roomLabels stays unlabelled.
+  // Persistence: JSON round-trip + applyLabels re-applies; a project
+  // with its labels stripped stays unlabelled.
   labels.setLabel(p, 1, 3, 'Kitchen');
   var roundTripped = JSON.parse(JSON.stringify(p));
   roundTripped.storeys[1].rooms[3].type = 'Unlabelled';
@@ -205,6 +222,8 @@ console.log('\n== setLabel / clearLabel on the flagship ==');
   labels.applyLabels(roundTripped);
   eq(roundTripped.storeys[1].rooms[3].type, 'Kitchen', 'applyLabels re-applies a stored label after a JSON round-trip');
   var fresh = clone(data.EXAMPLES[0]);
+  delete fresh.roomLabels;
+  fresh.storeys.forEach(function (f) { f.rooms.forEach(function (r) { r.type = 'Unlabelled'; r.name = 'Unlabelled'; }); });
   labels.applyLabels(fresh);
   check(fresh.storeys[1].rooms.every(function (r) { return r.type === 'Unlabelled'; }), 'applyLabels on a project with no labels changes nothing');
   eq(labels.displayName(p.storeys[1].rooms[3]), 'Kitchen', 'displayName returns the label');
@@ -217,7 +236,7 @@ var flagBase = clone(data.EXAMPLES[0]);
 var flagBaseLayouts = flagshipLayouts(flagBase);
 var flagBaseRes = analysis.computeLoads(flagBase, flagBaseLayouts, flagshipSettings(), prefs);
 var baseFooting = flagBaseRes.totals.footing.serviceTotal.value;
-approx(baseFooting, 3866.197, 0.05, 'baseline footing service 3,866.197 kN (test settings; was 3,592.881 before the z=3 slab-level fix)');
+approx(baseFooting, 3771.771, 0.05, 'baseline footing service 3,771.771 kN (test settings; was 3,866.197 before the 2026-12-31 stair-geometry correction; was 3,592.881 before the z=3 slab-level fix)');
 var riFirst = roomWithPanels(flagBase, flagBaseRes, 1);
 check(riFirst >= 0, 'first floor has a room containing a beam-closed panel (room ' + riFirst + ')');
 var riGround = roomWithPanels(flagBase, flagBaseRes, 0);
@@ -373,16 +392,86 @@ console.log('\n== relabel re-runs design and stales the confirmation ==');
 console.log('\n== unlabelled stays unlabelled ==');
 {
   var p = clone(data.EXAMPLES[0]);
-  labels.setLabel(p, 1, 0, 'Bedroom');
+  // Room 3 on the first floor is one the drawing did not name.
+  labels.setLabel(p, 1, 3, 'Bedroom');
   var res = analysis.computeLoads(p, flagshipLayouts(p), flagshipSettings(), prefs);
-  var others = p.storeys[1].rooms.filter(function (r, ri) { return ri !== 0; });
-  check(others.every(function (r) { return r.type === 'Unlabelled' && r.name === 'Unlabelled'; }),
-    'labelling room 0 leaves the other 15 first-floor rooms Unlabelled');
+  var others = p.storeys[1].rooms.filter(function (r, ri) { return ri !== 3 && r.type === 'Unlabelled' && r.name === 'Unlabelled'; });
+  check(others.length === 10, 'labelling room 3 leaves the other 10 unlabelled first-floor rooms Unlabelled (the 5 drawing-labelled rooms keep their drawing labels)');
+  var drawn = p.storeys[1].rooms.filter(function (r, ri) { return ri !== 3 && (r.type !== 'Unlabelled' || r.name !== 'Unlabelled'); });
+  check(drawn.length === 5 && drawn.every(function (r) { return r.type === 'Sitting Room' || r.type === 'Bedroom'; }),
+    'the 5 drawing-labelled rooms keep their drawing labels after labelling room 3');
   var otherPanels = res.perFloor[1].panels.filter(function (pn) {
     return pn.roomName === 'Unlabelled';
   });
   check(otherPanels.length > 0 && otherPanels.every(function (pn) { return pn.use === 'dwelling'; }),
     'panels in unlabelled rooms still follow the floor use (dwelling)');
+}
+
+/* ---------- drawing labels: import, loads equivalence, regenerate ---------- */
+console.log('\n== drawing labels: import, loads equivalence, regenerate ==');
+{
+  // (a) IMPORT: a room-name text inside a room polygon produces that
+  // label. Two texts in one room: the known type at the centre wins
+  // over the edge note (TERRACE at the south edge does not rename
+  // the Sitting Room).
+  var walls = [
+    { x1: 0, y1: 0, x2: 6, y2: 0 }, { x1: 6, y1: 0, x2: 6, y2: 4 },
+    { x1: 6, y1: 4, x2: 0, y2: 4 }, { x1: 0, y1: 4, x2: 0, y2: 0 }
+  ];
+  var twoTexts = engine.buildRooms(walls, [
+    { text: 'TERRACE', x: 5.5, y: 0.5 },
+    { text: 'SITTING ROOM', x: 3, y: 2 }
+  ]);
+  eq(twoTexts.length, 1, 'import: one room from the four walls');
+  eq(twoTexts[0].type, 'Sitting Room', 'import: the known-type text at the centre wins over the edge TERRACE note');
+  eq(twoTexts[0].name, 'SITTING ROOM', 'import: the room carries the drawing text');
+  var oneText = engine.buildRooms(walls, [{ text: 'KITCHEN', x: 3, y: 2 }]);
+  eq(oneText[0].type, 'Kitchen', 'import: a single KITCHEN text labels the room Kitchen');
+  var noText = engine.buildRooms(walls, [{ text: 'UP', x: 3, y: 2 }]);
+  eq(noText[0].type, 'Unlabelled', 'import: a non-room text (UP) leaves the room Unlabelled — never invented');
+  var namedUntyped = engine.buildRooms(walls, [{ text: 'GYM', x: 3, y: 2 }]);
+  eq(namedUntyped[0].type, 'Unlabelled', 'import: GYM has no known type, so the type stays Unlabelled');
+  eq(namedUntyped[0].name, 'GYM', 'import: GYM still names the room on the drawing');
+  // (c) LOADS: a drawing-labelled room drives the same loads as the
+  // same room labelled by hand. Hand-label the flagship's drawing
+  // rooms from scratch and compare the takedown with the
+  // drawing-labelled original.
+  var drawn = clone(data.EXAMPLES[0]);
+  var resDrawn = analysis.computeLoads(drawn, flagshipLayouts(drawn), flagshipSettings(), prefs);
+  var hand = clone(data.EXAMPLES[0]);
+  delete hand.roomLabels;
+  hand.storeys.forEach(function (f) { f.rooms.forEach(function (r) { r.type = 'Unlabelled'; r.name = 'Unlabelled'; }); });
+  drawn.storeys.forEach(function (floor, fi) {
+    floor.rooms.forEach(function (r, ri) {
+      if (r.type !== 'Unlabelled') labels.setLabel(hand, fi, ri, r.type, r.name === r.type ? '' : r.name);
+    });
+  });
+  var resHand = analysis.computeLoads(hand, flagshipLayouts(hand), flagshipSettings(), prefs);
+  approx(resHand.totals.footing.serviceTotal.value, resDrawn.totals.footing.serviceTotal.value, 0.01,
+    'loads: hand-labelled flagship footing service equals drawing-labelled (' + resDrawn.totals.footing.serviceTotal.value.toFixed(3) + ' kN)');
+  eq(resHand.fingerprint, resDrawn.fingerprint, 'loads: hand-labelled fingerprint equals drawing-labelled fingerprint');
+  // (e) REGENERATE: wiping the rooms (as a regenerate does) and
+  // re-applying the stored labels brings every drawing label back —
+  // known types and drawing-only names alike.
+  var regen = clone(data.EXAMPLES[0]);
+  regen.storeys.forEach(function (f) { f.rooms.forEach(function (r) { r.type = 'Unlabelled'; r.name = 'Unlabelled'; }); });
+  labels.applyLabels(regen);
+  eq(regen.storeys[1].rooms[0].type, 'Sitting Room', 'regenerate: drawing Sitting Room survives (room 0, first floor)');
+  eq(regen.storeys[1].rooms[0].name, 'SITTING ROOM', 'regenerate: drawing name survives (room 0, first floor)');
+  eq(regen.storeys[0].rooms[0].name, 'GYM', 'regenerate: drawing-only name survives (GYM, ground floor)');
+  eq(regen.storeys[0].rooms[0].type, 'Unlabelled', 'regenerate: drawing-only name keeps its Unlabelled type');
+  eq(labels.labelledCount(regen, 0).labelled, 8, 'regenerate: ground floor back to 8 of 15 labelled');
+  eq(labels.labelledCount(regen, 1).labelled, 5, 'regenerate: first floor back to 5 of 16 labelled');
+  // (e, hand wins): a hand label over a drawing label survives the
+  // same round-trip, and clearing it restores the drawing label.
+  var handWin = clone(data.EXAMPLES[0]);
+  labels.setLabel(handWin, 1, 0, 'Bedroom', "Mum's room");
+  handWin.storeys.forEach(function (f) { f.rooms.forEach(function (r) { r.type = 'Unlabelled'; r.name = 'Unlabelled'; }); });
+  labels.applyLabels(handWin);
+  eq(handWin.storeys[1].rooms[0].type, 'Bedroom', 'regenerate: a hand label over a drawing label survives');
+  eq(handWin.storeys[1].rooms[0].name, "Mum's room", 'regenerate: the hand custom name survives');
+  labels.clearLabel(handWin, 1, 0);
+  eq(handWin.storeys[1].rooms[0].type, 'Sitting Room', 'clear after regenerate: the drawing label comes back, not Unlabelled');
 }
 
 /* ---------- six samples: labelling moves nothing, loads run clean ---------- */

@@ -702,8 +702,8 @@ console.log('9. Fix-it:');
   var stB = roofSettings(3, {});
   stB.roof = { deadBuildUp: apB.loadsChange.roofDeadBuildUp, access: false };
   var runB = runDesign(withDesignSettings(data.EXAMPLES[0], { pitchDeg: 22.5 }), stB);
-  near(runB.loads.totals.introduced.dead.value, 6737.005, 0.01, 'apply-buildup re-run: introduced dead 6737.005 kN (was 6596.387 before the z=3 slab-level fix)');
-  near(runB.loads.totals.footing.serviceTotal.value, 3576.01, 0.01, 'apply-buildup re-run: footing service 3576.01 kN (was 3302.694 before the z=3 slab-level fix)');
+  near(runB.loads.totals.introduced.dead.value, 6602.154, 0.01, 'apply-buildup re-run: introduced dead 6602.154 kN (was 6737.005 before the 2026-12-31 stair-geometry correction — the lighter flights; was 6596.387 before the z=3 slab-level fix)');
+  near(runB.loads.totals.footing.serviceTotal.value, 3481.585, 0.01, 'apply-buildup re-run: footing service 3481.585 kN (was 3576.01 before the stair-geometry correction; was 3302.694 before the z=3 slab-level fix)');
   // Purlin fix-it: closer spacing returns a design change; accept records the name.
   var p = base.design.roof.purlins[0];
   eq(JSON.stringify(design.applyFixToOverrides({}, p, 'closer-spacing', 'Test Engineer', base.design.settings).designChange), JSON.stringify({ roofSpacingMm: 500 }), 'purlin closer-spacing: design change is 600 -> 500 mm');

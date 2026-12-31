@@ -30,6 +30,10 @@
  *     onBeamClick(beam) — tap on a beam's hit stroke. Beams are
  *       tappable like columns (invisible wide transparent hit stroke,
  *       data-beam-id + data-floor); a beam tap never steals a column
+ *     onCursorMove({x, y}) — pointer position in model metres, on
+ *       every pointermove (workbench status-bar cursor X/Y; read-only).
+ *     Handle also carries zoomPct() — the zoom as a percentage of
+ *       the fitted view (100% = fit), for the status bar.
  *       tap or drag, and never steals a room tap (beam wins over the
  *       room underneath it, column wins over the beam).
  *     highlightNew (default false) — outline every new column, so the
@@ -45,7 +49,7 @@
  *   }
  * Returns a handle: { setLayout, setSelected, setSelectedBeam,
  *   setLayers, setHighlightNew, setAddMode, zoomIn, zoomOut,
- *   reset, fit, destroy }.
+ *   zoomPct, reset, fit, destroy }.
  *
  * Colour code (never colour alone — legend carries words):
  *   continuing  navy #0F172A   | new  blue #2563EB
@@ -334,22 +338,66 @@
         s += '<line x1="' + fmt(w.x1, 2) + '" y1="' + fmt(w.y1, 2) + '" x2="' + fmt(w.x2, 2) + '" y2="' + fmt(w.y2, 2) + '" stroke="' + NAVY + '" stroke-width="0.07" stroke-linecap="square"/>';
       });
       // Stair flights (from the floor's stored `stairs` — the cleanup
-      // channel). Tread lines in blue with an UP label at the top end
-      // (the direction of rise), so the stair reads in the plan.
-      if (state.layers.stairs) (state.floor.stairs || []).forEach(function (f) {
-        (f.lines || []).forEach(function (l) {
-          s += '<line x1="' + fmt(l.x1, 2) + '" y1="' + fmt(l.y1, 2) + '" x2="' + fmt(l.x2, 2) + '" y2="' + fmt(l.y2, 2) + '" stroke="' + BLUE + '" stroke-width="0.05" stroke-linecap="square"/>';
+      // channel). Each flight draws as its own run — outline (its
+      // bbox), tread lines, an UP arrow in the direction of rise —
+      // and the two flights of a dog-legged stair are joined by a
+      // landing rectangle between them, so the stair reads as two
+      // distinct runs on opposite sides of the stairwell, never one
+      // central run. The landing spans the full stairwell width and
+      // one flight-width beyond the flights' high end (the half-
+      // landing depth design.js uses: the neighbouring flight's
+      // width).
+      if (state.layers.stairs) {
+        var flights = state.floor.stairs || [];
+        var byStair = {};
+        flights.forEach(function (f) {
+          var k = String(f.stairId != null ? f.stairId : 0);
+          (byStair[k] = byStair[k] || []).push(f);
         });
-        var lx, ly;
-        if (f.orientation === 'h') {
-          lx = (f.x0 + f.x1) / 2;
-          ly = f.direction === '-y' ? f.y0 : f.y1;
-        } else {
-          lx = f.direction === '-x' ? f.x0 : f.x1;
-          ly = (f.y0 + f.y1) / 2;
-        }
-        s += '<text x="' + fmt(lx, 2) + '" y="' + fmt(ly, 2) + '" font-size="0.34" font-weight="600" fill="' + BLUE + '" text-anchor="middle">UP</text>';
-      });
+        Object.keys(byStair).forEach(function (k) {
+          var group = byStair[k];
+          if (group.length < 2) return;
+          var minX0 = Math.min.apply(null, group.map(function (f) { return f.x0; }));
+          var maxX1 = Math.max.apply(null, group.map(function (f) { return f.x1; }));
+          var minY0 = Math.min.apply(null, group.map(function (f) { return f.y0; }));
+          var maxY1 = Math.max.apply(null, group.map(function (f) { return f.y1; }));
+          var maxW = Math.max.apply(null, group.map(function (f) { return f.orientation === 'h' ? (f.x1 - f.x0) : (f.y1 - f.y0); }));
+          var f0 = group[0];
+          var lx0, ly0, lw, lh;
+          if (f0.orientation === 'h' && f0.direction === '+y') { lx0 = minX0; ly0 = maxY1; lw = maxX1 - minX0; lh = maxW; }
+          else if (f0.orientation === 'h' && f0.direction === '-y') { lx0 = minX0; ly0 = minY0 - maxW; lw = maxX1 - minX0; lh = maxW; }
+          else if (f0.orientation === 'v' && f0.direction === '+x') { lx0 = maxX1; ly0 = minY0; lw = maxW; lh = maxY1 - minY0; }
+          else if (f0.orientation === 'v' && f0.direction === '-x') { lx0 = minX0 - maxW; ly0 = minY0; lw = maxW; lh = maxY1 - minY0; }
+          else return;
+          s += '<rect x="' + fmt(lx0, 2) + '" y="' + fmt(ly0, 2) + '" width="' + fmt(lw, 2) + '" height="' + fmt(lh, 2) + '" fill="#DBEAFE" stroke="' + BLUE + '" stroke-width="0.04"/>';
+        });
+        flights.forEach(function (f) {
+          s += '<rect x="' + fmt(f.x0, 2) + '" y="' + fmt(f.y0, 2) + '" width="' + fmt(f.x1 - f.x0, 2) + '" height="' + fmt(f.y1 - f.y0, 2) + '" fill="none" stroke="' + BLUE + '" stroke-width="0.05"/>';
+          (f.lines || []).forEach(function (l) {
+            s += '<line x1="' + fmt(l.x1, 2) + '" y1="' + fmt(l.y1, 2) + '" x2="' + fmt(l.x2, 2) + '" y2="' + fmt(l.y2, 2) + '" stroke="' + BLUE + '" stroke-width="0.05" stroke-linecap="square"/>';
+          });
+          // UP arrow along the direction of rise, centred on the flight.
+          // (bx1,by1)/(bx2,by2) are the arrowhead's base corners —
+// behind the apex, toward the tail.
+          var cx = (f.x0 + f.x1) / 2, cy = (f.y0 + f.y1) / 2;
+          var ax1, ay1, ax2, ay2, hx, hy, bx1, by1, bx2, by2;
+          if (f.orientation === 'h' && f.direction === '+y') { ax1 = cx; ay1 = f.y0 + 0.25; ax2 = cx; ay2 = f.y1 - 0.25; hx = cx; hy = f.y1 - 0.25; bx1 = cx - 0.12; by1 = hy - 0.2; bx2 = cx + 0.12; by2 = hy - 0.2; }
+          else if (f.orientation === 'h' && f.direction === '-y') { ax1 = cx; ay1 = f.y1 - 0.25; ax2 = cx; ay2 = f.y0 + 0.25; hx = cx; hy = f.y0 + 0.25; bx1 = cx - 0.12; by1 = hy + 0.2; bx2 = cx + 0.12; by2 = hy + 0.2; }
+          else if (f.orientation === 'v' && f.direction === '+x') { ax1 = f.x0 + 0.25; ay1 = cy; ax2 = f.x1 - 0.25; ay2 = cy; hx = f.x1 - 0.25; hy = cy; bx1 = hx - 0.2; by1 = cy - 0.12; bx2 = hx - 0.2; by2 = cy + 0.12; }
+          else { ax1 = f.x1 - 0.25; ay1 = cy; ax2 = f.x0 + 0.25; ay2 = cy; hx = f.x0 + 0.25; hy = cy; bx1 = hx + 0.2; by1 = cy - 0.12; bx2 = hx + 0.2; by2 = cy + 0.12; }
+          s += '<line x1="' + fmt(ax1, 2) + '" y1="' + fmt(ay1, 2) + '" x2="' + fmt(ax2, 2) + '" y2="' + fmt(ay2, 2) + '" stroke="' + BLUE + '" stroke-width="0.05"/>';
+          s += '<polygon points="' + fmt(bx1, 2) + ',' + fmt(by1, 2) + ' ' + fmt(bx2, 2) + ',' + fmt(by2, 2) + ' ' + fmt(hx, 2) + ',' + fmt(hy, 2) + '" fill="' + BLUE + '"/>';
+          var lx, ly;
+          if (f.orientation === 'h') {
+            lx = (f.x0 + f.x1) / 2;
+            ly = f.direction === '-y' ? f.y0 : f.y1;
+          } else {
+            lx = f.direction === '-x' ? f.x0 : f.x1;
+            ly = (f.y0 + f.y1) / 2;
+          }
+          s += '<text x="' + fmt(lx, 2) + '" y="' + fmt(ly, 2) + '" font-size="0.34" font-weight="600" fill="' + BLUE + '" text-anchor="middle">UP</text>';
+        });
+      }
       if (state.layers.beams) (state.layout.beams || []).forEach(function (bm) {
         // Beams are tappable like columns (ui-redesign-spec §3.5): a
         // wide invisible hit stroke carries the tap, so a 50 mm beam
@@ -503,6 +551,12 @@
       });
 
       on(svgEl, 'pointermove', function (e) {
+        // Workbench status bar (Stage A): report the pointer in
+        // model metres so the cursor X/Y can go live. Read-only —
+        // it never changes the pan/drag behaviour below.
+        if (opts.onCursorMove) {
+          try { opts.onCursorMove(toMetres(e)); } catch (err) { /* reporting only */ }
+        }
         if (state.drag) {
           var m = toMetres(e);
           var snap = snapPoint(state.floor, m.x, m.y);
@@ -595,6 +649,7 @@
       setAddMode: function (b) { state.addMode = !!b; },
       zoomIn: function () { zoomBy(1.25); },
       zoomOut: function () { zoomBy(1 / 1.25); },
+      zoomPct: function () { return Math.round((state.k / state.fitK) * 100); },
       reset: resetView,
       fit: fit,
       destroy: destroy

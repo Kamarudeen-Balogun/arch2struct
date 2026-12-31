@@ -239,9 +239,12 @@
    * cleanupWalls(walls, texts) — walls: [{x1,y1,x2,y2,layer?}] (metres,
    * any layer already filtered by the caller; `layer` is used only to
    * recognise stair layers like S-STRS when present); texts:
-   * [{text,x,y}] — only the "UP" labels are used (stair rise
-   * direction); all other texts are ignored by cleanup.
-   * Returns { walls: [{x1,y1,x2,y2}], stairs: [flight], report }.
+   * [{text,x,y}] — the "UP" labels give stair rise direction, and
+   * texts matching the room vocabulary are room labels the drawing
+   * already gave: they are harvested (returned as `roomLabels`) for
+   * the caller to assign to rooms, never dropped, and the removal
+   * report counts them as kept, not removed.
+   * Returns { walls: [{x1,y1,x2,y2}], stairs: [flight], roomLabels: [{text,x,y}], report }.
    * A flight is { orientation, x0,x1,y0,y1, treads, direction,
    * riseShare, stairId, lines: [{x1,y1,x2,y2}] } — plain JSON data.
    * The report is plain JSON data (survives a JSON-clone save).
@@ -1470,6 +1473,18 @@
     var recoveredLengthM = r2(walls.reduce(function (t, w) { return t + len(w); }, 0));
     var bridgedLengthM = r2(bridged.reduce(function (t, b) { return t + b.gap; }, 0));
 
+    // --- Room labels (harvested, never removed). ---
+    // A text matching the room vocabulary is a room label the
+    // drawing already gave — returned for the caller to assign to
+    // the room whose polygon contains its position (engine
+    // buildRooms does this). Cleanup never drops it, and the removal
+    // report counts it as kept, not removed.
+    var roomLabels = [];
+    (texts || []).forEach(function (t) {
+      if (!t || typeof t.text !== 'string') return;
+      if (ROOM_WORDS.test(t.text)) roomLabels.push({ text: String(t.text).trim(), x: t.x, y: t.y });
+    });
+
     var report = {
       inputWalls: input.length,
       outputWalls: walls.length,
@@ -1487,7 +1502,7 @@
       stairTreads: stairs.reduce(function (t, f) { return t + f.treads; }, 0),
       sources: sources
     };
-    return { walls: walls, stairs: stairs, report: report };
+    return { walls: walls, stairs: stairs, roomLabels: roomLabels, report: report };
   }
 
   // --- Removal report (for the preview's before/after). ----------

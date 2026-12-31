@@ -33,10 +33,28 @@
     20: { units: 'parsec', scale: 30856775814913673 }
   };
 
+  // MTEXT formatting: {\fArial Narrow|b0|i0|c0|p34;\C46;TERRACE}
+  // carries the words AFTER the last ';' inside the braces. The old
+  // cleaner stripped every {...} group wholesale, which deleted the
+  // whole string whenever the formatting wrapped it — every room name
+  // on the owner's drawing (all MTEXT with a font header) vanished,
+  // so the parser returned 95 texts and no room labels. Strip the
+  // formatting but keep the words: \P becomes a space, the {\f...;
+  // header goes, the braces go, inline codes (\C46;, \H1.5x;) go.
+  function cleanMtextText(s) {
+    var t = String(s || '');
+    t = t.replace(/\\P/gi, ' ');
+    t = t.replace(/\{\\[^;{}]*;/g, '{');
+    t = t.replace(/[{}]/g, '');
+    t = t.replace(/\\[A-Za-z][^;\\]*;/g, ' ');
+    t = t.replace(/\\\\/g, '\\');
+    return t.replace(/\s+/g, ' ').trim();
+  }
+
   /**
    * Parse DXF ASCII text.
    * Returns { layers: [name], walls: [{x1,y1,x2,y2,layer}],
-   *           texts: [{text,x,y}], units: string, warnings: [],
+   *           texts: [{text,x,y,layer}], units: string, warnings: [],
    *           skipped: { TYPE: count } } — counts of entities the
    * parser ignored, by entity type (INSERT blocks, DIMENSION,
    * HATCH, ARC, CIRCLE, SPLINE, ATTRIB, …). The removal-first
@@ -153,9 +171,9 @@
           });
         }
       } else if (e.type === 'TEXT' || e.type === 'MTEXT') {
-        var t = (e.text || '').replace(/\\P/g, ' ').replace(/\{[^}]*\}/g, '').trim();
+        var t = cleanMtextText(e.text || '');
         if (t) {
-          texts.push({ text: t, x: round2((e.x || 0) * scale), y: round2((e.y || 0) * scale) });
+          texts.push({ text: t, x: round2((e.x || 0) * scale), y: round2((e.y || 0) * scale), layer: e.layer || '' });
         }
       } else if (e.type === 'POLYLINE') {
         // Vertices are normally emitted into walls at SEQEND. If the file

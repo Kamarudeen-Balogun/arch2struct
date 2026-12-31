@@ -366,6 +366,10 @@
       closed = true;
       if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
       if (typeof document !== 'undefined' && document.removeEventListener) document.removeEventListener('keydown', onKey);
+      if (wbPanelEl && wbNarrow) {
+        wbModalDepth = Math.max(0, wbModalDepth - 1);
+        if (wbModalDepth === 0 && wbHidPanel) wbPanelEl.style.display = '';
+      }
       if (opts.onClose) opts.onClose();
     }
     function onKey(e) { if (e && e.key === 'Escape' && !opts.modal) close(); }
@@ -381,6 +385,28 @@
     });
     overlay.addEventListener('click', function (e) { if (e.target === overlay && !opts.modal) close(); });
     host.appendChild(overlay);
+    // Workbench <=760px rule (Stage A): a modal/sheet and the
+    // properties sheet must not both be usable at once. The modal
+    // overlay (z 9998) already covers the sheet (z 9990); this also
+    // docks the sheet while any modal is open and restores it when
+    // the last modal closes (nested modals share one depth count,
+    // so the sheet only returns when all of them are gone). The
+    // querySelector guard keeps the harness stub (no
+    // document.querySelector) safe — there the patch is a no-op.
+    var wbPanelEl = null, wbNarrow = false, wbHidPanel = false;
+    try {
+      if (typeof document !== 'undefined' && typeof document.querySelector === 'function') {
+        wbPanelEl = document.querySelector('.a2s-wb-panel');
+      }
+      wbNarrow = (typeof window !== 'undefined' && window.innerWidth) ? window.innerWidth <= 760 : false;
+    } catch (e) { wbPanelEl = null; wbNarrow = false; }
+    if (wbPanelEl && wbNarrow) {
+      if (wbModalDepth === 0 && wbPanelEl.style.display !== 'none') {
+        wbPanelEl.style.display = 'none';
+        wbHidPanel = true;
+      }
+      wbModalDepth++;
+    }
     if (opts.onOpen) opts.onOpen(sheet, close);
     var first = sheet.querySelector('.a2s-btn-primary') || sheet.querySelector('.a2s-btn') || sheet.querySelector('input,select');
     if (first && first.focus) { try { first.focus(); } catch (e) { /* focus is best-effort */ } }
@@ -763,6 +789,90 @@
       '.a2s-worst-row{display:block;width:100%;text-align:left;min-height:44px;padding:10px 12px;border:1px solid #F59E0B;border-radius:8px;background:#FFFBEB;color:#92400E;font:inherit;cursor:pointer;margin-bottom:8px}';
       '.a2s-room-row .a2s-room-name{flex:1}' +
       '.a2s-room-row select{min-height:44px;border:1px solid #D1D5DB;border-radius:8px;padding:6px;font:inherit}';
+    // ---- Workbench shell (Stage A, ui-redesign-spec §2 R1/R5/R9/R10) ----
+    // Dark ribbon + icon-rail tree + properties panel + command line +
+    // status bar. The shell wraps the existing project pages; it never
+    // re-skins their content. Mobile (<=899px): the rail hides, the
+    // tree and the properties panel become fixed bottom sheets that
+    // never push content down; the ribbon tabs scroll horizontally.
+    s.textContent +=
+      '.a2s-wb{display:flex;flex-direction:column;min-height:100vh;background:#F9FAFB}' +
+      '.a2s-ribbon{background:#0F172A;color:#E5E7EB;flex:none}' +
+      '.a2s-ribbon-tabs{display:flex;gap:2px;overflow-x:auto;-webkit-overflow-scrolling:touch;padding:6px 8px 0;scrollbar-width:none}' +
+      '.a2s-ribbon-tab{flex:0 0 auto;min-height:44px;padding:8px 16px;border:1px solid transparent;border-bottom:none;border-radius:8px 8px 0 0;background:transparent;color:#CBD5E1;font:inherit;cursor:pointer;white-space:nowrap}' +
+      '.a2s-ribbon-tab[aria-selected="true"]{background:#1E293B;color:#fff;font-weight:700}' +
+      '.a2s-ribbon-tools{display:flex;flex-wrap:wrap;gap:4px 20px;align-items:stretch;background:#1E293B;padding:8px 12px;min-height:64px}' +
+      '.a2s-ribbon-group{display:flex;flex-direction:column;gap:4px;padding:0 16px 0 0;border-right:1px solid #334155}' +
+      '.a2s-ribbon-group:last-child{border-right:none;padding-right:0}' +
+      '.a2s-ribbon-group-label{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#94A3B8}' +
+      '.a2s-ribbon-group-tools{display:flex;flex-wrap:wrap;gap:4px}' +
+      '.a2s-ribbon-tool{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:6px 10px;border:1px solid #334155;border-radius:8px;background:#0F172A;color:#E5E7EB;font:inherit;font-size:13px;cursor:pointer;text-decoration:none;white-space:nowrap}' +
+      '.a2s-ribbon-tool:hover{border-color:#64748B}' +
+      '.a2s-ribbon-tool:disabled{opacity:.45;cursor:default}' +
+      '.a2s-ribbon-note{font-size:12px;color:#94A3B8;align-self:center}' +
+      '.a2s-wb-body{flex:1;display:grid;grid-template-columns:54px minmax(0,1fr) auto;align-items:start;min-height:0}' +
+      '.a2s-wb-body.a2s-wb-tree-open{grid-template-columns:252px minmax(0,1fr) auto}' +
+      '.a2s-wb-centre{min-width:0;padding:0 0 16px}' +
+      '.a2s-wb-centre .a2s-wrap{max-width:none;margin:0;padding:16px}' +
+      '.a2s-wb-stepper{margin:0 16px 4px;flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:4px}' +
+      '.a2s-wb-stepper .a2s-step{flex:0 0 auto;min-height:36px;padding:6px 10px}' +
+      '.a2s-wb-tree{background:#fff;border-right:1px solid #E5E7EB;min-height:100%;overflow-y:auto;position:sticky;top:0;max-height:100vh}' +
+      '.a2s-wb-tree-rail{display:flex;flex-direction:column;gap:2px;padding:8px 4px}' +
+      '.a2s-wb-tree-rail .a2s-wb-tree-label{display:none}' +
+      '.a2s-wb-tree:not(.a2s-wb-tree-open) .a2s-wb-tree-children{display:none}' +
+      '.a2s-wb-tree:not(.a2s-wb-tree-open) .a2s-wb-tree-toggle{display:none}' +
+      '.a2s-wb-tree:not(.a2s-wb-tree-open) .a2s-wb-tree-count{display:none}' +
+      '.a2s-wb-tree-open .a2s-wb-tree-rail .a2s-wb-tree-label{display:inline}' +
+      '.a2s-wb-tree-btn{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:8px;border:1px solid transparent;border-radius:8px;background:#fff;color:#0F172A;font:inherit;font-size:13px;cursor:pointer;text-align:left;text-decoration:none;white-space:nowrap}' +
+      '.a2s-wb-tree-btn:hover{background:#F3F4F6}' +
+      '.a2s-wb-tree-btn[aria-current="page"]{background:#DBEAFE;font-weight:700}' +
+      '.a2s-wb-tree-ico{flex:0 0 40px;width:40px;height:32px;display:inline-flex;align-items:center;justify-content:center;font-size:16px;color:#475569}' +
+      '.a2s-wb-tree-group{border-top:1px solid #F3F4F6}' +
+      '.a2s-wb-tree-group-head{display:flex;align-items:center;gap:4px}' +
+      '.a2s-wb-tree-group-head .a2s-wb-tree-btn{flex:1}' +
+      '.a2s-wb-tree-toggle{flex:0 0 44px;min-height:44px;border:none;background:transparent;font:inherit;cursor:pointer;color:#475569}' +
+      '.a2s-wb-tree-children{padding-left:48px}' +
+      '.a2s-wb-tree-open .a2s-wb-tree-children{padding-left:12px}' +
+      '.a2s-wb-tree-child{display:flex;align-items:center;gap:6px;width:100%;min-height:44px;padding:8px;border:none;border-radius:8px;background:#fff;color:#0F172A;font:inherit;font-size:13px;cursor:pointer;text-align:left;text-decoration:none}' +
+      '.a2s-wb-tree-child:hover{background:#F3F4F6}' +
+      '.a2s-wb-tree-child[aria-current="page"]{background:#DBEAFE;font-weight:700}' +
+      '.a2s-wb-tree-child-fail{color:#991B1B;font-weight:700}' +
+      '.a2s-wb-tree-count{margin-left:auto;color:#6B7280;font-size:12px;white-space:nowrap}' +
+      '.a2s-wb-tree-child .a2s-wb-tree-count{font-size:12px}' +
+      '.a2s-wb-panel{width:296px;flex:none;background:#fff;border-left:1px solid #E5E7EB;min-height:100%;position:sticky;top:0;max-height:100vh;overflow-y:auto;padding:12px}' +
+      '.a2s-wb-panel-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}' +
+      '.a2s-wb-panel-head h2{margin:0;font-size:15px}' +
+      '.a2s-wb-panel-drag{display:none;width:48px;height:6px;border-radius:3px;background:#D1D5DB;margin:0 auto 8px}' +
+      '.a2s-wb-panel .a2s-card{margin-bottom:12px}' +
+      '.a2s-wb-cmd{flex:none;background:#fff;border-top:1px solid #E5E7EB;padding:8px 12px}' +
+      '.a2s-wb-cmd-row{display:flex;gap:8px;align-items:center}' +
+      '.a2s-wb-cmd-row label{font-weight:700;color:#0F172A;flex:none}' +
+      '.a2s-wb-cmd-row input{flex:1;min-width:0;min-height:44px;padding:8px 10px;border:1px solid #D1D5DB;border-radius:8px;font:inherit;box-sizing:border-box}' +
+      '.a2s-wb-cmd-msg{font-size:13px;margin:6px 0 0;white-space:pre-line}' +
+      '.a2s-wb-cmd-msg-err{color:#991B1B}' +
+      '.a2s-wb-cmd-msg-ok{color:#166534}' +
+      '.a2s-wb-status{flex:none;display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;background:#0F172A;color:#E5E7EB;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;padding:8px 12px;min-height:36px}' +
+      '.a2s-wb-status a{color:#93C5FD}' +
+      '.a2s-wb-status .a2s-wb-status-next{margin-left:auto}' +
+      '.a2s-tree-pill{display:none}' +
+      '.a2s-wb-panel-fab{display:none}' +
+      '@media(max-width:899px){' +
+      '.a2s-wb-body{display:block}' +
+      '.a2s-wb-tree{display:none;position:fixed;left:0;right:0;bottom:0;top:auto;max-height:70vh;z-index:9991;border-top:1px solid #E5E7EB;border-radius:16px 16px 0 0;box-shadow:0 -4px 24px rgba(0,0,0,.2);overflow-y:auto}' +
+      '.a2s-wb-tree.a2s-wb-tree-sheet-open{display:block}' +
+      '.a2s-wb-tree-rail .a2s-wb-tree-label{display:inline}' +
+      '.a2s-wb-panel{display:none;position:fixed;left:0;right:0;bottom:0;top:auto;width:auto;max-height:50vh;z-index:9990;border-top:1px solid #E5E7EB;border-radius:16px 16px 0 0;box-shadow:0 -4px 24px rgba(0,0,0,.2);overflow-y:auto}' +
+      '.a2s-wb-panel.a2s-wb-panel-open{display:block}' +
+      '.a2s-wb-panel.a2s-wb-panel-tall{max-height:92vh}' +
+      '.a2s-wb-panel-drag{display:block;touch-action:none;cursor:grab}' +
+      '.a2s-wb .a2s-legend{display:none}' +
+      '.a2s-tree-pill{display:inline-flex;position:fixed;left:12px;bottom:64px;z-index:9989;box-shadow:0 4px 16px rgba(0,0,0,.2)}' +
+      '.a2s-wb-panel-fab{display:inline-flex;position:fixed;right:12px;bottom:64px;z-index:9989;box-shadow:0 4px 16px rgba(0,0,0,.2)}' +
+      '.a2s-ribbon-tools{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch}' +
+      '.a2s-ribbon-group{flex:0 0 auto}' +
+      '.a2s-wb-status .a2s-wb-status-next{margin-left:0}' +
+      '}' +
+      '@media print{.a2s-ribbon,.a2s-wb-tree,.a2s-wb-panel,.a2s-wb-cmd,.a2s-wb-status,.a2s-tree-pill,.a2s-wb-panel-fab,.a2s-wb-stepper{display:none!important}.a2s-wb-body{display:block}.a2s-wb-centre .a2s-wrap{max-width:none;padding:0}}';
     document.head.appendChild(s);
   }
 
@@ -1157,30 +1267,758 @@
     storeAPI().saveProject(project);
   }
 
-  /* ---------- shared chrome ---------- */
-  function projectTabs(project, active) {
-    var id = project.id;
-    var tabs = [
-      ['editor', 'Editor', '#/app/project/' + id + '/editor'],
-      ['loads', 'Loads', '#/app/project/' + id + '/loads'],
-      ['beams', 'Beams', '#/app/project/' + id + '/beams'],
-      ['columns', 'Columns', '#/app/project/' + id + '/columns'],
-      ['slabs', 'Slabs', '#/app/project/' + id + '/slabs'],
-      ['footings', 'Footings', '#/app/project/' + id + '/footings'],
-      ['lateral', 'Lateral', '#/app/project/' + id + '/lateral'],
-      ['stairs', 'Stairs', '#/app/project/' + id + '/stairs'],
-      ['roof', 'Roof', '#/app/project/' + id + '/roof'],
-      ['frame', 'Frame view', '#/app/project/' + id + '/frame'],
-      ['detailing', 'Detailing', '#/app/project/' + id + '/detailing'],
-      ['report', 'Review & report', '#/app/project/' + id + '/report'],
-      ['export', 'Export', '#/app/project/' + id + '/export']
-    ];
-    return '<nav class="a2s-tabs" aria-label="Project sections">' +
-      '<a class="a2s-tab" href="#/app">← My projects</a>' +
-      tabs.map(function (t) {
-        return '<a class="a2s-tab" href="' + t[2] + '"' + (t[0] === active ? ' aria-current="page"' : '') + '>' + t[1] + '</a>';
-      }).join('') + '</nav>';
+  /* ---------- workbench shell (Stage A, ui-redesign-spec §2 R1/R5/R9/R10) ----------
+   * The shell is chrome, not content: a dark ribbon (one tab's tool
+   * groups at a time), a project tree (icon rail on desktop, bottom
+   * sheet on the phone), a properties panel (right column / bottom
+   * sheet), a command line, and a status bar. It wraps the EXISTING
+   * project pages — their content, routes and behaviour stay; only
+   * the 13-pill projectTabs row is retired (the tree replaces it)
+   * and the per-page analysisStepper call moves into the shell (the
+   * stepper itself is unchanged: same steps, same order, same labels,
+   * now a compact strip at the top of the centre column).
+   *
+   * Rules the shell keeps:
+   *  - Every ribbon tool navigates to a real route or runs a real
+   *    action — no dead buttons. The one exception is the Stage B
+   *    placeholder ("Design conditions — Stage B"): a DISABLED button
+   *    that says so, so Stage B has a marked place to land.
+   *  - Never default an unknown member to PASS: the tree and the
+   *    status bar read the REAL design run (cached per project
+   *    state); when the run is unavailable they show "—", not PASS.
+   *  - Counts in the status bar use the mockup's slash form
+   *    ("Beams 83/91") — never "X of Y", so the design pages' own
+   *    one-line summaries stay the only "X of Y" on the page.
+   *  - The harness stub has no classList / dataset / insertBefore
+   *    and no descendant selectors: shell code uses className
+   *    strings, getAttribute/setAttribute, and single-compound
+   *    selectors only.
+   *  - Mobile overlap (steer 1): the properties sheet (z 9990)
+   *    sits below the modal overlay (z 9998) and above page
+   *    content, and openA2sModal ALSO closes/docks the sheet on
+   *    <=760px while a modal is open (see the patch there) — a
+   *    section card / member modal and the properties sheet are
+   *    never both usable at once on a narrow viewport.
+   */
+  var wbState = {
+    ribbonTab: 'Home', ribbonPage: '',
+    selection: null, // {kind:'beam'|'column', id, floorIndex}
+    pendingSelection: null, pendingFloor: null, pendingFrameView: null,
+    pendingLoadsView: null, pendingMemberModal: null,
+    treeOpen: false, treeGroups: {},
+    cmdMsg: '', cmdMsgKind: '',
+    cursor: null, zoomPct: null,
+    frameHandle: null, statusEls: null
+  };
+  var wbCache = { key: '', run: null };
+  var wbModalDepth = 0; // openA2sModal nesting, for the <=760px rule
+
+  // className helpers (no classList in the harness stub).
+  function wbHasClass(el, cls) {
+    return !!el && (' ' + (el.className || '') + ' ').indexOf(' ' + cls + ' ') !== -1;
   }
+  function wbAddClass(el, cls) {
+    if (!el || wbHasClass(el, cls)) return;
+    el.className = ((el.className || '') + ' ' + cls).replace(/^\s+/, '');
+  }
+  function wbRemoveClass(el, cls) {
+    if (!el) return;
+    el.className = (' ' + (el.className || '') + ' ').replace(' ' + cls + ' ', ' ').replace(/^\s+|\s+$/g, '');
+  }
+
+  // Cached design run for the shell (tree counts, status bar,
+  // properties panel, command-line member lookup). One entry,
+  // keyed by the project inputs that change the run — so the
+  // editor's per-click re-renders reuse it, and any saved change
+  // (which stamps updatedAt) recomputes it once. Errors are NOT
+  // cached: a failed run is retried on the next render.
+  function wbDesignRun(project) {
+    var key = '';
+    try {
+      key = (project.id || '') + '|' + (project.updatedAt || '') + '|' +
+        JSON.stringify((project.analysis && project.analysis.settings) || null) + '|' +
+        JSON.stringify((project.analysis && project.analysis.designSettings) || null) + '|' +
+        JSON.stringify((project.analysis && project.analysis.designOverrides) || null) + '|' +
+        JSON.stringify(project.overrides || null) + '|' +
+        JSON.stringify(project.prefs || null);
+    } catch (e) { key = ''; }
+    if (key && wbCache.key === key && wbCache.run) return wbCache.run;
+    var out = { run: null, error: '' };
+    try { out.run = computeDesignFor(project); }
+    catch (e) { out.error = e.message || String(e); }
+    if (key) wbCache = { key: key, run: out };
+    return out;
+  }
+
+  // Guided-flow order (spec §3.1 / steer 1): Editor → Loads → Beams
+  // → Columns → Slabs → Footings → Lateral → Stairs → Roof → Frame
+  // → Detailing → Review → Export.
+  var WB_FLOW = [
+    { key: 'editor', label: 'Editor', route: 'editor' },
+    { key: 'loads', label: 'Loads', route: 'loads' },
+    { key: 'beams', label: 'Beams', route: 'beams' },
+    { key: 'columns', label: 'Columns', route: 'columns' },
+    { key: 'slabs', label: 'Slabs', route: 'slabs' },
+    { key: 'footings', label: 'Footings', route: 'footings' },
+    { key: 'lateral', label: 'Lateral', route: 'lateral' },
+    { key: 'stairs', label: 'Stairs', route: 'stairs' },
+    { key: 'roof', label: 'Roof', route: 'roof' },
+    { key: 'frame', label: 'Frame', route: 'frame' },
+    { key: 'detailing', label: 'Detailing', route: 'detailing' },
+    { key: 'report', label: 'Report', route: 'report' },
+    { key: 'export', label: 'Export', route: 'export' }
+  ];
+  function wbNextStep(active) {
+    var idx = -1;
+    WB_FLOW.forEach(function (f, i) { if (f.key === active) idx = i; });
+    if (idx === -1 || idx + 1 >= WB_FLOW.length) return null;
+    return WB_FLOW[idx + 1];
+  }
+  function wbDefaultTab(active) {
+    if (active === 'editor') return 'Model';
+    if (active === 'loads') return 'Loads';
+    if (active === 'beams' || active === 'columns' || active === 'slabs' || active === 'footings' || active === 'stairs' || active === 'roof' || active === 'lateral') return 'Design';
+    if (active === 'frame') return 'View';
+    if (active === 'detailing' || active === 'report' || active === 'export') return 'Export';
+    return 'Home';
+  }
+
+  // Ribbon tool groups (steer 1 layout contract). kind: 'nav' =
+  // plain link to a real route; 'act' = shell action id handled in
+  // bindWorkbench (save, loads views, frame views); 'off' = honest
+  // disabled placeholder (Stage B only).
+  function wbRibbonGroups(project, tab) {
+    var id = project.id;
+    var P = '#/app/project/' + id + '/';
+    function nav(label, route) { return { label: label, kind: 'nav', target: route }; }
+    function act(label, action) { return { label: label, kind: 'act', target: action }; }
+    if (tab === 'Home') return [
+      { label: 'File', tools: [nav('＋ New', '#/app/new'), nav('Open', '#/app'), act('Save', 'save')] },
+      { label: 'Project', tools: [nav('Dashboard', '#/app')] }
+    ];
+    if (tab === 'Model') return [
+      { label: 'Members', tools: [nav('Columns', P + 'columns'), nav('Beams', P + 'beams'), nav('Walls', P + 'editor'), nav('Slabs', P + 'slabs'), nav('Stairs', P + 'stairs')] },
+      { label: 'Drawing', tools: [nav('Grids', P + 'editor'), nav('Layers', P + 'editor')] }
+    ];
+    if (tab === 'Loads') return [
+      { label: 'BS 6399-1', tools: [act('Imposed', 'loads-inputs'), act('Finishes', 'loads-inputs'), act('Wall load', 'loads-inputs')] },
+      { label: 'Analysis', tools: [act('Takedown', 'loads-takedown')] },
+      { label: 'Confirm', tools: [act('Confirm loads', 'loads-inputs')] }
+    ];
+    if (tab === 'Design') return [
+      { label: 'Members', tools: [nav('Beams', P + 'beams'), nav('Columns', P + 'columns'), nav('Slabs', P + 'slabs'), nav('Footings', P + 'footings')] },
+      { label: 'Other', tools: [nav('Stairs', P + 'stairs'), nav('Roof', P + 'roof'), nav('Lateral', P + 'lateral')] },
+      // Stage B placeholder (steer 1): the design-conditions picker
+      // lands here. Disabled on purpose — no stub toast, no dead
+      // button that pretends to work.
+      { label: 'Conditions — Stage B', tools: [{ label: 'Design conditions', kind: 'off', target: '' }] }
+    ];
+    if (tab === 'View') return [
+      { label: 'Projection', tools: [act('Top', 'frame-view:top'), act('Isometric', 'frame-view:iso'), act('Front', 'frame-view:front'), act('Side', 'frame-view:side')] },
+      { label: 'Display', tools: [act('Wireframe', 'frame-view:wireframe'), act('Fit', 'frame-view:fit'), act('Zoom', 'frame-view:zoom')] }
+    ];
+    // Export
+    return [
+      { label: 'Model', tools: [nav('IFC', P + 'export'), nav('SAF', P + 'export'), nav('DXF', P + 'export')] },
+      { label: 'Documents', tools: [nav('BBS', P + 'export'), nav('Report', P + 'export')] }
+    ];
+  }
+  function wbRibbonToolsHTML(project, tab) {
+    return wbRibbonGroups(project, tab).map(function (g) {
+      var tools = g.tools.map(function (t) {
+        if (t.kind === 'nav') return '<a class="a2s-ribbon-tool" href="' + esc(t.target) + '">' + esc(t.label) + '</a>';
+        if (t.kind === 'off') return '<button type="button" class="a2s-ribbon-tool" disabled title="Stage B — not built yet">' + esc(t.label) + ' — Stage B</button>';
+        return '<button type="button" class="a2s-ribbon-tool" data-wb-act="' + esc(t.target) + '">' + esc(t.label) + '</button>';
+      }).join('');
+      return '<div class="a2s-ribbon-group"><span class="a2s-ribbon-group-label">' + esc(g.label) + '</span><span class="a2s-ribbon-group-tools">' + tools + '</span></div>';
+    }).join('');
+  }
+  function wbRibbonHTML(project, active) {
+    var tabs = ['Home', 'Model', 'Loads', 'Design', 'View', 'Export'];
+    return '<div class="a2s-ribbon-tabs" role="tablist" aria-label="Workbench ribbon">' +
+      tabs.map(function (t) {
+        return '<button type="button" class="a2s-ribbon-tab" role="tab" data-wb-tab="' + t + '" aria-selected="' + (t === wbState.ribbonTab) + '">' + t + '</button>';
+      }).join('') + '</div>' +
+      '<div class="a2s-ribbon-tools" data-wb-tools>' + wbRibbonToolsHTML(project, wbState.ribbonTab) + '</div>';
+  }
+
+  // ---- project tree ----
+  function wbFloorCounts(layouts) {
+    var out = [];
+    (layouts || []).forEach(function (lay) {
+      var st = lay.stats || computeStats(lay.columns || [], lay.beams || []);
+      out.push({ cols: st.columns, beams: st.beams });
+    });
+    return out;
+  }
+  function wbTreeMemberRows(project, kind, members) {
+    // Failing members first (all of them, worst first), then the
+    // worst 3 passing — labelled honestly, never defaulted to PASS.
+    function byWorst(a, b) { return (b.design.worstRatio || 0) - (a.design.worstRatio || 0); }
+    var failing = members.filter(function (m) { return !m.pass; }).sort(byWorst);
+    var passing = members.filter(function (m) { return m.pass; }).sort(byWorst).slice(0, 3);
+    var rows = '';
+    failing.forEach(function (m) {
+      rows += '<button type="button" class="a2s-wb-tree-child a2s-wb-tree-child-fail" data-wb-member="' + kind + ':' + m.floorIndex + ':' + esc(m.id) + '"><span>' + esc(m.id) + '</span><span class="a2s-wb-tree-count">✗ FAIL · ' + (m.design.worstRatio >= 99 ? '—' : fmtNum(m.design.worstRatio, 2)) + '</span></button>';
+    });
+    passing.forEach(function (m) {
+      rows += '<button type="button" class="a2s-wb-tree-child" data-wb-member="' + kind + ':' + m.floorIndex + ':' + esc(m.id) + '"><span>' + esc(m.id) + '</span><span class="a2s-wb-tree-count">✓ worst passing · ' + fmtNum(m.design.worstRatio, 2) + '</span></button>';
+    });
+    return rows;
+  }
+  function wbTreeHTML(project, active, cached, layouts) {
+    var id = project.id;
+    var P = '#/app/project/' + id + '/';
+    var run = cached.run, sum = run ? run.design.summary : null;
+    var fc = wbFloorCounts(layouts);
+    function floorCount(i) {
+      var c = fc[i];
+      return c ? (c.cols + 'C·' + c.beams + 'B') : '';
+    }
+    var stairCount = 0;
+    (project.storeys || []).forEach(function (f) { stairCount += (f.stairs || []).length; });
+    function groupBtn(icon, label, href, key) {
+      var open = wbState.treeGroups[key] !== false;
+      return '<div class="a2s-wb-tree-group">' +
+        '<div class="a2s-wb-tree-group-head">' +
+        '<a class="a2s-wb-tree-btn" href="' + href + '"' + (active === key ? ' aria-current="page"' : '') + '><span class="a2s-wb-tree-ico" aria-hidden="true">' + icon + '</span><span class="a2s-wb-tree-label">' + esc(label) + '</span></a>' +
+        '<button type="button" class="a2s-wb-tree-toggle" data-wb-tree-toggle="' + key + '" aria-expanded="' + open + '" aria-label="Expand ' + esc(label) + '">' + (open ? '▾' : '▸') + '</button>' +
+        '</div>' +
+        '<div class="a2s-wb-tree-children" data-wb-tree-children="' + key + '"' + (open ? '' : ' hidden') + '>';
+    }
+    function childLink(label, href, key, count) {
+      return '<a class="a2s-wb-tree-child" href="' + href + '"' + (active === key ? ' aria-current="page"' : '') + '><span>' + esc(label) + '</span>' + (count ? '<span class="a2s-wb-tree-count">' + esc(count) + '</span>' : '') + '</a>';
+    }
+    var html = '<nav class="a2s-wb-tree' + (wbState.treeOpen ? ' a2s-wb-tree-open' : '') + '" data-wb-tree aria-label="Project tree">' +
+      '<div class="a2s-wb-tree-rail">' +
+      '<button type="button" class="a2s-wb-tree-btn" data-wb-tree-expand aria-expanded="' + wbState.treeOpen + '" aria-label="Expand project tree"><span class="a2s-wb-tree-ico" aria-hidden="true">☰</span><span class="a2s-wb-tree-label"><strong>' + esc(project.name) + '</strong></span></button>';
+    // Floors
+    html += groupBtn('▤', 'Floors', P + 'editor', 'floors');
+    (project.storeys || []).forEach(function (f, i) {
+      html += '<button type="button" class="a2s-wb-tree-child" data-wb-floor="' + i + '"><span>' + esc(f.name || floorName(i)) + '</span><span class="a2s-wb-tree-count">' + esc(floorCount(i)) + '</span></button>';
+    });
+    html += childLink('Roof', P + 'roof', 'roof', '') + '</div>';
+    // Model
+    html += groupBtn('▣', 'Model', P + 'editor', 'model');
+    html += childLink('Layout', P + 'editor', 'editor', '') + childLink('Frame', P + 'frame', 'frame', '') + '</div>';
+    // Analysis
+    html += groupBtn('∑', 'Analysis', P + 'loads', 'analysis');
+    html += childLink('Loads', P + 'loads', 'loads', '') + childLink('Lateral', P + 'lateral', 'lateral', '') + '</div>';
+    // Design
+    html += groupBtn('✎', 'Design', P + 'beams', 'design');
+    if (sum) {
+      var beamsOpen = wbState.treeGroups.beams !== false;
+      var colsOpen = wbState.treeGroups.columns !== false;
+      html += '<div class="a2s-wb-tree-group-head">' +
+        '<a class="a2s-wb-tree-btn" href="' + P + 'beams"' + (active === 'beams' ? ' aria-current="page"' : '') + '><span class="a2s-wb-tree-label">Beams</span></a>' +
+        '<span class="a2s-wb-tree-count">' + sum.beamsPass + '/' + sum.beams + '</span>' +
+        '<button type="button" class="a2s-wb-tree-toggle" data-wb-tree-toggle="beams" aria-expanded="' + beamsOpen + '" aria-label="Expand Beams members">' + (beamsOpen ? '▾' : '▸') + '</button></div>' +
+        '<div class="a2s-wb-tree-children" data-wb-tree-children="beams"' + (beamsOpen ? '' : ' hidden') + '>' +
+        wbTreeMemberRows(project, 'beam', run.design.beams) + '</div>';
+      html += '<div class="a2s-wb-tree-group-head">' +
+        '<a class="a2s-wb-tree-btn" href="' + P + 'columns"' + (active === 'columns' ? ' aria-current="page"' : '') + '><span class="a2s-wb-tree-label">Columns</span></a>' +
+        '<span class="a2s-wb-tree-count">' + sum.columnsPass + '/' + sum.columns + '</span>' +
+        '<button type="button" class="a2s-wb-tree-toggle" data-wb-tree-toggle="columns" aria-expanded="' + colsOpen + '" aria-label="Expand Columns members">' + (colsOpen ? '▾' : '▸') + '</button></div>' +
+        '<div class="a2s-wb-tree-children" data-wb-tree-children="columns"' + (colsOpen ? '' : ' hidden') + '>' +
+        wbTreeMemberRows(project, 'column', run.design.columns) + '</div>';
+      html += childLink('Slabs', P + 'slabs', 'slabs', String(sum.slabs)) +
+        childLink('Footings', P + 'footings', 'footings', sum.footingsPass + '/' + sum.footings) +
+        childLink('Stairs', P + 'stairs', 'stairs', stairCount ? stairCount + ' flights' : '') +
+        childLink('Roof', P + 'roof', 'roof', '');
+    } else {
+      html += childLink('Beams', P + 'beams', 'beams', '') +
+        childLink('Columns', P + 'columns', 'columns', '') +
+        childLink('Slabs', P + 'slabs', 'slabs', '') +
+        childLink('Footings', P + 'footings', 'footings', '') +
+        childLink('Stairs', P + 'stairs', 'stairs', stairCount ? stairCount + ' flights' : '') +
+        childLink('Roof', P + 'roof', 'roof', '');
+    }
+    html += '</div>';
+    // Output
+    html += groupBtn('⇪', 'Output', P + 'detailing', 'output');
+    html += childLink('Detailing', P + 'detailing', 'detailing', '') +
+      childLink('Report', P + 'report', 'report', '') +
+      childLink('Export', P + 'export', 'export', '') + '</div>';
+    html += '</div></nav>';
+    return html;
+  }
+  // ---- properties panel ----
+  // Same data as the member modals (checks table, clauses, verdict)
+  // — just the panel form of it. Figures come from the design run.
+  function wbMemberPanelHTML(member) {
+    var d = member.design || {};
+    var isBeam = member.kind === 'beam';
+    var rows = '';
+    if (isBeam) {
+      rows = '<dt class="a2s-muted">Section</dt><dd>' + d.b + ' × ' + d.h + ' mm</dd>' +
+        '<dt class="a2s-muted">Span</dt><dd>' + fmtNum(member.L, 2) + ' m</dd>' +
+        '<dt class="a2s-muted">Floor</dt><dd>' + esc(floorName(member.floorIndex)) + '</dd>' +
+        '<dt class="a2s-muted">Code</dt><dd>BS 8110</dd>';
+    } else {
+      rows = '<dt class="a2s-muted">Section</dt><dd>' + d.b + ' × ' + d.h + ' mm</dd>' +
+        '<dt class="a2s-muted">Position</dt><dd>' + fmtNum(member.x, 2) + ' m, ' + fmtNum(member.y, 2) + ' m</dd>' +
+        '<dt class="a2s-muted">Floor</dt><dd>' + esc(floorName(member.floorIndex)) + '</dd>' +
+        '<dt class="a2s-muted">Code</dt><dd>BS 8110</dd>';
+    }
+    var verdict = '';
+    if (!member.pass && d.failReasons && d.failReasons.length) {
+      verdict = '<div class="a2s-error"><strong>✗ FAIL</strong> — ' + esc(d.failReasons.join('; ')) + '</div>';
+    } else if (member.pass) {
+      verdict = '<div class="a2s-info"><strong>✓ PASS</strong> — worst ratio ' + (d.worstRatio >= 99 ? '—' : fmtNum(d.worstRatio, 2)) + '.</div>';
+    }
+    return '<div class="a2s-card"><h2 style="margin-top:0">' + (isBeam ? 'Beam ' : 'Column ') + esc(member.id) + '</h2>' +
+      '<p style="margin:0 0 8px">' + verdictBadge(member) + '</p>' +
+      '<dl style="display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:0 0 12px">' + rows + '</dl>' +
+      (d.checks && d.checks.length ? checksTable(d.checks) : '') +
+      verdict +
+      '<p style="margin:12px 0 0"><button type="button" class="a2s-btn" data-wb-show-plan>Show in plan</button></p>' +
+      '<p style="margin:8px 0 0"><button type="button" class="a2s-btn a2s-btn-primary" data-wb-open-design>' + (isBeam ? 'Beam design' : 'Column design') + '</button></p></div>';
+  }
+  function wbWorstListHTML(title, worst) {
+    if (!worst || !worst.length) return '';
+    return '<p class="a2s-muted" style="font-size:13px;margin:8px 0 4px">' + esc(title) + '</p><ul style="margin:0;padding-left:18px;font-size:13px">' +
+      worst.slice(0, 3).map(function (w) {
+        return '<li><strong>' + esc(w.id) + '</strong> — ratio ' + (w.ratio >= 99 ? '—' : fmtNum(w.ratio, 2)) + '</li>';
+      }).join('') + '</ul>';
+  }
+  function wbPageSummaryHTML(project, active) {
+    var cached = wbDesignRun(project);
+    var run = cached.run, sum = run ? run.design.summary : null;
+    var next = wbNextStep(active);
+    var body = '<p class="a2s-muted">Nothing selected — tap a beam or column on the plan or frame, or pick a member from the tree.</p>';
+    if (sum) {
+      if (active === 'beams') {
+        body += '<p><strong>Beams: ' + sum.beamsPass + ' of ' + sum.beams + ' pass — ' + sum.beamsFail + ' fail</strong></p>' +
+          wbWorstListHTML('Worst beams', sum.worstBeams);
+      } else if (active === 'columns') {
+        body += '<p><strong>Columns: ' + sum.columnsPass + ' of ' + sum.columns + ' pass — ' + sum.columnsFail + ' fail</strong></p>' +
+          wbWorstListHTML('Worst columns', sum.worstColumns);
+      } else if (active === 'slabs') {
+        body += '<p><strong>Slabs: ' + sum.slabsPass + ' of ' + sum.slabs + ' pass — ' + sum.slabsFail + ' fail · ' + sum.slabsGroundBearing + ' ground-bearing</strong></p>';
+      } else if (active === 'footings') {
+        body += '<p><strong>Footings: ' + sum.footingsPass + ' of ' + sum.footings + ' pass</strong></p>';
+      } else if (active === 'stairs') {
+        body += '<p><strong>Stairs: ' + sum.stairsPass + ' of ' + sum.stairs + ' pass</strong></p>';
+      } else if (active === 'roof') {
+        body += '<p><strong>Roof: ' + (sum.roofType === 'slab' ? sum.roofSlabsPass + ' of ' + sum.roofSlabs + ' roof slabs pass' : sum.roofPass + ' of ' + sum.roofMembers + ' truss members pass') + '</strong></p>';
+      } else {
+        body += '<p><strong>Beams ' + sum.beamsPass + ' of ' + sum.beams + ' pass · Columns ' + sum.columnsPass + ' of ' + sum.columns + ' pass · Footings ' + sum.footingsPass + ' of ' + sum.footings + ' pass</strong></p>';
+      }
+    } else {
+      body += '<p class="a2s-muted">The design has not run yet, so no counts are shown — open the Loads page to run it.</p>';
+    }
+    if (next) body += '<p style="margin:12px 0 0"><a class="a2s-btn a2s-btn-primary" href="#/app/project/' + project.id + '/' + next.route + '">Continue to ' + esc(next.label) + ' →</a></p>';
+    return '<div class="a2s-card"><h2 style="margin-top:0">Summary</h2>' + body + '</div>';
+  }
+  function wbPanelContent(project, active, ctx, opts) {
+    opts = opts || {};
+    if (opts.panelHTML != null) return opts.panelHTML;
+    if (wbState.selection) {
+      var cached = wbDesignRun(project);
+      if (cached.run) {
+        var sel = wbState.selection;
+        var list = sel.kind === 'beam' ? cached.run.design.beams : sel.kind === 'column' ? cached.run.design.columns : null;
+        var found = null;
+        if (list) list.forEach(function (m) { if (m.floorIndex === sel.floorIndex && m.id === sel.id) found = m; });
+        if (found) return wbMemberPanelHTML(found);
+      }
+      return '<div class="a2s-card"><h2 style="margin-top:0">' + esc(wbState.selection.id || 'Selected member') + '</h2>' +
+        '<p class="a2s-muted">No design result for this selection on the current run.</p>' +
+        '<p><button type="button" class="a2s-btn" data-wb-show-plan>Show in plan</button></p></div>';
+    }
+    return wbPageSummaryHTML(project, active);
+  }
+
+  // ---- status bar (R10, mockup monospace form) ----
+  function wbStatusHTML(project, active) {
+    var cached = wbDesignRun(project);
+    var run = cached.run, sum = run ? run.design.summary : null;
+    var verdict = '— Design not run yet';
+    var counts = 'Beams —/— · Columns —/— · Footings —/—';
+    var unres = '';
+    if (sum) {
+      var fails = (sum.beamsFail || 0) + (sum.columnsFail || 0) + (sum.slabsFail || 0) + (sum.footingsFail || 0);
+      verdict = fails === 0 ? '✓ PASS — every member passes' : '✗ FAIL — ' + fails + ' member' + (fails === 1 ? '' : 's') + ' fail';
+      counts = 'Beams ' + sum.beamsPass + '/' + sum.beams + ' · Columns ' + sum.columnsPass + '/' + sum.columns + ' · Footings ' + sum.footingsPass + '/' + sum.footings;
+      var un = 0;
+      try { un = run.loads.totals.unresolvedTransfer.value + run.loads.totals.unresolvedStair.value; } catch (e) { un = 0; }
+      if (un > 0) unres = 'Unresolved ' + fmtNum(un, 1) + ' kN';
+    }
+    var next = wbNextStep(active);
+    var xy = wbState.cursor ? ('X ' + fmtNum(wbState.cursor.x * 1000, 0) + ' mm · Y ' + fmtNum(wbState.cursor.y * 1000, 0) + ' mm') : 'X — mm · Y — mm';
+    var zoom = wbState.zoomPct != null ? ('Zoom ' + wbState.zoomPct + '%') : 'Zoom —%';
+    return '<div class="a2s-wb-status" data-wb-status role="status">' +
+      '<span>' + esc(project.name) + '</span>' +
+      '<span>' + esc(storeyLabel(project)) + '</span>' +
+      '<span data-wb-cursor>' + esc(xy) + '</span>' +
+      '<span data-wb-zoom>' + esc(zoom) + '</span>' +
+      '<span>Units mm</span>' +
+      '<span>' + esc(verdict) + '</span>' +
+      '<span>' + esc(counts) + '</span>' +
+      (unres ? '<span>' + esc(unres) + '</span>' : '') +
+      (next ? '<span class="a2s-wb-status-next"><a href="#/app/project/' + project.id + '/' + next.route + '">Continue to ' + esc(next.label) + ' →</a></span>' : '') +
+      '</div>';
+  }
+
+  // ---- command line ----
+  var WB_COMMANDS = 'beam, loads, columns, slabs, footings, stairs, roof, lateral, detailing, bbs, review, report, export, editor, plan, dashboard, home, frame, 3d, ground, first, second, top, iso, front, side, wireframe, fit, save, layers, help — or a member id such as B17 or C5.';
+  function wbCommandHTML() {
+    var msg = wbState.cmdMsg
+      ? '<p class="a2s-wb-cmd-msg ' + (wbState.cmdMsgKind === 'err' ? 'a2s-wb-cmd-msg-err' : 'a2s-wb-cmd-msg-ok') + '" data-wb-cmd-msg>' + esc(wbState.cmdMsg) + '</p>'
+      : '<p class="a2s-wb-cmd-msg" data-wb-cmd-msg></p>';
+    return '<div class="a2s-wb-cmd">' +
+      '<div class="a2s-wb-cmd-row"><label for="a2s-wb-cmd-input">&gt;</label>' +
+      '<input id="a2s-wb-cmd-input" data-wb-cmd-input type="text" autocomplete="off" spellcheck="false" placeholder="Type a command — beam, loads, B17, help…" aria-label="Command line">' +
+      '<button type="button" class="a2s-btn a2s-btn-primary" data-wb-cmd-run>Run</button></div>' +
+      msg + '</div>';
+  }
+  function wbSetCmdMsg(msg, kind) {
+    wbState.cmdMsg = msg || '';
+    wbState.cmdMsgKind = kind || '';
+    var el = wbState.statusEls && wbState.statusEls.cmdMsg;
+    if (el) {
+      el.textContent = msg || '';
+      el.className = 'a2s-wb-cmd-msg' + (kind === 'err' ? ' a2s-wb-cmd-msg-err' : kind === 'ok' ? ' a2s-wb-cmd-msg-ok' : '');
+    }
+  }
+  function wbRunCommand(raw, project, active, ctx) {
+    var text = String(raw || '').trim();
+    if (!text) return { ok: false, msg: '' };
+    var lower = text.toLowerCase();
+    var id = project.id;
+    function nav(route) { go(ctx, route); return { ok: true, msg: '', nav: route }; }
+    if (lower === 'help' || lower === '?') {
+      return { ok: true, msg: 'Commands: ' + WB_COMMANDS };
+    }
+    // Member id, case-insensitive (B17, c5). The id repeats on
+    // every floor, so prefer a FAILING instance, else the lowest
+    // floor — B17 lands on the failing ground-floor beam.
+    var m = /^([bc])(\d+)$/.exec(lower);
+    if (m) {
+      var kind = m[1] === 'b' ? 'beam' : 'column';
+      var want = m[1].toUpperCase() + parseInt(m[2], 10);
+      var cached = wbDesignRun(project);
+      if (!cached.run) {
+        return { ok: false, msg: 'The design has not run yet, so member lookup is unavailable — open the Loads page first.' };
+      }
+      var list = kind === 'beam' ? cached.run.design.beams : cached.run.design.columns;
+      var cands = list.filter(function (x) { return x.id === want; });
+      cands.sort(function (a, b) { return (a.pass === b.pass ? a.floorIndex - b.floorIndex : (a.pass ? 1 : -1)); });
+      var found = cands[0] || null;
+      if (!found) return { ok: false, msg: 'Unknown member ' + want + ' — no such ' + kind + ' on this project. Type help for the list of commands.' };
+      wbState.pendingSelection = { kind: kind, id: found.id, floorIndex: found.floorIndex };
+      wbState.pendingFloor = found.floorIndex;
+      return nav('#/app/project/' + id + '/editor');
+    }
+    var sections = { beam: 'beams', beams: 'beams', loads: 'loads', column: 'columns', columns: 'columns', slab: 'slabs', slabs: 'slabs', footing: 'footings', footings: 'footings', stair: 'stairs', stairs: 'stairs', roof: 'roof', lateral: 'lateral', detailing: 'detailing', bbs: 'detailing', review: 'report', report: 'report', export: 'export', editor: 'editor', plan: 'editor', dashboard: 'app', home: 'app', frame: 'frame', '3d': 'frame' };
+    if (sections[lower]) {
+      var dest = sections[lower];
+      return nav(dest === 'app' ? '#/app' : '#/app/project/' + id + '/' + dest);
+    }
+    var floors = { ground: 0, first: 1, second: 2 };
+    if (floors[lower] != null) {
+      wbState.pendingFloor = floors[lower];
+      return nav('#/app/project/' + id + '/editor');
+    }
+    var views = { top: 'top', iso: 'iso', isometric: 'iso', front: 'front', side: 'side', wireframe: 'wireframe', fit: 'fit' };
+    if (views[lower]) {
+      wbState.pendingFrameView = views[lower];
+      return nav('#/app/project/' + id + '/frame');
+    }
+    if (lower === 'save') {
+      saveProject(project);
+      toast(ctx, 'Project saved.');
+      return { ok: true, msg: 'Project saved.' };
+    }
+    if (lower === 'layers') {
+      return nav('#/app/project/' + id + '/editor');
+    }
+    return { ok: false, msg: 'Unknown command "' + text + '" — type help for the list of commands.' };
+  }
+
+  // Live status-bar fields, updated by the editor / frame routes
+  // without re-rendering the page.
+  function wbSetCursor(x, y) {
+    wbState.cursor = { x: x, y: y };
+    var el = wbState.statusEls && wbState.statusEls.cursor;
+    if (el) el.textContent = 'X ' + fmtNum(x * 1000, 0) + ' mm · Y ' + fmtNum(y * 1000, 0) + ' mm';
+  }
+  function wbSetZoom(pct) {
+    if (pct == null || !isFinite(pct)) return;
+    wbState.zoomPct = Math.round(pct);
+    var el = wbState.statusEls && wbState.statusEls.zoom;
+    if (el) el.textContent = 'Zoom ' + wbState.zoomPct + '%';
+  }
+  // Refresh the properties panel (and only the panel) in place —
+  // for routes that do not re-render on selection (the frame).
+  function wbRefreshPanel(rootEl, project, active, ctx) {
+    var body = rootEl.querySelector('[data-wb-panel-body]');
+    if (!body) return;
+    body.innerHTML = wbPanelContent(project, active, ctx);
+    bindWorkbenchPanel(rootEl, project, active, ctx);
+    var panel = rootEl.querySelector('[data-wb-panel]');
+    if (panel) wbAddClass(panel, 'a2s-wb-panel-open');
+  }
+
+  // ---- shell open / close ----
+  function wbShellOpen(project, active, ctx, opts) {
+    opts = opts || {};
+    // The ribbon tab resets to the page default when the PAGE
+    // changes; re-renders of the same page keep the user's tab.
+    if (wbState.ribbonPage !== active) {
+      wbState.ribbonPage = active;
+      wbState.ribbonTab = wbDefaultTab(active);
+    }
+    wbState.frameHandle = null; // the frame route re-registers it
+    var cached = wbDesignRun(project);
+    var layouts = opts.layouts || (cached.run ? cached.run.layouts : null);
+    var stepperCurrent = { loads: 'Loads', beams: 'Beams', columns: 'Columns', slabs: 'Slabs', footings: 'Footings', lateral: 'Lateral', stairs: 'Stairs', roof: 'Roof', detailing: 'Detailing', report: 'Report' }[active] || '';
+    var stepper = analysisStepper(project, stepperCurrent);
+    stepper = stepper.replace('class="a2s-stepper"', 'class="a2s-stepper a2s-wb-stepper"');
+    return '<div class="a2s-wb">' +
+      '<div class="a2s-ribbon">' + wbRibbonHTML(project, active) + '</div>' +
+      '<div class="a2s-wb-body' + (wbState.treeOpen ? ' a2s-wb-tree-open' : '') + '">' +
+      wbTreeHTML(project, active, cached, layouts) +
+      '<div class="a2s-wb-centre">' + stepper +
+      '<div class="a2s-wrap">';
+  }
+  function wbShellClose(project, active, ctx, opts) {
+    opts = opts || {};
+    var panelOpen = wbState.selection ? ' a2s-wb-panel-open' : '';
+    return '</div>' + // .a2s-wb-centre
+      '<aside class="a2s-wb-panel' + panelOpen + '" data-wb-panel aria-label="Properties">' +
+      '<div class="a2s-wb-panel-drag" data-wb-panel-drag></div>' +
+      '<div class="a2s-wb-panel-head"><h2>Properties</h2>' +
+      '<button type="button" class="a2s-btn" data-wb-panel-close>✕ Close</button></div>' +
+      '<div data-wb-panel-body>' + wbPanelContent(project, active, ctx, opts) + '</div>' +
+      '</aside>' +
+      '</div>' + // .a2s-wb-body
+      '<button type="button" class="a2s-btn a2s-btn-primary a2s-tree-pill" data-wb-tree-pill>☰ Project tree</button>' +
+      '<button type="button" class="a2s-btn a2s-btn-primary a2s-wb-panel-fab" data-wb-panel-open>☰ Properties</button>' +
+      wbCommandHTML() + wbStatusHTML(project, active) +
+      '</div>'; // .a2s-wb
+  }
+  // ---- binding ----
+  function wbApplyFrameView(project, active, ctx, mode) {
+    // On the frame page with a live handle, apply at once; anywhere
+    // else, navigate there with the view pending.
+    if (active === 'frame' && wbState.frameHandle) {
+      var h = wbState.frameHandle;
+      try {
+        if (mode === 'top' || mode === 'iso' || mode === 'front' || mode === 'side') h.setPreset(mode);
+        else if (mode === 'wireframe') h.setWireframe(true);
+        else if (mode === 'fit') h.fit();
+        else if (mode === 'zoom') h.zoomBy(1.25);
+      } catch (e) { /* the frame redraws on the next render */ }
+      return;
+    }
+    wbState.pendingFrameView = mode;
+    go(ctx, '#/app/project/' + project.id + '/frame');
+  }
+  function wbBindRibbonActions(scopeEl, project, active, ctx) {
+    if (!scopeEl || !scopeEl.querySelectorAll) return;
+    scopeEl.querySelectorAll('[data-wb-act]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var act = b.getAttribute('data-wb-act');
+        if (act === 'save') {
+          saveProject(project);
+          toast(ctx, 'Project saved.');
+        } else if (act === 'loads-inputs') {
+          wbState.pendingLoadsView = 'inputs';
+          go(ctx, '#/app/project/' + project.id + '/loads');
+        } else if (act === 'loads-takedown') {
+          wbState.pendingLoadsView = 'takedown';
+          go(ctx, '#/app/project/' + project.id + '/loads');
+        } else if (act && act.indexOf('frame-view:') === 0) {
+          wbApplyFrameView(project, active, ctx, act.slice('frame-view:'.length));
+        }
+      });
+    });
+  }
+  // Panel buttons: "Show in plan" and "Beam/Column design". Bound
+  // separately so wbRefreshPanel can rebind a refreshed panel.
+  function bindWorkbenchPanel(rootEl, project, active, ctx) {
+    if (!rootEl || !rootEl.querySelectorAll) return;
+    rootEl.querySelectorAll('[data-wb-show-plan]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (wbState.selection) wbState.pendingFloor = wbState.selection.floorIndex;
+        go(ctx, '#/app/project/' + project.id + '/editor');
+      });
+    });
+    rootEl.querySelectorAll('[data-wb-open-design]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var sel = wbState.selection;
+        if (!sel) return;
+        wbState.pendingMemberModal = sel.kind + ':' + sel.floorIndex + ':' + sel.id;
+        wbState.pendingFloor = sel.floorIndex;
+        go(ctx, '#/app/project/' + project.id + '/' + (sel.kind === 'beam' ? 'beams' : 'columns'));
+      });
+    });
+  }
+  function bindWorkbench(rootEl, project, active, ctx) {
+    if (!rootEl || !rootEl.querySelectorAll) return;
+    // Live status-bar fields for the editor / frame routes.
+    wbState.statusEls = {
+      cursor: rootEl.querySelector('[data-wb-cursor]'),
+      zoom: rootEl.querySelector('[data-wb-zoom]'),
+      cmdMsg: rootEl.querySelector('[data-wb-cmd-msg]')
+    };
+    // Ribbon tabs: client-side only — swap the tool groups, never
+    // re-render the page.
+    rootEl.querySelectorAll('[data-wb-tab]').forEach(function (tabBtn) {
+      tabBtn.addEventListener('click', function () {
+        var tab = tabBtn.getAttribute('data-wb-tab');
+        if (!tab || tab === wbState.ribbonTab) return;
+        wbState.ribbonTab = tab;
+        rootEl.querySelectorAll('[data-wb-tab]').forEach(function (t) {
+          t.setAttribute('aria-selected', String(t.getAttribute('data-wb-tab') === tab));
+        });
+        var tools = rootEl.querySelector('[data-wb-tools]');
+        if (tools) {
+          tools.innerHTML = wbRibbonToolsHTML(project, tab);
+          wbBindRibbonActions(tools, project, active, ctx);
+        }
+      });
+    });
+    wbBindRibbonActions(rootEl, project, active, ctx);
+    // Tree: rail expand, group expand/collapse, floor + member rows.
+    var bodyEl = rootEl.querySelector('.a2s-wb-body');
+    var treeEl = rootEl.querySelector('[data-wb-tree]');
+    function setTreeOpen(open) {
+      wbState.treeOpen = open;
+      if (bodyEl) { if (open) wbAddClass(bodyEl, 'a2s-wb-tree-open'); else wbRemoveClass(bodyEl, 'a2s-wb-tree-open'); }
+      if (treeEl) { if (open) wbAddClass(treeEl, 'a2s-wb-tree-open'); else wbRemoveClass(treeEl, 'a2s-wb-tree-open'); }
+      rootEl.querySelectorAll('[data-wb-tree-expand]').forEach(function (b) {
+        b.setAttribute('aria-expanded', String(open));
+      });
+    }
+    rootEl.querySelectorAll('[data-wb-tree-expand]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var vw = (typeof window !== 'undefined' && window.innerWidth) || 10000;
+        if (vw <= 899) {
+          // On the phone the tree is a bottom sheet — ☰ closes it.
+          if (treeEl) wbRemoveClass(treeEl, 'a2s-wb-tree-sheet-open');
+          return;
+        }
+        setTreeOpen(!wbState.treeOpen);
+      });
+    });
+    // Group-head links: when the rail is collapsed, the first tap
+    // expands the rail instead of navigating away.
+    rootEl.querySelectorAll('.a2s-wb-tree-btn').forEach(function (b) {
+      if (b.getAttribute('data-wb-tree-expand')) return;
+      b.addEventListener('click', function (e) {
+        var vw = (typeof window !== 'undefined' && window.innerWidth) || 10000;
+        if (vw > 899 && !wbState.treeOpen) {
+          if (e && e.preventDefault) e.preventDefault();
+          setTreeOpen(true);
+        }
+      });
+    });
+    rootEl.querySelectorAll('[data-wb-tree-toggle]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var key = b.getAttribute('data-wb-tree-toggle');
+        var open = wbState.treeGroups[key] !== false;
+        wbState.treeGroups[key] = !open;
+        b.setAttribute('aria-expanded', String(!open));
+        b.textContent = !open ? '▾' : '▸';
+        var kids = rootEl.querySelector('[data-wb-tree-children="' + key + '"]');
+        if (kids) { if (!open) kids.removeAttribute('hidden'); else kids.setAttribute('hidden', ''); }
+      });
+    });
+    rootEl.querySelectorAll('[data-wb-floor]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        wbState.pendingFloor = parseInt(b.getAttribute('data-wb-floor'), 10);
+        go(ctx, '#/app/project/' + project.id + '/editor');
+      });
+    });
+    rootEl.querySelectorAll('[data-wb-member]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var parts = (b.getAttribute('data-wb-member') || '').split(':');
+        var kind = parts[0], fi = parseInt(parts[1], 10), id = parts.slice(2).join(':');
+        wbState.pendingMemberModal = kind + ':' + fi + ':' + id;
+        wbState.pendingFloor = fi;
+        go(ctx, '#/app/project/' + project.id + '/' + (kind === 'beam' ? 'beams' : 'columns'));
+      });
+    });
+    // Tree pill (phone): the tree is a fixed bottom sheet.
+    rootEl.querySelectorAll('[data-wb-tree-pill]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (!treeEl) return;
+        if (wbHasClass(treeEl, 'a2s-wb-tree-sheet-open')) wbRemoveClass(treeEl, 'a2s-wb-tree-sheet-open');
+        else wbAddClass(treeEl, 'a2s-wb-tree-sheet-open');
+      });
+    });
+    // Properties panel: close / reopen, drag to expand (phone sheet).
+    var panelEl = rootEl.querySelector('[data-wb-panel]');
+    var fabEl = rootEl.querySelector('[data-wb-panel-open]');
+    function hidePanel() {
+      if (panelEl) { wbRemoveClass(panelEl, 'a2s-wb-panel-open'); panelEl.style.display = 'none'; }
+      if (fabEl) fabEl.style.display = 'inline-flex';
+    }
+    function showPanel() {
+      if (panelEl) { panelEl.style.display = ''; wbAddClass(panelEl, 'a2s-wb-panel-open'); }
+      if (fabEl) fabEl.style.display = 'none';
+    }
+    rootEl.querySelectorAll('[data-wb-panel-close]').forEach(function (b) {
+      b.addEventListener('click', hidePanel);
+    });
+    if (fabEl) fabEl.addEventListener('click', showPanel);
+    var dragEl = rootEl.querySelector('[data-wb-panel-drag]');
+    if (dragEl) dragEl.addEventListener('pointerdown', function (e) {
+      var vw = (typeof window !== 'undefined' && window.innerWidth) || 10000;
+      if (vw > 899 || !panelEl || !e) return;
+      var startY = e.clientY;
+      var startH = 0;
+      try { startH = panelEl.getBoundingClientRect ? panelEl.getBoundingClientRect().height : 0; } catch (err) { startH = 0; }
+      var vh = (typeof window !== 'undefined' && window.innerHeight) || 800;
+      function onMove(ev) {
+        if (!ev) return;
+        var h = startH + (startY - ev.clientY);
+        h = Math.max(vh * 0.25, Math.min(vh * 0.92, h));
+        panelEl.style.maxHeight = Math.round(h) + 'px';
+      }
+      function onUp(ev) {
+        if (dragEl.removeEventListener) {
+          try { dragEl.removeEventListener('pointermove', onMove); dragEl.removeEventListener('pointerup', onUp); } catch (err) { /* already gone */ }
+        }
+        var h = 0;
+        try { h = panelEl.getBoundingClientRect ? panelEl.getBoundingClientRect().height : 0; } catch (err) { h = 0; }
+        panelEl.style.maxHeight = '';
+        if (h < vh * 0.35) { hidePanel(); return; }
+        if (h > vh * 0.7) wbAddClass(panelEl, 'a2s-wb-panel-tall');
+        else wbRemoveClass(panelEl, 'a2s-wb-panel-tall');
+      }
+      try { if (dragEl.setPointerCapture && e.pointerId != null) dragEl.setPointerCapture(e.pointerId); } catch (err) { /* older browsers */ }
+      dragEl.addEventListener('pointermove', onMove);
+      dragEl.addEventListener('pointerup', onUp);
+    });
+    // Panel buttons (Show in plan / Beam design / Column design).
+    bindWorkbenchPanel(rootEl, project, active, ctx);
+    // Command line: Enter or the Run button.
+    var cmdInput = rootEl.querySelector('[data-wb-cmd-input]');
+    function runCmd() {
+      if (!cmdInput) return;
+      var res = wbRunCommand(cmdInput.value, project, active, ctx);
+      if (res.msg) wbSetCmdMsg(res.msg, res.ok ? 'ok' : 'err');
+      else wbSetCmdMsg('', '');
+    }
+    if (cmdInput) cmdInput.addEventListener('keydown', function (e) {
+      if (e && e.key === 'Enter') {
+        if (e.preventDefault) e.preventDefault();
+        runCmd();
+      }
+    });
+    rootEl.querySelectorAll('[data-wb-cmd-run]').forEach(function (b) {
+      b.addEventListener('click', runCmd);
+    });
+  }
+
+  /* ---------- shared chrome ----------
+   * projectTabs (the 13-pill row) is RETIRED in Stage A — the
+   * workbench tree (wbTreeHTML) replaces it, and the stepper lives
+   * in the shell (wbShellOpen). The function is deleted, not kept
+   * for compatibility: every project route goes through the shell. */
 
   function loadProjectOrError(rootEl, ctx, routeSuffix) {
     var project = null;
@@ -1700,8 +2538,8 @@
         var result = A2S.cleanup.cleanupWalls(walls, texts);
         var removal = A2S.cleanup.removalReport ? A2S.cleanup.removalReport(parsedForReport, result) : null;
         f.cleanup = {
-          walls: result.walls, stairs: result.stairs, report: result.report,
-          removal: removal, confirmed: false, layer: f.layer || null
+          walls: result.walls, stairs: result.stairs, roomLabels: result.roomLabels || [],
+          report: result.report, removal: removal, confirmed: false, layer: f.layer || null
         };
       } catch (e) {
         f.cleanup = null;
@@ -1724,6 +2562,9 @@
       if (cat) {
         html += '<p class="a2s-std" style="margin:0 0 4px"><strong>Removed (' + totalRemoved + '):</strong> ' +
           'blocks / furniture / sanitary ' + cat.blocks + ' &middot; dimensions ' + cat.dimensions + ' &middot; hatches ' + cat.hatches + ' &middot; curves ' + cat.curves + ' &middot; other entities ' + cat.otherEntities + ' &middot; annotations ' + cat.annotations + ' &middot; non-wall lines ' + cat.nonWallLines + '.</p>';
+        if (rem.keptRoomLabels) {
+          html += '<p class="a2s-std" style="margin:0 0 4px"><strong>Room labels kept (' + rem.keptRoomLabels + '):</strong> the names written on the drawing (e.g. SITTING ROOM, KITCHEN) are kept and will label their rooms — they are never counted as removed.</p>';
+        }
       }
       html += '<p class="a2s-std" style="margin:0 0 8px">Stairs are kept (blue) and never counted as removed. No columns or beams are shown yet — the design runs only after you confirm.</p>';
       if (c.confirmed) {
@@ -1829,14 +2670,16 @@
     function labelStepHTML(i, f) {
       var rooms = labelRoomsFor(i);
       var labs = state.labels[i] || {};
-      var labelled = Object.keys(labs).length;
+      // A room counts as labelled when the engineer picked a label
+      // OR the drawing already named it (name from the DWG/DXF).
+      var labelled = rooms.filter(function (r, ri) { return labs[String(ri)] || (r.name && r.name !== 'Unlabelled'); }).length;
       var html = '<div class="a2s-card" data-label-card="' + i + '" style="margin-top:8px"><h2 style="margin-top:0;font-size:16px">Label rooms — ' + esc(floorName(i)) + '</h2>';
       if (!rooms.length) {
         html += '<p class="a2s-muted">No closed rooms found on this floor yet — areas that don\u2019t form a closed room (like the open parking band) can\u2019t be labelled. You can label rooms later in the editor, after the panel fix.</p></div>';
         return html;
       }
       html += labelPlanSVG(i);
-      html += '<p class="a2s-std" style="margin:8px 0 4px"><strong>Labelled ' + labelled + ' of ' + rooms.length + ' rooms.</strong> Tap a room on the plan to label it — tap it again to change it. Labelling is optional: an unlabelled room follows this floor\u2019s use, and you can label it later in the editor.</p>';
+      html += '<p class="a2s-std" style="margin:8px 0 4px"><strong>Labelled ' + labelled + ' of ' + rooms.length + ' rooms.</strong> Tap a room on the plan to label it — tap it again to change it. Rooms the drawing already named (e.g. SITTING ROOM, KITCHEN) are labelled from the drawing — tap one to change its label. Labelling is optional: an unlabelled room follows this floor\u2019s use, and you can label it later in the editor.</p>';
       html += '<p class="a2s-std" style="margin:0 0 8px">Only closed rooms can be labelled. An area with no closed room yet (like the open parking band) has no room to tap — that comes with the panel fix, not here. A label sets the room\u2019s imposed load, its column weight, and its name on the drawings.</p>';
       html += '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="a2s-btn" data-act="label-list" data-i="' + i + '">See all rooms</button></div>';
       html += '</div>';
@@ -2295,6 +3138,31 @@
             if (!lab || !lab.type) return;
             A2S.labels.setLabel(project, fi, Number(ri), lab.type, lab.custom || '');
           });
+          // Drawing labels: rooms the drawing already named (buildRooms
+          // set their name/type from the DWG/DXF texts) are stored as
+          // roomLabels entries too — with `prev` equal to the drawing
+          // state, so a hand label over one wins and clearing the hand
+          // label restores the drawing label, and so the labelled
+          // counter and the loads see them exactly like hand-picked
+          // labels. Rooms a hand label already covers are left alone.
+          (floor.rooms || []).forEach(function (room, ri) {
+            if (byFloor[String(ri)]) return; // hand label wins
+            if (!room || !room.name || room.name === 'Unlabelled') return;
+            if (A2S.labels.getLabel(project, fi, ri)) return;
+            if (room.type && room.type !== 'Unlabelled') {
+              A2S.labels.setLabel(project, fi, ri, room.type, room.name === room.type ? '' : room.name);
+            } else {
+              // Named but no known type (HELPER'S ROOM, GYM, TERRACE):
+              // store the drawing name directly; applyLabels skips
+              // Unlabelled-type entries, the room already carries it.
+              project.roomLabels = project.roomLabels || {};
+              project.roomLabels[String(fi)] = project.roomLabels[String(fi)] || {};
+              project.roomLabels[String(fi)][String(ri)] = {
+                type: 'Unlabelled', custom: room.name,
+                prev: { type: 'Unlabelled', name: room.name }
+              };
+            }
+          });
         });
       }
       return project;
@@ -2355,12 +3223,39 @@
     var state = {
       floor: 0, selected: null, selectedBeam: null, addMode: false,
       layers: { walls: true, columns: true, beams: true, rooms: true, stairs: true, ghosts: true },
-      highlightNew: false, panelCollapsed: false,
+      highlightNew: false,
       layouts: null, draftPrefs: normPrefs(project.prefs),
       loadError: ''
     };
     try { state.layouts = computeLayouts(project); }
     catch (e) { state.loadError = e.message; state.layouts = project.storeys.map(function () { return { columns: [], beams: [], warnings: [], stats: { columns: 0, beams: 0, longestSpan: 0, shortestSpan: 0 }, ghosts: [] }; }); }
+
+    // Workbench pending navigation (command line / tree / "Show in
+    // plan"): a floor and/or a member to select on first render.
+    // The selection is also written to wbState.selection so the
+    // properties panel — and the next page — keep showing it.
+    if (wbState.pendingSelection) {
+      var wbPs = wbState.pendingSelection;
+      wbState.pendingSelection = null;
+      state.floor = Math.max(0, Math.min(project.storeys.length - 1, wbPs.floorIndex || 0));
+      var wbLay = state.layouts[state.floor] || {};
+      if (wbPs.kind === 'beam') {
+        var wbBm = (wbLay.beams || []).filter(function (b) { return b.id === wbPs.id; })[0] || null;
+        if (wbBm) { state.selectedBeam = wbBm; state.selected = null; }
+      } else if (wbPs.kind === 'column') {
+        var wbCc = (wbLay.columns || []).filter(function (c) { return c.id === wbPs.id; })[0] || null;
+        if (wbCc) { state.selected = wbCc; state.selectedBeam = null; }
+      }
+      wbState.selection = state.selectedBeam ? { kind: 'beam', id: state.selectedBeam.id, floorIndex: state.floor }
+        : state.selected ? { kind: 'column', id: state.selected.id, floorIndex: state.floor } : null;
+      // The command sets both pendingFloor and pendingSelection
+      // (same floor) — clear the floor too, or it would leak into
+      // the next editor visit.
+      wbState.pendingFloor = null;
+    } else if (wbState.pendingFloor != null) {
+      state.floor = Math.max(0, Math.min(project.storeys.length - 1, wbState.pendingFloor));
+      wbState.pendingFloor = null;
+    }
 
     var planHandle = null;
 
@@ -2425,7 +3320,9 @@
       var regenBtn = btn || rootEl.querySelector('[data-act="regenerate"]');
       if (regenBtn && regenBtn._a2sBusy) return; // already running
       if (regenBtn) setBusy(regenBtn, true, 'Regenerating…');
-      var panelEl = rootEl.querySelector('[data-panel]');
+      // Skeleton in the shell properties panel while the new layout
+      // lands (the canvas itself is never blanked).
+      var panelEl = rootEl.querySelector('[data-wb-panel-body]');
       if (panelEl) panelEl.innerHTML = skeletonHTML(4);
       setTimeout(function () {
         project.prefs = clone(state.draftPrefs);
@@ -2447,9 +3344,11 @@
     // summary (counts, longest span, warnings count) + the next step.
     // A selection shows that element's properties only.
     function panelHTML() {
-      var closeBtn = '<p style="text-align:right;margin:0 0 8px"><button type="button" class="a2s-btn a2s-panel-close" data-act="panel-close">✕ Close panel</button></p>';
-      if (state.selectedBeam) return closeBtn + beamPanelHTML(state.selectedBeam);
-      if (state.selected) return closeBtn + inspectorHTML();
+      // The shell renders the panel chrome (title + Close); this
+      // function only supplies the CONTENT: the selection, or the
+      // floor summary + whole-building totals + next step.
+      if (state.selectedBeam) return beamPanelHTML(state.selectedBeam);
+      if (state.selected) return inspectorHTML();
       var lay = currentLayout();
       var stats = lay.stats || computeStats(lay.columns, lay.beams);
       var warnCount = (lay.warnings || []).length;
@@ -2465,8 +3364,7 @@
         var st = l.stats || computeStats(l.columns, l.beams);
         totCols += st.columns; totBeams += st.beams;
       });
-      return closeBtn +
-        '<div class="a2s-card"><h2 style="margin-top:0">Summary — ' + esc(currentFloor().name) + '</h2>' +
+      return '<div class="a2s-card"><h2 style="margin-top:0">Summary — ' + esc(currentFloor().name) + '</h2>' +
         '<p style="margin:0"><strong>' + stats.columns + '</strong> columns · <strong>' + stats.beams + '</strong> beams · longest span <strong>' + fmtNum(stats.longestSpan) + ' m</strong></p>' +
         '<p class="a2s-muted" style="font-size:13px;margin:8px 0 0">Whole building: <strong>' + totCols + '</strong> columns · <strong>' + totBeams + '</strong> beams across ' + state.layouts.length + ' floors. This plan shows ' + esc(currentFloor().name) + ' only — use the storey tabs above for the other floors.</p>' +
         '<p style="margin:12px 0 0"><button type="button" class="a2s-btn" data-act="warnings">⚠ Warnings: ' + warnCount + '</button></p>' +
@@ -2612,8 +3510,7 @@
       var contHTML = newCols.length
         ? '<button type="button" class="a2s-btn" data-act="continuity">New columns: ' + newCols.length + '</button>'
         : '<span class="a2s-muted" style="font-size:13px">All columns continue through this floor.</span>';
-      var html = '<div class="a2s-wrap">' +
-        projectTabs(project, 'editor') +
+      var html = wbShellOpen(project, 'editor', ctx, { layouts: state.layouts }) +
         '<h1>' + esc(project.name) + ' <span class="a2s-badge a2s-badge-' + esc(project.status || 'Draft') + '">' + esc(project.status || 'Draft') + '</span></h1>' +
         warningsBanner(project.prefs) +
         (state.loadError ? '<div class="a2s-error">' + esc(state.loadError) + '</div>' : '') +
@@ -2638,9 +3535,7 @@
         '<button type="button" class="a2s-btn" data-act="rooms-list">Rooms — ' + labelCount.labelled + ' of ' + labelCount.total + ' labelled</button>' +
         '<span class="a2s-muted" style="font-size:13px">Tap a room on the plan to label it. Unlabelled rooms are dashed.</span></div>' +
         '</div></div>' +
-        '<div class="a2s-editor-panel' + (state.panelCollapsed ? ' a2s-editor-panel-collapsed' : '') + '" data-panel>' + panelHTML() + '</div>' +
-        (state.panelCollapsed ? '<button type="button" class="a2s-btn a2s-btn-primary a2s-panel-fab" data-act="panel-open">☰ Properties</button>' : '') +
-        '</div></div>';
+        '</div></div>' + wbShellClose(project, 'editor', ctx, { panelHTML: panelHTML() });
       rootEl.innerHTML = html;
 
       // Plan canvas
@@ -2656,9 +3551,14 @@
           onLayerChange: function (layers) { state.layers = layers; },
           addMode: state.addMode,
           labelMode: true,
+          // Workbench status bar: live cursor X/Y + zoom %.
+          onCursorMove: function (m) {
+            wbSetCursor(m.x, m.y);
+            if (planHandle && planHandle.zoomPct) wbSetZoom(planHandle.zoomPct());
+          },
           onRoomClick: function (ri) { openLabelForEditor(ri); },
-          onColumnClick: function (col) { state.selected = col; state.selectedBeam = null; state.panelCollapsed = false; render(); },
-          onBeamClick: function (bm) { state.selectedBeam = bm; state.selected = null; state.panelCollapsed = false; render(); },
+          onColumnClick: function (col) { state.selected = col; state.selectedBeam = null; wbState.selection = { kind: 'column', id: col.id, floorIndex: state.floor }; render(); },
+          onBeamClick: function (bm) { state.selectedBeam = bm; state.selected = null; wbState.selection = { kind: 'beam', id: bm.id, floorIndex: state.floor }; render(); },
           onColumnDragEnd: function (col, x, y, offWall) {
             project.overrides = project.overrides || {};
             project.overrides.movedColumns = project.overrides.movedColumns || {};
@@ -2671,6 +3571,7 @@
             state.layouts = computeLayouts(project);
             state.selected = null;
             state.selectedBeam = null;
+            wbState.selection = null;
             render();
           },
           onAddClick: function (x, y) {
@@ -2692,7 +3593,7 @@
             else toast(ctx, 'Column ' + id + ' added at ' + fmtNum(x, 2) + ' m, ' + fmtNum(y, 2) + ' m.');
             render();
           },
-          onBackgroundClick: function () { if (state.selected || state.selectedBeam) { state.selected = null; state.selectedBeam = null; render(); } }
+          onBackgroundClick: function () { if (state.selected || state.selectedBeam) { state.selected = null; state.selectedBeam = null; wbState.selection = null; render(); } }
         });
       } catch (e) {
         svg.outerHTML = '<div class="a2s-error">Plan could not be drawn: ' + esc(e.message) + '</div>';
@@ -2704,6 +3605,7 @@
           state.floor = Number(b.getAttribute('data-floor'));
           state.selected = null;
           state.selectedBeam = null;
+          wbState.selection = null;
           state.highlightNew = false;
           state.addMode = false;
           render();
@@ -2760,19 +3662,9 @@
         else overflowMenu.setAttribute('hidden', '');
         overflowBtn.setAttribute('aria-expanded', String(open));
       });
-      // Properties panel (mobile bottom sheet): close collapses it
-      // to a floating Properties button; selecting an element
-      // re-opens it.
-      var panelCloseBtn = rootEl.querySelector('[data-act="panel-close"]');
-      if (panelCloseBtn) panelCloseBtn.addEventListener('click', function () {
-        state.panelCollapsed = true;
-        render();
-      });
-      var panelOpenBtn = rootEl.querySelector('[data-act="panel-open"]');
-      if (panelOpenBtn) panelOpenBtn.addEventListener('click', function () {
-        state.panelCollapsed = false;
-        render();
-      });
+      // The shell owns the properties panel now (its Close button
+      // and the floating Properties button live in wbShellClose and
+      // are bound by bindWorkbench below) — nothing to bind here.
 
       // Actions
       var regenBtn = rootEl.querySelector('[data-act="regenerate"]');
@@ -2819,10 +3711,21 @@
           state.layouts = computeLayouts(project);
           state.selected = null;
           state.selectedBeam = null;
+          wbState.selection = null;
           toast(ctx, 'Column ' + col.id + ' deleted.');
           render();
         });
       });
+
+      // Workbench: plan-toolbar zoom clicks change the zoom without
+      // moving the pointer, so refresh the status-bar zoom % after
+      // any toolbar click; seed it now. The shell (ribbon, tree,
+      // panel, command line, status bar) is bound last.
+      if (planHandle && planHandle.zoomPct) wbSetZoom(planHandle.zoomPct());
+      if (controlsEl) controlsEl.addEventListener('click', function () {
+        setTimeout(function () { if (planHandle && planHandle.zoomPct) wbSetZoom(planHandle.zoomPct()); }, 0);
+      });
+      bindWorkbench(rootEl, project, 'editor', ctx);
     }
 
     function nextColumnId() {
@@ -2876,12 +3779,13 @@
     if (!project) return;
     var layouts = null, loadError = '';
     try { layouts = computeLayouts(project); } catch (e) { loadError = e.message; layouts = []; }
-    var html = '<div class="a2s-wrap">' + projectTabs(project, 'frame') +
+    var html = wbShellOpen(project, 'frame', ctx, { layouts: layouts }) +
       '<h1>' + esc(project.name) + ' — Frame view</h1>' +
       warningsBanner(project.prefs) +
       (loadError ? '<div class="a2s-error">' + esc(loadError) + '</div>' : '') +
       '<div class="a2s-card"><div data-frame></div></div>' +
-      '<p class="a2s-muted">Drag the frame to rotate it. Top shows the whole layout from above; Wireframe shows every member at once without rotating; Slabs hides the floor plates that cover the floors below. Select a column to inspect it; new columns can be verified against the beam below. Failing members draw red.</p></div>';
+      '<p class="a2s-muted">Drag the frame to rotate it. Top shows the whole layout from above; Wireframe shows every member at once without rotating; Slabs hides the floor plates that cover the floors below. Select a column or a beam to inspect it in the properties panel; new columns can be verified against the beam below. Failing members draw red.</p></div>' +
+      wbShellClose(project, 'frame', ctx);
     rootEl.innerHTML = html;
     var host = rootEl.querySelector('[data-frame]');
     // Per-storey heights: the frame draws storey elevations from
@@ -2900,19 +3804,73 @@
         (dr.design.columns || []).forEach(function (m) { if (!m.pass) { failColumnIds.push(m.id); failColumnIds.push(m.floorIndex + ':' + m.id); } });
       }
     } catch (e) { /* frame draws without the red */ }
+    var frameHandle = null;
+    // Selecting a member in the frame fills the properties panel
+    // (same selection → properties behaviour as the plan). The
+    // frame route does not re-render on selection — the panel is
+    // refreshed in place and the frame handle re-draws the highlight.
+    function onFrameSelect(kind, member, floorIdx) {
+      wbState.selection = { kind: kind, id: member.id, floorIndex: floorIdx || 0 };
+      if (frameHandle) {
+        try {
+          if (kind === 'beam') frameHandle.selectBeam(member.id, floorIdx || 0);
+          else frameHandle.select(member.id, floorIdx || 0);
+          if (frameHandle.zoomPct) wbSetZoom(frameHandle.zoomPct());
+        } catch (e) { /* the panel still updates below */ }
+      }
+      wbRefreshPanel(rootEl, project, 'frame', ctx);
+    }
     try {
-      A2S.frame3d.renderFrame(host, frameProject, layouts, {
+      frameHandle = A2S.frame3d.renderFrame(host, frameProject, layouts, {
         failBeamIds: failBeamIds,
         failColumnIds: failColumnIds,
         verifiedIds: verifiedIds(project),
-        onColumnClick: function (col, floorIdx) { /* inspector lives inside the frame */ },
+        onColumnClick: function (col, floorIdx) { onFrameSelect('column', col, floorIdx); },
+        onBeamClick: function (beam, floorIdx) { onFrameSelect('beam', beam, floorIdx); },
         onVerifyBeam: function (col) {
           verifyColumn(project, col.id, ctx);
           A2S.routes['app/project/:id/frame'](rootEl, ctx); // re-render so the status updates everywhere
         }
       });
+      wbState.frameHandle = frameHandle;
+      // Bind the shell first so the status-bar elements exist for
+      // the zoom / pending updates below.
+      bindWorkbench(rootEl, project, 'frame', ctx);
+      if (frameHandle && frameHandle.zoomPct) wbSetZoom(frameHandle.zoomPct());
+      // Pending navigation (ribbon View tab / command line): a view
+      // preset to apply, and/or a member to select, on first paint.
+      if (wbState.pendingFrameView) {
+        var pv = wbState.pendingFrameView;
+        wbState.pendingFrameView = null;
+        wbApplyFrameView(project, 'frame', ctx, pv);
+      }
+      if (wbState.pendingSelection) {
+        var ps = wbState.pendingSelection;
+        wbState.pendingSelection = null;
+        var lay = layouts[ps.floorIndex || 0] || {};
+        if (ps.kind === 'beam') {
+          var bm = (lay.beams || []).filter(function (b) { return b.id === ps.id; })[0] || null;
+          if (bm) onFrameSelect('beam', bm, ps.floorIndex || 0);
+        } else if (ps.kind === 'column') {
+          var cc = (lay.columns || []).filter(function (c) { return c.id === ps.id; })[0] || null;
+          if (cc) onFrameSelect('column', cc, ps.floorIndex || 0);
+        }
+      } else if (wbState.selection) {
+        // Keep a selection made on another page (plan, tree) visible
+        // when the user opens the frame.
+        var sel = wbState.selection;
+        var slay = layouts[sel.floorIndex || 0] || {};
+        if (sel.kind === 'beam') {
+          var sbm = (slay.beams || []).filter(function (b) { return b.id === sel.id; })[0] || null;
+          if (sbm && frameHandle) { try { frameHandle.selectBeam(sbm.id, sel.floorIndex || 0); } catch (e) { /* highlight is best-effort */ } }
+        } else {
+          var scol = (slay.columns || []).filter(function (c) { return c.id === sel.id; })[0] || null;
+          if (scol && frameHandle) { try { frameHandle.select(scol.id, sel.floorIndex || 0); } catch (e) { /* highlight is best-effort */ } }
+        }
+      }
     } catch (e) {
       host.innerHTML = '<div class="a2s-error">Frame could not be drawn: ' + esc(e.message) + '</div>';
+      bindWorkbench(rootEl, project, 'frame', ctx);
     }
   };
 
@@ -3040,8 +3998,8 @@
     try { layouts = computeLayouts(project); } catch (e) { loadError = e.message; layouts = []; }
     var prefs = normPrefs(project.prefs);
 
-    var html = '<div class="a2s-wrap">' + projectTabs(project, 'report') +
-      '<h1>' + esc(project.name) + ' — Review &amp; report</h1>' + analysisStepper(project, 'Report') +
+    var html = wbShellOpen(project, 'report', ctx, { layouts: layouts }) +
+      '<h1>' + esc(project.name) + ' — Review &amp; report</h1>' +
       warningsBanner(prefs) +
       (loadError ? '<div class="a2s-error">' + esc(loadError) + '</div>' : '') +
       '<div class="a2s-card"><p style="margin:0"><strong>Member sizes are PRELIMINARY — final design and analysis happen in ProtaStructure.</strong></p></div>' +
@@ -3130,9 +4088,10 @@
       html += yoursRow(rt + ' weight', WEIGHT_LABEL[got] + ' (' + got + ')', WEIGHT_LABEL[std] + ' (' + std + ')',
         got < std ? 'Below the standard — still allowed.' : 'Matches the standard.');
     });
-    html += '</tbody></table></div></div>';
+    html += '</tbody></table></div></div>' + wbShellClose(project, 'report', ctx);
     rootEl.innerHTML = html;
 
+    bindWorkbench(rootEl, project, 'report', ctx);
     // Phase G report downloads (JSON whole + per-floor; print-to-PDF).
     rootEl.querySelectorAll('[data-report-json]').forEach(function (btn) {
       btn.addEventListener('click', function () {
@@ -3223,6 +4182,12 @@
       return;
     }
     var state = { floor: 0, view: 'inputs', takedownFilter: 'all' };
+    // Workbench pending navigation (ribbon Loads tab / command
+    // line): which of the two views to show on first render.
+    if (wbState.pendingLoadsView) {
+      state.view = wbState.pendingLoadsView;
+      wbState.pendingLoadsView = null;
+    }
     var layouts = null, loadError = '';
     try { layouts = computeLayouts(project); } catch (e) { loadError = e.message; layouts = []; }
     var nFloors = project.storeys.length;
@@ -3535,9 +4500,8 @@
       var conf = (project.analysis && project.analysis.confirmation) || null;
       var confState = conf && result ? AN.isConfirmationStale(result, conf) : { confirmed: false, stale: false };
 
-      var html = '<div class="a2s-wrap">' + projectTabs(project, 'loads') +
+      var html = wbShellOpen(project, 'loads', ctx, { layouts: layouts }) +
         '<h1>' + esc(project.name) + ' — Loads &amp; takedown</h1>' +
-        analysisStepper(project, 'Loads') +
         '<p class="a2s-muted" style="font-size:13px">Phase A: loads and the load path down to the footings. No member is designed here — the engineer confirms the loads first, and member design (Phase B) comes after.</p>' +
         (loadError ? '<div class="a2s-error">' + esc(loadError) + '</div>' : '') +
         (c.error ? '<div class="a2s-error">Could not compute the loads: ' + esc(c.error) + '</div>' : '');
@@ -3839,10 +4803,11 @@
         }
       }
 
-      html += '</div>';
+      html += '</div>' + wbShellClose(project, 'loads', ctx);
       rootEl.innerHTML = html;
 
       // ---- bind ----
+      bindWorkbench(rootEl, project, 'loads', ctx);
       rootEl.querySelectorAll('[data-set]').forEach(function (el) {
         el.addEventListener('change', onSettingChange);
       });
@@ -4463,6 +5428,13 @@
     var isBeams = kind === 'beams';
     var state = { floor: 0, filter: 'failed' };
     var run = null, runError = '';
+    // Workbench pending navigation (tree member row / command line /
+    // properties panel): the member whose modal opens on first paint.
+    // Consumed once — later renders (floor / filter changes) do not
+    // re-open it.
+    var pendingKey = wbState.pendingMemberModal || null;
+    wbState.pendingMemberModal = null;
+    var pendingOpenKey = null;
 
     function findMember(key) {
       // key: kind:floorIndex:id
@@ -4686,12 +5658,21 @@
 
     function render() {
       try { run = computeDesignFor(project); runError = ''; } catch (e) { run = null; runError = e.message; }
+      // Pending member modal (see above): land on the member's floor
+      // and set the filter so its row is visible behind the modal.
+      if (pendingKey && run) {
+        var pkParts = pendingKey.split(':');
+        var pkFloor = parseInt(pkParts[1], 10);
+        if (isFinite(pkFloor)) state.floor = pkFloor;
+        var pkMember = findMember(pendingKey);
+        if (pkMember) { state.filter = pkMember.pass ? 'all' : 'failed'; pendingOpenKey = pendingKey; }
+        pendingKey = null;
+      }
       var s = designSettingsFor(project);
       var title = isBeams ? 'Beams' : 'Columns';
-      var html = '<div class="a2s-wrap">' + projectTabs(project, kind) +
+      var html = wbShellOpen(project, kind, ctx, { layouts: run ? run.layouts : null }) +
         '<div class="a2s-page-head"><h1>' + esc(project.name) + ' — ' + title + '</h1>' +
         '<button type="button" class="a2s-btn" data-design-settings>Design settings</button></div>' +
-        analysisStepper(project, title) +
         '<p class="a2s-muted" style="font-size:13px">Phase B: ' + (isBeams ? 'every beam span designed to BS 8110 — ' + (s.analysisMethod === 'solver' ? 'frame solver (matrix stiffness, Phase H1) — the solver is validated against hand calculations, but a live ProtaStructure cross-check is still owed.' : 'Table 3.5 coefficients where the conditions hold, else the substitute frame (cl. 3.2.1.2).') : 'every column segment designed to BS 8110 — moments from the ' + (s.analysisMethod === 'solver' ? 'frame solver (matrix stiffness, Phase H1) — the solver is validated against hand calculations, but a live ProtaStructure cross-check is still owed.' : 'substitute frame') + ', short/slender per axis, axial + moment by stress-block interaction.') + ' Design stress 0.95·fy = ' + (0.95 * (run && run.loads.settings.fy || 460)) + ' N/mm² (1997 edition).</p>' +
         (runError ? '<div class="a2s-error">Could not run the design: ' + esc(runError) + '</div>' : '');
 
@@ -4778,10 +5759,11 @@
         html += '<p><a class="a2s-btn a2s-btn-primary" href="#/app/project/' + project.id + '/' + (isBeams ? 'columns' : 'loads') + '">' + (isBeams ? 'Continue to Columns →' : '← Back to Loads') + '</a></p>';
       }
 
-      html += '</div>';
+      html += '</div>' + wbShellClose(project, kind, ctx);
       rootEl.innerHTML = html;
 
       // ---- bind ----
+      bindWorkbench(rootEl, project, kind, ctx);
       rootEl.querySelectorAll('[data-design-floor]').forEach(function (b) {
         b.addEventListener('click', function () {
           state.floor = parseInt(b.getAttribute('data-design-floor'), 10);
@@ -4805,6 +5787,13 @@
       });
       var dsBtn = rootEl.querySelector('[data-design-settings]');
       if (dsBtn) dsBtn.addEventListener('click', openDesignSettingsModal);
+      // Pending member modal (tree / command line / panel): open it
+      // on first paint, after the list is bound.
+      if (pendingOpenKey) {
+        var ok = pendingOpenKey;
+        pendingOpenKey = null;
+        openMemberModal(ok);
+      }
     }
 
     render();
@@ -4989,10 +5978,9 @@
     function render() {
       try { run = computeDesignFor(project); runError = ''; } catch (e) { run = null; runError = e.message; }
       var s = designSettingsFor(project);
-      var html = '<div class="a2s-wrap">' + projectTabs(project, 'slabs') +
+      var html = wbShellOpen(project, 'slabs', ctx, { layouts: run ? run.layouts : null }) +
         '<div class="a2s-page-head"><h1>' + esc(project.name) + ' — Slabs</h1>' +
         '<button type="button" class="a2s-btn" data-design-settings>Design settings</button></div>' +
-        analysisStepper(project, 'Slabs') +
         '<p class="a2s-muted" style="font-size:13px">Phase C: every slab panel designed to BS 8110 — two-way panels by Tables 3.13/3.14, one-way panels (ly/lx ≥ 2) as 1 m strips by Table 3.12, shear by Table 3.15, torsion steel at discontinuous corners (cl. 3.5.3.6). Slab thickness ' + (run ? run.design.slabThicknessMm : 150) + ' mm — one thickness for the whole project, change it on the Loads page. Design stress 0.95·fy = ' + (0.95 * (run && run.loads.settings.fy || 460)) + ' N/mm² (1997 edition).</p>' +
         (runError ? '<div class="a2s-error">Could not run the design: ' + esc(runError) + '</div>' : '');
 
@@ -5061,10 +6049,11 @@
         html += '<p><a class="a2s-btn a2s-btn-primary" href="#/app/project/' + project.id + '/columns">← Back to Columns</a></p>';
       }
 
-      html += '</div>';
+      html += '</div>' + wbShellClose(project, 'slabs', ctx);
       rootEl.innerHTML = html;
 
       // ---- bind ----
+      bindWorkbench(rootEl, project, 'slabs', ctx);
       rootEl.querySelectorAll('[data-design-floor]').forEach(function (b) {
         b.addEventListener('click', function () {
           state.floor = parseInt(b.getAttribute('data-design-floor'), 10);
@@ -5577,9 +6566,8 @@
     function render() {
       try { run = computeDesignFor(project); runError = ''; } catch (e) { run = null; runError = e.message; }
       var s = designSettingsFor(project);
-      var html = '<div class="a2s-wrap">' + projectTabs(project, 'footings') +
+      var html = wbShellOpen(project, 'footings', ctx, { layouts: run ? run.layouts : null }) +
         '<h1>' + esc(project.name) + ' — Footings</h1>' +
-        analysisStepper(project, 'Footings') +
         '<p class="a2s-muted" style="font-size:13px">Phase D: pad footings to BS 8110 §3.11 — plan area from service loads (1.0Gk + 1.0Qk) over the allowable bearing pressure, thickness, bending and shear from ultimate loads (1.4Gk + 1.6Qk). Punching at 1.5d, then 0.75d steps (cl. 3.7.7); column-face shear min(0.8·√fcu, 5) N/mm² (cl. 3.7.7.2); line shear at 1.0d (cl. 3.11.3.3/3.11.3.4); two-thirds of the steel inside the central band (cl. 3.11.3.2). Design stress 0.95·fy = ' + (0.95 * (run && run.loads.settings.fy || 460)) + ' N/mm² (1997 edition).</p>' +
         (runError ? '<div class="a2s-error">Could not run the design: ' + esc(runError) + '</div>' : '');
 
@@ -5735,10 +6723,11 @@
         html += '<p><a class="a2s-btn a2s-btn-primary" href="#/app/project/' + project.id + '/slabs">← Back to Slabs</a> <a class="a2s-btn" href="#/app/project/' + project.id + '/frame">Frame view →</a></p>';
       }
 
-      html += '</div>';
+      html += '</div>' + wbShellClose(project, 'footings', ctx);
       rootEl.innerHTML = html;
 
       // ---- bind ----
+      bindWorkbench(rootEl, project, 'footings', ctx);
       rootEl.querySelectorAll('[data-filter]').forEach(function (b) {
         b.addEventListener('click', function () {
           state.filter = b.getAttribute('data-filter');
@@ -6089,10 +7078,9 @@
       var s = designSettingsFor(project);
       var pre = storeyHeightPrefill();
       var stairsHeightShown = pre.shown;
-      var html = '<div class="a2s-wrap">' + projectTabs(project, 'stairs') +
+      var html = wbShellOpen(project, 'stairs', ctx, { layouts: run ? run.layouts : null }) +
         '<div class="a2s-page-head"><h1>' + esc(project.name) + ' — Stairs</h1>' +
         '<button type="button" class="a2s-btn" data-design-settings>Design settings</button></div>' +
-        analysisStepper(project, 'Stairs') +
         '<p class="a2s-muted" style="font-size:13px">Phase E: every stair flight designed to BS 8110 §3.10 as a simply supported one-way slab strip, 1 m wide — effective span = flight run + landing(s) + support breadth/2 at each beam end; waist trial from span/d = 20 (Table 3.9); loads per m² of horizontal area (waist × √(R²+T²)/T + steps 0.5·R·24 + finishes + imposed ' + (run ? run.loads.settings.stairUse === 'shared-stair' ? '3.0' : '1.5' : '3.0') + ' kN/m², BS 6399-1 Table 1); M = wl²/8, V = wl/2; flexure K/z/As, shear Table 3.8, deflection Table 3.9/3.10. Design stress 0.95·fy = ' + (0.95 * (run && run.loads.settings.fy || 460)) + ' N/mm² (1997 edition).</p>' +
         (runError ? '<div class="a2s-error">Could not run the design: ' + esc(runError) + '</div>' : '');
 
@@ -6174,10 +7162,11 @@
         html += '<p><a class="a2s-btn a2s-btn-primary" href="#/app/project/' + project.id + '/footings">← Back to Footings</a></p>';
       }
 
-      html += '</div>';
+      html += '</div>' + wbShellClose(project, 'stairs', ctx);
       rootEl.innerHTML = html;
 
       // ---- bind ----
+      bindWorkbench(rootEl, project, 'stairs', ctx);
       rootEl.querySelectorAll('[data-design-floor]').forEach(function (b) {
         b.addEventListener('click', function () {
           state.floor = parseInt(b.getAttribute('data-design-floor'), 10);
@@ -6662,10 +7651,9 @@
     function render() {
       try { run = computeDesignFor(project); runError = ''; } catch (e) { run = null; runError = e.message; }
       var s = designSettingsFor(project);
-      var html = '<div class="a2s-wrap">' + projectTabs(project, 'roof') +
+      var html = wbShellOpen(project, 'roof', ctx, { layouts: run ? run.layouts : null }) +
         '<div class="a2s-page-head"><h1>' + esc(project.name) + ' — Roof</h1>' +
         '<button type="button" class="a2s-btn" data-roof-settings>Roof settings</button></div>' +
-        analysisStepper(project, 'Roof') +
         '<div class="a2s-warn"><strong>BS 5268-2:2002 and BS 5268-3:2006 were WITHDRAWN in 2009/2010 and replaced by BS EN 1995-1-1 (Eurocode 5).</strong> This roof is designed to BS 5268-2 because Nigerian practice still uses it — it is NOT the current code. Truss joints (punched metal plates, nail plates, gussets) are NOT designed here: they are fabricator-designed per BS 5268-3. The site sizes members only; the truss designer details the joints, the bracing diagram and the fixings.</div>' +
         '<p class="a2s-muted" style="font-size:13px">Phase F: the truss span is derived from the top-floor drawn walls (wall-plate to wall-plate); the pitch is the engineer\u2019s required input (standard range 15–45°); member forces come from a real pin-jointed truss analysis (joint equilibrium — never coefficients); members are checked to BS 5268-2 (tension, compression with buckling K12, bending between panel points, combined axial + bending, bearing at the wall plate, truss deflection 0.003 × span). Purlins sit at the panel points and span between trusses. The concrete-slab option is the Phase C slab design on the roof plan.</p>' +
         (runError ? '<div class="a2s-error">Could not run the design: ' + esc(runError) + '</div>' : '');
@@ -6764,9 +7752,10 @@
         html += '<p><a class="a2s-btn" href="#/app/project/' + project.id + '/stairs">← Back to Stairs</a> <a class="a2s-btn a2s-btn-primary" href="#/app/project/' + project.id + '/report">Continue to Report →</a></p>';
       }
 
-      html += '</div>';
+      html += '</div>' + wbShellClose(project, 'roof', ctx);
       rootEl.innerHTML = html;
 
+      bindWorkbench(rootEl, project, 'roof', ctx);
       rootEl.querySelectorAll('[data-fix]').forEach(function (b) {
         b.addEventListener('click', onFix);
       });
@@ -6998,9 +7987,8 @@
     function render() {
       try { run = computeDesignFor(project); runError = ''; } catch (e) { run = null; runError = e.message; }
       var st = designSettingsFor(project);
-      var html = '<div class="a2s-wrap">' + projectTabs(project, 'lateral') +
+      var html = wbShellOpen(project, 'lateral', ctx, { layouts: run ? run.layouts : null }) +
         '<h1>' + esc(project.name) + ' — Lateral (wind + shear walls)</h1>' +
-        analysisStepper(project, 'Lateral') +
         '<p class="a2s-muted" style="font-size:13px">Phase H3: wind loads to BS 6399-2 (basic wind speed from the Loads page, site factor Sb entered below), distributed to the shear walls you designate by stiffness; whole-building overturning; storey shear per floor. Where no shear walls are designated the check says so plainly — the frame-only demand is shown, but the frame\u2019s lateral resistance is NOT checked here. Seismic is a note, not a design.</p>' +
         (runError ? '<div class="a2s-error">Could not run the design: ' + esc(runError) + '</div>' : '');
 
@@ -7084,9 +8072,10 @@
         }
       }
 
-      html += '<p><a class="a2s-btn a2s-btn-primary" href="#/app/project/' + project.id + '/footings">← Back to Footings</a> <a class="a2s-btn" href="#/app/project/' + project.id + '/report">Report →</a></p></div>';
+      html += '<p><a class="a2s-btn a2s-btn-primary" href="#/app/project/' + project.id + '/footings">← Back to Footings</a> <a class="a2s-btn" href="#/app/project/' + project.id + '/report">Report →</a></p></div>' + wbShellClose(project, 'lateral', ctx);
       rootEl.innerHTML = html;
 
+      bindWorkbench(rootEl, project, 'lateral', ctx);
       rootEl.querySelectorAll('[data-dset]').forEach(function (el) {
         el.addEventListener('change', onDesignSettingChange);
       });
@@ -7158,8 +8147,8 @@
       var detailByKey = {};
       details.forEach(function (d) { detailByKey[d.kind + '|' + d.id + '|' + d.floorIndex] = d; });
 
-      var html = '<div class="a2s-wrap">' + projectTabs(project, 'detailing') +
-        '<h1>' + esc(project.name) + ' — Detailing</h1>' + analysisStepper(project, 'Detailing') +
+      var html = wbShellOpen(project, 'detailing', ctx, { layouts: run ? run.layouts : null }) +
+        '<h1>' + esc(project.name) + ' — Detailing</h1>' +
         warningsBanner(normPrefs(project.prefs)) +
         '<p class="a2s-muted" style="font-size:13px">Phase H2: the bar bending schedule (BBS) and the RC detail sheets — beam elevations, column elevations + sections, slab plans. Bar marks are unique per floor and member and are the same marks used in the report and in the CSV export. A member whose design FAILED is shown as FAILED with the reason — never drawn as if it passed. Lap lengths: BS 8110 Table 3.27. The BBS is computed live from the design on every render, so it can never go stale.</p>' +
         (runError ? '<div class="a2s-error">Could not run the design: ' + esc(runError) + '</div>' : '') +
@@ -7216,9 +8205,10 @@
         });
         html += '<p><a class="a2s-btn" href="#/app/project/' + project.id + '/roof">← Back to Roof</a> <a class="a2s-btn a2s-btn-primary" href="#/app/project/' + project.id + '/report">Continue to Report →</a></p>';
       }
-      html += '</div>';
+      html += '</div>' + wbShellClose(project, 'detailing', ctx);
       rootEl.innerHTML = html;
 
+      bindWorkbench(rootEl, project, 'detailing', ctx);
       rootEl.querySelectorAll('[data-detail-floor]').forEach(function (b) {
         b.addEventListener('click', function () {
           var v = b.getAttribute('data-detail-floor');
@@ -7270,7 +8260,7 @@
       }).join('') + '</div>';
     }
 
-    var html = '<div class="a2s-wrap">' + projectTabs(project, 'export') +
+    var html = wbShellOpen(project, 'export', ctx, { layouts: layouts }) +
       '<h1>' + esc(project.name) + ' — Export</h1>' +
       warningsBanner(prefs) +
       (loadError ? '<div class="a2s-error">' + esc(loadError) + '</div>' : '') +
@@ -7310,9 +8300,10 @@
       '<article class="a2s-card"><h2 style="margin-top:0">Printable report (PDF)</h2>' +
       '<p>The full report on the Report page, with the print stylesheet. Save as PDF from your browser\u2019s print dialog — the page says so plainly, and no HTML file is ever served with a .pdf name.</p>' +
       '<p><a class="a2s-btn a2s-btn-primary" href="#/app/project/' + project.id + '/report">Open the Report page →</a></p></article>' +
-      '</div></div>';
+      '</div></div>' + wbShellClose(project, 'export', ctx);
     rootEl.innerHTML = html;
 
+    bindWorkbench(rootEl, project, 'export', ctx);
     rootEl.querySelectorAll('[data-export]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         var kind = btn.getAttribute('data-export');

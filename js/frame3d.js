@@ -13,6 +13,7 @@
  *                     inspector / member list still names the failure
  *     failColumnIds — same, for columns
  *     onColumnClick(col, floorIdx)
+ *     onBeamClick(beam, floorIdx) — a beam tapped in the frame
  *     onVerifyBeam(col, floorIdx)  — if omitted, the store is updated
  *                                    directly (overrides.verifiedNewColumns)
  *     onToast(msg)
@@ -21,13 +22,18 @@
  * layout at once). Wireframe toggle draws every member as an outline
  * (no back-face culling, no filled faces hiding the far side), so all
  * columns and beams are visible without rotating. Slabs toggle hides
- * the slab plates, which otherwise occlude the floors below them in
- * Isometric. Fit runs on every render (load and resize), so the whole
- * building fits the viewport on a 390px phone.
- * Returns a handle: { setLayouts, destroy }.
+ * the slab plates. Every slab plate is cut around the stairwell
+ * opening, so the stair flights are visible through the slab in
+ * Isometric and Top — a solid plate used to cover the stairwell and
+ * hide the stairs entirely. Stairs toggle (on by default) hides or
+ * shows the flights. Fit runs on every render (load and resize), so
+ * the whole building fits the viewport on a 390px phone.
+ * Returns a handle: { setLayouts, select, selectBeam, setPreset,
+ *   setWireframe, setSlabs, setStairs, fit, zoomBy, destroy }.
  *
- * Drag on the background rotates (azimuth / elevation). Presets:
- * Isometric / Front / Side. Zoom +/− with % readout and Reset.
+ * Drag on the background rotates (azimuth / elevation); touch drag
+ * rotates too, and a two-finger pinch zooms. Wheel zooms. Presets:
+ * Isometric / Front / Side / Top. Zoom +/− with % readout and Reset.
  * Same colour code as the plan, with a legend + words, never colour alone.
  * "Verify beam below" for new columns: marks the column verified and
  * persists it via the store (or the opts callback) so the status updates
@@ -115,9 +121,11 @@
       theta: 45, phi: 35, mode: 'iso',
       zoom: 1, fitScale: 40, cx: 0, cy: 0,
       selected: null, // {col, floorIdx}
+      selectedBeam: null, // {beam, floorIdx}
       verified: {},
       wireframe: false,
       showSlabs: true,
+      showStairs: true, // stairs are visible by default
       failBeams: {},
       failCols: {},
       drag: null,
@@ -144,6 +152,7 @@
       '<button type="button" data-preset="top" aria-pressed="false">Top</button>' +
       '<button type="button" data-act="wireframe" aria-pressed="false">Wireframe</button>' +
       '<button type="button" data-act="slabs" aria-pressed="true">Slabs</button>' +
+      '<button type="button" data-act="stairs" aria-pressed="true">Stairs</button>' +
       '<button type="button" data-act="zoom-out" aria-label="Zoom out">&minus;</button>' +
       '<span class="a2s-zoom-readout" aria-live="polite">100%</span>' +
       '<button type="button" data-act="zoom-in" aria-label="Zoom in">+</button>' +
@@ -279,6 +288,30 @@
       return elevs;
     }
 
+    // Stairwell opening for the slab cut: the union of the flight
+    // bboxes, extended on the turn end by the landing depth (one
+    // flight width — the half-landing depth design.js uses: the
+    // neighbouring flight's width), so the flights AND the landing
+    // are visible through the slab. For the flagship (flights along
+    // +y, 1.5 m wide): x 17.5–20.7, y 6.3–10.2 on the ground floor.
+    function stairwellOpening(floor) {
+      var flights = floor.stairs || [];
+      if (!flights.length) return null;
+      var minX0 = Infinity, minY0 = Infinity, maxX1 = -Infinity, maxY1 = -Infinity;
+      var maxW = 0;
+      flights.forEach(function (f) {
+        minX0 = Math.min(minX0, f.x0); minY0 = Math.min(minY0, f.y0);
+        maxX1 = Math.max(maxX1, f.x1); maxY1 = Math.max(maxY1, f.y1);
+        maxW = Math.max(maxW, f.orientation === 'h' ? (f.x1 - f.x0) : (f.y1 - f.y0));
+      });
+      var f0 = flights[0];
+      if (f0.orientation === 'h' && f0.direction === '+y') maxY1 += maxW;
+      else if (f0.orientation === 'h' && f0.direction === '-y') minY0 -= maxW;
+      else if (f0.orientation === 'v' && f0.direction === '+x') maxX1 += maxW;
+      else if (f0.orientation === 'v' && f0.direction === '-x') minX0 -= maxW;
+      return { x0: minX0, y0: minY0, x1: maxX1, y1: maxY1 };
+    }
+
     function collectFaces() {
       var faces = [];
       var hitLines = [];
@@ -291,15 +324,32 @@
         var b = floorBounds(floor);
         // Slab: thin plate at the top of the storey. Skipped in Top
         // view (a solid plate would cover the whole layout) and when
-        // the Slabs toggle is off — the plates otherwise occlude the
-        // floors below them in Isometric, which is why the frame used
-        // to read as "not complete" until rotated.
+        // the Slabs toggle is off. The plate is CUT around the
+        // stairwell opening (see stairwellOpening) — one solid plate
+        // over the whole footprint covered the stairwell and hid the
+        // stair flights beneath it in Isometric, so the owner saw no
+        // stairs at all. The four strips tile the floor with the
+        // stairwell open.
         if (state.showSlabs && state.mode !== 'top') {
           var slabZ1 = elev + h, slabZ0 = elev + h - 0.15;
-          faces = faces.concat(boxFaces([
-            [b.minX, b.minY, slabZ0], [b.maxX, b.minY, slabZ0], [b.maxX, b.maxY, slabZ0], [b.minX, b.maxY, slabZ0],
-            [b.minX, b.minY, slabZ1], [b.maxX, b.minY, slabZ1], [b.maxX, b.maxY, slabZ1], [b.minX, b.maxY, slabZ1]
-          ], 'slab', { floorIdx: fi }, false));
+          var op = stairwellOpening(floor);
+          var strips = [];
+          if (!op) strips.push([b.minX, b.minY, b.maxX, b.maxY]);
+          else {
+            var ox0 = Math.max(op.x0, b.minX), ox1 = Math.min(op.x1, b.maxX);
+            var oy0 = Math.max(op.y0, b.minY), oy1 = Math.min(op.y1, b.maxY);
+            if (ox0 > b.minX) strips.push([b.minX, b.minY, ox0, b.maxY]);
+            if (ox1 < b.maxX) strips.push([ox1, b.minY, b.maxX, b.maxY]);
+            if (oy0 > b.minY) strips.push([ox0, b.minY, ox1, oy0]);
+            if (oy1 < b.maxY) strips.push([ox0, oy1, ox1, b.maxY]);
+          }
+          strips.forEach(function (r) {
+            if (r[2] - r[0] <= 0.01 || r[3] - r[1] <= 0.01) return;
+            faces = faces.concat(boxFaces([
+              [r[0], r[1], slabZ0], [r[2], r[1], slabZ0], [r[2], r[3], slabZ0], [r[0], r[3], slabZ0],
+              [r[0], r[1], slabZ1], [r[2], r[1], slabZ1], [r[2], r[3], slabZ1], [r[0], r[3], slabZ1]
+            ], 'slab', { floorIdx: fi }, false));
+          });
         }
         (lay.columns || []).forEach(function (col) {
           // Every column in the layout is real on its storey, including
@@ -319,7 +369,8 @@
         // flights of one stairwell stack in run order, so the lower
         // flight starts at the floor and the upper flight starts at
         // the landing, and the top flight lands on the floor above.
-        faces = faces.concat(stairFaces(floor, elev, h, fi));
+        // Hidden only when the Stairs toggle is off (on by default).
+        if (state.showStairs) faces = faces.concat(stairFaces(floor, elev, h, fi));
         // Discontinued ghosts: columns on the floor below with no column above.
         if (fi > 0) {
           var below = state.layouts[fi - 1] || { columns: [] };
@@ -426,6 +477,7 @@
     function faceStroke(f) {
       if (isFail(f)) return '#991B1B';
       if (state.selected && f.kind === 'column' && f.meta.col && state.selected.col && f.meta.col.id === state.selected.col.id && f.meta.floorIdx === state.selected.floorIdx) return '#F59E0B';
+      if (state.selectedBeam && f.kind === 'beam' && f.meta.beam && f.meta.beam.id === state.selectedBeam.beam.id && f.meta.floorIdx === state.selectedBeam.floorIdx) return '#2563EB';
       if (f.ghost) return GREY;
       if (f.kind === 'slab') return SLAB_EDGE;
       if (f.kind === 'stair') return '#1D4ED8';
@@ -479,10 +531,15 @@
           attrs = ' class="a2s-f3-col" data-col-id="' + esc(f.meta.col.id) + '" data-floor="' + f.meta.floorIdx + '"';
           if (f.meta.ghost) attrs += ' data-ghost="1"';
         }
+        if (f.kind === 'beam' && f.meta.beam) {
+          attrs = ' class="a2s-f3-beam" data-beam-id="' + esc(f.meta.beam.id) + '" data-floor="' + f.meta.floorIdx + '"';
+        }
         // Selected column: amber outline, 2.5px — visible against
-        // navy/blue/red fills alike. Wireframe: 1.5px outlines.
+        // navy/blue/red fills alike. Selected beam: blue outline,
+        // 2.5px. Wireframe: 1.5px outlines.
         var sw = '1';
         if (state.selected && f.kind === 'column' && f.meta.col && state.selected.col && f.meta.col.id === state.selected.col.id && f.meta.floorIdx === state.selected.floorIdx) sw = '2.5';
+        else if (state.selectedBeam && f.kind === 'beam' && f.meta.beam && f.meta.beam.id === state.selectedBeam.beam.id && f.meta.floorIdx === state.selectedBeam.floorIdx) sw = '2.5';
         else if (state.wireframe) sw = '1.5';
         s += '<polygon points="' + pts + '" fill="' + faceFill(f) + '" stroke="' + faceStroke(f) + '" stroke-width="' + sw + '"' + dash + attrs + '/>';
       });
@@ -501,6 +558,8 @@
       if (wfBtn) wfBtn.setAttribute('aria-pressed', state.wireframe ? 'true' : 'false');
       var slBtn = toolbar.querySelector('[data-act="slabs"]');
       if (slBtn) slBtn.setAttribute('aria-pressed', state.showSlabs ? 'true' : 'false');
+      var stBtn = toolbar.querySelector('[data-act="stairs"]');
+      if (stBtn) stBtn.setAttribute('aria-pressed', state.showStairs ? 'true' : 'false');
       renderInspector();
     }
 
@@ -601,6 +660,16 @@
     if (slBtn) on(slBtn, 'click', function () {
       state.showSlabs = !state.showSlabs; render();
     });
+    var stBtn = toolbar.querySelector('[data-act="stairs"]');
+    if (stBtn) on(stBtn, 'click', function () {
+      state.showStairs = !state.showStairs; render();
+    });
+    // Wheel zoom (0.25x–4x, same clamp as the +/− buttons).
+    on(svg, 'wheel', function (e) {
+      if (e.preventDefault) e.preventDefault();
+      state.zoom = Math.max(0.25, Math.min(4, state.zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1)));
+      render();
+    });
     on(toolbar.querySelector('[data-act="reset"]'), 'click', function () {
       state.zoom = 1; state.mode = 'iso'; state.theta = 45; state.phi = 35; render();
     });
@@ -608,13 +677,35 @@
       on(presetBtns[k], 'click', function () { setPreset(k); });
     });
 
-    // Drag to rotate (background); click a column to inspect it.
+    // Drag to rotate (background); click a column or beam to select
+    // it. Touch drag rotates; a two-finger pinch zooms (the second
+    // pointer down starts a pinch and cancels the drag, so a pinch
+    // never fires a tap).
+    var pointers = {};
+    function pinchDist() {
+      var ids = Object.keys(pointers);
+      if (ids.length < 2) return 0;
+      var a = pointers[ids[0]], b = pointers[ids[1]];
+      return Math.hypot(a.x - b.x, a.y - b.y);
+    }
     on(svg, 'pointerdown', function (e) {
       if (e.button !== 0 && e.pointerType === 'mouse') return;
+      if (e.pointerId != null) pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+      if (Object.keys(pointers).length === 2) {
+        state.pinch = { d0: pinchDist() || 1, zoom: state.zoom };
+        state.drag = null;
+        return;
+      }
       state.drag = { x: e.clientX, y: e.clientY, theta: state.theta, phi: state.phi, moved: false };
       try { svg.setPointerCapture(e.pointerId); } catch (err) { /* older browsers */ }
     });
     on(svg, 'pointermove', function (e) {
+      if (e.pointerId != null && pointers[e.pointerId]) pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+      if (state.pinch && Object.keys(pointers).length === 2) {
+        var d = pinchDist();
+        if (d > 0) { state.zoom = Math.max(0.25, Math.min(4, state.pinch.zoom * d / state.pinch.d0)); render(); }
+        return;
+      }
       if (!state.drag) return;
       var dx = e.clientX - state.drag.x, dy = e.clientY - state.drag.y;
       if (Math.abs(dx) + Math.abs(dy) > 3) state.drag.moved = true;
@@ -625,6 +716,8 @@
       render();
     });
     on(svg, 'pointerup', function (e) {
+      if (e.pointerId != null) delete pointers[e.pointerId];
+      if (Object.keys(pointers).length < 2) state.pinch = null;
       var d = state.drag;
       state.drag = null;
       if (d && !d.moved) {
@@ -636,15 +729,35 @@
           (state.layouts[fi] && state.layouts[fi].columns || []).forEach(function (c) { if (c.id === id) col = c; });
           if (col) {
             state.selected = { col: col, floorIdx: fi };
+            state.selectedBeam = null;
             if (opts.onColumnClick) opts.onColumnClick(col, fi);
             // Full re-render, not just the inspector: the selected
             // column's faces pick up the amber outline (#F59E0B).
             render();
           }
+          return;
+        }
+        var bt = e.target.closest ? e.target.closest('[data-beam-id]') : null;
+        if (bt) {
+          var bid = bt.getAttribute('data-beam-id');
+          var bfi = Number(bt.getAttribute('data-floor'));
+          var bm = null;
+          (state.layouts[bfi] && state.layouts[bfi].beams || []).forEach(function (b) { if (b.id === bid) bm = b; });
+          if (bm) {
+            state.selectedBeam = { beam: bm, floorIdx: bfi };
+            state.selected = null;
+            if (opts.onBeamClick) opts.onBeamClick(bm, bfi);
+            // Full re-render: the selected beam's faces pick up the
+            // blue outline (#2563EB).
+            render();
+          }
         }
       }
     });
-    on(svg, 'pointercancel', function () { state.drag = null; });
+    on(svg, 'pointercancel', function (e) {
+      if (e.pointerId != null) delete pointers[e.pointerId];
+      state.drag = null; state.pinch = null;
+    });
 
     render();
     if (typeof requestAnimationFrame !== 'undefined') {
@@ -677,8 +790,20 @@
       select: function (colId, floorIdx) {
         var lay = state.layouts[floorIdx || 0] || {};
         var col = (lay.columns || []).find(function (c) { return c.id === colId; }) || null;
-        if (col) { state.selected = { col: col, floorIdx: floorIdx || 0 }; renderInspector(); }
+        if (col) { state.selected = { col: col, floorIdx: floorIdx || 0 }; state.selectedBeam = null; render(); }
       },
+      selectBeam: function (beamId, floorIdx) {
+        var lay = state.layouts[floorIdx || 0] || {};
+        var bm = (lay.beams || []).find(function (b) { return b.id === beamId; }) || null;
+        if (bm) { state.selectedBeam = { beam: bm, floorIdx: floorIdx || 0 }; state.selected = null; render(); }
+      },
+      setPreset: function (mode) { setPreset(mode); },
+      setWireframe: function (on) { state.wireframe = !!on; render(); },
+      setSlabs: function (on) { state.showSlabs = !!on; render(); },
+      setStairs: function (on) { state.showStairs = !!on; render(); },
+      fit: function () { state.zoom = 1; state.mode = 'iso'; state.theta = 45; state.phi = 35; render(); },
+      zoomBy: function (f) { state.zoom = Math.max(0.25, Math.min(4, state.zoom * (f || 1))); render(); },
+      zoomPct: function () { return Math.round(state.zoom * 100); },
       destroy: destroy
     };
   }
