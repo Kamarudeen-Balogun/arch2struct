@@ -7,7 +7,24 @@
  * Structure: IfcProject -> IfcSite -> IfcBuilding -> IfcBuildingStorey
  * per floor (elevation = level x storey height). One IfcColumn per column
  * (rectangular profile = chosen column size, concrete material), one
- * IfcBeam per beam (profile = chosen beam size). Metre units.
+ * IfcBeam per beam (profile = chosen beam size). Phase G adds, when a
+ * design is supplied (opts.design + opts.loads): one IfcSlab per
+ * designed (non-ground-bearing) panel, one IfcFooting per designed pad,
+ * one IfcStair + IfcStairFlight per designed flight (with riser/tread
+ * counts), and one IfcMember per roof-truss member (IfcMember is the
+ * IFC2x3 entity for a structural member that is neither a beam nor a
+ * column — verified against the buildingSMART IFC2x3/IFC4 entity
+ * lists; a truss chord/diagonal is exactly that). IfcReinforcingBar
+ * is NOT emitted: whether ProtaStructure imports it usefully is
+ * still must-verify, and the handoff does not promise rebar in IFC.
+ * Transfer-proposal columns/footings are emitted ONLY when the
+ * engineer accepted them (status 'accepted'); anything undecided or
+ * rejected is never a member. Metre units.
+ * opts.floorIndex (number|null): export exactly one floor's members
+ * as a valid standalone file (its own storey; footings belong to
+ * the ground-floor file, the roof to the top-floor file).
+ *
+ * Discontinued ghosts are NEVER IfcColumn entities: ghost entries live in
  * GlobalIds are deterministic: derived from project id + member id
  * (no randomness, no Date in ids) via a 128-bit FNV hash encoded as a
  * 22-character IFC GUID.
@@ -99,12 +116,20 @@
     return true;
   }
 
-  function exportIFC(project, layoutsByFloor, prefs) {
+  function exportIFC(project, layoutsByFloor, prefs, opts) {
+    opts = opts || {};
+    var design = opts.design || null;
+    var loads = opts.loads || null;
+    var floorIndex = (opts.floorIndex == null) ? null : opts.floorIndex;
     prefs = prefs || (project && project.prefs) || {};
     var layouts = normLayouts(layoutsByFloor);
     var storeys = (project && project.storeys) || [];
     var projectId = (project && project.id) || 'project';
     var stamp = (project && (project.updatedAt || project.createdAt)) || '';
+    // Per-floor export: keep the ORIGINAL floor index (elevations and
+    // storey names come from it) but emit only that floor.
+    var floorList = layouts.map(function (lay, fi) { return { lay: lay, fi: fi }; });
+    if (floorIndex != null) floorList = floorList.filter(function (e) { return e.fi === floorIndex; });
 
     var nextId = 1;
     var lines = [];
@@ -144,7 +169,35 @@
     var storeyMembers = []; // per floor: [entity ids]
     var allMemberIds = [];
 
-    layouts.forEach(function (lay, fi) {
+    // Generic swept-solid element (Phase G entities): placement at
+    // (px,py,pz) with local X = axis (ax), local Y = ref direction
+    // (rd), rectangular profile profX x profY extruded along (ex)
+    // by depth. `tail` is the extra attributes after Tag
+    // (e.g. ",.FLOOR." for IfcSlab, ",5,4,$" for a stair flight).
+    function emitSwept(type, name, seed, storeyPl, px, py, pz, ax, rd, profX, profY, ex, depth, tail) {
+      var gid = guidFor(projectId + '|' + seed);
+      var pt = ent('IFCCARTESIANPOINT((' + fmt(px) + ',' + fmt(py) + ',' + fmt(pz) + '))');
+      var axE = ent('IFCDIRECTION((' + fmt(ax[0]) + ',' + fmt(ax[1]) + ',' + fmt(ax[2]) + '))');
+      var rdE = ent('IFCDIRECTION((' + fmt(rd[0]) + ',' + fmt(rd[1]) + ',' + fmt(rd[2]) + '))');
+      var pl = ent('IFCAXIS2PLACEMENT3D(' + ref(pt) + ',' + ref(axE) + ',' + ref(rdE) + ')');
+      var prof = ent('IFCRECTANGLEPROFILEDEF(.AREA.,$,$,' + fmt(profX) + ',' + fmt(profY) + ')');
+      var dir = ent('IFCDIRECTION((' + fmt(ex[0]) + ',' + fmt(ex[1]) + ',' + fmt(ex[2]) + '))');
+      var solid = ent('IFCEXTRUDEDAREASOLID(' + ref(prof) + ',' + ref(pl) + ',' + ref(dir) + ',' + fmt(depth) + ')');
+      var rep = ent("IFCSHAPEREPRESENTATION(" + ref(context) + ",'Body','SweptSolid',(" + ref(solid) + '))');
+      var shape = ent('IFCPRODUCTDEFINITIONSHAPE($,$,(' + ref(rep) + '))');
+      var locPl = ent('IFCLOCALPLACEMENT(' + ref(storeyPl) + ',' + ref(pl) + ')');
+      var elId = ent(type + "('" + gid + "'," + ref(owner) + ',' + ifcStr(name) + ",$,$," + ref(locPl) + ',' + ref(shape) + ",$" + (tail || '') + ')');
+      return elId;
+    }
+    function emitMember(type, name, seed, storeyPl, px, py, pz, ax, rd, profX, profY, ex, depth, tail, members, allIds) {
+      var id = emitSwept(type, name, seed, storeyPl, px, py, pz, ax, rd, profX, profY, ex, depth, tail);
+      members.push(id);
+      allIds.push(id);
+      return id;
+    }
+
+    floorList.forEach(function (entry) {
+      var lay = entry.lay, fi = entry.fi;
       var floor = storeys[fi] || { level: fi, height: 3.0, name: 'Floor ' + (fi + 1) };
       var h = floor.height || 3.0;
       var elev = (floor.level == null ? fi : floor.level) * h;
@@ -195,7 +248,12 @@
         var pl = ent('IFCAXIS2PLACEMENT3D(' + ref(pt) + ',' + ref(ax) + ',' + ref(rd) + ')');
         // Profile local X is vertical (RefDirection = up): XDim = depth, YDim = width.
         var prof = ent('IFCRECTANGLEPROFILEDEF(.AREA.,$,$,' + fmt(bd) + ',' + fmt(bw) + ')');
-        var dir = ent('IFCDIRECTION((0.,0.,1.))');
+        // Extrusion runs ALONG the beam (the placement Axis): the
+        // pre-Phase-G code extruded vertically (0,0,1) by the span,
+        // which made every beam a vertical slab in the file. Fixed
+        // 2026-12-31 (Phase G round-trip): the profile plane is
+        // perpendicular to the beam axis, XDim = depth (vertical).
+        var dir = ent('IFCDIRECTION((' + fmt(ux) + ',' + fmt(uy) + ',0.))');
         var solid = ent('IFCEXTRUDEDAREASOLID(' + ref(prof) + ',' + ref(pl) + ',' + ref(dir) + ',' + fmt(span) + ')');
         var rep = ent("IFCSHAPEREPRESENTATION(" + ref(context) + ",'Body','SweptSolid',(" + ref(solid) + '))');
         var shape = ent('IFCPRODUCTDEFINITIONSHAPE($,$,(' + ref(rep) + '))');
@@ -204,6 +262,144 @@
         members.push(beamId);
         allMemberIds.push(beamId);
       });
+
+      /* ---- Phase G: slabs, footings, stairs, roof trusses ---- */
+      if (design && loads) {
+        var slabThkMm = (loads.settings && loads.settings.slabThicknessMm) || 150;
+        // Slabs: one IfcSlab (.FLOOR) per non-ground-bearing panel.
+        // The panel is a beam-closed face; its solid is the bounding
+        // rectangle at the slab top — the panel corners are in the
+        // report JSON for the exact outline.
+        var panels = ((loads.perFloor || [])[fi] || {}).panels || [];
+        panels.forEach(function (panel) {
+          if (panel.groundBearing) return;
+          var corners = panel.corners || [];
+          if (corners.length < 3) return;
+          var xs = corners.map(function (c) { return c[0]; });
+          var ys = corners.map(function (c) { return c[1]; });
+          var minX = Math.min.apply(null, xs), maxX = Math.max.apply(null, xs);
+          var minY = Math.min.apply(null, ys), maxY = Math.max.apply(null, ys);
+          if (maxX - minX <= 0 || maxY - minY <= 0) return;
+          emitMember('IFCSLAB', panel.id, 'slab|' + panel.id + '|f' + fi, storeyPl,
+            minX, minY, elev + h - slabThkMm / 1000, [0, 0, 1], [1, 0, 0],
+            maxX - minX, maxY - minY, [0, 0, 1], slabThkMm / 1000, ',.FLOOR.', members, allMemberIds);
+        });
+
+        if (fi === 0) {
+          // Footings: one IfcFooting per designed pad (ground floor).
+          var pads = (design.footings && design.footings.footings) || [];
+          pads.forEach(function (f) {
+            emitMember('IFCFOOTING', f.id, 'footing|' + f.id, storeyPl,
+              f.x - f.L / 2000, f.y - f.B / 2000, -f.h / 1000, [0, 0, 1], [1, 0, 0],
+              f.L / 1000, f.B / 1000, [0, 0, 1], f.h / 1000, ',.NOTDEFINED.', members, allMemberIds);
+          });
+          // Accepted transfer-proposal columns + footings ONLY.
+          // Undecided/rejected proposal columns are never members.
+          var tp = design.transferProposal;
+          if (tp && tp.points) {
+            tp.points.forEach(function (p) {
+              if (p.status !== 'accepted' || !p.column) return;
+              var bw = (p.column.b || 225) / 1000, bd = (p.column.h || 225) / 1000;
+              emitMember('IFCCOLUMN', p.colId, 'column|' + p.colId + '|f0', storeyPl,
+                p.x, p.y, elev, [0, 0, 1], [1, 0, 0], bw, bd, [0, 0, 1], h, '', members, allMemberIds);
+              if (p.footing) {
+                var pf = p.footing;
+                emitMember('IFCFOOTING', pf.id, 'footing|' + pf.id, storeyPl,
+                  pf.x - pf.L / 2000, pf.y - pf.B / 2000, -pf.h / 1000, [0, 0, 1], [1, 0, 0],
+                  pf.L / 1000, pf.B / 1000, [0, 0, 1], pf.h / 1000, ',.NOTDEFINED.', members, allMemberIds);
+              }
+            });
+          }
+        }
+
+        // Stairs: one IfcStair per stair group + one IfcStairFlight
+        // per designed flight, with riser/tread counts. Flight
+        // geometry comes from the cleaned plan (floor stair box +
+        // direction of rise); the slope length from the designed
+        // run and the rise share of the storey height.
+        var stairResult = design.stairs || {};
+        var flights = (stairResult.stairs || []).filter(function (s) { return s.floorIndex === fi && s.design; });
+        var floorStairs = (storeys[fi] || {}).stairs || [];
+        var stairGroups = {};
+        flights.forEach(function (s, idx) {
+          var src = floorStairs[idx] || {};
+          var d = s.design || {};
+          var treads = d.treads || src.treads || 0;
+          var runM = (d.runMm || 0) / 1000;
+          var riseM = ((d.riseShare || 0) * ((stairResult.storeyHeightMm || 0) / 1000));
+          var slopeM = Math.hypot(runM, riseM);
+          if (slopeM <= 0 || treads <= 0) return;
+          var x0 = src.x0 != null ? src.x0 : 0, y0 = src.y0 != null ? src.y0 : 0;
+          var x1 = src.x1 != null ? src.x1 : x0, y1 = src.y1 != null ? src.y1 : y0;
+          var sx, sy, ux, uy;
+          if (src.orientation === 'v') {
+            sx = (x0 + x1) / 2; sy = (src.direction === '+y' ? y0 : y1);
+            ux = 0; uy = (src.direction === '+y' ? 1 : -1);
+          } else {
+            sx = (src.direction === '+x' ? x0 : x1); sy = (y0 + y1) / 2;
+            ux = (src.direction === '+x' ? 1 : -1); uy = 0;
+          }
+          var waistM = ((stairResult.waistMm || 150)) / 1000;
+          var widthM = ((d.widthMm || 1000)) / 1000;
+          var ax = [ux * runM / slopeM, uy * runM / slopeM, riseM / slopeM];
+          var flightId = emitMember('IFCSTAIRFLIGHT', s.id, 'stairflight|' + s.id + '|f' + fi, storeyPl,
+            sx, sy, elev, ax, [0, 0, 1], waistM, widthM, ax, slopeM, ',' + treads + ',' + treads + ',$', members, allMemberIds);
+          var group = s.id.split('-F')[0];
+          (stairGroups[group] = stairGroups[group] || []).push(flightId);
+        });
+        Object.keys(stairGroups).forEach(function (group) {
+          var gid = guidFor(projectId + '|stair|' + group + '|f' + fi);
+          var stairId = ent("IFCSTAIR('" + gid + "'," + ref(owner) + ',' + ifcStr(group) + ",$,$,$,$,$,.NOTDEFINED.)");
+          members.push(stairId);
+          allMemberIds.push(stairId);
+          ent("IFCRELAGGREGATES('" + guidFor(projectId + '|stair-agg|' + group + '|f' + fi) + "'," + ref(owner) + ",$,$," + ref(stairId) + ",(" + stairGroups[group].map(ref).join(',') + "))");
+        });
+
+        // Roof trusses (top floor only): one IfcMember per truss
+        // member, placed along the building length like the SAF export.
+        var topIdx = layouts.length - 1;
+        var roof = design.roof;
+        if (fi === topIdx && roof && roof.type === 'timber' && !roof.blocked && roof.trusses && roof.trusses[0] && roof.trusses[0].geometry) {
+          var geom = roof.trusses[0].geometry;
+          var topWalls = (storeys[topIdx] || {}).walls || [];
+          var tMinX = Infinity, tMaxX = -Infinity, tMinY = Infinity, tMaxY = -Infinity;
+          topWalls.forEach(function (w) {
+            tMinX = Math.min(tMinX, w.x1, w.x2); tMaxX = Math.max(tMaxX, w.x1, w.x2);
+            tMinY = Math.min(tMinY, w.y1, w.y2); tMaxY = Math.max(tMaxY, w.y1, w.y2);
+          });
+          var horizontal = roof.orientation !== 'vertical';
+          var lenLen = horizontal ? (tMaxX - tMinX) : (tMaxY - tMinY);
+          var nTruss = roof.count || 0;
+          var spacing = (nTruss > 1 && lenLen > 0) ? lenLen / (nTruss - 1) : 0;
+          var jointsById = {};
+          geom.joints.forEach(function (j) { jointsById[j.id] = j; });
+          var memberSec = {};
+          (roof.members || []).forEach(function (m) { memberSec[m.id] = [m.bMm || 50, m.hMm || 100]; });
+          var topElev = elev + h; // this floor IS the top floor here
+          for (var ti = 0; ti < nTruss; ti++) {
+            var pos = (horizontal ? tMinX : tMinY) + ti * spacing;
+            var nodeFor = {};
+            geom.joints.forEach(function (j) {
+              var px, py;
+              if (horizontal) { px = pos; py = tMinY + j.x; }
+              else { px = tMinX + j.x; py = pos; }
+              nodeFor[j.id] = [px, py, topElev + j.y];
+            });
+            geom.members.forEach(function (m) {
+              var a = jointsById[m.from], b = jointsById[m.to];
+              if (!a || !b) return;
+              var A = nodeFor[m.from], B = nodeFor[m.to];
+              var dx = B[0] - A[0], dy = B[1] - A[1], dz = B[2] - A[2];
+              var len = Math.hypot(dx, dy, dz);
+              if (len <= 0) return;
+              var sec = memberSec[m.id] || [50, 100];
+              emitMember('IFCMEMBER', 'T' + (ti + 1) + '-' + m.id, 'truss|T' + (ti + 1) + '-' + m.id, storeyPl,
+                A[0], A[1], A[2], [dx / len, dy / len, dz / len], [0, 0, 1],
+                sec[0] / 1000, sec[1] / 1000, [dx / len, dy / len, dz / len], len, '', members, allMemberIds);
+            });
+          }
+        }
+      }
 
       storeyMembers.push(members);
     });
@@ -231,7 +427,7 @@
       'DATA;\n';
     var text = header + lines.join('\n') + '\nENDSEC;\nEND-ISO-10303-21;\n';
 
-    validateIFC(text, project, layouts);
+    validateIFC(text, project, floorList.map(function (e) { return e.lay; }));
     return text;
   }
 

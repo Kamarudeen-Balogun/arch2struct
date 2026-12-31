@@ -392,7 +392,14 @@
 
       var s = '';
       data.faces.forEach(function (f) {
-        var pts = f.pts3.map(project3).map(px).join(' ');
+        // NOTE: never `.map(project3)` here — Array.map calls its
+        // callback as (value, index, array), so project3 would receive
+        // the corner array as x, the index as y and the whole corner
+        // list as z, and every coordinate would come out NaN (fmt()
+        // turns NaN into '0', so every polygon silently collapsed to
+        // the single point 0,0 and the canvas looked empty — no error,
+        // toolbar and legend intact). Pass the three numbers explicitly.
+        var pts = f.pts3.map(function (p) { return project3(p[0], p[1], p[2]); }).map(px).join(' ');
         var dash = f.ghost ? ' stroke-dasharray="5 4"' : '';
         var attrs = '';
         if (f.kind === 'column' && f.meta.col) {

@@ -13,10 +13,12 @@
  * Targets asserted:
  *   apartment-3storey (FLAGSHIP, first): the owner's real drawing,
  *     cleaned by js/cleanup.js and generated programmatically — see
- *     acceptance/generate-flagship-example.cjs. 3 storeys (ground +
- *     first + second + roof plan), never "2-storey". Per floor:
- *     ground 22 columns / 26 beams / longest 6.0 m, first 26 / 32 /
- *     6.65 m, second 26 / 32 / 6.65 m; 74 columns and 90 beams
+ *     acceptance/generate-flagship-example.cjs. 3 floors (ground +
+ *     first + second + roof plan). Counting rule (owner, 31 Dec 2026):
+ *     storeys count floors above the ground only, so it is a 2-storey
+ *     building; "floors" counts all levels (3 floors). Per floor:
+ *     ground 22 columns / 27 beams / longest 6.0 m, first 26 / 32 /
+ *     6.7 m, second 26 / 32 / 6.7 m; 74 columns and 91 beams
  *     total; 2 stair flights per floor rising +y. NOTE: the flagship
  *     is a REAL drawing, so the hand-built samples' invariants do NOT
  *     apply to it — its first/second floors have 2 over-max spans
@@ -160,16 +162,16 @@ function runProject(project) {
   const p = data.EXAMPLES.find((e) => e.id === 'apartment-3storey');
   check(!!p, 'flagship: apartment-3storey is the first example');
   eq(data.EXAMPLES[0].id, 'apartment-3storey', 'flagship: it is FIRST in EXAMPLES (ahead of the bungalow)');
-  check(!/2-storey/i.test(p.name) && !/2-storey/i.test(p.blurb),
-    'flagship: never called 2-storey (it is ground + first + second + roof)');
-  check(/3-storey/i.test(p.name), 'flagship: named as a 3-storey apartment block');
+  check(!/3-storey/i.test(p.name) && !/3-storey/i.test(p.blurb),
+    'flagship: never called 3-storey (storeys count floors above the ground only)');
+  check(/2-storey/i.test(p.name), 'flagship: named as a 2-storey apartment block');
   check(/parking/i.test(p.name) || /parking/i.test(p.blurb), 'flagship: ground-floor parking named');
   const expected = [
-    { name: 'Ground floor', walls: 27, rooms: 13, columns: 22, beams: 26, longest: 6, shortest: 1.4, treads: 17 },
-    { name: 'First floor', walls: 37, rooms: 16, columns: 26, beams: 32, longest: 6.65, shortest: 0.6, treads: 16 },
-    { name: 'Second floor', walls: 37, rooms: 16, columns: 26, beams: 32, longest: 6.65, shortest: 0.6, treads: 16 },
+    { name: 'Ground floor', walls: 27, rooms: 15, columns: 22, beams: 27, longest: 6, shortest: 1.4, treads: 17 },
+    { name: 'First floor', walls: 37, rooms: 16, columns: 26, beams: 32, longest: 6.7, shortest: 0.6, treads: 16 },
+    { name: 'Second floor', walls: 37, rooms: 16, columns: 26, beams: 32, longest: 6.7, shortest: 0.6, treads: 16 },
   ];
-  eq(p.storeys.length, 3, 'flagship: 3 storeys');
+  eq(p.storeys.length, 3, 'flagship: 3 floors (ground + first + second = 2 storeys)');
   const layouts = p.storeys.map((f) => engine.generateLayout(f, prefs));
   const cont = engine.checkContinuity(layouts);
   let totalCols = 0, totalBeams = 0;
@@ -219,7 +221,7 @@ function runProject(project) {
     else eq(overMax, 2, 'flagship ' + e.name + ': 2 over-max spans warned');
   });
   eq(totalCols, 74, 'flagship: 74 columns total (22 + 26 + 26)');
-  eq(totalBeams, 90, 'flagship: 90 beam spans total (26 + 32 + 32)');
+  eq(totalBeams, 91, 'flagship: 91 beam spans total (27 + 32 + 32)');
   // Continuity: ground and first differ (parking below, flats above),
   // first and second are the same plan and align.
   const st0 = {};
@@ -348,6 +350,46 @@ function runProject(project) {
   eq(lays[1].ghosts.length, 0, 'hall first: no discontinued ghost');
   check(lays[0].columns.every((c) => c.status !== 'new'),
     'hall ground: no new columns on the ground floor');
+}
+
+// -- sample labels (counting rule, owner 31 Dec 2026) ----------------------
+// STOREYS count floors above the ground only; the ground floor is not a
+// storey. Names/blurbs must state the corrected count, and a ground-only
+// sample must carry no storey wording at all.
+{
+  const byId = (id) => data.EXAMPLES.find((e) => e.id === id);
+  const flagship = byId('apartment-3storey');
+  check(/2-storey/i.test(flagship.name), 'labels: flagship named 2-storey');
+  check(!/3-storey/i.test(flagship.name) && !/3-storey/i.test(flagship.blurb),
+    'labels: flagship never called 3-storey');
+  eq(flagship.storeys.length, 3, 'labels: flagship has 3 floors (2 storeys)');
+  const alagbaka = byId('alagbaka');
+  eq(alagbaka.storeys.length, 3, 'labels: Alagbaka has 3 floors (ground + first + second)');
+  check(/2-storey/i.test(alagbaka.name), 'labels: Alagbaka named 2-storey');
+  check(!/3-storey/i.test(alagbaka.name) && !/3-storey/i.test(alagbaka.blurb),
+    'labels: Alagbaka never called 3-storey');
+  const duplex = byId('duplex');
+  eq(duplex.storeys.length, 2, 'labels: duplex has 2 floors (ground + first = 1 storey)');
+  check(/1-storey/i.test(duplex.name), 'labels: duplex named 1-storey');
+  check(!/2-storey/i.test(duplex.name) && !/two-storey/i.test(duplex.blurb || ''),
+    'labels: duplex never called 2-storey');
+  const terrace = byId('terrace');
+  eq(terrace.storeys.length, 2, 'labels: terrace has 2 floors (ground + first = 1 storey)');
+  check(/one-storey/i.test(terrace.blurb), 'labels: terrace blurb says one-storey');
+  check(!/2-storey/i.test(terrace.name) && !/two-storey/i.test(terrace.blurb || ''),
+    'labels: terrace never called 2-storey');
+  const hall = byId('hall');
+  eq(hall.storeys.length, 2, 'labels: hall has 2 floors (ground + first = 1 storey)');
+  check(!/2-storey/i.test(hall.name) && !/two-storey/i.test(hall.blurb || ''),
+    'labels: hall never called 2-storey');
+  const bungalow = byId('bungalow');
+  eq(bungalow.storeys.length, 1, 'labels: bungalow has 1 floor (ground only)');
+  check(!/storey/i.test(bungalow.name) && !/storey/i.test(bungalow.blurb),
+    'labels: bungalow carries no storey wording');
+  const lshape = byId('lshape');
+  eq(lshape.storeys.length, 1, 'labels: L-shaped bungalow has 1 floor (ground only)');
+  check(!/storey/i.test(lshape.name) && !/storey/i.test(lshape.blurb),
+    'labels: L-shaped bungalow carries no storey wording');
 }
 
 // -- DXF fixture ------------------------------------------------------------

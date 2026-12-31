@@ -279,6 +279,82 @@ function noWallNear(walls, y, tol, msg) {
   check(a.report !== b.report, 'no shared state: reports are separate objects');
 }
 
+// -- 12. north-east corner jog (Pass 7b, 2026-12-31) ---------------------
+// The ground-floor north-east corner: the wall x=28.81 ends at y=13.87
+// on the inner wall while the north wall runs at y=13.94 — a 0.07 m
+// centreline jog of ONE wall (its faces step 0.07 m along its length),
+// not a real step. Corner completion must extend the vertical wall
+// 0.07 m to the north wall, so the column lands on the north-wall line
+// and the north wall gets its edge beam back. The inner (13.87) wall
+// stays where it is — the T-junction survives the extension.
+{
+  console.log('\n== north-east corner jog ==');
+  const walls = [
+    { x1: 28.70, y1: 9.66, x2: 28.70, y2: 13.87, layer: 'line' },
+    { x1: 28.92, y1: 9.66, x2: 28.92, y2: 13.87, layer: 'line' },
+    { x1: 28.81, y1: 13.83, x2: 32.63, y2: 13.83, layer: 'line' },
+    { x1: 28.81, y1: 14.05, x2: 32.63, y2: 14.05, layer: 'line' },
+    { x1: 24.53, y1: 13.76, x2: 28.81, y2: 13.76, layer: 'line' },
+    { x1: 24.53, y1: 13.98, x2: 28.81, y2: 13.98, layer: 'line' },
+  ];
+  const out = cleanup.cleanupWalls(walls, []);
+  hasWall(out.walls, 28.81, 9.66, 28.81, 13.94,
+    'NE corner jog: the vertical wall reaches the north wall at 13.94');
+  hasWall(out.walls, 24.53, 13.87, 28.81, 13.87,
+    'NE corner jog: the inner 13.87 wall is untouched (T-junction survives)');
+  hasWall(out.walls, 28.81, 13.94, 32.63, 13.94,
+    'NE corner jog: the north wall keeps its line at 13.94');
+}
+
+// -- 13. upper-floor facade step (Pass 7b guard, 2026-12-31) -------------
+// The same shape at 0.45 m is a REAL step, not a jog: the vertical
+// wall ends at y=15.31 and the north wall runs at y=15.76. Corner
+// completion must NOT extend the vertical — that would invent a
+// 0.45 m stub beam between the existing column pair.
+{
+  console.log('\n== facade step (not a jog) ==');
+  const walls = [
+    { x1: 10.70, y1: 5.71, x2: 10.70, y2: 15.31, layer: 'line' },
+    { x1: 10.92, y1: 5.71, x2: 10.92, y2: 15.31, layer: 'line' },
+    { x1: 10.81, y1: 15.65, x2: 27.39, y2: 15.65, layer: 'line' },
+    { x1: 10.81, y1: 15.87, x2: 27.39, y2: 15.87, layer: 'line' },
+    { x1: 5.56, y1: 15.20, x2: 10.81, y2: 15.20, layer: 'line' },
+    { x1: 5.56, y1: 15.42, x2: 10.81, y2: 15.42, layer: 'line' },
+  ];
+  const out = cleanup.cleanupWalls(walls, []);
+  hasWall(out.walls, 10.81, 5.71, 10.81, 15.31,
+    'facade step: the vertical wall still ends at 15.31 (no stub invented)');
+  const over = out.walls.some((w) =>
+    Math.abs(w.x1 - 10.81) < 0.05 && Math.abs(w.x2 - 10.81) < 0.05 && w.y2 > 15.32);
+  check(!over, 'facade step: no vertical wall runs past 15.31');
+}
+
+// -- 14. south-wall guard (Pass 7b, 2026-12-31) --------------------------
+// A cross-wall ending ON the south wall at 7.02 m must NOT be pulled
+// up to the glass line at 7.25 m: that would detach it from the south
+// wall. (The south wall is broken where the glass runs, so the two
+// centrelines do not merge — as on the real drawing.)
+{
+  console.log('\n== south-wall guard ==');
+  const walls = [
+    { x1: 12.62, y1: 7.02, x2: 12.62, y2: 12, layer: 'line' },
+    { x1: 12.84, y1: 7.02, x2: 12.84, y2: 12, layer: 'line' },
+    { x1: 0.81, y1: 6.91, x2: 2.6, y2: 6.91, layer: 'line' },
+    { x1: 0.81, y1: 7.13, x2: 2.6, y2: 7.13, layer: 'line' },
+    { x1: 12.73, y1: 6.91, x2: 15, y2: 6.91, layer: 'line' },
+    { x1: 12.73, y1: 7.13, x2: 15, y2: 7.13, layer: 'line' },
+    { x1: 2.42, y1: 7.14, x2: 12.73, y2: 7.14, layer: 'line' },
+    { x1: 2.42, y1: 7.36, x2: 12.73, y2: 7.36, layer: 'line' },
+  ];
+  const out = cleanup.cleanupWalls(walls, []);
+  hasWall(out.walls, 12.73, 7.02, 12.73, 12,
+    'south-wall guard: the cross-wall still starts ON the south wall at 7.02');
+  const pulled = out.walls.some((w) =>
+    Math.abs(w.x1 - 12.73) < 0.05 && Math.abs(w.x2 - 12.73) < 0.05 &&
+    Math.abs(w.y1 - 7.25) < 0.05);
+  check(!pulled, 'south-wall guard: no cross-wall was pulled up to the 7.25 m glass line');
+}
+
 // -- summary ------------------------------------------------------------------
 console.log(failures.length === 0
   ? '\nALL CLEANUP CHECKS PASSED'

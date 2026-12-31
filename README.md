@@ -39,6 +39,9 @@ frame, rising one storey height (3.0 m) per floor.
 ## What v1 does
 
 - Clean DXF parsing in-browser (walls on one layer — LINE/LWPOLYLINE/POLYLINE).
+- Any number of storeys — no cap (31 Dec 2026). One plan upload per
+  floor, with "Reuse the same plan for repeated floors" per floor; the
+  editor's storey tabs scroll horizontally with compact labels.
 - .dwg upload in-browser (cadkit-wasm: loader vendored, wasm from the
   jsDelivr CDN) — converts to DXF on the
   device, then a layer picker + one-view picker, trimming, and a
@@ -56,29 +59,218 @@ frame, rising one storey height (3.0 m) per floor.
   going beyond a standard warns by name but is allowed, never blocked.
 - Demo-only sign-in (no real auth in v1).
 
+## Analysis (Phases A + B + C — live)
+
+The analysis phase is separate from the v1 proposal layout and lives in
+`js/analysis.js` (Phase A: loads + takedown) and `js/design.js` (Phases B
++ C + D: beams + columns + slabs + pad footings), with routes `#/app/project/:id/loads`,
+`#/app/project/:id/beams`, `#/app/project/:id/columns`,
+`#/app/project/:id/slabs` and `#/app/project/:id/footings`. BS 8110 (1997 edition), design stress 0.95·fy,
+fy 460, fcu 30. Every report number carries formula + substituted values
++ clause; nothing is a bare number. Full verified values, must-verify
+items and interpretation decisions: `../analysis-factcheck.md`.
+
+- **Phase A — Loads & takedown:** imposed loads per BS 6399-1 Table 1,
+  combinations per BS 8110 Table 2.1, Table 2 reductions (categories A–D
+  only — parking/storage/plant stay unreduced, enforced in the takedown),
+  per-column service/ultimate loads, footing totals. Flagship footing
+  totals: service 3586.911 kN, ultimate 5078.177 kN, ultimate reduced
+  5041.152 kN.
+- **Phase B — Beams + Columns:** Table 3.5 coefficients where the
+  conditions hold, else the substitute frame (cl. 3.2.1.2) with pattern
+  loading; flexure (3.4.4/3.4.4.4, compression steel shown explicitly),
+  shear (Tables 3.7/3.8), deflection (Tables 3.9–3.11), min/max steel
+  (Table 3.25 / 3.12.6); columns short/slender per axis, design moment
+  per 3.8.3, axial + moment by stress-block interaction, biaxial
+  equivalent moment (3.8.4.5). Every member gets a drawn reinforced
+  cross-section with its bars, pass/fail per check (words + ratio, never
+  colour alone), and one-tap Fix-it that re-runs and re-verifies the
+  design. Flagship: beams 78/91 pass, columns 69/74 pass. Beam overrides
+  are keyed floor:beamId (fixed in Phase C — a bare beam id used to
+  change the beam on every floor; a stored bare key is dropped and named,
+  never silently kept).
+- **Phase C — Slabs:** two-way panels by BS 8110 Tables 3.13 (simply
+  supported, corners free to lift — engineer override only) / 3.14
+  (restrained, all nine edge conditions, interpolated between tabulated
+  ly/lx); one-way panels (ly/lx ≥ 2) as 1 m strips by Table 3.12; shear
+  by Table 3.15 (vs = βv·n·lx, worst edge) against vc Table 3.8 with no
+  shear reinforcement in slabs; deflection Tables 3.9/3.10 (basic 26
+  restrained / 20 simply supported, MF capped 2.0); torsion steel at
+  discontinuous corners (cl. 3.5.3.6: 3/4 of the max midspan steel over
+  lx/5, half where one edge is discontinuous); min steel Table 3.25
+  (0.13%); max spacing 3d/750 mm. Ground-bearing ground-floor panels are
+  listed, not designed; unresolved rooms and panels with no imposed load
+  are undesigned with the reason, never guessed. Slab thickness is one
+  thickness per project (default 150 mm) — the "thicken slab" Fix-it
+  re-runs the loads (self-weight changes) and the loads confirmation goes
+  stale. Flagship: slabs 6/14 pass (floors 1–2: 3/7 each; all 8 failures
+  are deflection — 5.35 m spans at 150 mm; thickening to 200 mm clears
+  all 14). Hand-calc check: the published Panel 3 worked example
+  (2.70 × 5.00 m, n = 11.98 kN/m²) reproduced exactly in
+  `test/verify-slabs.mjs`.
+- **Phase D — Pad footings:** BS 8110 §3.11 — plan area from service
+  loads (1.0Gk + 1.0Qk) over the allowable bearing pressure (1.1×
+  self-weight allowance, then the real pad weight iterated in), bending
+  at the column face both ways from ultimate loads (K/z/As, min steel
+  Table 3.25, real bar arrangements with the two-thirds band,
+  cl. 3.11.3.2), punching at 1.5d then 0.75d steps (cl. 3.7.7, links
+  Eq 29a/29b with 0.87·fyv, min Asv 0.4·u·d/(0.87·fyv)), column-face
+  shear min(0.8·√fcu, 5) N/mm² (cl. 3.7.7.2), line shear at 1.0d
+  (cl. 3.11.3.3/3.11.3.4), eccentricity p = N/A·(1 ± 6e/B), e < B/6
+  (moments from the Phase B ground-column design). Trial depth starts
+  at 450 mm, steps 50 mm; the base grows rectangular where moments
+  demand it. Footings are drawn in plan + section with their bars,
+  pass/fail per check (words + ratio), and one-tap Fix-it
+  (enlarge/deepen/more steel) plus per-footing edit, all re-verified by
+  a full re-run. Adjacent pads overlapping or within 100 mm are flagged
+  (combined footing is Phase H — warn only). The bearing pressure is a
+  REQUIRED engineer input with NO invented default — no value blocks
+  the design (loads still run); "assumed" is flagged ASSUMED on every
+  card, the report line and every export. Flagship at the 150 kN/m²
+  TEST bearing pressure (an explicit test input, not a site default):
+  footings 22/22 pass, all at 450 mm, worst C2 ratio 0.979 (bearing),
+  0 overlaps, pad self-weight 294.165 kN. Samples: bungalow 15/15,
+  alagbaka 15/15, duplex 12/12, terrace 11/11, lshape 13/13, hall 9/9.
+  Hand-calc check: Mosley/Bungey Example 3.15 reproduced independently
+  in `test/verify-footings.mjs` (3.0 × 3.0 m, h = 600 mm, self-weight
+  129.6 kN, M = 549.3 kNm total / 183.1 kNm/m, Y16 @ 250, punching
+  v = 0.274 vs vc = 0.348, face 2.58 vs 4.73 — the textbook's own moment
+  figure could not be retrieved, so the moment is re-derived, never
+  copied).
+- **Transfer beams:** a beam introduced at the floor below an upper
+  column so the column can rest on it. It must run axis-aligned between
+  two columns on one grid line and pass within 0.15 m of the column.
+  On the flagship NO transfer beam can be drawn — all 19 first-floor
+  columns sit 0.6–1.8 m off every ground column line — so all 19 records
+  are no-geometry, 0 resolved, and the 4,874.528 kN stays excluded from
+  the footings; the honest fix is a column below on its own footing
+  (Phase D). The transfer machinery is proven by a synthetic test in
+  `test/verify-design.mjs`.
+- **Transfer columns — the Phase D proposal:** a new 225 × 225 ground
+  column under EACH of the 19 transfer points, on its own pad footing
+  sized from that point's transfer load — each column designed by the
+  Phase B column design (nominal moments), each footing by the full
+  Phase D design. The proposal is shown as a group with a ground-floor
+  plan marking all 19 new columns (the parking-floor impact is visible
+  at a glance), per-column/footing designs, and the footing totals
+  before/after. Confirmation is per-point (accept all, or accept/reject
+  individually) and is recorded with the engineer's name; until accepted
+  the loads stay unresolved and excluded, and the Loads page says so.
+  Accepting all 19 grows the footing service total from 3,592.881 kN to
+  8,473.379 kN (+4,880.498 kN) and the ultimate (reduced) from 5,049.510
+  kN to 11,917.253 kN. (An earlier draft of this README quoted the
+  pre-Phase-F-slope-fix figures 3,586.911 / 8,461.439 / +4,874.528 kN;
+  the live engine computes 4,880.498 kN — see `test/verify-phase-g.mjs`.) The UI also states honestly that a cantilever
+  transfer beam was not found viable (nearest ground-column line
+  0.6–1.8 m from every transfer point) and is not offered as a one-tap
+  fix. The hall's 2 transfer points get the same proposal (141.744 kN).
+- **Still must-verify** (flagged in the UI and the report, never stated
+  as fact): Table 3.20 unbraced β, Table 3.22 biaxial β, the βa b′
+  definition, column link minimum diameter (6 vs 8 mm), the beam link
+  0.75d clause wording, the 1.25× corner-pressure allowance (no BS 8110
+  clause found — not applied), the cl. 3.4.5.8/3.4.5.10 shear
+  enhancement near supports (not applied — the line-shear check uses the
+  plain Table 3.8 vc), the ×1.15 span/depth enhancement for stairs
+  (ISE manual Table 3 / CECB practice — no BS 8110 clause found, not
+  applied), and the design of a landing that spans transverse to its
+  flight (not designed in this phase — listed as undesigned). (Phase C
+  has no must-verify items left — Tables 3.12/3.13/3.14/3.15, torsion
+  cl. 3.5.3.6, min steel, deflection and spacing are all verified; see
+  `../analysis-factcheck.md`, Phase C.)
+- **Phase E — stairs (live):** every stair flight designed to BS 8110
+  §3.10 as a simply supported one-way slab strip — effective span =
+  flight run + landing(s) + support breadth/2 at each beam end; waist
+  trial from span/d = 20; loads per m² of horizontal area (waist ×
+  √(R²+T²)/T + steps 0.5·R·24 + finishes + imposed 3.0 kN/m² shared
+  stair); M = wl²/8, V = wl/2; flexure, shear Table 3.8, deflection
+  Table 3.9/3.10, distribution steel Table 3.25. The storey height is
+  a REQUIRED engineer input with no invented default — the drawing is
+  2D plans, so the height cannot be read from it; the stair design is
+  blocked until it is entered, exactly like the bearing pressure in
+  Phase D. One waist thickness per project (the loads setting); a
+  waist Fix-it re-runs the loads and marks the confirmation stale.
+  Flagship at the 3000 mm test height: 0 of 6 flights pass — every
+  flight fails deflection at the 150 mm waist and at least one
+  geometry check (risers 175.7–188.6 mm, 2R+T up to 673.3 mm); after
+  the thicken-waist Fix-it to 300 mm all six pass structurally but
+  still fail on geometry. The 144.119 kN unresolved stair load stays
+  excluded — Phase E sizes the flights, it does not re-route their
+  end reactions. (An earlier draft of this README quoted 132.732 kN,
+  the pre-Phase-F-slope-fix figure; the live value is 144.119 kN.) (Verified against the fppengineering half-turn
+  worked example — first flight reproduced independently: ultimate
+  13.95 kN/m², M 15.98 kNm, V 21.11 kN, K 0.03, vc 0.58 vs v 0.14;
+  the example's second flight is internally inconsistent and is not
+  asserted; see `../analysis-factcheck.md`, Phase E, and
+  `test/verify-stairs.mjs`.)
+- **Phase G — reports + exports (live, the last analysis phase):**
+  the stepper is complete (Loads → Beams → Columns → Slabs → Footings
+  → Stairs → Roof → Report). The Report page
+  (`#/app/project/:id/report`) shows the verdict, per-phase pass/fail
+  with worst members, footing totals before/after the transfer
+  proposal, the assumptions box (bearing, wind, storey height,
+  covering — each with value + source or ASSUMED flag), the must-verify
+  list, and the unresolved items (19 transfer points with their traced
+  loads; 11 unresolved rooms; the stair reconciliation note). The JSON
+  report (`<project>-whole-report.json`, plus one-floor-on-its-own)
+  carries every number as a traced value (value + source + formula +
+  clause + inputs); `test/verify-phase-g.mjs` asserts the walk is
+  clean. The PDF is the browser's print-to-PDF: the report page has a
+  print stylesheet and the page says plainly "Save as PDF from your
+  browser's print dialog" — no file is ever served with a .pdf name
+  that is not a PDF. Exports are whole-file AND one-floor-on-its-own
+  for multi-floor projects (single-floor: whole only): IFC 2x3
+  (columns, beams, slabs, footings, stairs, roof truss IfcMembers,
+  accepted-only transfer columns — no rebar, never a proposed column
+  the engineer has not accepted), SAF 2.1.0 as a real .xlsx
+  (nodes, curve members, surface members, cross-sections, materials,
+  supports — no loads, no RelConnects, stated on the page), Prota DXF
+  (AXES + COLUMNS + a reference-only BEAMS-REF layer) and the drawing
+  DXF (now with a FOOTINGS layer). Import (`#/app/import`, from the
+  dashboard): upload an IFC or SAF export from ProtaStructure — the
+  native .pst file is proprietary and cannot be imported — and the site
+  runs ProtaStructure-style model checks (duplicate members,
+  zero-length members, unconnected nodes, members without support,
+  overlapping members, columns with no beam/slab, members outside the
+  storey range; axis checks and overlapping slabs are honestly
+  "not checked" with the reason) with Fix-it buttons, then creates the
+  imported model as its own project and runs the site's own design
+  checks on it. Round-trips verified: flagship IFC re-imports to 74
+  columns / 91 beams / 14 slabs / 22 footings / 6 flights / 624 truss
+  members; flagship SAF parses back to the same counts. See
+  `../analysis-factcheck.md`, Phase G, and `test/verify-phase-g.mjs`.
+- **Not yet built:** Phase H (frame solver + detailing + shear
+  walls/cores + piles/raft + transfer/deep beams + seismic note) —
+  LATER, not this phase. The analysis phase (A–G) is complete.
+
 ## What v1 does NOT do
 
-No analysis, sizing or detailing — that stays in ProtaStructure.
+No final sizing or detailing — that stays in ProtaStructure. The
+analysis phase is a checked design aid, not a substitute for the
+checking engineer.
 
 ## Samples (all figures computed by the engine from the drawn geometry)
 
 | Project | Figures |
 |---|---|
-| **3-storey apartment block with ground-floor parking** (flagship — the owner's real drawing, cleaned by Arch2Struct) | 22/26/26 = 74 columns, 26/32/32 = 90 beam spans, longest 6.65 m; 2 stair flights per floor |
+| **2-storey apartment block with ground-floor parking** (flagship — the owner's real drawing, cleaned by Arch2Struct) | 22/26/26 = 74 columns, 27/32/32 = 91 beam spans, longest 6.7 m; 2 stair flights per floor |
 | 3-bedroom bungalow | 15 columns, 21 beam spans, longest 5.6 m |
-| 3-storey block — Alagbaka | 15/15/15 = 45, 21 spans/floor, 5.6 m |
-| 2-storey duplex, open-plan | 12/12 columns |
+| 2-storey block — Alagbaka | 15/15/15 = 45, 21 spans/floor, 5.6 m |
+| 1-storey duplex, open-plan | 12/12 columns |
 | Terrace house (party walls) | 11/11 columns |
 | L-shaped bungalow | 13 columns, longest 5.6 m |
 | First-floor hall over open ground floor | 9/12 = 21; three new columns on the hall beam line — the middle one splits the 7.0 m hall beam 3.5 + 3.5 m over the ground-floor spine beam, the two end ones warned (no beam below); none discontinued; longest 6.0 m, shortest 3.0 m ground / 2.5 m first |
 
-The flagship is the first example on the Examples page. It is ground +
-first + second + roof plan — a 3-storey apartment block, never called
-2-storey. Its walls, rooms and stairs are the actual cleaned geometry
+The flagship is the first example on the Examples page and the featured
+"Main example" on the landing page (badge + source file
+`Complete_2_Storey_CAD_FILE_11_7gl2.dwg` + an "Open it" button into the
+editor). Counting rule (owner, 31 Dec 2026): STOREYS count floors above
+the ground only, so ground + first + second + roof plan is a 2-storey
+building; "floors" counts all levels (3 floors). Its walls, rooms and
+stairs are the actual cleaned geometry
 from the owner's DWG (generated by
 `acceptance/generate-flagship-example.cjs`); the figures above are the
 measured engine output on that geometry. Its first/second floors have
-2 warned over-max spans each (the 6.65 m north-middle beams — warned,
+2 warned over-max spans each (the 6.7 m north-middle beams — warned,
 never silently fixed by adding columns) and its ground floor has 4
 under-min spans (1.4–1.45 m core-wall stubs); those are the real numbers,
 not hand-tuned targets. Every column carries a reason (frame node,
@@ -97,6 +289,8 @@ beam-line end, jog corner or span support) — see `js/engine.js`.
   `planview.js`, `frame3d.js`, `ifc.js`, `dxfexport.js`,
   `views-public.js`, `views-app.js`, `app.js` (router)
 - `test/` — `verify-figures.mjs` harness, `verify-cleanup.mjs` (cleanup
-  rules), `sample.dxf` fixture,
+  rules), `verify-flagship.mjs` (flagship discoverability: landing Main
+  example section + Examples card badge/source file + "Open it" route),
+  `sample.dxf` fixture,
   `dwg-smoke.mjs` (DWG end-to-end on the owner's real file)
 - `ARCHITECTURE.md` — build spec (file layout, data model, contracts)

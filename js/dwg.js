@@ -190,14 +190,55 @@
     // Spatial order: top band first (highest y first reads oddly in a
     // list, so use lowest y first, then lowest x) — stable labels.
     views.sort(function (a, b) { return (a.y0 - b.y0) || (a.x0 - b.x0); });
+    // Plan order (left to right): the floor plans of one DWG sit side
+    // by side in a single Y-band, so their left edges (x0) are the
+    // drawing's floor order — ground, then first, then second. Sorting
+    // by y0 does NOT give that order: a plan's lowest wall can sit
+    // higher than its neighbour's (on the owner's drawing the ground
+    // plan's y0 is 562.08 m against 560.71 m for first/second, so a
+    // y0-first sort puts the ground plan LAST and the old default —
+    // biggest view with doors — handed the FIRST-floor plan to the
+    // ground floor: 26 columns / 32 beams instead of 22 / 26, and a
+    // 523 → 37 cleanup instead of 437 → 27). Plan views carry their
+    // left-to-right ordinal so the picker shows which plan is which.
+    var plans = views.filter(function (v) { return v.hasDoors; })
+      .sort(function (a, b) { return a.x0 - b.x0; });
+    plans.forEach(function (v, i) {
+      v.planIndex = i;
+      v.planCount = plans.length;
+    });
     views.forEach(function (v, i) {
       v.id = 'view-' + (i + 1);
-      var hint = v.hasDoors ? ' — has door lines, likely a floor plan'
+      var hint = v.hasDoors ? ' — has door lines, likely a floor plan' +
+        (v.planCount > 1 ? ' · plan ' + (v.planIndex + 1) + ' of ' + v.planCount + ' (left to right)' : '')
         : (v.hasLevels ? ' — has floor-level markers, likely an elevation/section' : '');
       v.label = 'View ' + (i + 1) + ' — ' + v.widthM + ' × ' + v.heightM +
         ' m · ' + v.walls + ' wall segments' + hint;
     });
     return views;
+  }
+
+  /** Floor plans (views with door lines) in drawing order, left to right. */
+  function planViews(views) {
+    return (views || []).filter(function (v) { return v.hasDoors; })
+      .sort(function (a, b) { return a.x0 - b.x0; });
+  }
+
+  /**
+   * Default view for one storey of an upload: the storeyIdx-th floor
+   * plan left to right (ground = leftmost plan), clamped to the last
+   * plan when the drawing holds fewer plans than storeys. Falls back
+   * to defaultView() when the drawing has no door-bearing plan. The
+   * old global default (biggest view with doors) is the same plan for
+   * every storey, so it gave the ground floor the first-floor plan.
+   */
+  function defaultViewForStorey(views, storeyIdx) {
+    var plans = planViews(views);
+    if (plans.length) {
+      var i = Math.max(0, Math.min(storeyIdx || 0, plans.length - 1));
+      return plans[i];
+    }
+    return defaultView(views);
   }
 
   /** Default view: the biggest view with door lines (a plan), else the biggest view. */
@@ -390,6 +431,8 @@
     analyseLayers: analyseLayers,
     detectViews: detectViews,
     defaultView: defaultView,
+    planViews: planViews,
+    defaultViewForStorey: defaultViewForStorey,
     defaultLayersForView: defaultLayersForView,
     filterWallsToView: filterWallsToView,
     normaliseWalls: normaliseWalls,

@@ -127,15 +127,32 @@ check(session.views.length >= 3, 'at least 3 stacked views detected (Y-bands)');
 check(!!session.defaultView, 'a default view is picked');
 check(session.defaultView.hasDoors === true, 'default view has door lines (a floor plan, not an elevation)');
 
-// Pick the first two plan views (leftmost in the plan band) as the two
-// storeys, the way the UI would: the user picks one view per storey.
-const planViews = session.views.filter((v) => v.hasDoors).sort((a, b) => (a.y0 - b.y0) || (a.x0 - b.x0));
+// Pick the plan views in drawing order (left to right) as the storeys,
+// the way the UI would: the user picks one view per storey, defaulting
+// to the idx-th plan. NOTE: sorting by y0 first is WRONG here — the
+// ground plan's lowest wall sits higher (y0 562.08 m) than first/second
+// (560.71 m), so a y0-first sort puts the ground plan LAST and the old
+// global default handed the ground floor the first-floor plan (26/32
+// instead of 22/26). dwg.planViews sorts by x0 (left to right).
+const planViews = dwg.planViews(session.views);
 console.log('  plan views (door lines): ' + planViews.length);
-check(planViews.length >= 2, 'at least 2 plan views for a 2-storey project');
+check(planViews.length === 3, '3 plan views for ground + first + second (got ' + planViews.length + ')');
+check(planViews[0].x0 < planViews[1].x0 && planViews[1].x0 < planViews[2].x0,
+  'plan views run left to right (x0 ' + planViews.map((v) => v.x0).join(' < ') + ')');
+check(planViews[0].walls === 490 && planViews[1].walls === 568 && planViews[2].walls === 568,
+  'ground plan is the leftmost and smallest (490 wall segments vs 568/568)');
+check(dwg.defaultViewForStorey(session.views, 0) === planViews[0],
+  'default view for the ground floor is the leftmost plan (ground, not first)');
+check(dwg.defaultViewForStorey(session.views, 1) === planViews[1],
+  'default view for the first floor is the middle plan');
+check(dwg.defaultViewForStorey(session.views, 2) === planViews[2],
+  'default view for the second floor is the rightmost plan');
+check(dwg.defaultViewForStorey(session.views, 9) === planViews[2],
+  'default view clamps to the last plan when the drawing holds fewer plans than storeys');
 
 const prefs = data.defaultPrefs();
 const layouts = [];
-for (let i = 0; i < Math.min(2, planViews.length); i++) {
+for (let i = 0; i < Math.min(3, planViews.length); i++) {
   const view = planViews[i];
   const layers = dwg.defaultLayersForView(view);
   console.log('  storey ' + (i + 1) + ': ' + view.label);
@@ -160,7 +177,7 @@ for (let i = 0; i < Math.min(2, planViews.length); i++) {
   layouts.push(layout);
   console.log('    ENGINE (raw, uncleaned drawing): ' + layout.stats.columns + ' columns, ' + layout.stats.beams + ' beams, longest span ' + layout.stats.longestSpan + ' m');
 }
-if (layouts.length === 2) {
+if (layouts.length === 3) {
   console.log('\n  ENGINE RAW RESULT (honest report, NOT a sane layout):');
   layouts.forEach((l, i) => console.log('    floor ' + (i + 1) + ': ' + l.stats.columns + ' columns, ' + l.stats.beams + ' beams, longest ' + l.stats.longestSpan + ' m'));
   console.log('    The v1 engine cannot take this drawing as-is: walls are double lines on a generic');

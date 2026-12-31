@@ -1,6 +1,6 @@
 /* Arch2Struct MVP — DXF writers.
  *
- * exportProtaDXF(project, layoutsByFloor, prefs) -> string
+ * exportProtaDXF(project, layoutsByFloor, prefs, opts) -> string
  *   ProtaStructure-friendly DXF. Two layers only:
  *     AXES    — LINE gridlines through every column centre-line, labelled
  *               A, B, C, ... (vertical) and 1, 2, 3, ... (horizontal).
@@ -9,13 +9,19 @@
  *               ONE unique layer. Two axes intersect inside every column
  *               (axes run through every column centre, so this holds by
  *               construction).
- *   Beams are NOT exported as DXF members for Prota import.
+ *   Beams are NOT exported as DXF members for Prota import. Phase G
+ *   adds a BEAMS-REF layer: beam centrelines for reference only
+ *   (Prota's guidance says model beams natively — the DXF beams are
+ *   reference only, labelled as such, never presented as importable
+ *   members). opts.floorIndex exports exactly one floor.
  *
- * exportDrawingDXF(project, layoutsByFloor, prefs) -> string
+ * exportDrawingDXF(project, layoutsByFloor, prefs, opts) -> string
  *   Structural drawing DXF for visual checking: walls + columns + beams
  *   + labels (column ids, sizes) + room names. Discontinued ghosts appear
  *   here ONLY as labelled ghost annotations on the GHOSTS layer, never as
- *   columns.
+ *   columns. Phase G adds a FOOTINGS layer (pad outlines, from
+ *   opts.design when supplied) and a STAIRS layer (already there).
+ *   opts.floorIndex exports exactly one floor.
  *
  * Both writers use metres ($INSUNITS 6). Deterministic output.
  */
@@ -142,11 +148,13 @@
 
   /* ---------- Prota-friendly DXF ---------- */
 
-  function exportProtaDXF(project, layoutsByFloor, prefs) {
+  function exportProtaDXF(project, layoutsByFloor, prefs, opts) {
+    opts = opts || {};
     prefs = prefs || (project && project.prefs) || {};
     var layouts = normLayouts(layoutsByFloor);
+    if (opts.floorIndex != null) layouts = layouts.filter(function (l, i) { return i === opts.floorIndex; });
     var cols = allColumns(layouts);
-    var d = headerAndTables(['AXES', 'COLUMNS']);
+    var d = headerAndTables(['AXES', 'COLUMNS', 'BEAMS-REF']);
     d.section('ENTITIES');
 
     var xs = uniqueSorted(cols.map(function (c) { return c.col.x; }));
@@ -179,6 +187,14 @@
       ], true);
     });
 
+    // Beam centrelines, reference only (never importable members).
+    layouts.forEach(function (lay) {
+      (lay.beams || []).forEach(function (bm) {
+        d.line('BEAMS-REF', bm.x1, bm.y1, bm.x2, bm.y2);
+      });
+    });
+    if (layouts.length) d.text('BEAMS-REF', minX, maxY + 2.2, 0.35, 'BEAMS-REF: centrelines for reference only - model beams natively in ProtaStructure');
+
     d.endSection();
     d.code(0, 'EOF');
     return d.toString();
@@ -186,14 +202,19 @@
 
   /* ---------- structural drawing DXF (visual checking) ---------- */
 
-  function exportDrawingDXF(project, layoutsByFloor, prefs) {
+  function exportDrawingDXF(project, layoutsByFloor, prefs, opts) {
+    opts = opts || {};
     prefs = prefs || (project && project.prefs) || {};
     var layouts = normLayouts(layoutsByFloor);
     var storeys = (project && project.storeys) || [];
-    var d = headerAndTables(['WALLS', 'COLUMNS', 'BEAMS', 'LABELS', 'ROOMS', 'GHOSTS', 'STAIRS']);
+    var design = opts.design || null;
+    var floorIdxs = layouts.map(function (l, i) { return i; });
+    if (opts.floorIndex != null) floorIdxs = floorIdxs.filter(function (i) { return i === opts.floorIndex; });
+    var d = headerAndTables(['WALLS', 'COLUMNS', 'BEAMS', 'LABELS', 'ROOMS', 'GHOSTS', 'STAIRS', 'FOOTINGS']);
     d.section('ENTITIES');
 
-    storeys.forEach(function (floor, fi) {
+    floorIdxs.forEach(function (fi) {
+      var floor = storeys[fi] || {};
       var lay = layouts[fi] || { columns: [], beams: [] };
       var dy = 0; // all floors drawn at their real plan coordinates (one drawing per project, floors overlaid by storey label below)
       // Walls
@@ -253,6 +274,17 @@
         ], true);
         d.text('GHOSTS', g.x + hw + 0.1, g.y + dy, 0.3, g.id + ' - discontinued, stops below (ghost, not a column)');
       });
+      // Footing outlines (ground floor only, from the design when run).
+      if (fi === 0 && design && design.footings && design.footings.footings) {
+        design.footings.footings.forEach(function (f) {
+          var hw = f.L / 2000, hh = f.B / 2000;
+          d.lwpoly('FOOTINGS', [
+            [f.x - hw, f.y - hh + dy], [f.x + hw, f.y - hh + dy],
+            [f.x + hw, f.y + hh + dy], [f.x - hw, f.y + hh + dy]
+          ], true);
+          d.text('FOOTINGS', f.x + hw + 0.1, f.y + dy, 0.3, f.id + ' ' + f.L + 'x' + f.B + 'x' + f.h);
+        });
+      }
     });
 
     d.endSection();

@@ -90,6 +90,108 @@
     return list[0] || null;
   }
 
+  /* --- Flagship example (the owner's own drawing) ---
+     The flagship IS in the data (first in EXAMPLES, id
+     'apartment-3storey'), but nothing on the site marked it as the main
+     example, so the owner scanned the page and concluded it was not
+     there. The identifying data lives here, keyed by that stable id —
+     never by its figures: a separate fix may regenerate the figures,
+     so no column/beam/span number is hard-coded anywhere below. The
+     name comes from the example record itself; only the source DWG
+     filename (which data.js does not carry) is a literal here. */
+  var FLAGSHIP_ID = 'apartment-3storey';
+  var FLAGSHIP_SOURCE_FILE = 'Complete_2_Storey_CAD_FILE_11_7gl2.dwg';
+  /* COUNTING RULE (owner, 31 Dec 2026): STOREYS count floors ABOVE the
+     ground only; the ground floor is not a storey. Ground + first +
+     second = a 2-storey building — which matches the file's own name.
+     "Floors" counts all levels including ground (3 floors here).
+     data.js now carries the corrected 2-storey name/blurb; the site
+     displays the name from the record, with FLAGSHIP_NAME below as the
+     fallback for a record that lacks one. */
+  var FLAGSHIP_NAME = '2-Storey Apartment Block with Ground-Floor Parking';
+
+  function findFlagship() {
+    var list = getExamples();
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].id === FLAGSHIP_ID) return list[i];
+    }
+    return list[0] || null;
+  }
+
+  function flagshipName(flagship) {
+    if (flagship && flagship.id === FLAGSHIP_ID) return FLAGSHIP_NAME;
+    if (flagship && flagship.name) return flagship.name;
+    return FLAGSHIP_NAME;
+  }
+
+  /* Design & analysis lights up only when the project actually has
+     design output. v1 has no analysis engine, so nothing in the
+     product produces it yet — the stage stays "Coming next" until a
+     real design/analysis record exists on the project, or a future
+     analysis module exposes results for it. Never hard-coded as done. */
+  function hasDesignOutput(project) {
+    if (project && project.design && typeof project.design === 'object' && Object.keys(project.design).length) return true;
+    if (project && project.analysis && typeof project.analysis === 'object' && Object.keys(project.analysis).length) return true;
+    if (A2S.analysis && typeof A2S.analysis.designResults === 'function') {
+      var r = safe(function () { return A2S.analysis.designResults(project); });
+      if (r) return true;
+    }
+    if (A2S.analysis && typeof A2S.analysis.hasDesignOutput === 'function') {
+      return !!safe(function () { return A2S.analysis.hasDesignOutput(project); });
+    }
+    return false;
+  }
+
+  /* The journey from the owner's drawing to a structural proposal.
+     The first three stages exist in the product; the last lights up
+     only when hasDesignOutput() above says so. Status is words
+     ("Done" / "Coming next"), never colour alone. */
+  function journeyStagesHtml(flagship) {
+    var designDone = hasDesignOutput(flagship);
+    var stages = [
+      { name: 'Converted', done: true, note: 'Your DWG was read into walls, rooms and stairs.' },
+      { name: 'Cleaned', done: true, note: 'Duplicates, gaps and stray lines removed — see the cleanup report on each floor.' },
+      { name: 'Columns & beams', done: true, note: 'Proposed by the layout engine from the cleaned walls — never stored, always computed.' },
+      { name: 'Design & analysis', done: designDone, note: designDone ? 'Design output is available for this project.' : 'Coming next — v1 proposes the layout only; no analysis or design checks are performed yet.' }
+    ];
+    var items = stages.map(function (s) {
+      return '<li class="' + (s.done ? 'stage-done' : 'stage-next') + '"><strong>' + esc(s.name) + ' — ' + (s.done ? 'Done' : 'Coming next') + '</strong><p>' + esc(s.note) + '</p></li>';
+    }).join('');
+    return '<ol class="steps" aria-label="Journey from your drawing to a structural proposal">' + items + '</ol>';
+  }
+
+  function flagshipSectionHtml(flagship) {
+    var fig = flagship ? computeFigures(flagship) : null;
+    return '<section class="card" aria-labelledby="flagship-heading">' +
+      '<p><span class="badge">MAIN EXAMPLE</span></p>' +
+      '<h2 id="flagship-heading">Main example — ' + esc(flagshipName(flagship)) + '</h2>' +
+      '<p>From your drawing: <code>' + esc(FLAGSHIP_SOURCE_FILE) + '</code></p>' +
+      '<p>Ground + first + second floors with a roof plan — the owner’s own 2-storey apartment block with ground-floor parking, cleaned by Arch2Struct. ' +
+      'The figures below are computed by the layout engine from the cleaned walls, not typed in.</p>' +
+      journeyStagesHtml(flagship) +
+      statRow(fig) +
+      '<p><button type="button" class="btn btn-primary" data-open-example="' + esc(FLAGSHIP_ID) + '">Open it</button></p>' +
+      '</section>';
+  }
+
+  /* Every "Open it" / "Open this example" button resolves the same
+     way: the store clones the built-in example into a user project and
+     the editor opens at #/app/project/<newId>/editor. A plain link
+     cannot do this — the editor needs the store project id, which only
+     exists after the clone. */
+  function wireOpenExampleButtons(rootEl, ctx) {
+    rootEl.querySelectorAll('[data-open-example]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var id = btn.getAttribute('data-open-example');
+        if (!ctx.store) { ctx.toast('The store module did not load.', 'error'); return; }
+        var newId = ctx.store.openExample(id);
+        if (!newId) { ctx.toast('Could not open that example.', 'error'); return; }
+        ctx.toast('Example opened as your project.');
+        ctx.navigate('#/app/project/' + newId + '/editor');
+      });
+    });
+  }
+
   function statRow(fig) {
     if (!fig) return '<p class="empty-note">Figures unavailable — the layout engine did not load. No figures are shown rather than guessed.</p>';
     var t = fig.totals;
@@ -114,6 +216,7 @@
   A2S.routes[''] = function (rootEl, ctx) {
     var bungalow = findBungalow();
     var fig = bungalow ? computeFigures(bungalow) : null;
+    var flagship = findFlagship();
     var beforeHtml = '';
     if (bungalow) {
       var ground = (bungalow.storeys && bungalow.storeys[0]) || { walls: [], rooms: [] };
@@ -139,6 +242,8 @@
         '<p class="hint">Demo in v1 — sign in with any email to try it. No real account is created.</p>' +
       '</section>' +
 
+      flagshipSectionHtml(flagship) +
+
       '<h2>How it works</h2>' +
       '<ol class="steps">' +
         '<li><strong>Upload</strong><p>Drop in your architectural DXF. Pick the wall layer; room labels are read from the plan text.</p></li>' +
@@ -162,6 +267,8 @@
       '</div>' +
       '<p><a class="btn btn-secondary" href="#/examples">Open the examples</a></p>' +
       boundariesBlock();
+
+    wireOpenExampleButtons(rootEl, ctx);
   };
 
   /* ---------------- How it works ---------------- */
@@ -229,7 +336,9 @@
           }).join(' · ') + '</p>';
         }
         cards += '<article class="card">' +
-          '<h3>' + esc(ex.name || 'Untitled project') + '</h3>' +
+          (ex.id === FLAGSHIP_ID ? '<p><span class="badge">MAIN EXAMPLE</span></p>' : '') +
+          '<h3>' + esc(ex.id === FLAGSHIP_ID ? flagshipName(ex) : (ex.name || 'Untitled project')) + '</h3>' +
+          (ex.id === FLAGSHIP_ID ? '<p>From your drawing: <code>' + esc(FLAGSHIP_SOURCE_FILE) + '</code></p>' : '') +
           '<p><span class="badge">' + esc(floors) + (floors === 1 ? ' floor' : ' floors') + '</span></p>' +
           statRow(fig) + perFloor +
           '<button type="button" class="btn btn-primary" data-open-example="' + esc(ex.id) + '">Open this example</button>' +
@@ -239,21 +348,12 @@
 
     rootEl.innerHTML =
       '<h1>Examples</h1>' +
-      '<p class="lead">Seven sample projects, led by the owner’s own 3-storey apartment block with ground-floor parking — the cleaned output of a real drawing. Every figure below is computed by the layout engine from the project’s walls and rooms — ' +
+      '<p class="lead">Seven sample projects, led by the owner’s own 2-storey apartment block with ground-floor parking — the cleaned output of a real drawing. Every figure below is computed by the layout engine from the project’s walls and rooms — ' +
       'columns and beams are never stored, only proposed. Open any example to edit it in the editor, view the 3D frame, or export it.</p>' +
       '<div class="grid grid-auto">' + cards + '</div>' +
       boundariesBlock();
 
-    rootEl.querySelectorAll('[data-open-example]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var id = btn.getAttribute('data-open-example');
-        if (!ctx.store) { ctx.toast('The store module did not load.', 'error'); return; }
-        var newId = ctx.store.openExample(id);
-        if (!newId) { ctx.toast('Could not open that example.', 'error'); return; }
-        ctx.toast('Example opened as your project.');
-        ctx.navigate('#/app/project/' + newId + '/editor');
-      });
-    });
+    wireOpenExampleButtons(rootEl, ctx);
   };
 
   /* ---------------- FAQ ---------------- */

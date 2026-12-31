@@ -81,6 +81,20 @@
  *     y=7.51 and the south wall at x=1.17, both ~0.4 m from their
  *     corner at (0.81, 7.02)). Extend both endpoints to P. Only when
  *     BOTH end near P — a T-junction is already handled by Pass 7.
+ *   CORNER_JOG_MAX 0.15 m — corner completion past a joined wall
+ *     (Pass 7b guard, refined 2026-12-31): an endpoint that already
+ *     lies on a third wall may still be extended to P, but ONLY when
+ *     the extension is a centreline jog (<= 0.15 m) AND the moved
+ *     segment still touches the joined wall (the join survives as a
+ *     T-junction). Measured: the ground-floor north-east corner, where
+ *     the wall x=28.81 ends at y=13.87 on the inner wall while the
+ *     north wall runs at y=13.94 — a 0.07 m centreline jog of ONE wall
+ *     (its faces step 0.07 m along its length), not a real step. The
+ *     0.15 m bound sits in the clean gap between that 0.07 m jog and
+ *     the real 0.45 m north-facade step on the upper floors (where the
+ *     verticals end at y=15.31 and the north wall runs at y=15.76):
+ *     extending those would invent a 0.45 m stub beam between the
+ *     existing column pair, so they stay unextended.
  *   STAIR_MIN / STAIR_MAX  0.25–0.35 m — stair treads are parallel
  *     lines 0.30 m apart (measured: 7 and 9 treads per flight on the
  *     real file, 0.30 m spacing, 3.0 m wide). A run of >= 3 such
@@ -181,6 +195,7 @@
     stairNarrowMax: 1.35,
     trimMax: 1.0,
     trimMinLen: 2.0,
+    cornerJogMax: 0.15,
     dedupCover: 0.8,
     snapGrid: 0.05
   };
@@ -1115,23 +1130,68 @@
           // the walls stop touching the south wall, no column is
           // placed at the junction, and the south wall becomes one
           // 15.15 m beam. An endpoint is "already joined" when it
-          // lies on a perpendicular centreline other than these two.
-          function alreadyJoined(pt, self1, self2) {
-            var joined = false;
+          // lies on a centreline other than these two AND the move
+          // to P would detach it from that wall. The move does NOT
+          // detach it when the moved segment (other end -> P) still
+          // touches the joined wall — the join survives as a
+          // T-junction — and the extension is a centreline jog
+          // (<= CORNER_JOG_MAX). That is the ground-floor north-east
+          // corner: the wall x=28.81 ends at y=13.87 on the inner
+          // wall, but extending it 0.07 m to the north wall at
+          // y=13.94 still crosses y=13.87, so the T-junction stands
+          // and the north wall gets its edge beam back. The bound
+          // matters: the upper floors' 0.45 m facade step is a real
+          // step, not a jog, so those verticals stay unextended.
+          // movedSegTouches: does the axis-aligned segment
+          // other->P touch the axis-aligned segment o?
+          function movedSegTouches(other, P, o) {
+            var TOL = THRESHOLDS.snapGrid;
+            var mSeg = { x1: other.x, y1: other.y, x2: P.x, y2: P.y };
+            var mAxis = axisOf(mSeg);
+            var oAxis = axisOf(o);
+            if (!mAxis) {
+              // Degenerate (other == P): a point touches o when it
+              // lies on it.
+              return geometry.distPointToSegment(other,
+                { x: o.x1, y: o.y1 }, { x: o.x2, y: o.y2 }) <= TOL;
+            }
+            if (mAxis === oAxis) {
+              if (Math.abs(linePos(mSeg) - linePos(o)) > TOL) return false;
+              var mSpan = spanOf(mSeg), oSpan = spanOf(o);
+              return mSpan[0] <= oSpan[1] + TOL && oSpan[0] <= mSpan[1] + TOL;
+            }
+            var crossPt = mAxis === 'v'
+              ? { x: other.x, y: linePos(o) }
+              : { x: linePos(o), y: other.y };
+            var mSpan2 = spanOf(mSeg), oSpan2 = spanOf(o);
+            var alongM = mAxis === 'v' ? crossPt.y : crossPt.x;
+            var alongO = oAxis === 'h' ? crossPt.x : crossPt.y;
+            return alongM >= mSpan2[0] - TOL && alongM <= mSpan2[1] + TOL &&
+              alongO >= oSpan2[0] - TOL && alongO <= oSpan2[1] + TOL;
+          }
+          function alreadyJoined(pt, selfSeg, otherEnd, otherSeg, P, distToP) {
+            var detached = false;
             centres.forEach(function (c) {
-              if (c.seg === self1 || c.seg === self2) return;
+              if (detached) return;
               var o = c.seg;
+              if (o === selfSeg || o === otherSeg) return;
               var onLine = axisOf(o) === 'h'
                 ? Math.abs(pt.y - linePos(o)) <= THRESHOLDS.snapGrid
                 : Math.abs(pt.x - linePos(o)) <= THRESHOLDS.snapGrid;
               if (!onLine) return;
               var sp = spanOf(o);
               var along = axisOf(o) === 'h' ? pt.x : pt.y;
-              if (along >= sp[0] - THRESHOLDS.snapGrid && along <= sp[1] + THRESHOLDS.snapGrid) joined = true;
+              if (along < sp[0] - THRESHOLDS.snapGrid || along > sp[1] + THRESHOLDS.snapGrid) return;
+              // pt joins o. The join survives the move only when the
+              // moved segment still touches o AND the move is a
+              // centreline jog, not a real step.
+              if (distToP > THRESHOLDS.cornerJogMax) { detached = true; return; }
+              if (!movedSegTouches(otherEnd, P, o)) detached = true;
             });
-            return joined;
+            return detached;
           }
-          if (alreadyJoined(nA.p, A2, B2) || alreadyJoined(nB.p, A2, B2)) continue;
+          if (alreadyJoined(nA.p, A2, nA.other, B2, P, nA.d) ||
+              alreadyJoined(nB.p, B2, nB.other, A2, P, nB.d)) continue;
           // Extending (or trimming) to P must keep both >= 0.5 m.
           var newALen = Math.hypot(P.x - nA.other.x, P.y - nA.other.y);
           var newBLen = Math.hypot(P.x - nB.other.x, P.y - nB.other.y);

@@ -347,7 +347,7 @@
   // ------------------------------------------------------- necessity rule
   /**
    * PLACEMENT RULE (necessity, not every-junction) — measured on the
-   * owner's real drawing (3-storey apartment block, ground-floor
+   * owner's real drawing (2-storey apartment block, ground-floor
    * parking) and checked against Eelish/Mondal (columns at wall
    * intersections/corners), BS 8110 span limits and the owner's
    * aesthetics rule (columns in walls, corners and party walls, never

@@ -28,10 +28,15 @@ path is `/arch2struct/`). Hash routing (`#/…`) so deep links work on Pages.
 
 Public (top nav): `#/` landing, `#/how` How it works, `#/examples` Examples,
 `#/faq` FAQ, `#/signin` Sign in (demo only), `#/signup` Create account (demo).
+The landing features the flagship as a "Main example" section right after
+the hero (badge, source DWG filename, journey stages, engine-computed
+figures, "Open it" button into the editor — see `js/views-public.js`); the
+Examples page flagship card carries the same badge and source filename.
 Internal (sidebar + top bar + mobile bottom bar): `#/app` Dashboard / My
 projects, `#/app/new` New project, `#/app/project/:id/editor` Editor,
-`#/app/project/:id/frame` Frame view (3D), `#/app/project/:id/report` Review &
-report, `#/app/project/:id/export` Export, `#/app/settings` Settings.
+`#/app/project/:id/frame` Frame view (3D), `#/app/project/:id/report` Report
+(full project report + JSON downloads), `#/app/project/:id/export` Export,
+`#/app/import` Import from ProtaStructure, `#/app/settings` Settings.
 Demo auth: sign-in form accepts any email + password ≥ 6 chars, stores a
 local session in localStorage, clearly labelled "Demo — no real account in v1".
 Sign out clears it. Internal pages redirect to `#/signin` without a session.
@@ -80,7 +85,12 @@ fails and the page says to upload a .dxf instead).
 Project = {
   id: string, name: string, createdAt: string (ISO), updatedAt: string,
   status: "Draft" | "Reviewed" | "Exported",
-  storeys: [ Floor, ... ],          // index 0 = Ground
+  storeys: [ Floor, ... ],          // index 0 = Ground; NO storey cap —
+                                    // any number of storeys (31 Dec 2026:
+                                    // "It must not be capped, it needs to
+                                    // be able to do everything"). Named
+                                    // floors run Ground–Ninth; beyond
+                                    // that the name is "Floor N".
   prefs: Prefs,                      // snapshot of preferences at generation
   overrides: { addedColumns: {floorIdx: [Col]}, removedColumnIds: [string],
                movedColumns: {colId: {x, y}} }   // engineer edits; may be {}
@@ -173,8 +183,8 @@ Every Col carries `reason` + `reasonText` (why it IS a column).
       lose their edge beams.
    f. Span supports — per structural run, worst gap first, junction-
       first then nearest midpoint — are kept (span-support): each one
-      splits a named over-max gap (e.g. "splits 6.65 m gap on h:11.75
-      0.4-28.65 (28.25m) into 2.85 m + 3.8 m"). If no candidate exists
+      splits a named over-max gap (e.g. "splits 6.7 m gap on h:11.05
+      4.95-33.25 (28.3m) into 2.85 m + 3.85 m"). If no candidate exists
       on a run, the over-max span stays and is WARNED — the engine
       never invents a column to fix it.
    Rejected candidates carry a reason: secondary-move, interior-free-
@@ -184,7 +194,7 @@ Every Col carries `reason` + `reasonText` (why it IS a column).
    and which removed columns were redundant and why.
    ALTERNATIVES CONSIDERED (measured on the real drawing, upper floors
    — columns / beams / longest / over-max / under-min):
-   - A column-at-every-junction (old rule): 62/77/6.65/2/34 — over
+   - A column-at-every-junction (old rule): 62/77/6.7/2/34 — over
      target, columns on partition stubs and door lines.
    - B tutor's redistribution: same columns as the necessity rule on
      this drawing; differs in process (each move recorded
@@ -193,9 +203,9 @@ Every Col carries `reason` + `reasonText` (why it IS a column).
      a count cut: merging the jog pairs deletes the north-middle beams
      (the span is "fixed" by deleting beams), keeps purposeless
      partition-stub junctions, drops/keeps by distance lottery.
-   - D1 necessity strict (no jog corners): 24/28/6.65/2/0 — leaves the
+   - D1 necessity strict (no jog corners): 24/28/6.7/2/0 — leaves the
      outer wall segments beam-less (only one column each).
-   - D2 necessity + jog corners (THIS RULE): 26/32/6.65/2/2 — complete
+   - D2 necessity + jog corners (THIS RULE): 26/32/6.7/2/2 — complete
      frame, every outer wall segment has an edge beam; the two
      under-min warnings are the 0.6 m spine segments across the side-
      wall jogs (continuous-beam artifacts, explained in the warning).
@@ -205,13 +215,18 @@ Every Col carries `reason` + `reasonText` (why it IS a column).
      Strongest alternative; a judgement call for the owner.
    The tutor's pattern is honoured, not deleted: a new column upstairs
    is valid where a beam below is designed to receive it. On the
-   owner's drawing the first floor has 6 such justified beam-supported
+   owner's drawing the first floor has 7 such justified beam-supported
    new columns (all on the ground spine beams); the other 19 new
    columns have no beam below and are WARNED, never deleted — the
    ground floor is parking with a different grid, so those walls need
    transfer/cantilever beams (analysis Phase B). No true cantilever
    case exists on this drawing; the closest is (28.05, 11.75), 0.15 m
    past the last ground beam end (tolerance boundary), warned NO-BEAM.
+   Phase B (31 Dec 2026) proved no transfer beam can be drawn for any
+   of the 19: each sits 0.6–1.8 m off every ground column line, and a
+   transfer beam must pass within 0.15 m of the column — so all 19
+   stay unresolved and the honest fix is a column below on its own
+   footing (Phase D). See `../analysis-factcheck.md`, Phase B section.
 3. Beams: connect adjacent columns along wall lines (same x or same y, no
    wall gap between them). Beam span = distance between the two columns.
    A beam segment longer than maxSpan is a warning ("over {maxSpan} m max —
@@ -233,6 +248,21 @@ Every Col carries `reason` + `reasonText` (why it IS a column).
 
 ## Sample projects (js/data.js) — WALLS + ROOMS ONLY
 
+Flagship (first in EXAMPLES, id `apartment-3storey`): the owner's own
+drawing, source file `Complete_2_Storey_CAD_FILE_11_7gl2.dwg`, ground +
+first + second + roof plan. COUNTING RULE (owner, 31 Dec 2026): STOREYS
+count floors above the ground only — ground + first + second is a
+2-storey building; "floors" counts all levels including ground (3
+floors). Floor names (Ground / First / Second) are not storey counts
+and never change. The displayed name is the 2-storey name; the
+journey stages on the landing (Converted → Cleaned → Columns & beams →
+Design & analysis) light up only for stages that exist in the product —
+Design & analysis lights up once a project has design output
+(`hasDesignOutput()` in `js/views-public.js`); the analysis stepper
+inside a project shows Loads, Beams, Columns, Slabs, Footings, Stairs
+and Roof and Report all live — the stepper is complete since Phase G
+(Loads → Beams → Columns → Slabs → Footings → Stairs → Roof → Report).
+
 Six examples, each openable as a full project (editor, 3D frame, report,
 export). Store only wall segments + room polygons + labels; the engine
 computes columns/beams. Target figures the engine MUST reproduce (asserted
@@ -242,8 +272,8 @@ the WALLS, never the figures):
 | Project | Floors | Target figures (computed by engine) |
 |---|---|---|
 | 3-bedroom bungalow | 1 | 15 columns, 21 beam spans, longest span 5.6 m |
-| 3-storey block — Alagbaka | 3 | 15/15/15 columns = 45 total, 21 spans/floor, longest 5.6 m |
-| 2-storey duplex, open-plan ground floor | 2 | 12/12 columns, sitting/dining column-free |
+| 2-storey block — Alagbaka | 3 | 15/15/15 columns = 45 total, 21 spans/floor, longest 5.6 m |
+| 1-storey duplex, open-plan ground floor | 2 | 12/12 columns, sitting/dining column-free |
 | Terrace house (party walls) | 2 | 11/11 columns |
 | L-shaped bungalow | 1 | 13 columns, longest span 5.6 m |
 | First-floor hall over open ground floor | 2 | 9/12 columns = 21 total, 12 beams ground / 15 first, longest 6.0 m, shortest 3.0 m ground / 2.5 m first; three new columns on the hall beam line — the middle one (6, 3.5) over the ground-floor spine beam, splitting the 7.0 m hall beam 3.5 + 3.5 m, the two end ones warned (no beam below); none discontinued |
@@ -307,7 +337,7 @@ converted DXF is 33 MB). Test: `node test/verify-cleanup.mjs`.
 
 ## DWG upload (js/dwg.js — cadkit-wasm 0.5.8, MIT OR Apache-2.0)
 
-A .dwg uploads per storey alongside .dxf (25 MB limit on both). The file
+A .dwg uploads per floor alongside .dxf (25 MB limit on both). The file
 never leaves the device: only the converter binary is downloaded, once,
 from the jsDelivr npm CDN — cadkit-wasm's JS loader is vendored in
 `js/vendor/cadkit/` (`cadkit_wasm.js`, `LICENSE-MIT`, `LICENSE-APACHE`,
@@ -325,12 +355,12 @@ connection, or upload a DXF instead) — the page never fails silently.
 Do NOT use dwgdxf — its live conversion was blocked by an execution-risk
 check and remains unverified.
 
-After conversion the user picks, per storey: (1) the wall layers, with
+After conversion the user picks, per floor: (1) the wall layers, with
 LINE/LWPOLYLINE counts per layer (junk layers — G-IMPT, dimension, DIM,
 Grids, level markers — unticked by default); (2) ONE view — a real DWG
 stacks several drawings in one model space (plans, elevations, sections),
 so `detectViews()` finds them by coordinate gaps (Y-bands, then X-clusters)
-and the user picks which is this storey; the rest is never fed to the
+and the user picks which is this floor; the rest is never fed to the
 engine as one plan. "Apply selection & trim" clones the document,
 `retainLayers()` the picked layers, `purgeUnused()` (this is what actually
 shrinks the file — block definitions such as the G-IMPT 3D-plant junk are
@@ -355,31 +385,114 @@ AC1018, 32 layers, 6,150 entities, A-WALL's 285 LINEs, `line` layer
 3,799 wall segments, 0 warnings). The raw double-line drawing on its own
 would propose ~639 columns per floor — that is what the cleanup step
 (`js/cleanup.js`, see “Wall cleanup”) exists for: after cleanup the same
-drawing gives 22/26/26 columns (74 total, 90 beam spans) under the
+drawing gives 22/26/26 columns (74 total, 91 beam spans) under the
 necessity rule in js/engine.js. Test: `node test/dwg-smoke.mjs`.
 
 ## Exports (the ProtaStructure contract — from the research report)
 
-- IFC (`js/ifc.js`, `exportIFC(project, layout, prefs)` → string):
+- IFC (`js/ifc.js`, `exportIFC(project, layouts, prefs, {design, loads, floorIndex})` → string):
   IFC2x3 STEP. IfcProject → IfcSite → IfcBuilding → IfcBuildingStorey per
-  floor (elevation = level × storey height). IfcColumn per column (rectangular
-  profile = chosen column size, concrete material), IfcBeam per beam
-  (rectangular profile = chosen beam size). Correct storey assignment, metre
+  floor (elevation = level × storey height). IfcColumn per column, IfcBeam
+  per beam (rectangular profiles = chosen sizes; the beam extrusion runs
+  ALONG the beam — a pre-Phase-G bug extruded beams vertically by the span
+  and was fixed in Phase G when the round-trip test caught it), IfcSlab
+  `.FLOOR` per designed panel (ground-bearing panels excluded), IfcFooting
+  per designed pad (ground floor only), IfcStair + IfcStairFlight per
+  designed flight (risers = treads), IfcMember per roof-truss member (top
+  floor only), and IfcColumn + IfcFooting for transfer-proposal columns
+  ONLY where the engineer accepted them. Correct storey assignment, metre
   units, GlobalIds unique (deterministic from project id + member id — no
   randomness). Discontinued ghosts are NEVER IfcColumn entities.
-  Include a header comment stating the file is a proposal, not a design.
-- DXF Prota-friendly (`js/dxfexport.js`, `exportProtaDXF(...)` → string):
-  Layer `AXES`: LINE gridlines through column centre-lines (labels A,B,C… /
+  IfcReinforcingBar is deliberately NOT emitted: whether ProtaStructure
+  imports it usefully is still must-verify. Include a header comment
+  stating the file is a proposal, not a design.
+- SAF (`js/saf.js`, `buildSAF(project, layouts, loads, design, {prefs, floorIndex})` → `{bytes, sheets, counts, omitted, mustVerify}`):
+  Structural Analysis Format 2.1.0 (saf.guide) as a real `.xlsx` file —
+  sheets Model (SAF Version 2.1.0, Metric, Z vertical), StructuralMaterial
+  (CONC-C30, TIMBER-C16/C24/TR26), StructuralCrossSection (Rectangle, A/Iy/Iz
+  computed), StructuralPointConnection (nodes), StructuralCurveMember
+  (Column/Beam/TrussChord/TrussDiagonal, LCS `y by vector` for columns,
+  `z by vector` for beams/truss), StructuralSurfaceMember (Plate, Constant
+  thickness, System plane Top), StructuralPointSupport (Fixed ×6 at footing
+  bases), plus an `A2S Notes` sheet (not a SAF sheet) listing counts,
+  must-verify items and omissions. Omitted and stated: RelConnectsStructuralMember
+  (connectivity is by shared node names), loads, stairs, footings as members.
+  The StructuralMaterial / StructuralCrossSection / StructuralPointSupport
+  column headers, concrete E = 20 + 0.2·fcu GPa and Poisson 0.2 are
+  must-verify (not verified against the saf.guide 2.1.0 text).
+- xlsx (`js/xlsx.js`): the `.xlsx` is built BY HAND — a minimal stored-ZIP
+  (method 0, no compression) with inline strings, CRC-32, deterministic
+  (fixed DOS date). Decision (Phase G): hand-built, NOT SheetJS via CDN —
+  the site is a static offline-first site, the files are small, and a CDN
+  dependency would add a version/outage risk for a file the engineer
+  trusts. `buildWorkbook(sheets)` → Uint8Array; `parseWorkbook(bytes, inflate)`
+  reads it back (stored + deflated, inline + shared strings) and is used
+  by the test to assert the SAF round-trip. The reader is also used by the
+  SAF importer.
+- DXF Prota-friendly (`js/dxfexport.js`, `exportProtaDXF(...)` → string): Layer
+  `AXES`: LINE gridlines through column centre-lines (labels A,B,C… /
   1,2,3…, never blank). Layer `COLUMNS`: each column as a CLOSED LWPOLYLINE
   rectangle on this ONE unique layer, with the intersection of 2 axes inside
   the column area (axes run through every column centre, so this holds by
-  construction). Do NOT export beams as DXF members for Prota import.
+  construction). Layer `BEAMS-REF` (Phase G): beam centrelines + a
+  reference-only text label — beams are NOT DXF members for Prota import,
+  and the layer says so. Per-floor export contains exactly that floor's
+  columns (asserted in `test/verify-phase-g.mjs`).
 - Structural drawing DXF (`exportDrawingDXF(...)`): walls + columns + beams +
   labels (column ids, sizes) + room names + stair treads with UP labels on a
-  `STAIRS` layer, for visual checking. (IFC export is columns/beams only —
-  no stair entities yet.)
-- Every export is a real file download (Blob + anchor download attribute).
-  Export buttons show a loading state then a success toast with the file name.
+  `STAIRS` layer, plus a `FOOTINGS` layer (Phase G: pad outlines + labels,
+  ground floor) — for visual checking.
+- Report (`js/report.js`, `buildReport(project, layouts, loads, design, {floorIndex})`):
+  JSON report, `format: 'arch2struct-report/1'`, whole-project or one floor.
+  Every number is a traced value (value + source + formula + clause + inputs);
+  `walkTraced(report)` must return no violations (asserted in the test).
+  Contents: verdict (pass/close/fail; close = worst beam/column ratio > 0.85),
+  per-phase summaries, footing totals before/after the transfer proposal
+  (from `design.transferProposal.totalsWithProposal`), the assumptions box,
+  the must-verify list, unresolved items (19 transfer points with traced
+  per-point loads built from the Phase A components — service = Gk + Qk,
+  ultimate = 1.4·Gk + 1.6·Qk, reduced applies the Table 2 reduction to the
+  reducible part only; unresolved rooms; the stair reconciliation note).
+  Per-point loads are built from the Phase A components, never from the
+  design point's plain numbers. Two Phase G fixes worth remembering:
+  (1) the wind speed lives on `loads.settings.wind`, not `loads.wind`
+  (which carries state/message only) — the assumption read "NOT ENTERED"
+  for an entered wind speed until this was fixed; (2) the report's
+  `members.slabs` must exclude undesigned rooms, or the per-floor slab
+  count disagrees with the IFC/SAF exports (8 vs 7 on the first floor) —
+  undesigned rooms are unresolved items, not slab members.
+- The PDF is the browser's print-to-PDF: the report page
+  (`#/app/project/:id/report`) has a print stylesheet (`@media print` in
+  `js/views-app.js`: tabs/buttons/stepper hidden, cards unbroken) and the
+  page says plainly "Save as PDF from your browser's print dialog". Never
+  serve an HTML file with a .pdf name.
+- Import (`js/modelimport.js`): `parseIFC(text, fileName)` (STEP parser:
+  paren-depth + quote-aware entity walk, placement chain, rectangular
+  profiles, storey assignment via RelContainedInSpatialStructure) and
+  `parseSAF(bytes, inflate, fileName)` / `parseSAFAsync` (reads the .xlsx
+  via `js/xlsx.js`). Classification trusts the IFC TYPE first
+  (IfcColumn/IfcBeam/IfcMember), falling back to the extrusion direction —
+  a vertical truss web is a truss member, not a column. `modelChecks(model)`
+  mirrors ProtaStructure's Building Model Check: duplicate-members,
+  zero-length-members, duplicate-labels, unconnected-nodes,
+  members-without-support, overlapping-members, columns-with-no-beam-or-slab,
+  members-outside-storey-range, invalid-slab-polygons, small-slabs; axis-checks
+  and overlapping-slabs are "not-checked" with the reason. `applyModelFix`
+  offers Fix-it for duplicates, zero-length, duplicate labels and missing
+  supports (re-run after every fix). `toProject(model, name)` synthesises
+  its own project (project isolation — `importedLayouts` are used verbatim,
+  never regenerated from walls). A file that is not IFC/SAF, or that fails
+  to parse, is rejected with a plain error naming the problem. The native
+  ProtaStructure project file (.pst) is proprietary and cannot be imported —
+  only its IFC/SAF exports; the import page says so.
+- Export granularity (standing rule): for multi-floor projects EVERY download
+  offers BOTH whole-file and one-floor-on-its-own (IFC, DXF, SAF, reports
+  PDF/JSON); naming `<project>-whole.ifc` / `<project>-ground-floor.ifc` etc.
+  (floor names); single-floor projects show whole-project only. The export
+  page lists for every file what it contains and what it does NOT contain.
+- Every export is a real file download (Blob + anchor download attribute;
+  `downloadBytes` for binary .xlsx). Export buttons show a loading state
+  then a success toast with the file name.
 
 ## 3D frame view (js/frame3d.js)
 
@@ -428,3 +541,159 @@ the target figures table above (columns per floor, beam spans per floor,
 longest span). Exit non-zero on any mismatch. Run with `node
 test/verify-figures.mjs`. The figures in the UI must always come from the
 engine — the harness is the proof.
+
+## Analysis phase (js/analysis.js + js/design.js)
+
+Pure deterministic UMD modules (no DOM, no dates, no randomness), following
+the same traced-value rule as the engine: every report figure is an
+`AN.trace(...)` value (formula + substituted inputs + clause); the renderer
+refuses bare numbers.
+
+- **Phase A — Loads (`js/analysis.js`, `test/verify-analysis.mjs`, 145
+  checks):** `computeLoads(project, layouts, settings, prefs)` — panels,
+  beam rows, column rows, unresolved items, footing totals. Table 2
+  reductions apply to categories A–D only (parking/storage/plant/roof
+  imposed stay unreduced, carried as separate figures through the whole
+  takedown). Route `#/app/project/:id/loads`.
+- **Phase B — Beams + Columns (`js/design.js`, `test/verify-design.mjs`,
+  170 checks; `test/verify-design-ui.cjs`, 94 checks):**
+  `computeDesign(loads, layouts, project, designInput)` — beam lines by
+  Table 3.5 coefficients or substitute frame, column moments from the
+  substitute frame (the UNBALANCED moment, distributed by stiffness —
+  never the beam support moment), transfer beams, Fix-it proposals.
+  Routes `#/app/project/:id/beams` and `#/app/project/:id/columns`
+  (`designRoute` in `js/views-app.js`, shared renderer; member cards with
+  drawn SVG cross-sections, per-check pass/fail with words + ratio,
+  traced steps, Fix-it buttons and per-member edit forms; every change
+  records the engineer's name and re-runs the design from fresh loads).
+  **Idempotency rule:** `resolveTransferLoads` mutates the loads object's
+  column rows, so every design run — UI re-renders included — starts from
+  a fresh `computeLoads` result; the Loads page takedown is never fed a
+  mutated object.
+- **Phase C — Slabs (`js/design.js`, `test/verify-slabs.mjs`, 121
+  checks):** `designSlabPanel(panel, ctx, override)` — two-way panels by
+  Tables 3.13/3.14 (Table 3.14 default: a panel cast monolithically into
+  concrete beams is restrained; 3.13 only by engineer override), one-way
+  panels as 1 m strips by Table 3.12, shear by Table 3.15, torsion steel
+  per cl. 3.5.3.6. `computeDesign` adds `slabs[]` member records,
+  `unresolvedSlabs`, `droppedBeamOverrides`, per-floor slabs/slabsPass
+  and `summary.worstSlabs`. Slab overrides are keyed `floorIndex:panelId`
+  (`overrides.slabs`), same as beams and columns. Route
+  `#/app/project/:id/slabs` (`slabRoute` in `js/views-app.js`; plan SVG
+  with torsion corner patches, two 1 m strip-section SVGs with bars,
+  per-check pass/fail with words + ratio, traced steps, Fix-it and
+  per-panel edit forms). The Slabs page opens on the first floor with
+  suspended slabs to design (the ground floor of a flagship-type project
+  has only ground-bearing panels). **Thickness rule:** one thickness per
+  project (loads setting, default 150 mm); the thicken-25 Fix-it returns
+  a `loadsChange`, the UI writes it to the loads settings and re-runs
+  the loads — the loads confirmation goes stale by fingerprint (the
+  fingerprint covers `slabThicknessMm`).
+- **Phase D — Pad footings (`js/design.js`, `test/verify-footings.mjs`,
+  190 checks; `test/verify-design-ui.cjs`, 94 checks):**
+  `designFooting(input, ctx, override)` — square pads first (trial
+  size from service load / bearing, 1.1× allowance, rounded up to the
+  next 50 mm), rectangular where moments demand it; trial depth from
+  450 mm in 50 mm steps; checks: bearing (service, real pad weight
+  iterated), bending at the column face both ways (ultimate, K/z/As,
+  min steel, real bars with the two-thirds band cl. 3.11.3.2),
+  punching at 1.5d then 0.75d steps (cl. 3.7.7, links Eq 29a/29b with
+  0.87·fyv), column-face shear min(0.8·√fcu, 5) (cl. 3.7.7.2), line
+  shear at 1.0d (cl. 3.11.3.3/3.11.3.4), eccentricity p = N/A·(1 ±
+  6e/B), e < B/6 (moments from the Phase B ground-column design,
+  matched by position). `designFootings` runs every ground column and
+  the overlap check (pads overlapping or within 100 mm flagged —
+  combined footing is Phase H, warn only); `designTransferColumns`
+  builds the proposal (a new 225 × 225 ground column + pad under each
+  unresolved transfer point, decisions recorded with the engineer's
+  name in `project.analysis.transferProposal.decisions`, nothing
+  applied silently). `computeDesign` adds `footings` (blocked flag,
+  counts, overlap pairs, worst, pad self-weight totals) and
+  `transferProposal` (points, accepted/rejected/pending counts, added
+  loads, totals with the proposal). The bearing pressure is a REQUIRED
+  engineer input in the design settings (`bearingPressure: null`
+  blocks the design; `bearingSource: 'assumed'` is flagged ASSUMED) —
+  no soil value is ever invented or defaulted. Footing overrides are
+  keyed by ground column id (`overrides.footings`), proposed-column
+  footings by the new column id (`NCn`). Route
+  `#/app/project/:id/footings` (`footingRoute` in `js/views-app.js`;
+  bearing settings card, plan + section SVGs with bars and the
+  two-thirds band, proposal section with a ground-floor plan marking
+  all new columns and per-point accept/reject, before/after footing
+  totals, per-check pass/fail with words + ratio, traced steps, Fix-it
+  and per-footing edit forms). The Loads page shows the proposal card
+  (counts, remaining service, before/after totals); the Beams/Columns
+  summary shows the Footings and proposal lines. Flagship at the
+  150 kN/m² test bearing pressure: 22/22 footings pass, 0 overlaps;
+  accepting all 19 proposal points moves the footing service total
+  3,592.881 → 8,473.379 kN. (An earlier draft quoted 3,586.911 →
+  8,461.439 kN — pre-Phase-F-slope-fix figures; the live engine
+  computes 4,880.498 kN of transfer load.) Hand-calc check: Mosley/Bungey Example
+  3.15 reproduced independently in `test/verify-footings.mjs`.
+- **Known limitations (Phase C, 31 Dec 2026):** the beam-override floor
+  leak (bare beam-id keys changed the beam on every floor) is FIXED —
+  overrides are keyed `floorIndex:beamId`, a stored bare key is dropped
+  on load and named in the result (`droppedBeamOverrides`) and on the
+  Beams page, and the B17 probe case proves it
+  (`test/verify-design.mjs`). The Frame view does not draw transfer
+  beams (they live in the design result, not the layout). Two transfer
+  points on the same column pair are not yet merged into one combined
+  beam. The `method` step trace renders an odd `method = 0` input —
+  cosmetic. All three remaining items are stated in the UI where they
+  bite and recorded here, not silently fixed.
+- **Verification:** `node test/verify-design.mjs` (9 hand calculations:
+  singly/doubly reinforced sections, shear, deflection, two- and
+  three-span substitute frames, Table 3.5 coefficients, short and slender
+  columns, Fix-it re-run, synthetic passing transfer beam) plus the
+  flagship and six samples with per-floor pass/fail counts, and
+  `node test/verify-slabs.mjs` (the published Panel 3 worked example
+  reproduced exactly, flagship + six samples, Fix-it thicken re-runs the
+  loads, the 225 mm picker regression). Run every suite before pushing:
+  verify-figures, verify-cleanup, verify-storeys, verify-flagship,
+  verify-frame, verify-analysis, verify-design, verify-slabs,
+  verify-design-ui, dwg-smoke, plus
+  `~/workspace/arch2struct/a2s-integration-test.cjs`.
+
+- **Phase E — Stairs (`js/design.js`, `test/verify-stairs.mjs`, 280 checks):**
+  `designStairFlight` / `designStairs` — every flight as a simply supported
+  one-way slab strip to BS 8110 §3.10 (effective span = run + landings +
+  support/2; waist trial span/20; loads per m² of horizontal area; M = wl²/8,
+  V = wl/2; flexure, shear Table 3.8, deflection Tables 3.9/3.10, distribution
+  steel Table 3.25). The storey height is a REQUIRED engineer input (no
+  invented default) — the design is blocked until entered, exactly like the
+  bearing pressure. Flagship at the 3000 mm test height: 0/6 pass (geometry
+  fails; structure passes at a 300 mm waist). Must-verify: the ×1.15
+  span/depth enhancement (not applied) and the transverse landing (not
+  designed). Route `#/app/project/:id/stairs`.
+- **Phase F — Roof (`js/design.js`, `test/verify-roof.mjs`, 321 checks):**
+  timber truss (BS 5268-2, stated as WITHDRAWN — Nigerian practice still uses
+  it) or concrete-slab option. Fink truss by the method of joints, grade
+  stresses × K-factors; pitch and wind speed are engineer test inputs
+  (22.5° / 33 m/s flagship, 30° / 33 m/s samples). Flagship: 48 trusses at
+  602 mm, 13/13 members pass, worst AP1 0.989. Must-verify: BS 5268-2
+  withdrawn status, truss joints fabricator-designed, Le = 0.85L, top-chord
+  full-UDL bending, chord restraint 400 mm, tie wind upward, K14 width,
+  K7 h>300 branch. Route `#/app/project/:id/roof`.
+- **Phase G — Reports + Exports (`js/report.js`, `js/saf.js`, `js/xlsx.js`,
+  `js/modelimport.js`, `js/ifc.js` + `js/dxfexport.js` extensions,
+  `test/verify-phase-g.mjs`):** the last analysis phase. The stepper is
+  complete (Loads → Beams → Columns → Slabs → Footings → Stairs → Roof →
+  Report). Routes `#/app/project/:id/report` (full report + JSON downloads,
+  print-to-PDF) and `#/app/import` (IFC/SAF import with model checks and
+  Fix-it); the export page (`#/app/project/:id/export`) offers whole-file
+  and one-floor-on-its-own for every format. See the Exports section above
+  for the per-format coverage and the decisions (hand-built xlsx, print
+  stylesheet instead of a PDF engine, type-first IFC classification).
+  Verification: flagship IFC round-trip (74/91/14/22/6/624), flagship SAF
+  round-trip, per-floor containment on flagship + one sample, report JSON
+  fully traced, sample Prota-style IFC with a duplicate column + a
+  zero-length beam (checks fire, Fix-it re-runs pass), six samples.
+  Run every suite before pushing: verify-figures, verify-cleanup,
+  verify-storeys, verify-flagship, verify-frame, verify-analysis,
+  verify-design, verify-slabs, verify-footings, verify-stairs, verify-roof,
+  verify-phase-g, verify-design-ui, dwg-smoke, plus
+  `~/workspace/arch2struct/a2s-integration-test.cjs`.
+- **Not built (Phase H, LATER):** frame solver, detailing, shear walls/cores,
+  piles/raft, transfer/deep beams, seismic note. BBS collation was listed
+  under Phase G in spec §10 but deferred to a later phase by spec §6.2 —
+  the tension is recorded, not resolved here.
