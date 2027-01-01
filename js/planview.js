@@ -87,8 +87,23 @@
  * Returns a handle: { setLayout, setSelected, setSelectedBeam,
  *   setLayers, setHighlightNew, setAddMode, setDrawTool,
  *   getDrawTool, setGrid, getView, getOrigin, zoomIn, zoomOut,
- *   zoomAt, zoomPct, reset, fit, destroy }.
+ *   zoomAt, zoomPct, reset, fit, setHeight, destroy }.
  *     getOrigin() — the plan origin { x, y } (model metres).
+ *     fit() — the user's Fit: a fresh fit that clears any saved
+ *       view first, so Fit always re-centres. (The internal fit
+ *       used by first paint and setHeight keeps the saved view.)
+ *     setHeight(h) — size the svg to the real worksheet height
+ *       (the host measures the worksheet body) and re-fit,
+ *       keeping the user's view across the resize. Ignores a
+ *       non-finite height or one under 120 px.
+ *     Pan clamping — a drag / pinch / zoom can move the plan but
+ *       never off the canvas: at least 120 px of the plan stays
+ *       visible on every side. The clamp never fights Fit (a
+ *       fitted view is already centred).
+ *     Finite guards — a member with a non-finite coordinate
+ *       (string, NaN, Infinity, missing) is skipped from the fit,
+ *       the origin and the drawing, never repositioned: one bad
+ *       coordinate cannot poison the fit or the origin.
  *     zoomAt(cx, cy, factor) — (Stage 3 Item 1) zoom centred on the
  *       screen point (cx, cy) in svg pixels: the model point under
  *       the cursor stays put. The wheel handler uses it; the +/−
@@ -153,6 +168,15 @@
     return String(Math.round(v * Math.pow(10, d == null ? 2 : d)) / Math.pow(10, d == null ? 2 : d));
   }
 
+  // Fix round (defects 2/10, 1 Jan) — the finite-number guard,
+  // Worker 1's frame pattern (num3/faceFinite) applied to the plan
+  // fit path: a coordinate is only a coordinate when it is a real
+  // finite NUMBER. A string, NaN, Infinity, null or a missing key
+  // is not a position — the member is skipped, never repositioned
+  // or invented, and it can never poison the fit, the origin or
+  // the drawing. (The frame's num3 is the 3D twin of this.)
+  function num2(v) { return typeof v === 'number' && isFinite(v); }
+
   function colBox(col) {
     var size = (col && col.size) || [225, 225];
     return { w: size[0] / 1000, h: size[1] / 1000 };
@@ -163,6 +187,7 @@
   function floorBounds(floor) {
     var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     function pt(x, y) {
+      if (!num2(x) || !num2(y)) return;
       if (x < minX) minX = x;
       if (y < minY) minY = y;
       if (x > maxX) maxX = x;
@@ -194,12 +219,17 @@
   function fitBounds(floor, layout) {
     var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     function pt(x, y) {
+      if (!num2(x) || !num2(y)) return;
       if (x < minX) minX = x;
       if (y < minY) minY = y;
       if (x > maxX) maxX = x;
       if (y > maxY) maxY = y;
     }
-    var cols = (layout && layout.columns) || [];
+    // Finite-only columns: one bad coordinate used to poison the
+    // median and the prune threshold (a NaN threshold keeps
+    // nothing, so the fallback framed every column including the
+    // strays and the fit halved) and to drag the origin to NaN.
+    var cols = ((layout && layout.columns) || []).filter(function (c) { return num2(c.x) && num2(c.y); });
     var beams = (layout && layout.beams) || [];
     // Prune far outliers from the structural extent (the same
     // median-distance rule as the 3D frame's main cluster): a
@@ -223,6 +253,7 @@
     // not reintroduce the outlier through its far end.
     var near0 = isFinite(minX) ? { minX: minX - 3, minY: minY - 3, maxX: maxX + 3, maxY: maxY + 3 } : null;
     beams.forEach(function (b) {
+      if (!num2(b.x1) || !num2(b.y1) || !num2(b.x2) || !num2(b.y2)) return;
       if (near0 && b.x1 >= near0.minX && b.x1 <= near0.maxX && b.y1 >= near0.minY && b.y1 <= near0.maxY &&
           b.x2 >= near0.minX && b.x2 <= near0.maxX && b.y2 >= near0.minY && b.y2 <= near0.maxY) {
         pt(b.x1, b.y1); pt(b.x2, b.y2);
@@ -231,6 +262,7 @@
     if (!isFinite(minX)) return floorBounds(floor);
     var near = { minX: minX - 3, minY: minY - 3, maxX: maxX + 3, maxY: maxY + 3 };
     function nearPt(x, y) {
+      if (!num2(x) || !num2(y)) return;
       if (x >= near.minX && x <= near.maxX && y >= near.minY && y <= near.maxY) pt(x, y);
     }
     (floor.walls || []).forEach(function (w) { nearPt(w.x1, w.y1); nearPt(w.x2, w.y2); });
@@ -347,6 +379,9 @@
     var seen = {};
     var out = [];
     values.forEach(function (v) {
+      // A non-finite coordinate is not a gridline: without this a
+      // single NaN column sorted first and the origin went NaN.
+      if (!num2(v)) return;
       var k = Math.round(v * 100) / 100;
       if (!seen[k]) { seen[k] = true; out.push(k); }
     });
@@ -536,7 +571,11 @@
         }
       }
       if (state.layers.rooms) (state.floor.rooms || []).forEach(function (r, ri) {
-        var poly = (r.polygon || []).map(function (p) { return fmt(p[0], 2) + ',' + fmt(p[1], 2); }).join(' ');
+        // A room whose polygon has a bad point is skipped whole —
+        // dropping the point would invent a different room shape.
+        var polyPts = r.polygon || [];
+        var polyOk = polyPts.every(function (p) { return p && num2(p[0]) && num2(p[1]); });
+        var poly = polyOk ? polyPts.map(function (p) { return fmt(p[0], 2) + ',' + fmt(p[1], 2); }).join(' ') : '';
         // Tappable rooms (room labelling): the polygon carries the
         // room index only when a room-click handler is set. In label
         // mode an unlabelled room draws dashed — "not labelled yet",
@@ -550,11 +589,13 @@
         var roomStroke = roomHi ? '#D97706' : '#C7D2FE';
         var roomWidth = roomHi ? '0.06' : '0.02';
         if (poly) s += '<polygon points="' + poly + '" fill="#EEF2FF" stroke="' + roomStroke + '" stroke-width="' + roomWidth + '"' + roomDash + roomAttrs + '/>';
-        if (r.labelAt) {
+        if (r.labelAt && num2(r.labelAt[0]) && num2(r.labelAt[1])) {
           s += '<text x="' + fmt(r.labelAt[0], 2) + '" y="' + fmt(r.labelAt[1], 2) + '" font-size="0.34" font-weight="600" fill="#334155" text-anchor="middle" pointer-events="none">' + esc(r.name || r.type || '') + '</text>';
         }
       });
       if (state.layers.walls) (state.floor.walls || []).forEach(function (w, wi) {
+        // A wall with a bad end is skipped, never drawn at 0.
+        if (!num2(w.x1) || !num2(w.y1) || !num2(w.x2) || !num2(w.y2)) return;
         // A hand-placed wall (Stage F draw tool) draws blue, so the
         // engineer can tell it from a drawing wall at a glance —
         // the legend says so in words, never colour alone.
@@ -593,6 +634,8 @@
         var flights = state.floor.stairs || [];
         var byStair = {};
         flights.forEach(function (f) {
+          // A flight with a bad bbox is skipped, never drawn at 0.
+          if (!num2(f.x0) || !num2(f.y0) || !num2(f.x1) || !num2(f.y1)) return;
           var k = String(f.stairId != null ? f.stairId : 0);
           (byStair[k] = byStair[k] || []).push(f);
         });
@@ -618,6 +661,7 @@
           s += '<rect data-stair-idx="' + landIdx + '" x="' + fmt(lx0, 2) + '" y="' + fmt(ly0, 2) + '" width="' + fmt(lw, 2) + '" height="' + fmt(lh, 2) + '" fill="#DBEAFE" stroke="' + stCol + '" stroke-width="0.04"/>';
         });
         flights.forEach(function (f, fIdx) {
+          if (!num2(f.x0) || !num2(f.y0) || !num2(f.x1) || !num2(f.y1)) return;
           // Stage 3 Item 2 — each flight is tappable: a transparent
           // hit rect covers the flight (the outline rect is
           // fill="none", so only its thin stroke would catch a
@@ -627,6 +671,7 @@
           s += '<rect data-stair-idx="' + fIdx + '" x="' + fmt(f.x0, 2) + '" y="' + fmt(f.y0, 2) + '" width="' + fmt(f.x1 - f.x0, 2) + '" height="' + fmt(f.y1 - f.y0, 2) + '" fill="rgba(0,0,0,0)" stroke="none"/>';
           s += '<rect x="' + fmt(f.x0, 2) + '" y="' + fmt(f.y0, 2) + '" width="' + fmt(f.x1 - f.x0, 2) + '" height="' + fmt(f.y1 - f.y0, 2) + '" fill="none" stroke="' + stCol + '" stroke-width="0.05"/>';
           (f.lines || []).forEach(function (l) {
+            if (!num2(l.x1) || !num2(l.y1) || !num2(l.x2) || !num2(l.y2)) return;
             s += '<line x1="' + fmt(l.x1, 2) + '" y1="' + fmt(l.y1, 2) + '" x2="' + fmt(l.x2, 2) + '" y2="' + fmt(l.y2, 2) + '" stroke="' + stCol + '" stroke-width="0.05" stroke-linecap="square"/>';
           });
           // UP arrow along the direction of rise, centred on the flight.
@@ -652,6 +697,8 @@
         });
       }
       if (state.layers.beams) (state.layout.beams || []).forEach(function (bm) {
+        // A beam with a bad end is skipped, never drawn at 0.
+        if (!num2(bm.x1) || !num2(bm.y1) || !num2(bm.x2) || !num2(bm.y2)) return;
         // Beams are tappable like columns (ui-redesign-spec §3.5): a
         // wide invisible hit stroke carries the tap, so a 50 mm beam
         // line is still a 44 px target; the visible line never
@@ -703,6 +750,9 @@
         }
       }
       if (state.layers.columns) (state.layout.columns || []).forEach(function (col) {
+        // A column with a bad position is skipped, never drawn at
+        // 0 — the old code drew it as a phantom at the origin.
+        if (!num2(col.x) || !num2(col.y)) return;
         var box = colBox(col);
         // A column with status "discontinued" is a REAL column on this
         // floor (it exists here; it just has no column above it). Only
@@ -731,6 +781,7 @@
       });
       // Discontinued ghosts supplied separately (layout.ghosts) — upper floor.
       if (state.layers.ghosts) (state.layout.ghosts || []).forEach(function (g) {
+        if (!num2(g.x) || !num2(g.y)) return;
         var box = colBox(g);
         s += '<g class="pv-col" data-ghost-id="' + esc(g.id) + '" transform="translate(' + fmt(g.x, 2) + ',' + fmt(g.y, 2) + ')">';
         s += '<rect x="' + fmt(-box.w / 2, 3) + '" y="' + fmt(-box.h / 2, 3) + '" width="' + fmt(box.w, 3) + '" height="' + fmt(box.h, 3) + '" fill="#F3F4F6" stroke="' + GREY + '" stroke-width="0.03" stroke-dasharray="0.12 0.08"/>';
@@ -856,14 +907,50 @@
     }
 
     function applyTransform() {
+      // Every live transform (pan drag, pinch) passes through
+      // here, so the clamp is enforced on every move — the plan
+      // can never be dragged off the canvas mid-drag.
+      clampPan();
       var vp = svgEl.querySelector('.pv-viewport');
       if (vp) vp.setAttribute('transform', 'translate(' + fmt(state.tx, 1) + ',' + fmt(state.ty, 1) + ') scale(' + fmt(state.k, 3) + ')');
       updateRulers();
     }
 
     function measure() {
+      // Fix round (defect 2) — the fit measures the svg as it is
+      // RENDERED, not as it was constructed: the old code returned
+      // the fixed construction height (520) whatever the worksheet
+      // really was, so on a taller worksheet the fit computed
+      // against 520 px and the plan sat small in the middle. The
+      // fallback keeps thumbnails (no layout) on the old numbers.
       var w = svgEl.clientWidth || (svgEl.parentNode && svgEl.parentNode.clientWidth) || 800;
-      return { w: w, h: height };
+      var h = svgEl.clientHeight || height;
+      return { w: w, h: h };
+    }
+
+    /* ----- Fix round (defect 10) — pan clamping -----
+     * A drag can move the plan, but never off the canvas: at least
+     * 120 px of the plan stays visible on every side, so it is
+     * always reachable. The clamp frames the unpadded structural
+     * bounds (fitBounds — the plan itself, not its dimension /
+     * gridlabel pads), in screen pixels at the current scale.
+     * It runs on every transform (pan, pinch, zoom, fit), so no
+     * path can leave the plan stranded; a fitted view is already
+     * centred, so the clamp is a no-op there and never fights
+     * Fit. A corrupt (non-finite) scale or bound disables the
+     * clamp for that call instead of inventing a position. */
+    var PAN_MARGIN = 120;
+    function clampPan() {
+      var m = measure();
+      if (!num2(state.k) || state.k <= 0 || !num2(state.tx) || !num2(state.ty)) return;
+      var b = fitBounds(state.floor, state.layout);
+      if (!b || !num2(b.minX) || !num2(b.minY) || !num2(b.maxX) || !num2(b.maxY)) return;
+      var x0 = b.minX * state.k + state.tx, x1 = b.maxX * state.k + state.tx;
+      var y0 = b.minY * state.k + state.ty, y1 = b.maxY * state.k + state.ty;
+      if (x0 > m.w - PAN_MARGIN) state.tx -= x0 - (m.w - PAN_MARGIN);
+      if (x1 < PAN_MARGIN) state.tx += PAN_MARGIN - x1;
+      if (y0 > m.h - PAN_MARGIN) state.ty -= y0 - (m.h - PAN_MARGIN);
+      if (y1 < PAN_MARGIN) state.ty += PAN_MARGIN - y1;
     }
 
     /* ----- Stage H — the plan pan/zoom survives a tab switch -----
@@ -922,13 +1009,77 @@
       if (state.layers.gridlabels) { padT += 0.95; if (padL < 0.95) padL = 0.95; }
       var minX = b.minX - padL, maxX = b.maxX + padR, minY = b.minY - padT, maxY = b.maxY + padB;
       var bw = Math.max(maxX - minX, 0.5), bh = Math.max(maxY - minY, 0.5);
+      // Fix round (defect 2) — the fit bounds are finite by
+      // construction now (fitBounds / floorBounds guard), but a
+      // corrupt scale still falls back to 40 px/m instead of
+      // poisoning the view.
       var k = Math.max(0.1, Math.min((mw - 48) / bw, (mh - 48) / bh));
+      if (!isFinite(k) || k <= 0) k = 40;
       state.fitK = k;
       state.k = k;
       state.tx = (mw - bw * k) / 2 - minX * k;
       state.ty = (mh - bh * k) / 2 - minY * k;
+      // The fresh fit, kept so a broken restore can fall back to it.
+      var fk = k, ftx = state.tx, fty = state.ty;
       applyRestoreView();
+      // Gap 1 (live vs Stitch, 1 Jan) — a saved view that leaves
+      // the plan ENTIRELY off-canvas is stale: it was saved from
+      // a bad fit once (or a wild pan), then restored on every
+      // load forever, so the worksheet stayed empty no matter how
+      // good the fit became. The fresh fit wins instead — and
+      // render() reports it, so the stale view is overwritten,
+      // not restored again. A restore that keeps any of the plan
+      // on-canvas is honoured (and clamped reachable below); only
+      // a fully off-canvas one is discarded.
+      if (restoreView && !planOverlapsViewport()) {
+        clearRestore();
+        state.k = fk; state.tx = ftx; state.ty = fty;
+      }
+      clampPan();
       render();
+    }
+
+    // The structural bounds overlap the viewport at all — the
+    // test for a stale saved view (above). A zoomed-in detail
+    // still overlaps (the bounds are huge); only a view that
+    // puts the whole plan off-screen fails it.
+    function planOverlapsViewport() {
+      var m = measure();
+      if (!num2(state.k) || state.k <= 0 || !num2(state.tx) || !num2(state.ty)) return false;
+      var b = fitBounds(state.floor, state.layout);
+      if (!b || !num2(b.minX) || !num2(b.minY) || !num2(b.maxX) || !num2(b.maxY)) return false;
+      var x0 = b.minX * state.k + state.tx, x1 = b.maxX * state.k + state.tx;
+      var y0 = b.minY * state.k + state.ty, y1 = b.maxY * state.k + state.ty;
+      return x0 < m.w && x1 > 0 && y0 < m.h && y1 > 0;
+    }
+
+    // Fix round (defect 2) — the host sizes the svg to the real
+    // worksheet (the frame's setHeight pattern): a finite height
+    // of at least 120 px is applied and the plan re-fits, keeping
+    // the user's view across the resize (the internal fit still
+    // honours a saved view — only the exposed handle fit() clears
+    // it). Absurd heights are ignored, so a bad measurement can
+    // never collapse the drawing. The frame uses a 200 px floor;
+    // the plan's is 120 px because a short worksheet still needs
+    // a live drawing, not a reversion to the fixed 520.
+    function setHeight(h) {
+      if (!num2(h) || h < 120) return;
+      height = h;
+      svgEl.setAttribute('height', String(h));
+      svgEl.style.height = h + 'px';
+      // A resize keeps the user's view: capture the live ratio +
+      // viewport centre first, fit to the new size, then restore
+      // them (the Stage H promise — the view survives a phone
+      // rotation or a desktop resize). A fresh fitted view
+      // restores as itself, so load / Fit are unaffected.
+      var v = viewNow();
+      fit();
+      if (v && isFinite(v.ratio) && isFinite(v.cx) && isFinite(v.cy)) {
+        restoreView = v;
+        applyRestoreView();
+        clampPan();
+        render();
+      }
     }
 
     // Stage 3 Item 1 — zoom centred on a screen point (svg pixels):
@@ -944,17 +1095,23 @@
       clearRestore();
       if (!isFinite(factor) || factor <= 0) return;
       fitKGuard();
+      // A corrupt scale recovers to the fitted scale instead of
+      // dividing the view by zero or NaN.
+      if (!isFinite(state.k) || state.k <= 0) state.k = state.fitK;
       var nk = Math.max(state.fitK * 0.25, Math.min(state.fitK * 8, state.k * factor));
       if (nk === state.k) return;
       state.tx = cx - (cx - state.tx) * (nk / state.k);
       state.ty = cy - (cy - state.ty) * (nk / state.k);
       state.k = nk;
+      clampPan();
       render();
     }
 
     function zoomBy(factor) {
       clearRestore();
+      if (!isFinite(factor) || factor <= 0) return;
       fitKGuard();
+      if (!isFinite(state.k) || state.k <= 0) state.k = state.fitK;
       var m = measure();
       var cx = m.w / 2, cy = m.h / 2;
       var nk = Math.max(state.fitK * 0.25, Math.min(state.fitK * 8, state.k * factor));
@@ -962,6 +1119,7 @@
       state.tx = cx - (cx - state.tx) * (nk / state.k);
       state.ty = cy - (cy - state.ty) * (nk / state.k);
       state.k = nk;
+      clampPan();
       render();
     }
 
@@ -1037,7 +1195,10 @@
     /* ----- pointer handling: pan, column drag, add click ----- */
     function toMetres(e) {
       var r = svgEl.getBoundingClientRect();
-      return { x: (e.clientX - r.left - state.tx) / state.k, y: (e.clientY - r.top - state.ty) / state.k };
+      // A corrupt scale falls back to 40 px/m, so the cursor and
+      // drag coordinates can never go Infinity / NaN.
+      var k = (isFinite(state.k) && state.k > 0) ? state.k : 40;
+      return { x: (e.clientX - r.left - state.tx) / k, y: (e.clientY - r.top - state.ty) / k };
     }
 
     function findCol(id) {
@@ -1046,6 +1207,21 @@
 
     function findBeam(id) {
       return (state.layout.beams || []).find(function (b) { return b.id === id; }) || null;
+    }
+
+    // Fix round (middle-mouse pan) — the pan update, absolute from
+    // the press point, shared by pointermove and the mousemove
+    // backup below. Absolute (not incremental) so a move delivered
+    // as both pointermove and mousemove computes the same offset
+    // and can never double-apply. applyTransform clamps (defect
+    // 10), so the middle-button drag is clamped too.
+    function panTo(e) {
+      if (!state.pan) return;
+      var dx = e.clientX - state.pan.x, dy = e.clientY - state.pan.y;
+      if (Math.abs(dx) + Math.abs(dy) > 2) state.pan.moved = true;
+      state.tx = state.pan.tx + dx;
+      state.ty = state.pan.ty + dy;
+      applyTransform();
     }
 
     if (interactive) {
@@ -1221,13 +1397,7 @@
           state.wallEnd = ws;
           setGhost({ kind: 'wall', x1: state.wallStart.x, y1: state.wallStart.y, x2: ws.x, y2: ws.y });
         }
-        if (state.pan) {
-          var dx = e.clientX - state.pan.x, dy = e.clientY - state.pan.y;
-          if (Math.abs(dx) + Math.abs(dy) > 2) state.pan.moved = true;
-          state.tx = state.pan.tx + dx;
-          state.ty = state.pan.ty + dy;
-          applyTransform();
-        }
+        panTo(e);
       });
 
       on(svgEl, 'pointerup', function (e) {
@@ -1323,6 +1493,38 @@
         state.drag = null; state.pan = null; state.roomTap = null; state.beamTap = null; state.wallTap = null; state.stairTap = null; state.pinch = null;
       });
 
+      // Fix round (middle-mouse pan, Prota parity) — the middle
+      // button is handled on the mouse events themselves. Canceling
+      // pointerdown does not reliably stop Chrome's middle-click
+      // autoscroll: the autoscroll is the default action of the
+      // compatibility mousedown, so when it starts the sheet scrolls
+      // (or the drag is swallowed) and the plan never pans — which
+      // is what the owner reported live, even though the pointerdown
+      // path above is correct. So mousedown (button 1) prevents the
+      // default (no autoscroll) and starts the pan whatever the
+      // tool, mousemove drives it while the middle button is held
+      // (bit 4 of buttons), and mouseup ends it. A mousedown for
+      // the same press simply re-starts the pan pointerdown already
+      // started, with identical values; pointerup normally ends it
+      // first, so mouseup is a backup. Left-drag pan and wheel-roll
+      // zoom are NOT changed here — both were confirmed working
+      // live (1 Jan 2027 07:11–07:15 WAT).
+      on(svgEl, 'mousedown', function (e) {
+        if (e.button !== 1) return;
+        if (e.preventDefault) e.preventDefault();
+        state.pan = { x: e.clientX, y: e.clientY, tx: state.tx, ty: state.ty, moved: false };
+      });
+      on(svgEl, 'mousemove', function (e) {
+        if (!state.pan || !((e.buttons || 0) & 4)) return;
+        panTo(e);
+      });
+      on(svgEl, 'mouseup', function (e) {
+        if (e.button !== 1 || !state.pan) return;
+        var wasPan = state.pan.moved;
+        state.pan = null;
+        if (wasPan) { clearRestore(); reportView(); }
+      });
+
       // Stage 3 Item 1 — wheel zoom, centred on the cursor: the
       // model point under the pointer stays put (zoomAt), like
       // Prota. { passive: false } so preventDefault can stop the
@@ -1391,7 +1593,14 @@
       zoomAt: zoomAt,
       zoomPct: function () { return Math.round((state.k / state.fitK) * 100); },
       reset: resetView,
-      fit: fit,
+      // Fix round (defect 2) — the exposed fit IS the user's Fit
+      // (ribbon View → Fit, the corner control): it clears any
+      // saved view first, so Fit always means a fresh fit, never a
+      // restore of the panned view. The internal fit() keeps the
+      // saved view for first paint and resize (setHeight).
+      fit: resetView,
+      // Fix round (defect 2) — size the svg to the real worksheet.
+      setHeight: setHeight,
       destroy: destroy
     };
   }
