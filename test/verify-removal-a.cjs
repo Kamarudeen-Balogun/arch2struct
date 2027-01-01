@@ -270,7 +270,9 @@ async function main() {
   console.log('§3.7 wizard');
   const wiz = renderRoute('app/new', undefined);
   const wizText = allText(wiz.root);
-  check('§3.7: wizard renders', wiz.html.indexOf('New project') !== -1);
+  // Worker 8, 1 Jan 2027 (all-pages retouch, D2): the wizard h1 is
+  // now Stitch's "New Structural Project".
+  check('§3.7: wizard renders', wiz.html.indexOf('New Structural Project') !== -1);
   check('§3.7: no header Try sample button', wiz.root.querySelectorAll('[data-act="sample"]').length <= 1, 'sample buttons: ' + wiz.root.querySelectorAll('[data-act="sample"]').length);
   check('§3.7: card Try a sample bungalow stays', wizText.indexOf('Try a sample bungalow') !== -1);
   check('§3.7: no storey preset buttons', wiz.root.querySelectorAll('[data-act="storeys"]').length === 0);

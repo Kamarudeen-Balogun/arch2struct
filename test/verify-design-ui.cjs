@@ -1073,11 +1073,22 @@ console.log('\n== Detailing route (Phase H2) ==');
   check('detailing: BBS totals card present', html.indexOf('Bar bending schedule — whole project') !== -1);
   check('detailing: totals show total steel in kg', html.indexOf('Total steel') !== -1 && html.indexOf('kg') !== -1);
   check('detailing: totals table has bar sizes', html.indexOf('R8') !== -1 && html.indexOf('Y16') !== -1);
-  check('detailing: bar marks live in the sheet modal, not on the list page', html.indexOf('F0-') === -1);
+  // Worker 8, 1 Jan 2027 (all-pages retouch, D2): the Stitch
+  // detailing screen draws ONE section on the page ("SECTION A-A ·
+  // BEAM B14"), so the list page now carries exactly one inline
+  // section preview — the first failing member's sheet — while
+  // every other member's sheet still lives in its modal. The old
+  // "no bar marks on the page" pin is replaced by the one-preview
+  // pins below (not deleted: one preview, not zero, not many).
+  check('detailing: exactly one section preview is drawn inline (the Stitch section)', (html.match(/Detail sheet/g) || []).length === 1 && html.indexOf('Section — ') !== -1);
   check('detailing: FAILED members are flagged in words', html.indexOf('✗ FAILED') !== -1);
   check('detailing: TO CONFIRM lines live in the sheets, not on the list page', html.indexOf('TO CONFIRM') === -1);
   check('detailing: sheet rows are listed (member, verdict, weight, bar lines)', html.indexOf('data-detail-sheet=') !== -1 && html.indexOf('bar line(s)') !== -1);
-  check('detailing: no sheet is drawn inline on the list page (sheets live in the modal)', html.indexOf('Detail sheet') === -1);
+  // Worker 8, 1 Jan 2027 (all-pages retouch, D2): see the pin
+  // above — one inline section preview (Stitch), all other sheets
+  // in their modals. The preview carries a "Section — <member>"
+  // heading with the member's verdict.
+  check('detailing: the inline preview has a Section heading with the member verdict', html.indexOf('Section — ') !== -1 && html.indexOf('✗ FAILED') !== -1);
   check('detailing: notes card tells the engineer to read before cutting steel', html.indexOf('read before cutting steel') !== -1);
   check('detailing: hanger-bar note present', html.indexOf('hanger bars') !== -1);
   check('detailing: stairs-blocked note present (no invented stair steel)', html.indexOf('Stairs blocked') !== -1);
@@ -4164,7 +4175,10 @@ console.log('\n== Stage 1 (Stitch shell: tokens, top bar, ribbon, pipeline, rail
   var dash1 = renderNav1('app', 'x');
   check('stage1: dashboard reaches Settings without the sidebar', dash1.html.indexOf('#/app/project-settings') !== -1);
   var wiz1 = renderNav1('app/new', 'x');
-  check('stage1: new-project wizard renders', wiz1.html.length > 1000 && wiz1.html.indexOf('New project') !== -1);
+  // Worker 8, 1 Jan 2027 (all-pages retouch, D2): the wizard h1 is
+  // now Stitch's "New Structural Project" (the old "New project"
+  // text is gone with the old h1).
+  check('stage1: new-project wizard renders', wiz1.html.length > 1000 && wiz1.html.indexOf('New Structural Project') !== -1);
 }
 
 
@@ -5703,11 +5717,14 @@ console.log('\n== Stage 3 Item 3 (React Bits landing effects) ==');
   eq('item3: every landing section carries the reveal class (10)', landRevealsP3.length, 10);
   var howP3 = renderRouteCtx('how', null);
   var howRevealsP3 = howP3.root.querySelectorAll('.a2s-reveal');
-  eq('item3: how-it-works steps carry the reveal class (6)', howRevealsP3.length, 6);
+  // Worker 8, 1 Jan 2027 (all-pages retouch, D2): the How page is
+  // now Stitch's six stage cards + three continuity cards, each
+  // carrying the reveal — 9 reveals, not 6.
+  eq('item3: how-it-works steps carry the reveal class (9)', howRevealsP3.length, 9);
   // The handlers call run() themselves; in this harness (no IO) every
   // reveal must already be visible — and a second run() changes nothing.
   check('item3: landing reveals are shown without IntersectionObserver', landP3.root.querySelectorAll('.a2s-in').length === 10);
-  check('item3: how-it-works reveals are shown without IntersectionObserver', howP3.root.querySelectorAll('.a2s-in').length === 6);
+  check('item3: how-it-works reveals are shown without IntersectionObserver', howP3.root.querySelectorAll('.a2s-in').length === 9);
   A2S.publicEffects.run(landP3.root);
   check('item3: run() is idempotent (second call adds nothing)', landP3.root.querySelectorAll('.a2s-in').length === 10);
   check('item3: reveal hidden state is gated on .a2s-anim in the CSS', mainCssP3.indexOf('.a2s-anim .a2s-reveal') !== -1);
@@ -6024,7 +6041,12 @@ console.log('\n== Stage 3 Item 4 (Push 3: mobile screens re-skin + finding 7) ==
   // marks stay off the page).
   const det4 = renderNav4('app/project/:id/detailing', 'p-item4-flag');
   check('item4: detailing mobile section card gone', det4.html.indexOf('a2s-m-detail-card') === -1 && det4.html.indexOf('Open full sheet') === -1);
-  check('item4: detailing draws no sheet inline (no bar marks on the page)', det4.html.indexOf('F0-') === -1);
+  // Worker 8, 1 Jan 2027 (all-pages retouch, D2): the Stitch
+  // detailing screen draws one section on the page — the list page
+  // now carries exactly one inline section preview (first failing
+  // member); the §3.31 mobile duplicate card stays gone (pin
+  // above) and every other sheet stays in its modal.
+  check('item4: detailing draws exactly one section inline (Stitch preview, not the §3.31 duplicate card)', (det4.html.match(/Detail sheet/g) || []).length === 1 && det4.html.indexOf('Section — ') !== -1);
 
   // --- 9. Landing preview card: real plan, real longest beam, real KPI.
   const land4 = renderPublic4('');

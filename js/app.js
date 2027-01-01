@@ -264,6 +264,15 @@
     // page stretches to the Stitch 1280px page width instead of
     // the app's 1120px #view (css/main.css body.landing-page).
     document.body.classList.toggle('landing-page', path === '');
+    // Worker 8 (all-pages retouch, 1 Jan 2027, D2) — the Stitch
+    // PUBLIC headers (landing / how / faq, desktop) are h-16
+    // (64px); the Stitch APP headers (dashboard / wizard /
+    // settings, desktop) are h-14 (56px), and every Stitch MOBILE
+    // header is h-14. The site topbar is 56px by default; public
+    // pages get 64px at desktop width only (main.css
+    // body.public-page). The workbench top bar (48px) is untouched
+    // — Stitch's CAD editor header is h-12.
+    document.body.classList.toggle('public-page', path === '' || path === 'how' || path === 'faq');
     // Stage 1 (Stitch shell): project pages carry their own top bar
     // (wordmark + breadcrumb + nav + role toggle + Export) inside
     // the workbench, so the site top bar and footer stay off them.

@@ -1455,7 +1455,15 @@
       '.a2s-m-chip-pass{background:#DCFCE7;border-color:#15803D;color:#15803D}' +
       '.a2s-m-banner{display:block;padding:10px 12px;margin-bottom:12px;border:1px solid #BA1A1A;border-radius:4px;background:#FFDAD6;font-family:"Space Mono",ui-monospace,monospace;font-size:12px;color:#BA1A1A;text-align:center}' +
       '.a2s-m-export-card .a2s-btn-primary{flex:1;justify-content:center}' +
-      '}';
+      '}' +
+      // Worker 8 (all-pages retouch, 1 Jan 2027, D2) — the Stitch
+      // desktop dashboard carries the project search (the mobile
+      // search above is the same input, already wired to filter the
+      // cards live). Shown at desktop width too, capped at 480px;
+      // the code-filter chips are NOT added — with one implemented
+      // code (BS 8110) a filter is meaningless, and the Eurocode 2
+      // chip would promise a code that does not exist (H4).
+      '@media(min-width:900px){.a2s-m-search{display:flex;max-width:480px}}';
     document.head.appendChild(s);
   }
 
@@ -7457,15 +7465,21 @@
       '<label class="a2s-m-search"><span class="material-symbols-outlined" aria-hidden="true">search</span><input type="search" data-m-dash-search placeholder="Search projects" aria-label="Search projects"></label>' +
       '<div class="a2s-m-dash-top" style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between">' +
       '<h1 style="margin:0">My projects</h1>' +
-      // Full-scan §3.6 — the desktop "Settings" link is removed
-      // (3rd copy; Settings lives in the top nav and the mobile
-      // bottom nav). Import + "+ New project" stay.
-      '<div style="display:flex;flex-wrap:wrap;gap:8px"><a class="a2s-btn" href="#/app/import">Import from ProtaStructure</a><a class="a2s-btn a2s-btn-primary" href="#/app/new">+ New project</a></div></div>';
+      // Worker 8 (all-pages retouch, 1 Jan 2027, D2) — the Stitch
+      // dashboard header carries a "Local Saved" badge (laptop_mac):
+      // honest here — projects live in this browser's localStorage,
+      // there is no account and no cloud sync.
+      '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><span class="a2s-muted" style="display:inline-flex;align-items:center;gap:4px;font-size:13px"><span class="material-symbols-outlined" aria-hidden="true" style="font-size:18px">laptop_mac</span>Local Saved</span><a class="a2s-btn" href="#/app/import">Import from ProtaStructure</a><a class="a2s-btn a2s-btn-primary" href="#/app/new">+ New project</a></div></div>';
     if (loadError) html += '<div class="a2s-error">' + esc(loadError) + '</div>';
     if (!userProjects.length) {
       html += '<div class="a2s-info">No projects yet. Start a new project from a DXF plan, or open a sample below.</div>';
     }
-    html += '<div class="a2s-project-grid" style="margin-top:16px">';
+    html += '<div class="a2s-project-grid" style="margin-top:16px">' +
+      // Worker 8 (all-pages retouch, 1 Jan 2027, D2) — the Stitch
+      // dashboard's "Upload a DXF / DWG plan" card: the upload entry
+      // beside the project cards (same destination as "+ New
+      // project" — the wizard — not a second upload flow).
+      '<a class="a2s-card" href="#/app/new" style="display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:8px;text-decoration:none;color:inherit;min-height:160px"><span class="material-symbols-outlined" aria-hidden="true" style="color:#93000B">upload_file</span><strong style="font-size:18px">Upload a DXF / DWG plan</strong><span class="a2s-muted">Start a new structural framing project</span></a>';
     userProjects.forEach(function (p) { html += projectCardHTML(p); });
     html += '</div>' +
       // Full-scan §3.6 — "Shared with you" and "Recent activity"
@@ -7476,7 +7490,32 @@
       '<p class="a2s-muted">Templates — opening one creates your own copy to edit. They are not your projects, and they never change when you edit a copy.</p>' +
       '<div class="a2s-project-grid" style="margin-top:16px">';
     exampleProjects.forEach(function (p) { html += projectCardHTML(p); });
-    html += '</div></div>';
+    html += '</div>' +
+      // Worker 8 (all-pages retouch, 1 Jan 2027, D2) — the Stitch
+      // dashboard's ACTIVE DEFAULTS card, from the REAL saved
+      // defaults (getSavedPrefs, with the BS 8110 standards as
+      // fallback). Two Stitch lines are deliberately NOT copied:
+      // "Soil Bearing 150 kN/m²" — bearing pressure has NO saved
+      // default on this site (it is a required per-project input,
+      // never invented) — and "Edit Defaults →": it would link to
+      // #/app/settings, which has no in-app link by owner decision
+      // (H7, BLOCKED). The values shown are the defaults new
+      // projects and the editor pre-fill from.
+      (function () {
+        var dp = null;
+        try { dp = getSavedPrefs(); } catch (e) { dp = null; }
+        dp = dp || {};
+        var col = dp.colSize || STANDARDS.colSize, beam = dp.beamSize || STANDARDS.beamSize;
+        return '<h2 style="margin-top:24px">Active defaults</h2>' +
+          '<div class="a2s-card"><dl class="a2s-kv">' +
+          '<div><dt>Design Code</dt><dd>BS 8110-1:1997</dd></div>' +
+          '<div><dt>Default Column</dt><dd>' + esc(String(col[0])) + ' × ' + esc(String(col[1])) + ' mm</dd></div>' +
+          '<div><dt>Default Beam</dt><dd>' + esc(String(beam[0])) + ' × ' + esc(String(beam[1])) + ' mm</dd></div>' +
+          '<div><dt>Max Span</dt><dd>' + esc(fmtNum(dp.maxSpan != null ? dp.maxSpan : STANDARDS.maxSpan, 1)) + ' m</dd></div>' +
+          '<div><dt>Min Span</dt><dd>' + esc(fmtNum(dp.minSpan != null ? dp.minSpan : STANDARDS.minSpan, 1)) + ' m</dd></div>' +
+          '</dl><p class="a2s-muted" style="margin:8px 0 0">These pre-fill New Project and the editor. Soil bearing has no saved default — it is entered per project, never assumed.</p></div>';
+      })() +
+      '</div>';
     // Stage 3 Item 4 — the mobile bottom nav (Projects active).
     html += wbPublicMnavHTML('projects');
     rootEl.innerHTML = html;
@@ -7870,7 +7909,16 @@
       // the card's "Try a sample bungalow" below).
       var html = '<div class="a2s-wrap">' +
         '<div class="a2s-m-head"><a class="a2s-m-head-logo" href="#/app"><span class="material-symbols-outlined" aria-hidden="true">arrow_back</span><span>New Project</span></a></div>' +
-        '<h1 class="a2s-m-wiz-h1">New project</h1>' +
+        // Worker 8 (all-pages retouch, 1 Jan 2027, D2) — the Stitch
+        // wizard header: "Back to Projects", the "STEP 1 OF 2 ·
+        // FLOOR PLAN SETUP" kicker and the full "New Structural
+        // Project" title (the mobile header above keeps the short
+        // title on the phone, as before). The back link is
+        // desktop-only (a2s-desktop-only): the mobile header above
+        // already carries the back arrow on the phone.
+        '<p class="a2s-desktop-only"><a class="a2s-btn" href="#/app">← Back to My projects</a></p>' +
+        '<p class="a2s-kicker a2s-kicker-m-hide">Step 1 of 2 · Floor Plan Setup</p>' +
+        '<h1 class="a2s-m-wiz-h1">New Structural Project</h1>' +
         '<div class="a2s-card">' +
         '<div class="a2s-field"><label for="np-name">Project name</label>' +
         '<input id="np-name" type="text" value="' + esc(state.name) + '" placeholder="e.g. 3-bedroom bungalow, Akure">' +
@@ -7939,6 +7987,11 @@
       }
 
       html += '<div class="a2s-error" data-error hidden></div>' +
+        // Worker 8 (all-pages retouch, 1 Jan 2027, D2) — the Stitch
+        // wizard's footer line under the Generate button: the real
+        // limits (50 MB, browser-local conversion) and the code in
+        // force (BS 8110-1:1997 — the engine's only code, H4).
+        '<p class="a2s-std" style="margin-top:8px">50 MB limit · Browser-local conversion · Code: BS 8110-1:1997</p>' +
         '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">' +
         '<button type="button" class="a2s-btn a2s-btn-primary" data-act="generate"' + (unconfirmed.length ? ' disabled' : '') + '>Generate layout</button>' +
         '<a class="a2s-btn" href="#/app">Cancel</a></div>' +
@@ -10095,6 +10148,45 @@
       warningsBanner(prefs) +
       (loadError ? '<div class="a2s-error">' + esc(loadError) + '</div>' : '') +
       '<div class="a2s-card"><p style="margin:0"><strong>Member sizes are PRELIMINARY — final design and analysis happen in ProtaStructure.</strong></p></div>' +
+      (function () {
+        // Worker 8 (all-pages retouch, 1 Jan 2027, D2) — the Stitch
+        // report screen's STEP 10 header: the "PROPOSAL ONLY · N
+        // MEMBERS REQUIRE ENGINEER REVISION" banner, the four stat
+        // figures (beams/cols/slabs pass, transfer loads, total BBS
+        // steel, unresolved load) and the Engineer Sign-Off &
+        // Disclaimer card. Every figure is the live design run's —
+        // never Stitch's static numbers (Stitch: 19 fail, 3892.86
+        // kN transfer, 8633.13 kg steel, 4049.9 kN unresolved).
+        // The 0.95·fy design-stress question is open and untouched:
+        // no 0.95/0.87 factor is asserted here.
+        try {
+          var c = wbDesignRun(project);
+          if (!c.run) return '';
+          var sum = c.run.design.summary, ld = c.run.loads;
+          var n = function (v) { return (typeof v === 'number' && isFinite(v)) ? v : 0; };
+          var fails = (n(sum.beams) - n(sum.beamsPass)) + (n(sum.columns) - n(sum.columnsPass)) +
+            (n(sum.slabs) - n(sum.slabsPass)) + (n(sum.footings) - n(sum.footingsPass)) +
+            (n(sum.stairs) - n(sum.stairsPass)) + (n(sum.roofMembers) - n(sum.roofPass));
+          var transferKN = ld && ld.totals && ld.totals.unresolvedTransfer ? n(ld.totals.unresolvedTransfer.value) : 0;
+          var unresKN = 0;
+          if (ld && ld.totals) {
+            unresKN = n(ld.totals.unresolvedWall && ld.totals.unresolvedWall.value) +
+              n(ld.totals.unresolvedStair && ld.totals.unresolvedStair.value) + transferKN;
+          }
+          var bbsKg = '';
+          try { var bb = buildBBSForRun(c.run); bbsKg = bb ? bb.totalWeightKg + ' kg' : '—'; } catch (e) { bbsKg = '—'; }
+          return '<div class="a2s-card"><p class="a2s-kicker">Step 10 · Review Report &amp; ProtaStructure Export</p>' +
+            '<p style="margin:0"><strong>PROPOSAL ONLY · ' + fails + ' MEMBER' + (fails === 1 ? '' : 'S') + ' REQUIRE' + (fails === 1 ? 'S' : '') + ' ENGINEER REVISION</strong></p>' +
+            '<dl class="a2s-kv" style="margin-top:12px">' +
+            '<div><dt>Beams / Cols / Slabs</dt><dd>' + n(sum.beamsPass) + '/' + n(sum.beams) + ' · ' + n(sum.columnsPass) + '/' + n(sum.columns) + ' · ' + n(sum.slabsPass) + '/' + n(sum.slabs) + '</dd></div>' +
+            '<div><dt>Transfer Loads</dt><dd>' + fmtNum(transferKN, 1) + ' kN</dd></div>' +
+            '<div><dt>Total BBS Steel</dt><dd>' + esc(String(bbsKg)) + '</dd></div>' +
+            '<div><dt>Unresolved Load</dt><dd>' + fmtNum(unresKN, 1) + ' kN</dd></div>' +
+            '</dl></div>' +
+            '<div class="a2s-card"><h2 style="margin-top:0">Engineer Sign-Off &amp; Disclaimer</h2>' +
+            '<p style="margin:0">Arch2Struct does not stamp a design or replace the engineer. Every proposal must be reviewed and signed by a qualified structural engineer before construction.</p></div>';
+        } catch (e) { return ''; }
+      })() +
       (function () {
         // Loads status (Phase A) — keeps the report's verdict in step with
         // the Loads page instead of claiming member design exists.
@@ -14752,7 +14844,28 @@
           '</tbody></table></div>' +
           // §3.31 — the totals table above IS the totals; the chips
           // duplicated it, and the BBS CSV download lives on Export.
-          '</div>';
+          '</div>' +
+          // Worker 8 (all-pages retouch, 1 Jan 2027, D2) — the
+          // Stitch detailing screen's on-page section drawing
+          // ("SECTION A-A · BEAM B14, 225 × 450, Bottom Main 3T16,
+          // Links R8 @ 175"): the first sheet, shown on the page
+          // itself — failing members first, else the first member —
+          // drawn by the same detailSheetHTML the sheet modal uses,
+          // so the section, bar lines and notes are the live
+          // design's, never Stitch's static B14. Stitch's "Download
+          // AutoCAD Detail DXF" is NOT added: no detail-DXF writer
+          // exists (grep-verified); the BBS CSV download lives on
+          // Export (§3.31) and the sheet modal's "Print this sheet"
+          // is the page's export for one sheet.
+          (function () {
+            if (!scoped.members.length) return '';
+            var first = null;
+            scoped.members.forEach(function (m) { if (!first && !m.pass) first = m; });
+            if (!first) first = scoped.members[0];
+            var sheet = null;
+            (details || []).forEach(function (d) { if (d.kind === first.kind && d.id === first.id && d.floorIndex === first.floorIndex) sheet = d; });
+            return '<div class="a2s-card"><h2 style="margin-top:0">Section — ' + esc(first.title) + '</h2>' + detailSheetHTML(first, sheet) + '</div>';
+          })();
         // ---- notes ----
         html += '<div class="a2s-card"><h2 style="margin-top:0">Notes — read before cutting steel</h2><ul>' +
           scoped.notes.map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') +
@@ -14997,7 +15110,23 @@
       warningsBanner(prefs) +
       (loadError ? '<div class="a2s-error">' + esc(loadError) + '</div>' : '') +
       '<div class="a2s-card"><p style="margin:0"><strong>Member sizes are PRELIMINARY — final design and analysis happen in ProtaStructure.</strong> Exports are real files downloaded to your device. ' + (multiFloor ? 'Every download offers the whole project AND one floor on its own — the ProtaStructure workflow is floor by floor.' : 'Single-floor project — whole-project downloads only.') + '</p>' +
-      (runError ? '<p class="a2s-warn" style="margin:8px 0 0"><strong>Design not available for the extended exports:</strong> ' + esc(runError) + ' IFC/SAF carry columns and beams only until the design runs.</p>' : '') + '</div>' +
+      (runError ? '<p class="a2s-warn" style="margin:8px 0 0"><strong>Design not available for the extended exports:</strong> ' + esc(runError) + ' IFC/SAF carry columns and beams only until the design runs.</p>' : '') +
+      // Worker 8 (all-pages retouch, 1 Jan 2027, D2) — the Stitch
+      // export screen's Pre-Export Validation content, as a line on
+      // this page (the validation MODAL is not rebuilt: the gate
+      // lives on the Issue page, §3.32). The fail count is the live
+      // design run's; the ghost-column note is the real export rule.
+      (function () {
+        try {
+          if (!run || !run.design || !run.design.summary) return '';
+          var s = run.design.summary;
+          var n = function (v) { return (typeof v === 'number' && isFinite(v)) ? v : 0; };
+          var fails = (n(s.beams) - n(s.beamsPass)) + (n(s.columns) - n(s.columnsPass)) +
+            (n(s.slabs) - n(s.slabsPass)) + (n(s.footings) - n(s.footingsPass)) +
+            (n(s.stairs) - n(s.stairsPass)) + (n(s.roofMembers) - n(s.roofPass));
+          return '<p class="a2s-muted" style="margin:8px 0 0"><strong>Before you download:</strong> ' + fails + ' member' + (fails === 1 ? '' : 's') + ' fail' + (fails === 1 ? 's' : '') + ' BS 8110 checks. Discontinued ghost columns are excluded from the IfcColumn export.</p>';
+        } catch (e) { return ''; }
+      })() + '</div>' +
       // §3.32 — the Issue stamp card, the pre-export checklist
       // card and the two link cards are gone: the stamp lives on
       // the Issue page, the gate lives there too, and Detailing /
@@ -15185,7 +15314,15 @@
       var html = '<div class="a2s-wrap">' +
         '<div class="a2s-m-head"><a class="a2s-m-head-logo" href="#/app"><span class="material-symbols-outlined" aria-hidden="true">settings</span><span>Settings</span></a>' +
         '<span class="a2s-m-head-actions"><button type="button" class="a2s-btn" data-act="reset">Reset</button></span></div>' +
-        '<h1 class="a2s-m-set-h1">Settings</h1>' +
+        // Worker 8 (all-pages retouch, 1 Jan 2027, D2) — the Stitch
+        // settings header: the "WORKSPACE PREFERENCES ·
+        // LOCALSTORAGE" kicker and the full "Settings &
+        // Engineering Defaults" title. The Design Code select,
+        // Email field and Room Weights section are NOT restored
+        // (H4 / §3.9 removals — EC2/ACI unimplemented, email
+        // unused, room weights live in Design conditions).
+        '<p class="a2s-kicker a2s-kicker-m-hide">Workspace Preferences · LocalStorage</p>' +
+        '<h1 class="a2s-m-set-h1">Settings &amp; Engineering Defaults</h1>' +
         '<div class="a2s-card"><h2 style="margin-top:0">Profile</h2>' +
         '<p class="a2s-muted" style="margin-top:-4px">Engineer profile — stored in this browser only. No account or sign-in required.</p>' +
         '<div class="a2s-field"><label for="st-name">Name</label>' +
@@ -15229,7 +15366,14 @@
       // against the real rooms; the Settings page kept a second
       // copy with no rooms in view. STANDARDS.roomWeights and
       // the conditions modal are untouched.
-      html += '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="a2s-btn a2s-btn-primary" data-act="save">Save settings</button></div></div></div>';
+      html += '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="a2s-btn a2s-btn-primary" data-act="save">Save settings</button>' +
+        // Worker 8 (all-pages retouch, 1 Jan 2027, D2) — the Stitch
+        // settings page's "Reset Defaults" button, visible on
+        // desktop too (it lived only in the mobile header). Same
+        // the mobile button above. The desktop button is
+        // desktop-only (a2s-desktop-only): the mobile header Reset
+        // already covers the phone.
+        '<button type="button" class="a2s-btn a2s-desktop-only" data-act="reset">Reset Defaults</button></div></div></div>';
       // Full-scan §3.9 — the bottom "Back to My projects" link
       // is removed (duplicate; the mobile header back link and
       // the bottom nav both go there).
@@ -15405,6 +15549,21 @@
         });
         if (!best || !best.design) return null;
         return { id: best.id, floorIndex: best.floorIndex, L: best.L, b: best.b, h: best.h, pass: !!best.pass, design: best.design };
+      } catch (e) { return null; }
+    },
+    // Worker 8 (all-pages retouch, 1 Jan 2027, D2) — the FAQ's
+    // "View B14 Trace": the design entry for one named beam, or
+    // null when the run fails or the beam is not in the design.
+    // Same shape as longestBeamTrace; the figures are the engine's.
+    beamTraceById: function (project, beamId) {
+      try {
+        var cached = wbDesignRun(project);
+        var run = cached && cached.run;
+        if (!run || !run.design || !run.design.beams) return null;
+        var found = null;
+        run.design.beams.forEach(function (b) { if (b.id === beamId) found = b; });
+        if (!found || !found.design) return null;
+        return { id: found.id, floorIndex: found.floorIndex, L: found.L, b: found.b, h: found.h, pass: !!found.pass, design: found.design };
       } catch (e) { return null; }
     }
   };

@@ -307,10 +307,14 @@
      formula As = M/(0.87·fy·z) — never Stitch's "0.95·fy = 437" —
      bars provided, and the verdict with its BS 8110 clause. The
      trace is computed lazily on tap, from the live design run. */
-  function openBeamTraceModal(flagship, ctx) {
+  function openBeamTraceModal(flagship, ctx, beamId) {
     var trace = null;
     try {
-      if (A2S.viewsApp && A2S.viewsApp.longestBeamTrace) trace = A2S.viewsApp.longestBeamTrace(flagship);
+      // Worker 8 (all-pages retouch, 1 Jan 2027, D2) — the FAQ's
+      // "View B14 Trace" passes a beam id; the landing preview
+      // passes none and keeps the longest-span beam.
+      if (beamId && A2S.viewsApp && A2S.viewsApp.beamTraceById) trace = A2S.viewsApp.beamTraceById(flagship, beamId);
+      else if (A2S.viewsApp && A2S.viewsApp.longestBeamTrace) trace = A2S.viewsApp.longestBeamTrace(flagship);
     } catch (e) { trace = null; }
     var host = null;
     try {
@@ -325,7 +329,7 @@
     modal.setAttribute('role', 'dialog');
     modal.setAttribute('aria-modal', 'true');
     if (!trace) {
-      modal.innerHTML = '<h2>Longest-span beam trace</h2><p>The design run is unavailable, so no trace can be shown — nothing is invented.</p>' +
+      modal.innerHTML = '<h2>' + (beamId ? 'Beam ' + esc(beamId) + ' — design trace' : 'Longest-span beam trace') + '</h2><p>The design run is unavailable' + (beamId ? ', or Beam ' + esc(beamId) + ' is not in the flagship design' : '') + ', so no trace can be shown — nothing is invented.</p>' +
         '<div class="modal-actions"><button type="button" class="btn btn-primary" data-m-trace-close>Close</button></div>';
     } else {
       var d = trace.design || {};
@@ -826,33 +830,35 @@
 
   /* ---------------- How it works ---------------- */
   A2S.routes['how'] = function (rootEl, ctx) {
+    // Worker 8 (all-pages retouch, 1 Jan 2027, D2) — the How page
+    // retouched against Stitch how_it_works_examples (desktop +
+    // mobile): the 6-STAGE WORKFLOW as numbered stage cards and the
+    // multi-storey continuity as three cards. The Examples half of
+    // that Stitch screen is NOT rebuilt (owner removed Examples,
+    // 1 Jan ~07:17 WAT). Stitch copy corrected where it conflicts
+    // with verified fact: stage 05 is BS 8110 only (no EC2 — H4,
+    // the engine is BS 8110-only) and stage 06 downloads IFC2x3
+    // (not Stitch's "IFC 4" — the writer is IFC2x3).
     rootEl.innerHTML =
-      '<h1>How it works</h1>' +
-      '<p class="lead">Six stages, from an architectural DXF to a file ProtaStructure can import. ' +
-      'At every stage you stay in control — the tool proposes, you decide.</p>' +
+      '<p class="a2s-kicker">6-Stage Workflow</p>' +
+      '<h1>How Arch2Struct works</h1>' +
+      '<p class="lead">Six transparent stages from an architectural DXF or DWG to a ProtaStructure-ready structural model. The engine proposes; you review and decide.</p>' +
 
-      '<ol class="steps">' +
-        '<li class="a2s-reveal"><strong>1. Upload your DXF</strong><p>Architectural DXF (ASCII, R12–R2018). The parser reads LINE, LWPOLYLINE, POLYLINE and TEXT entities, ' +
-        'lists the layers found, and asks you to pick the wall layer. Units are read from INSUNITS (default millimetres to metres). ' +
-        'Room types come from the text labels on the plan — sitting, dining, bedroom, kitchen, toilet, corridor, hall.</p></li>' +
-        '<li class="a2s-reveal"><strong>2. Review walls &amp; rooms</strong><p>Check the walls and room labels the parser found. Fix a room type or its importance ' +
-        '(High / Medium / Low) before generating — importance decides where columns may and may not go.</p></li>' +
-        '<li class="a2s-reveal"><strong>3. Generate the proposal</strong><p>The engine places columns at wall intersections, corners and endpoints, ' +
-        'then joins them with beams along wall lines, keeping every span between your minimum and maximum (standard: 2.5 m – 6.0 m, BS 8110). ' +
-        'It never places a column in the middle of a High-importance room, and it never adds a column just to split a span that already complies.</p></li>' +
-        '<li class="a2s-reveal"><strong>4. Review &amp; adjust</strong><p>Drag columns along walls, add or delete them, change room importance and regenerate. ' +
-        'Multi-storey projects show continuity: a column that continues up, one that starts on a beam below, or one that stops below — each labelled, never silently fixed. ' +
-        'Over-long spans are flagged as warnings for you to decide on; the engine does not silently add a column.</p></li>' +
-        '<li class="a2s-reveal"><strong>5. Design &amp; analysis</strong><p>Run the analysis from the top bar — the Run analysis button sits there, next to Export: the loads takedown, then beam, column, slab, footing, stair and roof design to BS 8110 — every calculation shown with its formula and clause, pass/fail per member, and a fix offered for every failure. Wind and soil bearing are your inputs, never guessed.</p></li>' +
-        '<li class="a2s-reveal"><strong>6. Export</strong><p>Download an IFC file (columns, beams, slabs, footings, stairs and roof per storey, correct elevations), a SAF file for ProtaStructure to re-analyse, or a Prota-friendly DXF ' +
-        '(axes through every column centre, columns as closed rectangles on one layer). Detailing sheets, a bar bending schedule and a review report are also available.</p></li>' +
-      '</ol>' +
+      '<div class="a2s-how-grid">' +
+        '<article class="a2s-how-card a2s-reveal"><span class="a2s-how-num">01 · Parse DXF</span><h3>Upload your DXF / DWG</h3><p>Reads ASCII DXF (R12–R2018) LINE, LWPOLYLINE, POLYLINE, and TEXT entities. Units read from INSUNITS (mm to m).</p></article>' +
+        '<article class="a2s-how-card a2s-reveal"><span class="a2s-how-num">02 · Room Weights</span><h3>Review walls &amp; rooms</h3><p>Verify wall layers and room importance (High / Medium / Low) before generation so columns never land mid-room.</p></article>' +
+        '<article class="a2s-how-card a2s-reveal"><span class="a2s-how-num">03 · Framing Engine</span><h3>Generate proposal</h3><p>Places columns at wall intersections and corners, joining beams within 2.5 m – 6.0 m BS 8110 span guidance.</p></article>' +
+        '<article class="a2s-how-card a2s-reveal"><span class="a2s-how-num">04 · Continuity</span><h3>Review &amp; adjust</h3><p>Drag columns along walls, add or delete members, and inspect multi-storey continuity and span warnings.</p></article>' +
+        '<article class="a2s-how-card a2s-reveal"><span class="a2s-how-num">05 · BS 8110</span><h3>Design &amp; analysis</h3><p>Loads takedown plus beam, column, slab, footing, stair, and roof design with every clause and formula shown.</p></article>' +
+        '<article class="a2s-how-card a2s-reveal"><span class="a2s-how-num">06 · Interoperability</span><h3>Export to ProtaStructure</h3><p>Download IFC2x3, SAF analytical exchange, Prota-friendly DXF, detailing sheets, and bar bending schedules.</p></article>' +
+      '</div>' +
 
       '<h2>Multi-storey continuity</h2>' +
-      '<p>A column on an upper floor with a column directly below it is <strong>continuing</strong>. ' +
-      'A column with no column below is <strong>new</strong> — valid only if a beam on the floor below passes under it, ' +
-      'in which case it is shown as “starts here — supported by beam below”, not as a warning. ' +
-      'A column with no column above is <strong>discontinued</strong> and appears on the upper floor as a labelled ghost, “stops below” — never as a real column, and never exported to IFC.</p>' +
+      '<div class="a2s-how-grid">' +
+        '<article class="a2s-how-card a2s-reveal"><h3>Continuing Column</h3><p>Upper-floor column aligned directly over a column below. Transfers axial load continuously to foundation.</p></article>' +
+        '<article class="a2s-how-card a2s-reveal"><h3>Starts on Transfer Beam</h3><p>Upper column with no column below, supported by a beam passing underneath. Explicitly labelled, never hidden.</p></article>' +
+        '<article class="a2s-how-card a2s-reveal"><h3>Stops Below (Ghost)</h3><p>Lower column that terminates below an upper floor. Shown as a labelled ghost and excluded from upper IFC export.</p></article>' +
+      '</div>' +
 
       '<h2>Preliminary sizes</h2>' +
       '<div class="callout"><strong>All sizes are preliminary until the analysis runs.</strong>' +
@@ -897,8 +903,52 @@
 
   /* ---------------- FAQ ---------------- */
   A2S.routes['faq'] = function (rootEl, ctx) {
+    // Worker 8 (all-pages retouch, 1 Jan 2027, D2) — the FAQ
+    // retouched against Stitch docs_faq_changelog (desktop +
+    // mobile): a REFERENCE TOPICS section (BS 8110 checks table,
+    // DXF/DWG layer rules, ProtaStructure export routes) above the
+    // questions, plus the "View B14 Trace" button opening the REAL
+    // flagship B14 trace. Stitch's Eurocode 2 / ACI 318 section is
+    // NOT copied (H4 — the engine is BS 8110-only; the Stitch claim
+    // that projects can switch codes is false for this app), and
+    // Stitch's "What Arch2Struct does not do" callout stays on the
+    // landing only (Worker 7, §3.2). The checks table below uses
+    // the ENGINE's own formulas, verified against js/design.js:
+    // K ≤ 0.156 (KPRIME, BS 8110 3.4.4.4), shear
+    // v ≤ min(0.8√fcu, 5.0) MPa (3.4.5.2), and the column axial
+    // capacity N = 0.4·fcu·Ac + 0.8·fy·Asc (3.8.4) — Stitch's
+    // "0.75·Asc·fy" is wrong against the engine and is NOT copied.
+    // The steel design-stress question (0.95 vs 0.87) is open and
+    // untouched: no 0.95/0.87 factor appears in this table.
     rootEl.innerHTML =
+      '<p class="a2s-kicker">Frequently Asked Questions &amp; Standards</p>' +
       '<h1>Frequently asked questions</h1>' +
+      '<p class="lead">DXF/DWG input rules, BS 8110-1:1997 member checks, ProtaStructure IFC/SAF/DXF export routes, and local-only browser storage — every detail stated plainly.</p>' +
+
+      '<h2>Reference topics</h2>' +
+      '<div class="a2s-how-grid">' +
+        '<article class="a2s-how-card a2s-reveal"><h3>BS 8110-1:1997 Structural Checks</h3>' +
+        '<p>Arch2Struct applies partial safety factors γ<sub>m</sub> = 1.50 for concrete and γ<sub>m</sub> = 1.05 for reinforcing steel, with ultimate load combination 1.4G<sub>k</sub> + 1.6Q<sub>k</sub> (or 1.2G<sub>k</sub> + 1.2Q<sub>k</sub> + 1.2W<sub>k</sub> when lateral wind is active).</p>' +
+        '<div class="table-wrap"><table><thead><tr><th>Check</th><th>Clause</th><th>Governing formula</th><th>Limit</th></tr></thead><tbody>' +
+        '<tr><td>Beam Flexure</td><td>Cl. 3.4.4.4</td><td>K = M / (f<sub>cu</sub>·b·d²)</td><td>K ≤ 0.156</td></tr>' +
+        '<tr><td>Beam Shear</td><td>Cl. 3.4.5.2</td><td>v = V / (b<sub>v</sub>·d)</td><td>v ≤ min(0.8√f<sub>cu</sub>, 5.0) MPa</td></tr>' +
+        '<tr><td>Deflection</td><td>Cl. 3.4.6.3</td><td>L/d ≤ basic × M.F.</td><td>20 / 26 × M.F.</td></tr>' +
+        '<tr><td>Column Axial</td><td>Cl. 3.8.4.3</td><td>N = 0.4f<sub>cu</sub>A<sub>c</sub> + 0.8f<sub>y</sub>A<sub>sc</sub></td><td>0.4% ≤ ρ ≤ 6%</td></tr>' +
+        '<tr><td>Pad Footing</td><td>Cl. 3.11.2</td><td>q<sub>net</sub> = N<sub>ser</sub> / (B·L)</td><td>q<sub>net</sub> ≤ q<sub>allow</sub></td></tr>' +
+        '</tbody></table></div></article>' +
+        '<article class="a2s-how-card a2s-reveal"><h3>DXF / DWG Input &amp; Layer Rules</h3>' +
+        '<p>Arch2Struct parses ASCII DXF files (AutoCAD R12 to R2018) and converts DWG files locally in your browser. Parse problems are reported next to the upload with the file name and line number where known — never as a silent empty plan.</p>' +
+        '<p><strong>LINE · LWPOLYLINE · POLYLINE:</strong> walls must be axis-aligned lines or polylines (including VERTEX) on the wall layer you pick. INSERT (block) entities are noted but not read.</p>' +
+        '<p><strong>TEXT / MTEXT · INSUNITS:</strong> rooms are closed wall loops containing a text label (sitting, dining, bedroom, kitchen, toilet, corridor, hall). Units default to mm converted to metres.</p></article>' +
+        '<article class="a2s-how-card a2s-reveal"><h3>ProtaStructure Export Routes</h3>' +
+        '<p>Three export routes for ProtaStructure, plus a structural drawing DXF for visual checking. Every download offers both the whole project and one floor on its own.</p>' +
+        '<p><strong>1. IFC2x3:</strong> IfcColumn, IfcBeam, slab, footing, stair &amp; roof per storey at exact elevations (ghost columns never exported).</p>' +
+        '<p><strong>2. SAF (.xlsx):</strong> analytical model ProtaStructure can re-analyse for final design checks.</p>' +
+        '<p><strong>3. Prota DXF:</strong> AXES layer (A, B, C… / 1, 2, 3…) + COLUMNS layer (closed rectangles); plus structural drawing DXF.</p></article>' +
+      '</div>' +
+      '<p><button type="button" class="btn btn-secondary" data-faq-trace><span class="material-symbols-outlined" aria-hidden="true">calculate</span> View B14 Trace</button> <span class="a2s-muted">Inspect a live worked calculation trace for Beam B14 (flexure, shear, deflection) — computed from the flagship design run, never typed.</span></p>' +
+
+      '<h2>Frequently asked questions</h2>' +
 
       '<details class="faq"><summary>What DXF format do I need?</summary>' +
       '<p>An ASCII DXF file, AutoCAD R12 to R2018. The parser reads LINE, LWPOLYLINE, POLYLINE (including VERTEX) and TEXT/MTEXT entities, ' +
@@ -943,6 +993,17 @@
       // Stage 3 Item 4 — the mobile bottom nav (finding 7).
       publicMnavHTML(null);
 
+    // Worker 8 (all-pages retouch, 1 Jan 2027, D2) — "View B14
+    // Trace": the real flagship B14 trace, computed lazily on tap
+    // from the live design run (same modal as the landing Inspect
+    // link). No trace is invented when the run is unavailable —
+    // the modal says so.
+    var faqTraceBtn = rootEl.querySelector ? rootEl.querySelector('[data-faq-trace]') : null;
+    if (faqTraceBtn) faqTraceBtn.addEventListener('click', function () {
+      var flagship = null;
+      try { flagship = findFlagship(); } catch (e) { flagship = null; }
+      openBeamTraceModal(flagship, ctx, 'B14');
+    });
     bindPublicMnav(rootEl, ctx);
   };
 

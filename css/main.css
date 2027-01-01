@@ -109,6 +109,12 @@ img, svg, canvas { max-width: 100%; height: auto; }
   overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
 }
 
+/* Worker 8 (all-pages retouch, 1 Jan 2027, D2) — Stitch public
+   headers are h-16 (64px) on desktop; Stitch app headers and every
+   Stitch mobile header are h-14 (56px). The 64px applies at
+   desktop width only; mobile stays 56px everywhere. */
+@media (min-width: 900px) { body.public-page { --topbar-h: 64px; } }
+
 /* ---------- Top bar (sticky, in flow — never covers content) ---------- */
 .topbar {
   position: sticky;
@@ -372,6 +378,44 @@ body.project-page .site-footer { display: none; }
   display: flex; align-items: center; justify-content: center;
 }
 .steps li strong { display: block; color: var(--on-surface); margin-bottom: 4px; }
+
+/* Worker 8 (all-pages retouch, 1 Jan 2027, D2) — Stitch section
+   kicker ("STEP 1 OF 2 · FLOOR PLAN SETUP", "6-STAGE WORKFLOW")
+   and the Stitch How stage / continuity cards: a responsive grid
+   of bordered cards (3 across on desktop, 1 on a phone), same
+   tokens as the Stitch screens (Space Mono kicker, vermilion
+   number, 1px outline-variant border, 4px radius). */
+.a2s-kicker {
+  font-family: "Space Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px; font-weight: 700; letter-spacing: .06em;
+  color: var(--primary); text-transform: uppercase; margin: 0 0 8px;
+}
+/* The wizard / settings kickers are desktop-only: the Stitch
+   mobile wizard and mobile settings screens carry no kicker (the
+   How and FAQ kickers DO appear on Stitch mobile, so they stay). */
+@media (max-width: 899px) { .a2s-kicker-m-hide { display: none; } }
+/* Worker 8 (all-pages retouch, 1 Jan 2027, D2) — desktop-only
+   elements: the wizard "Back to My projects" link and the Settings
+   "Reset Defaults" button are desktop additions; on the phone the
+   mobile header already carries the same action (wizard back arrow,
+   Settings Reset), so these hide at phone width instead of
+   duplicating it. */
+@media (max-width: 899px) { .a2s-desktop-only { display: none; } }
+.a2s-how-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin: 0 0 16px; }
+.a2s-how-card {
+  background: var(--surface-container-low);
+  border: 1px solid var(--outline-variant);
+  border-radius: var(--radius);
+  padding: 16px;
+}
+.a2s-how-card h3 { margin: 0 0 4px; font-size: 1.1rem; }
+.a2s-how-card p { margin: 0; }
+.a2s-how-num {
+  font-family: "Space Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px; font-weight: 700; letter-spacing: .06em;
+  color: var(--primary); text-transform: uppercase;
+  display: block; margin-bottom: 8px;
+}
 
 .feature-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
 .feature-list li { padding-left: 28px; position: relative; }
