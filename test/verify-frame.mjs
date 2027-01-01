@@ -178,6 +178,10 @@ function analyseSvg(svgHtml) {
   // Hit lines only (class a2s-f3-col): the 3D origin axes are
   // <line> elements too (Stage 3 Item 1) and must not count here.
   const hitLines = (svgHtml.match(/<line[^>]*class="a2s-f3-col"/g) || []).length;
+  // The 3D origin marker (Defect 1): its circle must sit at a real
+  // canvas position — a poisoned fit collapses it to (0, 0).
+  const originM = svgHtml.match(/<circle[^>]*cx="([^"]+)" cy="([^"]+)"/);
+  const origin = originM ? [Number(originM[1]), Number(originM[2])] : null;
   // Column faces only (the fit target, Frame audit #1): the members
   // must fill the canvas even when a stray wall + its slab span far
   // beyond them — the fit is member-based, so the column bbox is
@@ -202,7 +206,7 @@ function analyseSvg(svgHtml) {
     }
   }
   return {
-    total: polys.length, degen, byFill, lines, hitLines,
+    total: polys.length, degen, byFill, lines, hitLines, origin,
     bboxW: maxX - minX, bboxH: maxY - minY,
     bbox: [minX, minY, maxX, maxY].map((n) => Math.round(n * 10) / 10),
     colCount: colPolys.length,
@@ -353,6 +357,76 @@ function renderPreset(project, layouts, preset) {
   // drawing does not hide them.
   check((svgB.innerHTML || '').indexOf('CX1') !== -1 && (svgB.innerHTML || '').indexOf('BX1') !== -1,
     'stray wall y=-20: the stray column + beam still draw (off-canvas, at their true positions)');
+}
+
+/* --- DEFECT 1 (1 Jan 2027, live re-check): one bad coordinate must
+ * not blank the whole frame. REPRODUCED in Node before the fix: a
+ * single non-finite / missing / non-numeric coordinate anywhere in a
+ * fit-counted face poisons the fit — Math.min/max over the projected
+ * points comes out NaN, so fitScale, S, ox and oy are all NaN, fmt()
+ * turns every coordinate into '0', and ALL 744 polygons collapse to
+ * the single point 0,0: a blank canvas, the origin collapsed to
+ * (0, 0), zoom/Fit changing only the % readout, no error anywhere.
+ * The live symptom, exactly. The poison reaches the renderer through
+ * the shapes the app itself writes: a moved column (movedColumns,
+ * from a plan drag — toMetres divides by the live zoom k), an added
+ * column with no coordinates, a beam endpoint, or a string
+ * coordinate (colBoxCorners does col.x + w/2, so a string x
+ * concatenates to "12.50.1125" and the projection is NaN). A NaN
+ * stored in localStorage round-trips to null (harmless — it draws
+ * near the origin), so the stored poison is a MISSING key (JSON
+ * drops undefined) or a string; the in-memory NaN blanks the frame
+ * in the same session. The renderer must never let one bad member
+ * take the whole model down: bad faces are excluded from the fit
+ * and skipped when drawing, so the rest of the model still frames. */
+{
+  console.log('\n== non-finite coordinate (Defect 1: one bad number must not blank the frame) ==');
+  const flagship = data.EXAMPLES.find((e) => e.id === 'apartment-3storey');
+  const project = { id: 'apartment-3storey', name: flagship.name, storeys: flagship.storeys, prefs: data.defaultPrefs(), overrides: {} };
+  const baseLayouts = engine.checkContinuity(project.storeys.map((f) => engine.generateLayout(f, data.defaultPrefs())));
+  function renderPoisoned(name, mutate) {
+    const lays = JSON.parse(JSON.stringify(baseLayouts));
+    mutate(lays);
+    const host = new El('div');
+    host.clientWidth = 800;
+    const handle = frame3d.renderFrame(host, project, lays, {});
+    const svg = host.children.find((c) => c.tagName === 'SVG');
+    const a = analyseSvg(svg ? svg.innerHTML : '');
+    console.log('  ' + name + ': ' + a.total + ' polygons, ' + a.degen + ' degenerate, bbox ' + Math.round(a.bboxW) + ' x ' + Math.round(a.bboxH) + ' px, origin ' + JSON.stringify(a.origin));
+    check(a.degen === 0, name + ': no degenerate polygon — one bad member must not collapse the whole model (got ' + a.degen + ' degenerate of ' + a.total + ')');
+    check(a.total > 700 && a.total <= 744, name + ': the rest of the model still draws (' + a.total + ' polygons; clean is 744, only the bad member\'s faces are skipped)');
+    check(a.bboxW > 500 && a.bboxH > 400, name + ': the building still fills the canvas (bbox ' + Math.round(a.bboxW) + ' x ' + Math.round(a.bboxH) + ' px of 800 x 560)');
+    check((a.byFill['#0F172A'] || 0) > 0, name + ': columns draw (navy present)');
+    check(!!a.origin && isFinite(a.origin[0]) && isFinite(a.origin[1]) && a.origin[0] > 0 && a.origin[0] < 800 && a.origin[1] > 0 && a.origin[1] < 560 && !(a.origin[0] === 0 && a.origin[1] === 0),
+      name + ': the 3D origin sits at a real canvas position (got ' + JSON.stringify(a.origin) + ')');
+    return { host, handle, svg };
+  }
+  renderPoisoned('moved column x=NaN', (lays) => { lays[0].columns[0].x = NaN; });
+  renderPoisoned('added column with no coordinates', (lays) => { lays[0].columns.push({ id: 'CX', size: [225, 225], status: 'new' }); });
+  renderPoisoned('beam x2=NaN', (lays) => { lays[0].beams[0].x2 = NaN; });
+  renderPoisoned('column x="abc" (non-numeric string)', (lays) => { lays[0].columns[0].x = 'abc'; });
+  renderPoisoned('beam x1=Infinity', (lays) => { lays[0].beams[0].x1 = Infinity; });
+  renderPoisoned('column x="12.5" (numeric string — "+" concatenates in colBoxCorners)', (lays) => { lays[0].columns[0].x = '12.5'; });
+  renderPoisoned('moved column y=undefined', (lays) => { lays[1].columns[3].y = undefined; });
+  renderPoisoned('moved column x key missing (JSON drops undefined)', (lays) => { delete lays[0].columns[0].x; });
+  // Fit re-frames after a zoom on the poisoned render, like the live
+  // check's Fit button: zoom in twice, Fit, the model fills again.
+  {
+    const lays = JSON.parse(JSON.stringify(baseLayouts));
+    lays[0].columns[0].x = NaN;
+    const host = new El('div');
+    host.clientWidth = 800;
+    const handle = frame3d.renderFrame(host, project, lays, {});
+    handle.zoomBy(1.25);
+    handle.zoomBy(1.25);
+    check(handle.zoomPct() === 156, 'poisoned Fit: zooming twice reads 156% (got ' + handle.zoomPct() + '%)');
+    handle.fit();
+    const svg = host.children.find((c) => c.tagName === 'SVG');
+    const a = analyseSvg(svg ? svg.innerHTML : '');
+    console.log('  poisoned Fit: after zoom x1.56 + Fit: ' + a.total + ' polygons, ' + a.degen + ' degenerate, bbox ' + Math.round(a.bboxW) + ' x ' + Math.round(a.bboxH) + ' px');
+    check(handle.zoomPct() === 100, 'poisoned Fit: Fit resets the zoom to 100% (got ' + handle.zoomPct() + '%)');
+    check(a.degen === 0 && a.bboxW > 500 && a.bboxH > 400, 'poisoned Fit: Fit re-frames the model after zooming (bbox ' + Math.round(a.bboxW) + ' x ' + Math.round(a.bboxH) + ' px, ' + a.degen + ' degenerate)');
+  }
 }
 
 /* --- cube drag orbit + fill height (Frame audit #1/#4, cube fix) ------ */

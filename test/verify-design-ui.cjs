@@ -4768,6 +4768,48 @@ console.log('\n== Stage 3 Item 1 (2D zoom/pan/origin + Fix 1 frame fit, Fix 2 ed
   check('item1: stray wall + columns at y=-20 do not shrink the frame fit (model still fills)', fbS1.bbox[2] - fbS1.bbox[0] > 500 && fbS1.bbox[3] - fbS1.bbox[1] > 400 && fbS1.bbox[0] < 150 && fbS1.bbox[1] < 100 && fbS1.bbox[2] > 650 && fbS1.bbox[3] > 450, 'bbox ' + fbS1.bbox.join(','));
   A2S.store.deleteProject('p-item1-stray');
 
+  // --- DEFECT 1 (1 Jan live re-check): one bad coordinate in a
+  // stored override must not blank the frame on the LIVE route.
+  // Reproduced before the fix (see test/verify-frame.mjs): a single
+  // non-finite / missing / non-numeric coordinate poisons the frame
+  // fit (NaN scale, every polygon collapses to 0,0 — blank canvas,
+  // origin at (0, 0), zoom/Fit changing only the % readout, no
+  // error). The variants below are the ones that SURVIVE the
+  // store's JSON round-trip, so they are what the live site can
+  // actually hold: a moved column whose x key is missing (JSON
+  // drops an undefined/NaN x — a drag stores movedColumns, and the
+  // plan's toMetres divides by the live zoom k), and an added
+  // column with no coordinates at all. Both go through
+  // computeLayouts + the real frame route, like the owner's stored
+  // flagship p-mybfeh5v-eguj01.
+  var nanBase = JSON.parse(JSON.stringify(A2S.store.getProject('p-stageF-flag')));
+  nanBase.id = 'p-defect1-nan';
+  nanBase.overrides = nanBase.overrides || {};
+  nanBase.overrides.movedColumns = { C1: { y: 4.95 } };
+  A2S.store.saveProject(nanBase);
+  var frN1 = renderNav1('app/project/:id/frame', 'p-defect1-nan');
+  var fSvgN1 = frN1.root.querySelector('[data-frame]').querySelector('svg');
+  var fbN1 = frameBbox1(fSvgN1 ? (fSvgN1.innerHTML || '') : '', 800, 560);
+  check('defect1: a moved column with a missing x must not blank the frame on the live route (model still fills)', fbN1.bbox[2] - fbN1.bbox[0] > 500 && fbN1.bbox[3] - fbN1.bbox[1] > 400 && fbN1.bbox[0] < 150 && fbN1.bbox[1] < 100 && fbN1.bbox[2] > 650 && fbN1.bbox[3] > 450, 'bbox ' + fbN1.bbox.join(','));
+  check('defect1: the 3D origin still draws at a real position with a bad column present', (fSvgN1.innerHTML || '').indexOf('Origin (0, 0, 0)') !== -1 && !/<circle[^>]*cx="0" cy="0"/.test(fSvgN1.innerHTML || ''), (fSvgN1.innerHTML || '').match(/<circle[^>]*cx="[^"]+" cy="[^"]+"/g) ? (fSvgN1.innerHTML || '').match(/<circle[^>]*cx="[^"]+" cy="[^"]+"/g)[0] : 'no origin circle');
+  frN1.root.querySelector('[data-frame-zoom-in]').click();
+  frN1.root.querySelector('[data-frame-zoom-in]').click();
+  frN1.root.querySelector('[data-frame-fit]').click();
+  var fbN1b = frameBbox1(fSvgN1 ? (fSvgN1.innerHTML || '') : '', 800, 560);
+  check('defect1: Fit re-frames after zooming with a bad column present (100%, model fills again)', elText1(frN1.root, '[data-frame-zoom]') === '100%' && fbN1b.bbox[2] - fbN1b.bbox[0] > 500 && fbN1b.bbox[3] - fbN1b.bbox[1] > 400, 'zoom ' + elText1(frN1.root, '[data-frame-zoom]') + ' bbox ' + fbN1b.bbox.join(','));
+  A2S.store.deleteProject('p-defect1-nan');
+  var nanBase2 = JSON.parse(JSON.stringify(A2S.store.getProject('p-stageF-flag')));
+  nanBase2.id = 'p-defect1-nan2';
+  nanBase2.overrides = nanBase2.overrides || {};
+  nanBase2.overrides.addedColumns = { 0: [{ id: 'CX9', size: [225, 225], status: 'new' }] };
+  A2S.store.saveProject(nanBase2);
+  var frN2 = renderNav1('app/project/:id/frame', 'p-defect1-nan2');
+  var fSvgN2 = frN2.root.querySelector('[data-frame]').querySelector('svg');
+  var fbN2 = frameBbox1(fSvgN2 ? (fSvgN2.innerHTML || '') : '', 800, 560);
+  check('defect1: an added column with no coordinates must not blank the frame on the live route (model still fills)', fbN2.bbox[2] - fbN2.bbox[0] > 500 && fbN2.bbox[3] - fbN2.bbox[1] > 400 && fbN2.bbox[0] < 150 && fbN2.bbox[1] < 100 && fbN2.bbox[2] > 650 && fbN2.bbox[3] > 450, 'bbox ' + fbN2.bbox.join(','));
+  check('defect1: the 3D origin still draws at a real position with a coordinate-less column present', (fSvgN2.innerHTML || '').indexOf('Origin (0, 0, 0)') !== -1 && !/<circle[^>]*cx="0" cy="0"/.test(fSvgN2.innerHTML || ''));
+  A2S.store.deleteProject('p-defect1-nan2');
+
   // --- 390px: zoom control + readouts present, plan fitted, frame back bar present.
   globalThis.innerWidth = 390;
   var edPh1 = renderNav1('app/project/:id/editor', 'p-stageF-flag');

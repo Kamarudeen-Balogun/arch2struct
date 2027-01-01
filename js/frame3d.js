@@ -28,6 +28,11 @@
  * hide the stairs entirely. Stairs toggle (on by default) hides or
  * shows the flights. Fit runs on every render (load and resize), so
  * the whole building fits the viewport on a 390px phone.
+ * Defect 1 (1 Jan 2027): one member with a non-finite / missing /
+ * non-numeric coordinate can never blank the model — bad faces are
+ * excluded from the fit and skipped when drawn, and a non-finite
+ * transform falls back to the default box (see num3/faceFinite in
+ * render()). The bad member is skipped, never repositioned.
  * Returns a handle: { setLayouts, select, selectBeam, setPreset,
  *   setWireframe, setSlabs, setStairs, fit, zoomBy, destroy }.
  *   (Stage 1: the canvas is always light drafting paper — the
@@ -499,6 +504,30 @@
     }
 
     /* ----- render ----- */
+    // Defect 1 (1 Jan 2027): a face is only usable when EVERY model
+    // point is a finite number. One bad coordinate — a moved/added
+    // column with a missing (JSON drops undefined), NaN or
+    // non-numeric-string x/y, a beam with a NaN endpoint — used to
+    // poison the fit: Math.min/max over the projected points came
+    // out NaN, so fitScale, S, ox and oy were all NaN, fmt() turned
+    // every coordinate into '0', and ALL polygons collapsed to the
+    // single point 0,0 — a blank canvas, the origin at (0, 0),
+    // zoom/Fit changing only the % readout, no error anywhere.
+    // A numeric string is not finite enough either: colBoxCorners
+    // does col.x + w/2, so a string x concatenates ("12.5" + 0.1125
+    // = "12.50.1125") and the projection is NaN. The bad face is
+    // excluded from the fit and skipped when drawn; the rest of the
+    // model still frames. Nothing is repositioned or invented.
+    function num3(p) {
+      return p && typeof p[0] === 'number' && typeof p[1] === 'number' && typeof p[2] === 'number' &&
+        isFinite(p[0]) && isFinite(p[1]) && isFinite(p[2]);
+    }
+    function faceFinite(f) {
+      var pts = f.pts3 || [];
+      if (!pts.length) return false;
+      for (var i = 0; i < pts.length; i++) if (!num3(pts[i])) return false;
+      return true;
+    }
     function mainClusterCols() {
       // The main building = the largest beam-connected cluster of
       // columns. Union-find over every column in the layouts: a
@@ -512,7 +541,14 @@
       // has(fi,x,y) } or null when there are no columns at all.
       var cols = [];
       state.layouts.forEach(function (lay, fi) {
-        (lay.columns || []).forEach(function (c) { cols.push({ col: c, fi: fi }); });
+        (lay.columns || []).forEach(function (c) {
+          // Defect 1: a column with a non-finite coordinate cannot
+          // cluster, frame or draw — keep it out of the medians and
+          // the bbox, or one bad column corrupts both (a string x
+          // sorts and compares by coercion, a NaN median makes the
+          // prune threshold NaN). It is skipped when drawn, below.
+          if (c && typeof c.x === 'number' && typeof c.y === 'number' && isFinite(c.x) && isFinite(c.y)) cols.push({ col: c, fi: fi });
+        });
       });
       if (!cols.length) return null;
       var parent = cols.map(function (_, i) { return i; });
@@ -621,6 +657,11 @@
       var fitBbox = cluster && cluster.bbox ? cluster.bbox : null;
       function fitFace(f) {
         if (f.kind === 'slab') return false;
+        // Defect 1: a face with a non-finite model point must not
+        // frame the fit — see num3/faceFinite above. (NaN
+        // comparisons are all false, so without this the bad face
+        // sails through the bounds check below and poisons min/max.)
+        if (!faceFinite(f)) return false;
         if (!fitBbox) return true;
         var pts = f.pts3 || [];
         if (!pts.length) return true;
@@ -639,8 +680,11 @@
       if (!all.length) {
         // No member face survived the filter (or no columns at
         // all): fall back to every non-slab face, then the default.
+        // Defect 1: the fallback needs the same finite guard — a
+        // bad face here would poison the fit exactly as above.
         data.faces.forEach(function (f) {
           if (f.kind === 'slab') return;
+          if (!faceFinite(f)) return;
           (f.pts3 || []).forEach(function (p) { all.push(project3(p[0], p[1], p[2])); });
         });
       }
@@ -654,6 +698,19 @@
       var S = state.fitScale * state.zoom;
       var ox = (W - bw * S) / 2 - minX * S;
       var oy = (H - bh * S) / 2 - minY * S;
+      // Defect 1, belt and braces: if the transform still comes out
+      // non-finite (a projected point at Infinity, a zero-size
+      // canvas), re-frame on the default box instead of drawing
+      // every polygon at 0,0. The model must never blank on a
+      // transform the fit could not compute.
+      if (!isFinite(state.fitScale) || !isFinite(S) || !isFinite(ox) || !isFinite(oy)) {
+        minX = 0; maxX = 10; minY = -8; maxY = 0;
+        bw = 10; bh = 8;
+        state.fitScale = Math.min((W - 48) / bw, (H - 48) / bh);
+        S = state.fitScale * state.zoom;
+        ox = (W - bw * S) / 2 - minX * S;
+        oy = (H - bh * S) / 2 - minY * S;
+      }
       function px(p) { return fmt(p[0] * S + ox, 1) + ',' + fmt(p[1] * S + oy, 1); }
 
       var s = '';
@@ -665,7 +722,14 @@
         // turns NaN into '0', so every polygon silently collapsed to
         // the single point 0,0 and the canvas looked empty — no error,
         // toolbar and legend intact). Pass the three numbers explicitly.
-        var pts = f.pts3.map(function (p) { return project3(p[0], p[1], p[2]); }).map(px).join(' ');
+        var proj = f.pts3.map(function (p) { return project3(p[0], p[1], p[2]); });
+        // Defect 1: skip a face whose projected points are not
+        // finite (a bad member's faces) instead of drawing it as a
+        // degenerate polygon at 0,0. The rest of the model draws.
+        for (var pi = 0; pi < proj.length; pi++) {
+          if (!isFinite(proj[pi][0]) || !isFinite(proj[pi][1])) return;
+        }
+        var pts = proj.map(px).join(' ');
         var dash = f.ghost ? ' stroke-dasharray="5 4"' : '';
         var attrs = '';
         if (f.kind === 'column' && f.meta.col) {
@@ -687,6 +751,9 @@
       // Wide invisible hit lines along each column axis (easy tapping).
       data.hitLines.forEach(function (hl) {
         var a = project3(hl.x, hl.y, hl.z0), b2 = project3(hl.x, hl.y, hl.z1);
+        // Defect 1: a hit line on a bad column has non-finite ends —
+        // skip it instead of drawing a zero-length line at 0,0.
+        if (!isFinite(a[0]) || !isFinite(a[1]) || !isFinite(b2[0]) || !isFinite(b2[1])) return;
         s += '<line class="a2s-f3-col" data-col-id="' + esc(hl.col.id) + '" data-floor="' + hl.floorIdx + '" x1="' + fmt(a[0] * S + ox, 1) + '" y1="' + fmt(a[1] * S + oy, 1) + '" x2="' + fmt(b2[0] * S + ox, 1) + '" y2="' + fmt(b2[1] * S + oy, 1) + '" stroke="transparent" stroke-width="28" pointer-events="stroke"/>';
       });
       // Stage 3 Item 1 — the 3D origin: the SAME reference point as
@@ -705,8 +772,17 @@
         }
         var oX = 0, oY = 0;
         if (oCols.length) {
-          oX = Math.min.apply(null, oCols.map(function (c) { return c.x; }));
-          oY = Math.min.apply(null, oCols.map(function (c) { return c.y; }));
+          // Defect 1: Math.min over a list holding a NaN (or a
+          // string that coerces to NaN) is NaN, which would put the
+          // origin at 0,0 with its label off-canvas — take the
+          // minimum over finite-number coordinates only.
+          var oXs = [], oYs = [];
+          oCols.forEach(function (c) {
+            if (c && typeof c.x === 'number' && isFinite(c.x)) oXs.push(c.x);
+            if (c && typeof c.y === 'number' && isFinite(c.y)) oYs.push(c.y);
+          });
+          if (oXs.length) oX = Math.min.apply(null, oXs);
+          if (oYs.length) oY = Math.min.apply(null, oYs);
         }
         function sp(p) { return [p[0] * S + ox, p[1] * S + oy]; }
         var L = 2;
