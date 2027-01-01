@@ -28,6 +28,13 @@
  *     beam below, 19 with no beam below — the 19 transfer columns),
  *     Second 0. The same counts at 0.06 / 0.10 / 0.15 m, so the
  *     tolerance does not move the flagship result.
+ *   - Worker 9 follow-up, 1 Jan 2027 (J1): the legend count is the
+ *     FIRST full-width line of the legend (it was last and wrapped
+ *     out of sight live); every "!" badge is 16 px across with a
+ *     12 px "!" at desktop AND 390 px (was 8.6 / 3.3 px); the
+ *     discontinued "stops below" ghosts draw ONLY while the overlay
+ *     is on, so OFF returns the clean single-storey plan (zero
+ *     ghost labels). Full proof in test/verify-fix-round2-w9.cjs.
  *   - real data: the overlay reads the same effective layouts the
  *     plan draws (engine + stored overrides); a moved column shows
  *     moved in the ghost too, consistent with the plan (movedColumns
@@ -622,6 +629,49 @@ console.log('-- Part 3b: overlay reads the same effective data as the plan --');
   check(!!cur && Math.abs(cur.x - moved.x) < 1e-9 && Math.abs(cur.y - (-moved.y)) < 1e-9, 'moved-column: the current Second C30 draws at the MOVED position', JSON.stringify({ current: cur, moved: moved }));
   check(!!gh && !!cur && Math.abs(gh.x - cur.x) < 1e-9 && Math.abs(gh.y - cur.y) < 1e-9, 'moved-column: the First-ghost C30 agrees exactly with the current C30 (overlay reads the same effective data)', JSON.stringify({ ghost: gh, current: cur }));
 })();
+
+// ---------- Part 4 — Worker 9 follow-up, 1 Jan 2027 (J1) ----------
+// The live re-check found the overlay worked but (1) the legend
+// showed no count, (2) the "!" badges were tiny, (3) OFF left the
+// C1–C22 "stops below" labels behind. Root causes proven from the
+// code: the count was appended LAST in the wrapping legend (below
+// the visible first row live); the badge was a fixed 0.17 m model
+// size (8.6 px desktop, 3.3 px at 390 px); the "stops below" labels
+// are the ENGINE's discontinued ghosts, drawn in every upper-floor
+// render regardless of the overlay. Fix (planview.js): the count is
+// the FIRST full-width legend line; the badge is 16 px / 12 px in
+// screen px from the live scale; discontinued ghosts draw only
+// while the overlay is on. Full proof (69 checks, fail-before) in
+// test/verify-fix-round2-w9.cjs — these pins keep the behaviour
+// pinned here too.
+console.log('-- Part 4: Worker 9 — count first, legible badges, clean OFF --');
+function badgePxW9(html) {
+  const vp = viewportOf(html);
+  if (!vp) return null;
+  const out = [];
+  const re = /<g class="pv-overlay-hi-col"[^>]*>[\s\S]*?<circle[^>]*r="([\d.]+)"[^>]*\/>[\s\S]*?<text[^>]*font-size="([\d.]+)"[^>]*>!<\/text>/g;
+  let m;
+  while ((m = re.exec(html))) out.push({ d: parseFloat(m[1]) * 2 * vp.k, f: parseFloat(m[2]) * vp.k });
+  return { k: vp.k, badges: out };
+}
+check(on1.legend.indexOf('26 columns with no column below') !== -1 && on1.legend.indexOf('26 columns with no column below') < on1.legend.indexOf('Continuing column'), 'Worker 9: First-floor legend count is the FIRST line, before the static entries');
+(function () {
+  const f = fakeSvg(348, 379);
+  const h = A2S.planview.renderPlan(f.svg, flagshipBase.storeys[1], baseLayouts[1], { interactive: false, controls: true, height: 379, overlay: overlayFor(1) });
+  const lg = f.wrap.querySelector('.a2s-legend');
+  const lt = lg ? elText(lg) : '';
+  check(lt.includes('26 columns with no column below — 7 over a beam below, 19 with no beam below'), 'Worker 9: 390px legend states the 26 / 7 / 19 split');
+  check(lt.indexOf('26 columns with no column below') < lt.indexOf('Continuing column'), 'Worker 9: 390px legend count is FIRST');
+  const bm = badgePxW9(f.svg.innerHTML);
+  check(!!bm && bm.badges.length === 26 && bm.badges.every(function (b) { return Math.abs(b.d - 16) <= 0.6 && Math.abs(b.f - 12) <= 0.6; }), 'Worker 9: 390px badges are 16 px / 12 px (was 3.3 px / 2.5 px)', bm ? 'k=' + bm.k.toFixed(2) : 'no metrics');
+})();
+(function () {
+  const bm = badgePxW9(on1.html);
+  check(!!bm && bm.badges.length === 26 && bm.badges.every(function (b) { return Math.abs(b.d - 16) <= 0.6 && Math.abs(b.f - 12) <= 0.6; }), 'Worker 9: desktop badges are 16 px / 12 px (was 8.6 px / 6.6 px)', bm ? 'k=' + bm.k.toFixed(2) : 'no metrics');
+})();
+check(countRe(off1.html, /data-ghost-id=/g) === 0, 'Worker 9: overlay OFF — ZERO discontinued ghosts (was 22)', 'got ' + countRe(off1.html, /data-ghost-id=/g));
+check(countRe(off1.html, />stops below</g) === 0, 'Worker 9: overlay OFF — ZERO "stops below" labels in the SVG (was 22)', 'got ' + countRe(off1.html, />stops below</g));
+check(countRe(on1.html, /data-ghost-id=/g) === 22, 'Worker 9: overlay ON (First) — the 22 discontinued ghosts still draw (moved under the overlay, not deleted)');
 
 console.log('\n' + passes + ' passed, ' + failures + ' failed');
 if (failures) process.exit(1);

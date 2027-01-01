@@ -191,6 +191,14 @@
  *       at 0.06 / 0.10 / 0.15 m (the offsets are metres, not
  *       centimetres), so the tolerance does not move the result
  *       there.
+ *       Worker 9 follow-up, 1 Jan 2027 (J1): the "!" badge is
+ *       sized in SCREEN px (16 px across, 12 px "!"), the overlay
+ *       count is the FIRST full-width line of the legend (it was
+ *       last and wrapped out of sight live), and the discontinued
+ *       "stops below" ghosts draw ONLY while the overlay is on —
+ *       they are cross-storey marks, so the plain single-storey
+ *       plan shows only its own members and OFF returns exactly
+ *       to it (zero ghost labels).
  *   }
  * Returns a handle: { setLayout, setSelected, setSelectedBeam,
  *   setLayers, setHighlightNew, setAddMode, zoomIn, zoomOut,
@@ -436,6 +444,13 @@
   var OVERLAY_BEAM_TOL = 0.15;
   var OVERLAY_COLORS = ['#0F766E', '#6D28D9', '#BE185D'];
   var OVERLAY_HI = '#DC2626';
+  // Worker 9 follow-up, 1 Jan 2027 (J1) — the "!" badge is a
+  // SCREEN-space mark: a fixed model size rendered 8.6 px across
+  // at desktop fit and 3.3 px at 390 px — illegible. The badge is
+  // 16 px across with a 12 px "!" at any zoom or width (r/font
+  // are divided by the live scale where the badge is drawn).
+  var OVERLAY_HI_BADGE_PX = 16;
+  var OVERLAY_HI_FONT_PX = 12;
   function overlayColorFor(floorIndex) {
     var i = (typeof floorIndex === 'number' && isFinite(floorIndex)) ? Math.abs(Math.floor(floorIndex)) : 0;
     return OVERLAY_COLORS[i % OVERLAY_COLORS.length];
@@ -1232,7 +1247,17 @@
         s += '</g>';
       });
       // Discontinued ghosts supplied separately (layout.ghosts) — upper floor.
-      if (state.layers.ghosts) (state.layout.ghosts || []).forEach(function (g) {
+      // Worker 9 follow-up, 1 Jan 2027 (J1) — these are CROSS-STOREY
+      // marks (the floor below's columns that stop here), the same
+      // family as the overlay ghosts, so they draw ONLY while the
+      // storey overlay is on. Before, they drew in every render of
+      // an upper floor (First: all 22 ground columns, C1–C22), so
+      // turning the overlay OFF left 22 "stops below" labels on the
+      // plan and OFF never looked like the single-storey plan. The
+      // engine still computes them (and the Checks pages still list
+      // them in words); only the plain-plan drawing is gated. The
+      // Ghosts layer toggle still gates them within the overlay.
+      if (state.overlay && state.layers.ghosts) (state.layout.ghosts || []).forEach(function (g) {
         if (!num2(g.x) || !num2(g.y)) return;
         var box = colBox(g);
         s += '<g class="pv-col" data-ghost-id="' + esc(g.id) + '" transform="translate(' + fmt(g.x, 2) + ',' + fmt(g.y, 2) + ')">';
@@ -1251,6 +1276,20 @@
       // THIS floor, which keeps its own tap behaviour; the badge
       // adds no new tap target.
       if (state.overlay && state.overlayHi.length) {
+        // Worker 9 follow-up, 1 Jan 2027 (J1) — the badge is a
+        // SCREEN-space mark, not a model mark: a fixed 0.17 m
+        // circle rendered 8.6 px across at desktop fit (k 25.3)
+        // and 3.3 px at 390 px (k 9.6) — illegible. Size it from
+        // the live scale so it is 16 px across with a 12 px "!"
+        // at any zoom or width: r = 8/k m, font = 12/k m.
+        // state.k is the fitted/live scale here (fit() sets it
+        // before render(); zoomAt/zoomBy re-render, so a zoom
+        // rebuilds the badge at the new scale — it never drifts).
+        var hiK = (isFinite(state.k) && state.k > 0) ? state.k : 40;
+        var hiR = (OVERLAY_HI_BADGE_PX / 2) / hiK;
+        var hiFont = OVERLAY_HI_FONT_PX / hiK;
+        var hiDy = (OVERLAY_HI_FONT_PX * 0.35) / hiK;
+        var hiStroke = 1.5 / hiK;
         s += '<g class="pv-overlay-hi" pointer-events="none">';
         state.overlayHi.forEach(function (h) {
           if (!num2(h.x) || !num2(h.y)) return;
@@ -1263,8 +1302,8 @@
           var hx = h.x, hy = h.y;
           s += '<g class="pv-overlay-hi-col" data-overlay-hi-id="' + esc(h.id) + '" transform="translate(' + fmt(hx, 2) + ',' + fmt(hy, 2) + ')">';
           s += '<rect x="' + fmt(-hb.w / 2 - 0.16, 3) + '" y="' + fmt(-hb.h / 2 - 0.16, 3) + '" width="' + fmt(hb.w + 0.32, 3) + '" height="' + fmt(hb.h + 0.32, 3) + '" fill="none" stroke="' + OVERLAY_HI + '" stroke-width="0.08" stroke-dasharray="0.14 0.1"/>';
-          s += '<circle cx="' + fmt(hb.w / 2 + 0.16, 3) + '" cy="' + fmt(-hb.h / 2 - 0.16, 3) + '" r="0.17" fill="' + OVERLAY_HI + '" stroke="#FFFFFF" stroke-width="0.03"/>';
-          s += '<text x="' + fmt(hb.w / 2 + 0.16, 3) + '" y="' + fmt(-hb.h / 2 - 0.16 + 0.09, 3) + '" font-size="0.26" font-weight="700" fill="#FFFFFF" text-anchor="middle">!</text>';
+          s += '<circle cx="' + fmt(hb.w / 2 + 0.16, 3) + '" cy="' + fmt(-hb.h / 2 - 0.16, 3) + '" r="' + fmt(hiR, 4) + '" fill="' + OVERLAY_HI + '" stroke="#FFFFFF" stroke-width="' + fmt(hiStroke, 4) + '"/>';
+          s += '<text x="' + fmt(hb.w / 2 + 0.16, 3) + '" y="' + fmt(-hb.h / 2 - 0.16 + hiDy, 3) + '" font-size="' + fmt(hiFont, 4) + '" font-weight="700" fill="#FFFFFF" text-anchor="middle">!</text>';
           s += '</g>';
         });
         s += '</g>';
@@ -1421,21 +1460,34 @@
       // with the beam-below split — a column with no column below
       // is carried by the beam below it when one passes under it,
       // and needs a transfer beam or a column below when none does.
+      // Worker 9 follow-up, 1 Jan 2027 (J1) — the overlay count
+      // is the FIRST line of the legend, full-width, not the last
+      // note appended after the static entries: the count WAS in
+      // the legend DOM (updateLegend computed it from the live
+      // overlayHi), but appended last in a wrapping flex legend
+      // below the plan inside the overflow:hidden worksheet, so
+      // on the live 1920x897 layout it wrapped below the visible
+      // first row and the user saw only the five static entries.
+      // First cannot be clipped below the fold. The numbers come
+      // from the live overlayHi (the engine's numbers for this
+      // floor), never hardcoded.
+      var lead = '';
       if (state.overlay) {
-        state.overlay.storeys.forEach(function (st) {
-          notes += '<span><i style="background:' + st.color + ';height:3px"></i>' + esc(st.name) + ' — ghosted overlay</span>';
-        });
         var hi = state.overlayHi || [];
         if (hi.length) {
           var overBeam = hi.filter(function (h) { return h.overBeam; }).length;
           var noBeam = hi.length - overBeam;
-          notes += '<span><i style="background:' + OVERLAY_HI + ';height:3px"></i>! ' + hi.length + ' column' + (hi.length === 1 ? '' : 's') + ' with no column below — ' + overBeam + ' over a beam below, ' + noBeam + ' with no beam below (needs a transfer beam or a column below)</span>';
+          var continuing = (state.layout.columns || []).length - hi.length;
+          lead += '<span style="flex-basis:100%;font-weight:600"><i style="background:' + OVERLAY_HI + ';height:3px"></i>! ' + hi.length + ' column' + (hi.length === 1 ? '' : 's') + ' with no column below — ' + overBeam + ' over a beam below, ' + noBeam + ' with no beam below (needs a transfer beam or a column below) · ' + continuing + ' continue' + (continuing === 1 ? 's' : '') + ' from below</span>';
         } else {
           var nCols = (state.layout.columns || []).length;
-          notes += '<span>All ' + nCols + ' columns continue from the floor below — none highlighted.</span>';
+          lead += '<span style="flex-basis:100%;font-weight:600">All ' + nCols + ' columns continue from the floor below — none highlighted.</span>';
         }
+        state.overlay.storeys.forEach(function (st) {
+          notes += '<span><i style="background:' + st.color + ';height:3px"></i>' + esc(st.name) + ' — ghosted overlay</span>';
+        });
       }
-      state.legendEl.innerHTML = legendHTML() + notes;
+      state.legendEl.innerHTML = lead + legendHTML() + notes;
     }
 
     function applyTransform() {
@@ -2416,6 +2468,11 @@
     // the editor) can use the same numbers as the renderer.
     OVERLAY_ALIGN_TOL: OVERLAY_ALIGN_TOL,
     OVERLAY_BEAM_TOL: OVERLAY_BEAM_TOL,
+    // Worker 9 follow-up, 1 Jan 2027 (J1) — the "!" badge size in
+    // screen px (diameter / glyph height); the renderer divides by
+    // the live scale so the badge stays this big at any zoom/width.
+    OVERLAY_HI_BADGE_PX: OVERLAY_HI_BADGE_PX,
+    OVERLAY_HI_FONT_PX: OVERLAY_HI_FONT_PX,
     overlayColorFor: overlayColorFor,
     overlayMisaligned: overlayMisaligned,
     STATUS_LABELS: {
