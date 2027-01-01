@@ -1365,8 +1365,22 @@
       // snaps the view to that face. Hidden on the phone, where
       // there is no clear corner (the ribbon View tab still offers
       // the presets there).
-      '.a2s-navcube{position:absolute;top:12px;right:28px;z-index:5;display:flex;flex-direction:column;align-items:center;gap:6px}' +
-      '.a2s-navcube-scene{width:64px;height:64px;perspective:320px}' +
+      // Defect 2 (1 Jan 2027, owner: the cube is cut off at the
+      // top-right): the scene was exactly the cube's 56px visual
+      // size, but a 56px cube rotated to iso projects to ~79px
+      // wide (56 x (cos45 + sin45)), so its corners hung ~8px
+      // outside the scene on each side — and with right:28px the
+      // cube still clipped at the viewport edge in the owner's
+      // screenshot. The scene is now 88px (perspective 440px) with
+      // right:48px, so the whole rotated cube fits inside its
+      // scene with room to spare and clears the viewport edge and
+      // the vertical scrollbar. The cube itself is unchanged
+      // (56px, 4px margin); only its invisible scene box and its
+      // edge clearance grow. Stitch has no cube dimension to copy
+      // (the Stitch cad_editor_desktop screen has no nav cube) —
+      // this is an improvement with a reason, not a Stitch match.
+      '.a2s-navcube{position:absolute;top:12px;right:48px;z-index:5;display:flex;flex-direction:column;align-items:center;gap:6px}' +
+      '.a2s-navcube-scene{width:88px;height:88px;perspective:440px}' +
       '.a2s-navcube-cube{position:relative;width:56px;height:56px;margin:4px;transform-style:preserve-3d;transition:transform 200ms cubic-bezier(0.2,0,0,1)}' +
       '.a2s-navcube-face{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;border:1px solid #8F6F6C;border-radius:2px;background:rgba(255,255,255,0.92);color:#1E1B19;font:inherit;font-size:11px;font-weight:700;cursor:pointer;padding:0}' +
       '.a2s-navcube-face:hover{background:#93000B;color:#fff}' +
@@ -1426,7 +1440,15 @@
       // half the desktop cube, never wider than ~15% of a 390px
       // viewport (the whole widget stays under 58px wide). These
       // rules sit AFTER the base cube rules, so they win.
-      '@media(max-width:899px){.a2s-navcube{gap:4px}.a2s-navcube-scene{width:32px;height:32px;perspective:160px}.a2s-navcube-cube{width:28px;height:28px;margin:2px}.a2s-navcube-face{font-size:8px}.a2s-navcube-top{transform:rotateX(90deg) translateZ(14px)}.a2s-navcube-bottom{transform:rotateX(-90deg) translateZ(14px)}.a2s-navcube-front{transform:translateZ(14px)}.a2s-navcube-back{transform:rotateY(180deg) translateZ(14px)}.a2s-navcube-right{transform:rotateY(90deg) translateZ(14px)}.a2s-navcube-left{transform:rotateY(-90deg) translateZ(14px)}.a2s-navcube-iso{min-height:28px;padding:2px 8px;font-size:11px}}' +
+      // Defect 2 (1 Jan 2027): the mobile scene was exactly the
+      // 28px cube's size, but a 28px cube rotated to iso projects
+      // to ~40px wide, so it overflowed the 32px scene by ~4px
+      // each side. The mobile scene is now 48px (perspective
+      // 240px) and the mobile right edge is set explicitly to
+      // 28px (it must NOT inherit the desktop 48px on a 390px
+      // viewport) — the rotated cube fits its scene and clears
+      // the edge. The cube itself is unchanged (28px, 2px margin).
+      '@media(max-width:899px){.a2s-navcube{gap:4px;right:28px}.a2s-navcube-scene{width:48px;height:48px;perspective:240px}.a2s-navcube-cube{width:28px;height:28px;margin:2px}.a2s-navcube-face{font-size:8px}.a2s-navcube-top{transform:rotateX(90deg) translateZ(14px)}.a2s-navcube-bottom{transform:rotateX(-90deg) translateZ(14px)}.a2s-navcube-front{transform:translateZ(14px)}.a2s-navcube-back{transform:rotateY(180deg) translateZ(14px)}.a2s-navcube-right{transform:rotateY(90deg) translateZ(14px)}.a2s-navcube-left{transform:rotateY(-90deg) translateZ(14px)}.a2s-navcube-iso{min-height:28px;padding:2px 8px;font-size:11px}}' +
       // Section labels: UPPERCASE mono/label, never sentence case.
       '.a2s-section-label{font-family:"Space Mono",ui-monospace,monospace;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#5B403D}' +
       // Figures: Space Mono tabular-nums with units.
@@ -3502,6 +3524,30 @@
     var id = null;
     (fl.panels || []).forEach(function (p) { if (p.roomIndex === roomIndex) id = p.id; });
     return id;
+  }
+  // Defect 1 (3D click-to-inspect): a slab tap carries the tap's
+  // model (x, y) — resolve it to a room by ray casting (the same
+  // answer as planview.js's local point-in-polygon fallback), so
+  // the frame's slab tap opens the same pop-up as the plan's room
+  // tap. Returns the room's index in floor.rooms, or null when
+  // the point is in no room (outside the building / in the
+  // stairwell opening).
+  function wbPointInRoom(floor, x, y) {
+    var rooms = (floor && floor.rooms) || [];
+    for (var i = 0; i < rooms.length; i++) {
+      var poly = rooms[i].polygon || [];
+      if (poly.length < 3) continue;
+      var inside = false;
+      for (var j = 0; j < poly.length; j++) {
+        var c = poly[j], d = poly[(j + 1) % poly.length];
+        if ((c[1] > y) !== (d[1] > y)) {
+          var xInt = c[0] + (y - c[1]) * (d[0] - c[0]) / (d[1] - c[1]);
+          if (xInt > x) inside = !inside;
+        }
+      }
+      if (inside) return i;
+    }
+    return null;
   }
   // identity rows, the one/two numbers that matter (the key line),
   // the edit spec (null when the member has no inline edit), and
@@ -10530,10 +10576,21 @@
     // refreshed in place and the frame handle re-draws the highlight.
     function onFrameSelect(kind, member, floorIdx, pt) {
       wbState.selection = { kind: kind, id: member.id, floorIndex: floorIdx || 0 };
+      if (member.strip != null) wbState.selection.strip = member.strip;
+      if (member.roomIndex != null) wbState.selection.roomIndex = member.roomIndex;
+      if (member.flightIdx != null) wbState.selection.flightIdx = member.flightIdx;
       if (frameHandle) {
         try {
+          // Defect 1 (3D click-to-inspect): highlight the member
+          // actually tapped — a slab tap must NOT fall through to
+          // the column select() (the old code called select() for
+          // every non-beam kind, which only no-opped because no
+          // column matched the slab id).
           if (kind === 'beam') frameHandle.selectBeam(member.id, floorIdx || 0);
-          else frameHandle.select(member.id, floorIdx || 0);
+          else if (kind === 'column') frameHandle.select(member.id, floorIdx || 0);
+          else if (kind === 'slab' && member.strip != null) frameHandle.selectSlab(floorIdx || 0, member.strip);
+          else if (kind === 'stair' && member.flightIdx != null) frameHandle.selectStair(floorIdx || 0, member.flightIdx);
+          else if (frameHandle.deselect) frameHandle.deselect();
           if (frameHandle.zoomPct) wbSetZoom(frameHandle.zoomPct());
         } catch (e) { /* the panel still updates below */ }
       }
@@ -10543,6 +10600,7 @@
       // closed until the user opens it.
       var a = wbPopAnchorFor(rootEl, pt);
       wbState.memberPop = { kind: kind, id: member.id, floorIndex: floorIdx || 0, ax: a.ax, ay: a.ay };
+      if (member.roomIndex != null) wbState.memberPop.roomIndex = member.roomIndex;
       wbShowMemberPop(rootEl, project, 'frame', ctx);
       wbRefreshPanel(rootEl, project, 'frame', ctx);
     }
@@ -10571,6 +10629,28 @@
         verifiedIds: verifiedIds(project),
         onColumnClick: function (col, floorIdx, pt) { onFrameSelect('column', col, floorIdx, pt); },
         onBeamClick: function (beam, floorIdx, pt) { onFrameSelect('beam', beam, floorIdx, pt); },
+        // Defect 1 (3D click-to-inspect): a slab tap carries the
+        // tap's model (x, y) — resolve it to the room and the slab
+        // panel, and open the SAME slab pop-up as the plan's room
+        // tap (or the room pop-up when the room has no panel).
+        // The frame draws the resolved-heights copy's floors, so
+        // the room lookup reads frameProject's floor.
+        onSlabClick: function (slabInfo, pt) {
+          var fi = slabInfo.floorIdx || 0;
+          var fl = (frameProject.storeys || [])[fi] || {};
+          var roomIdx = wbPointInRoom(fl, slabInfo.x, slabInfo.y);
+          if (roomIdx == null) return; // outside every room: no panel
+          var slabId = wbSlabIdForRoom(project, fi, roomIdx);
+          if (slabId) onFrameSelect('slab', { id: slabId, strip: slabInfo.strip, roomIndex: roomIdx }, fi, pt);
+          else onFrameSelect('room', { id: 'room:' + roomIdx, roomIndex: roomIdx }, fi, pt);
+        },
+        // Defect 1 (3D click-to-inspect): a stair tap carries the
+        // flight index — the design run names the stair
+        // ST{fi+1}-F{idx+1}, the same id the plan's stair tap
+        // uses, so the same stair pop-up opens.
+        onStairClick: function (stairInfo, pt) {
+          onFrameSelect('stair', { id: 'ST' + (stairInfo.floorIdx + 1) + '-F' + (stairInfo.flightIdx + 1), flightIdx: stairInfo.flightIdx }, stairInfo.floorIdx, pt);
+        },
         onBackgroundClick: function () { onFrameBackground(); },
         // 3D navigation widget (31 Dec): the cube follows the live
         // view — mode, orbit angles and zoom, after every render —
@@ -10628,9 +10708,19 @@
       // the view to that face; Iso resets to the isometric view.
       // wbApplyFrameView applies to the live handle on this route
       // (and carries the preset when called from another route).
+      // Defect 2 (face snap, 1 Jan 2027): the per-face click
+      // handlers stay for keyboard activation and synthetic
+      // clicks, but a REAL tap never reaches them (see below) —
+      // the snap runs on pointerup instead, and a click that
+      // follows a pointerup snap on the same face is ignored for
+      // 500ms so Iso (no pointer capture to retarget its click)
+      // never snaps twice.
+      var cubeSnapGuard = null;
       rootEl.querySelectorAll('[data-navcube-face]').forEach(function (b) {
         b.addEventListener('click', function () {
-          wbApplyFrameView(project, 'frame', ctx, b.getAttribute('data-navcube-face'));
+          var f = b.getAttribute('data-navcube-face');
+          if (cubeSnapGuard && cubeSnapGuard.face === f && Date.now() - cubeSnapGuard.at < 500) return;
+          wbApplyFrameView(project, 'frame', ctx, f);
         });
       });
       // Frame audit #4 — Fit / Zoom +/− cluster.
@@ -10669,7 +10759,15 @@
           if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 2) return;
           cubeDrag = { x: e.clientX, y: e.clientY, moved: false };
           try { if (cubeEl.setPointerCapture) cubeEl.setPointerCapture(e.pointerId); } catch (err) { /* older browsers */ }
-          if (e.preventDefault) e.preventDefault();
+          // Defect 2 (face snap): NO preventDefault here — the old
+          // one cancelled pointerdown, which suppresses the
+          // compatibility click, and with pointer capture the
+          // pointerup retargets to the cube, so the face button's
+          // click listener never fired: tapping Front did nothing
+          // while drag-to-orbit still worked (it reads pointermove
+          // deltas, which capture does not affect). The harness
+          // never caught it — synthetic .click() calls bypass
+          // pointerdown / preventDefault / capture entirely.
         });
         cubeEl.addEventListener('pointermove', function (e) {
           if (!cubeDrag) return;
@@ -10685,6 +10783,34 @@
         }
         cubeEl.addEventListener('pointerup', cubeEnd);
         cubeEl.addEventListener('pointercancel', function () { cubeDrag = null; });
+        // Defect 2 (face snap): tap-to-orient runs on pointerup
+        // on the outer .a2s-navcube container — it holds the cube
+        // AND the Iso button (Iso is outside [data-navcube], so it
+        // never had the capture problem, but it snaps through the
+        // same path now). pointerdown records the face under the
+        // pointer and the position; pointerup snaps when the
+        // pointer did not move (<=4px) — a drag orbits instead and
+        // never snaps. In a real browser the face buttons' click
+        // never fires after a tap (capture retargets pointerup to
+        // the cube, and the old preventDefault killed the click
+        // too), so the snap cannot wait for click.
+        var cubeBox = rootEl.querySelector('.a2s-navcube');
+        var cubeTap = null;
+        if (cubeBox) {
+          cubeBox.addEventListener('pointerdown', function (e) {
+            var f = (e.target && e.target.closest) ? e.target.closest('[data-navcube-face]') : null;
+            cubeTap = { face: f ? f.getAttribute('data-navcube-face') : null, x: e.clientX, y: e.clientY };
+          });
+          cubeBox.addEventListener('pointerup', function (e) {
+            if (!cubeTap || !cubeTap.face) { cubeTap = null; return; }
+            var moved = Math.abs(e.clientX - cubeTap.x) + Math.abs(e.clientY - cubeTap.y);
+            var face = cubeTap.face;
+            cubeTap = null;
+            if (moved > 4) return; // a drag: orbit, never snap
+            wbApplyFrameView(project, 'frame', ctx, face);
+            cubeSnapGuard = { face: face, at: Date.now() };
+          });
+        }
       })();
       if (frameHandle && frameHandle.view) {
         try { wbNavCubeUpdate(rootEl, frameHandle.view()); } catch (e) { /* the cube starts at Isometric */ }

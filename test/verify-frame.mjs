@@ -29,7 +29,12 @@
  *
  * Counts asserted (flagship, live-path geometry):
  *   iso: 744 polygons (columns + beams + slabs + stairs + ghosts),
- *     74 column hit lines (22 + 26 + 26), stair-top fill #93C5FD and
+ *     NO column hit lines — the 28px invisible hit lines are gone
+ *     (Defect 1, 3D click-to-inspect, 1 Jan 2027: drawn on top of
+ *     every face, they blanketed nearby beams/slabs with the
+ *     column, so a beam tap opened a column; picking is geometric
+ *     now — the screen polygons recorded at render time), stair-top
+ *     fill #93C5FD and
  *     slab-top fill #E5E7EB present, column navy #0F172A present,
  *     beam cobalt #00497F present (Stage 1: beams are cobalt, not grey). NOTE: the old (offline-band) geometry
  *     rendered 711 iso / 237 front / 237 side; the live-path geometry
@@ -251,7 +256,7 @@ function renderPreset(project, layouts, preset) {
   eq(iso.degen, 0, 'iso: no degenerate (zero-area) polygon — the 31 Dec blank-canvas bug');
   check(iso.bboxW > 400 && iso.bboxH > 400,
     'iso: frame spans the canvas (bbox ' + Math.round(iso.bboxW) + ' x ' + Math.round(iso.bboxH) + ' px of 800 x 560)');
-  eq(iso.hitLines, 74, 'iso: one hit line per column (74)');
+  eq(iso.hitLines, 0, 'iso: no invisible hit lines (Defect 1 — the 28px lines blanketed nearby beams/slabs with the column; picking is geometric now)');
   check((iso.byFill['#93C5FD'] || 0) > 0, 'iso: stair flights draw (stair-top fill #93C5FD present, ' + (iso.byFill['#93C5FD'] || 0) + ')');
   check((iso.byFill['#E5E7EB'] || 0) === 12, 'iso: four slab-top strips per floor around the stairwell opening (fill #E5E7EB x12, got ' + (iso.byFill['#E5E7EB'] || 0) + ')');
   check((iso.byFill['#0F172A'] || 0) > 0, 'iso: columns draw (navy fill #0F172A present, ' + (iso.byFill['#0F172A'] || 0) + ')');
@@ -281,6 +286,228 @@ function renderPreset(project, layouts, preset) {
     'side: frame spans the canvas (bbox ' + Math.round(side.bboxW) + ' x ' + Math.round(side.bboxH) + ' px)');
   check((side.byFill['#0F172A'] || 0) > 0, 'side: columns draw (navy present)');
   check((side.byFill['#00497F'] || 0) > 0, 'side: beams draw (cobalt present)');
+}
+
+/* --- Defect 1 (3D click-to-inspect, 1 Jan 2027) ------------------------ */
+/* Root cause: the old tap handler read e.target.closest('[data-col-id]'),
+ * but the pointerdown handler calls svg.setPointerCapture, which
+ * retargets every later pointer event to the svg itself — so on
+ * pointerup e.target is ALWAYS the svg, closest() finds nothing, and
+ * every tap fell through to onBackgroundClick: clicking a member did
+ * nothing. The harness never caught it — this stub (like jsdom) does
+ * not implement pointer capture, so synthetic events kept their
+ * dispatched target. These tests dispatch pointerdown/pointerup with
+ * target = the SVG ITSELF (what a real browser delivers after
+ * capture) at a member's real screen position, read off the rendered
+ * polygons, and assert the callback for THAT member of the CORRECT
+ * type fires. On unfixed code every one of these fails (background).
+ * The stub still cannot reproduce real pointer-capture retargeting
+ * or compatibility-click suppression — the live-browser re-check
+ * must confirm the tap opens the pop-up on the live site. */
+{
+  console.log('\n== geometric picking (Defect 1: 3D click-to-inspect) ==');
+  const flagship = data.EXAMPLES.find((e) => e.id === 'apartment-3storey');
+  const project = { id: 'apartment-3storey', name: flagship.name, storeys: flagship.storeys, prefs: data.defaultPrefs(), overrides: {} };
+  const layouts = engine.checkContinuity(project.storeys.map((f) => engine.generateLayout(f, data.defaultPrefs())));
+  const calls = [];
+  const host = new El('div');
+  host.clientWidth = 800;
+  frame3d.renderFrame(host, project, layouts, {
+    onColumnClick: (col, fi) => calls.push({ kind: 'column', id: col.id, fi }),
+    onBeamClick: (bm, fi) => calls.push({ kind: 'beam', id: bm.id, fi }),
+    onSlabClick: (info) => calls.push({ kind: 'slab', fi: info.floorIdx, strip: info.strip, x: info.x, y: info.y }),
+    onStairClick: (info) => calls.push({ kind: 'stair', fi: info.floorIdx, flightIdx: info.flightIdx }),
+    onBackgroundClick: () => calls.push({ kind: 'background' }),
+  });
+  const svg = host.children.find((c) => c.tagName === 'SVG');
+  function parsePolys(html) {
+    const out = [];
+    for (const m of html.matchAll(/<polygon ([^>]*)\/>/g)) {
+      const tag = m[1];
+      const ptsM = /points="([^"]+)"/.exec(tag);
+      if (!ptsM) continue;
+      const nums = ptsM[1].split(/[\s,]+/).map(Number);
+      const pts = [];
+      for (let i = 0; i + 1 < nums.length; i += 2) pts.push([nums[i], nums[i + 1]]);
+      const fill = (/fill="([^"]*)"/.exec(tag) || [])[1] || '';
+      const stroke = (/stroke="([^"]*)"/.exec(tag) || [])[1] || '';
+      const sw = (/stroke-width="([^"]*)"/.exec(tag) || [])[1] || '';
+      const colId = (/data-col-id="([^"]*)"/.exec(tag) || [])[1] || null;
+      const beamId = (/data-beam-id="([^"]*)"/.exec(tag) || [])[1] || null;
+      const floor = Number((/data-floor="([^"]*)"/.exec(tag) || [])[1]);
+      const ghost = tag.indexOf('data-ghost') !== -1;
+      let cx = 0, cy = 0;
+      pts.forEach((p) => { cx += p[0] / pts.length; cy += p[1] / pts.length; });
+      out.push({ pts, fill, stroke, sw, colId, beamId, floor, ghost, cx, cy });
+    }
+    return out;
+  }
+  function kindOf(p) {
+    if (p.colId) return 'column';
+    if (p.beamId) return 'beam';
+    if (p.fill === '#E5E7EB' || p.fill === '#CBD5E1') return 'slab';
+    if (p.fill === '#93C5FD' || p.fill === '#2563EB') return 'stair';
+    return 'other';
+  }
+  function inPoly(x, y, pts) {
+    let inside = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const xi = pts[i][0], yi = pts[i][1], xj = pts[j][0], yj = pts[j][1];
+      if ((yi > y) !== (yj > y)) { const xInt = xi + (y - yi) * (xj - xi) / (yj - yi); if (xInt > x) inside = !inside; }
+    }
+    return inside;
+  }
+  // The pick the production code must make: the LAST non-ghost face
+  // in draw order whose polygon contains the point (faces draw far
+  // first, so the last containing face is the nearest).
+  function predictedWinner(polys, x, y) {
+    let w = null;
+    for (const p of polys) {
+      if (p.ghost || kindOf(p) === 'other') continue;
+      if (inPoly(x, y, p.pts)) w = p;
+    }
+    return w;
+  }
+  // Dispatch a tap the way a real browser delivers it after pointer
+  // capture: pointerdown then pointerup, both with target = the svg.
+  // The coordinates are NOT rounded: rounding by up to 0.5px can
+  // push a tap off a thin beam face and onto the slab behind it.
+  function tap(x, y) {
+    calls.length = 0;
+    const ev = { target: svg, pointerType: 'mouse', pointerId: 41, button: 0, clientX: x, clientY: y, preventDefault: () => {}, stopPropagation: () => {} };
+    (svg.listeners.pointerdown || []).forEach((fn) => fn(ev));
+    (svg.listeners.pointerup || []).forEach((fn) => fn(ev));
+    return calls[0] || null;
+  }
+  let polys = parsePolys(svg ? svg.innerHTML : '');
+  check(polys.length === 744, 'pick: 744 faces parsed from the rendered svg (got ' + polys.length + ')');
+  // A tap point for a member of the given kind: the centroid of one
+  // of its faces, chosen so the predicted winner IS that member
+  // (no nearer face covers the point).
+  function tapPointFor(kind) {
+    for (const p of polys) {
+      if (kindOf(p) !== kind) continue;
+      if (kind === 'slab' && p.fill !== '#E5E7EB') continue; // top strip, not an edge
+      if (kind === 'stair' && p.fill !== '#93C5FD') continue; // tread top, not a side
+      const w = predictedWinner(polys, p.cx, p.cy);
+      if (w === p) return p;
+    }
+    return null;
+  }
+  const colFace = tapPointFor('column');
+  check(!!colFace, 'pick: a column face exists whose centroid is not covered by a nearer face');
+  if (colFace) {
+    const r = tap(colFace.cx, colFace.cy);
+    check(!!r && r.kind === 'column' && r.id === colFace.colId && r.fi === colFace.floor,
+      'pick: tapping a column face (target = svg, as after pointer capture) calls onColumnClick for THAT column (' + colFace.colId + ' floor ' + colFace.floor + ', got ' + JSON.stringify(r) + ')');
+    const afterCol = parsePolys(svg.innerHTML || '');
+    check(afterCol.some((p) => p.colId === colFace.colId && p.floor === colFace.floor && p.stroke === '#F59E0B' && p.sw === '2.5'),
+      'pick: the tapped column is highlighted (amber 2.5px outline) after the tap');
+  }
+  const beamFace = tapPointFor('beam');
+  check(!!beamFace, 'pick: a beam face exists whose centroid is not covered by a nearer face');
+  if (beamFace) {
+    const r = tap(beamFace.cx, beamFace.cy);
+    check(!!r && r.kind === 'beam' && r.id === beamFace.beamId && r.fi === beamFace.floor,
+      'pick: tapping a beam face calls onBeamClick for THAT beam (' + beamFace.beamId + ' floor ' + beamFace.floor + ', got ' + JSON.stringify(r) + ')');
+  }
+  const slabFace = tapPointFor('slab');
+  check(!!slabFace, 'pick: a slab top strip exists whose centroid is not covered by a nearer face');
+  if (slabFace) {
+    const r = tap(slabFace.cx, slabFace.cy);
+    check(!!r && r.kind === 'slab' && r.fi === slabFace.floor && Number.isInteger(r.strip) && isFinite(r.x) && isFinite(r.y) && r.x >= 0 && r.x <= 36 && r.y >= 0 && r.y <= 20,
+      'pick: tapping a slab top calls onSlabClick with floor/strip + a finite model point in the building (got ' + JSON.stringify(r) + ')');
+    const afterSlab = parsePolys(svg.innerHTML || '');
+    // Slab faces carry no data attributes, so the highlight is
+    // found by screen position: the slab face under the tap point
+    // must carry the amber 2.5px outline after the tap.
+    check(afterSlab.some((p) => kindOf(p) === 'slab' && inPoly(slabFace.cx, slabFace.cy, p.pts) && p.stroke === '#F59E0B' && p.sw === '2.5'),
+      'pick: the tapped slab strip is highlighted (amber 2.5px outline) after the tap');
+  }
+  const stairFace = tapPointFor('stair');
+  check(!!stairFace, 'pick: a stair tread top exists whose centroid is not covered by a nearer face');
+  if (stairFace) {
+    const r = tap(stairFace.cx, stairFace.cy);
+    check(!!r && r.kind === 'stair' && r.fi === stairFace.floor && Number.isInteger(r.flightIdx) && r.flightIdx >= 0,
+      'pick: tapping a stair tread calls onStairClick with floor/flightIdx (got ' + JSON.stringify(r) + ')');
+  }
+  // A beam tap NEAR a column — inside the old 28px hit line's
+  // blanketing zone (within 14px of a column face): the beam must
+  // win, not the column. Sample points from each beam face's
+  // vertices toward its centroid until one is that close to a
+  // column face and its predicted winner is the beam.
+  let nearPt = null, nearDist = Infinity;
+  {
+    const colVerts = [];
+    polys.filter((p) => p.colId && !p.ghost).forEach((p) => p.pts.forEach((v) => colVerts.push(v)));
+    outer: for (const b of polys.filter((p) => p.beamId)) {
+      for (const v of b.pts) {
+        for (const t of [0.02, 0.05, 0.08, 0.12, 0.2]) {
+          const x = v[0] + (b.cx - v[0]) * t, y = v[1] + (b.cy - v[1]) * t;
+          if (!inPoly(x, y, b.pts)) continue;
+          let d = Infinity;
+          for (const cv of colVerts) d = Math.min(d, Math.hypot(x - cv[0], y - cv[1]));
+          nearDist = Math.min(nearDist, d);
+          if (d > 14) continue;
+          const w = predictedWinner(polys, x, y);
+          if (w === b) { nearPt = { x, y, beam: b, d }; break outer; }
+          nearDist = Math.min(nearDist, d);
+        }
+      }
+    }
+  }
+  check(!!nearPt, 'pick: a beam point within 14px of a column face exists (old hit-line zone; closest found ' + (nearPt ? nearPt.d.toFixed(1) : nearDist.toFixed(1)) + 'px)');
+  if (nearPt) {
+    const r = tap(nearPt.x, nearPt.y);
+    check(!!r && r.kind === 'beam' && r.id === nearPt.beam.beamId,
+      'pick: tapping a beam ' + nearPt.d.toFixed(1) + 'px from a column face opens the BEAM, not the column (got ' + JSON.stringify(r) + ')');
+  }
+  // Empty space: a canvas point inside no face closes the pop-up.
+  let bgPt = null;
+  outer2: for (let gy = 20; gy <= 540; gy += 20) {
+    for (let gx = 20; gx <= 780; gx += 20) {
+      if (!predictedWinner(polys, gx, gy)) { bgPt = { x: gx, y: gy }; break outer2; }
+    }
+  }
+  check(!!bgPt, 'pick: an empty canvas point exists to tap');
+  if (bgPt) {
+    const r = tap(bgPt.x, bgPt.y);
+    check(!!r && r.kind === 'background', 'pick: tapping empty space calls onBackgroundClick (got ' + JSON.stringify(r) + ')');
+  }
+
+  // Top view joint tie: a column's top face and the beam top face
+  // ending at its centre are coplanar (both depth = elev + h), so
+  // without the kind tie the beam (drawn later) wins every
+  // column-centre tap and no column can be tapped in Top view at
+  // all — in the probe all 74 column centroids were covered, 62
+  // by a beam face, and the tap returned the beam. The 2D plan's
+  // rule applies: column > beam at equal depth. A top-floor
+  // column is used (nothing above it can be nearer).
+  {
+    const hostT = new El('div');
+    hostT.clientWidth = 800;
+    const callsT = [];
+    const handleT = frame3d.renderFrame(hostT, project, layouts, {
+      onColumnClick: (col, fi) => callsT.push({ kind: 'column', id: col.id, fi }),
+      onBeamClick: (bm, fi) => callsT.push({ kind: 'beam', id: bm.id, fi }),
+      onSlabClick: (info) => callsT.push({ kind: 'slab', fi: info.floorIdx }),
+      onStairClick: (info) => callsT.push({ kind: 'stair', fi: info.floorIdx }),
+      onBackgroundClick: () => callsT.push({ kind: 'background' }),
+    });
+    handleT.setPreset('top');
+    const svgT = hostT.children.find((c) => c.tagName === 'SVG');
+    const polysT = parsePolys(svgT ? svgT.innerHTML : '');
+    const colT = polysT.find((p) => p.colId && !p.ghost && p.floor === 2);
+    check(!!colT, 'pick/top: a top-floor column face exists in Top view');
+    if (colT) {
+      const evT = { target: svgT, pointerType: 'mouse', pointerId: 41, button: 0, clientX: colT.cx, clientY: colT.cy, preventDefault: () => {}, stopPropagation: () => {} };
+      (svgT.listeners.pointerdown || []).forEach((fn) => fn(evT));
+      (svgT.listeners.pointerup || []).forEach((fn) => fn(evT));
+      const rT = callsT[0] || null;
+      check(!!rT && rT.kind === 'column' && rT.id === colT.colId && rT.fi === 2,
+        'pick/top: tapping a column centre in Top view opens the COLUMN, not the beam ending at the joint (got ' + JSON.stringify(rT) + ')');
+    }
+  }
 }
 
 /* --- Frame audit #1: member-based fit, cube orbit, fill height ------ */
@@ -358,6 +585,72 @@ function renderPreset(project, layouts, preset) {
   check((svgB.innerHTML || '').indexOf('CX1') !== -1 && (svgB.innerHTML || '').indexOf('BX1') !== -1,
     'stray wall y=-20: the stray column + beam still draw (off-canvas, at their true positions)');
 }
+
+/* --- Stray column (1 Jan 2027, owner: a column stands alone above
+ * the roof in the 3D Frame view) -------------------------------------- */
+/* Clean flagship data has NO column above the roof: the highest
+ * column top (the near corner column C27 on floor 2) sits within
+ * 3px of the roof slab's highest projected corner — a column top
+ * more than 3px above the roof slab's highest point is a stray.
+ * The same y=-20 stray columns Fix 1's fit test uses DO project
+ * ~100px above the roof line in iso view — a 3 m ground-floor
+ * column far in negative Y lifts toward the top of the screen,
+ * because screen Y decreases as (x+y) decreases. So the frame
+ * renders stored geometry truthfully: the stray column in the
+ * owner's screenshot is stored bad geometry (a hand-drawn wall /
+ * moved / added column around y=-20, as Fix 1 already found in
+ * the live plan's -20 m ruler), not a frame rendering error — and
+ * removing it means removing the stored member at source, which
+ * this harness cannot do (the stored project lives in the owner's
+ * browser localStorage). These checks pin both halves: clean data
+ * draws no stray, and far stored geometry explains the screenshot.
+ * Defect 1's tap-to-inspect is how the live re-check identifies
+ * the stray member (tap it, read its id/floor/position from the
+ * pop-up). */
+{
+  console.log('\n== stray column (clean flagship: no column above the roof) ==');
+  const flagship = data.EXAMPLES.find((e) => e.id === 'apartment-3storey');
+  const project = { id: 'apartment-3storey', name: flagship.name, storeys: flagship.storeys, prefs: data.defaultPrefs(), overrides: {} };
+  const baseLayouts = engine.checkContinuity(project.storeys.map((f) => engine.generateLayout(f, data.defaultPrefs())));
+  function renderIso(layouts) {
+    const host = new El('div');
+    host.clientWidth = 800;
+    frame3d.renderFrame(host, project, layouts, {});
+    const svg = host.children.find((c) => c.tagName === 'SVG');
+    return svg ? svg.innerHTML : '';
+  }
+  // The highest point of the roof slab (min screen Y over all
+  // slab-top faces) against every non-ghost column's top: a column
+  // more than 3px above it stands alone above the roof.
+  function worstAboveRoof(svgHtml) {
+    let roofMinY = Infinity;
+    const cols = [];
+    for (const m of svgHtml.matchAll(/<polygon points="([^"]+)" fill="([^"]*)"[^>]*>/g)) {
+      const nums = m[1].split(/[\s,]+/).map(Number);
+      const ys = [];
+      for (let i = 1; i < nums.length; i += 2) ys.push(nums[i]);
+      if (m[2] === '#E5E7EB') roofMinY = Math.min(roofMinY, ...ys);
+      if (/class="a2s-f3-col"/.test(m[0]) && m[0].indexOf('data-ghost') === -1) cols.push(Math.min(...ys));
+    }
+    let worst = -Infinity;
+    for (const topY of cols) worst = Math.max(worst, roofMinY - topY);
+    return { worst, roofMinY };
+  }
+  const clean = worstAboveRoof(renderIso(baseLayouts));
+  console.log('  clean flagship: highest column top is ' + clean.worst.toFixed(1) + 'px above the roof slab\'s highest point (roof min Y ' + clean.roofMinY.toFixed(1) + ')');
+  check(clean.worst <= 3, 'stray column: clean flagship has no column above the roof (worst ' + clean.worst.toFixed(1) + 'px above the roof slab, tolerance 3px)');
+  // The y=-20 stray columns (Fix 1's live failure mode) DO project
+  // far above the roof — the mechanism behind the owner's screenshot.
+  const layoutsS = JSON.parse(JSON.stringify(baseLayouts));
+  layoutsS[0].columns.push({ id: 'CX1', x: 10, y: -20, size: [225, 225], status: 'new' });
+  layoutsS[0].columns.push({ id: 'CX2', x: 20, y: -20, size: [225, 225], status: 'new' });
+  layoutsS[0].beams.push({ id: 'BX1', x1: 10, y1: -20, x2: 20, y2: -20, size: [225, 450], span: 10 });
+  const stray = worstAboveRoof(renderIso(layoutsS));
+  console.log('  with y=-20 stray columns: a column top is ' + stray.worst.toFixed(1) + 'px above the roof slab\'s highest point');
+  check(stray.worst > 3, 'stray column: y=-20 stored columns project above the roof line (' + stray.worst.toFixed(1) + 'px) — the screenshot mechanism');
+}
+
+
 
 /* --- DEFECT 1 (1 Jan 2027, live re-check): one bad coordinate must
  * not blank the whole frame. REPRODUCED in Node before the fix: a

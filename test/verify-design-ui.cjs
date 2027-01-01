@@ -1363,14 +1363,41 @@ console.log('\n== Frame view (Issue 3: Top, wireframe, fit, failing red) ==');
   // the amber selected outline.
   function tapFirstColumn(fr) {
     const svg = fr.svg;
-    const poly = svg.querySelector('[data-col-id]');
-    if (!poly) return null;
-    poly.closest = function () { return poly; };
-    const down = { target: poly, button: 0, pointerType: 'touch', clientX: 100, clientY: 100, preventDefault: function () {} };
-    (svg._listeners.pointerdown || []).forEach(function (fn) { fn(down); });
-    const up = { target: poly, button: 0, pointerType: 'touch', clientX: 100, clientY: 100, preventDefault: function () {} };
-    (svg._listeners.pointerup || []).forEach(function (fn) { fn(up); });
-    return poly.getAttribute('data-col-id');
+    // Defect 1 (3D click-to-inspect): the tap goes to the column's
+    // real screen position with target = the svg (what a real
+    // browser delivers after pointer capture) — the old test
+    // dispatched target = the polygon at an arbitrary (100,100),
+    // so it selected whatever e.target.closest() named, not the
+    // member at the tap point. Column faces are tried in order
+    // until one tap actually selects its column: in Top view a
+    // column centre is also the end of its beams (coplanar joint),
+    // and a lower-floor column can sit under a higher floor's
+    // beam — the pick's joint tie (column > beam at equal depth)
+    // and depth rule decide, so a tap may legitimately open a
+    // nearer member instead; the test takes the first column the
+    // tap really selects.
+    const polys = svg.querySelectorAll('polygon');
+    function ptsOf(p) {
+      const nums = (p.getAttribute('points') || '').trim().split(/[\s,]+/).map(Number);
+      const xy = [];
+      for (let i = 0; i + 1 < nums.length; i += 2) xy.push([nums[i], nums[i + 1]]);
+      return xy;
+    }
+    const inspector = fr.host.children.find(function (c) { return (c.className || '').indexOf('a2s-inspector') !== -1; });
+    for (let ci = 0; ci < polys.length; ci++) {
+      const p = polys[ci];
+      if (!p.getAttribute('data-col-id') || p.getAttribute('data-ghost') !== null) continue;
+      const pp = ptsOf(p);
+      let cx = 0, cy = 0;
+      pp.forEach(function (q) { cx += q[0] / pp.length; cy += q[1] / pp.length; });
+      const down = { target: svg, button: 0, pointerType: 'touch', pointerId: 7, clientX: cx, clientY: cy, preventDefault: function () {} };
+      (svg._listeners.pointerdown || []).forEach(function (fn) { fn(down); });
+      const up = { target: svg, button: 0, pointerType: 'touch', pointerId: 7, clientX: cx, clientY: cy, preventDefault: function () {} };
+      (svg._listeners.pointerup || []).forEach(function (fn) { fn(up); });
+      const id = p.getAttribute('data-col-id');
+      if (inspector && inspector.innerHTML.indexOf('Column ' + id) !== -1) return id;
+    }
+    return null;
   }
   const selId = tapFirstColumn(iso);
   const inspectorEl = iso.host.children.find(function (c) { return (c.className || '').indexOf('a2s-inspector') !== -1; });
@@ -3411,7 +3438,14 @@ console.log('\n== Stage 2 (in-workspace tools: sheets/drawers, tabs, tree, 3D wi
   check('stage2: fixed shell is 100dvh with the worksheet fixed', styleText2.indexOf('.a2s-wb{display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden') !== -1);
   check('stage2: tab bar scrolls horizontally', styleText2.indexOf('.a2s-ws-tabs{flex:none;display:flex;gap:4px;overflow-x:auto') !== -1);
   check('stage2: active tab is vermilion', styleText2.indexOf('.a2s-ws-tab-active{background:#93000B') !== -1);
-  check('stage2: navcube is top-right and small on the phone, never hidden (right:28px clears the sheet scrollbar — Fix 1)', styleText2.indexOf('.a2s-navcube{position:absolute;top:12px;right:28px') !== -1 && styleText2.indexOf('.a2s-navcube{display:none}') === -1 && styleText2.indexOf('@media(max-width:899px){.a2s-navcube{gap:4px}.a2s-navcube-scene{width:32px;height:32px') !== -1);
+  // Defect 2 (1 Jan 2027): the cube scene was exactly the cube's
+  // visual size, but a rotated cube projects wider than its side
+  // (56px -> ~79px desktop, 28px -> ~40px phone), so its corners
+  // hung outside the scene and clipped at the viewport edge. The
+  // desktop scene is now 88px with right:48px, the phone scene
+  // 48px with an explicit right:28px (not the desktop 48px).
+  check('stage2: navcube is top-right and small on the phone, never hidden (right:48px + 88px scene fit the rotated cube — Defect 2)', styleText2.indexOf('.a2s-navcube{position:absolute;top:12px;right:48px') !== -1 && styleText2.indexOf('.a2s-navcube{display:none}') === -1 && styleText2.indexOf('@media(max-width:899px){.a2s-navcube{gap:4px;right:28px}.a2s-navcube-scene{width:48px;height:48px') !== -1);
+  check('stage2: the rotated cube fits its scene (desktop 56px cube projects ~79px < 88px scene; phone 28px -> ~40px < 48px scene)', (function () { var d = 56 * (Math.cos(Math.PI / 4) + Math.sin(Math.PI / 4)), m = 28 * (Math.cos(Math.PI / 4) + Math.sin(Math.PI / 4)); return d < 88 && m < 48; })());
   check('stage2: phone tree is a left drawer (off-canvas until opened)', styleText2.indexOf('transform:translateX(-102%)') !== -1);
   check('stage2: active ribbon category is vermilion', styleText2.indexOf('.a2s-ribbon-tab[aria-selected="true"]{background:#93000B') !== -1);
 
@@ -4267,7 +4301,7 @@ console.log('\n== Stage 3b (mobile workspace: bottom nav, back-link top bar, pho
   check('stage3b: phone sheets are compact bottom sheets (42vh max, finding 7 / Item 4)', styleText3b.indexOf('@media(max-width:899px){.a2s-sheet{max-height:42vh}}') !== -1 && styleText3b.indexOf('.a2s-wb-panel.a2s-wb-panel-tall{max-height:42vh}') !== -1 && styleText3b.indexOf('max-height:88vh}}') === -1);
   check('stage3b: desktop sheet keeps its 88vh centred size', styleText3b.indexOf('.a2s-sheet{background:#FFFFFF;border:1px solid #E4BEB9;border-radius:6px 6px 0 0;padding:20px;width:100%;max-width:560px;max-height:88vh;overflow:auto}') !== -1);
   check('stage3b: drawing tabs scroll horizontally', styleText3b.indexOf('.a2s-ws-tabs{flex:none;display:flex;gap:4px;overflow-x:auto') !== -1);
-  check('stage3b: 3D nav widget is small on the phone, not hidden (the print rule hides it for print only)', styleText3b.indexOf('.a2s-navcube{display:none}') === -1 && styleText3b.indexOf('.a2s-navcube-scene{width:32px;height:32px') !== -1);
+  check('stage3b: 3D nav widget is small on the phone, not hidden (the print rule hides it for print only)', styleText3b.indexOf('.a2s-navcube{display:none}') === -1 && styleText3b.indexOf('.a2s-navcube-scene{width:48px;height:48px') !== -1);
   check('stage3b: worksheet is the fixed 100dvh flex column', styleText3b.indexOf('.a2s-wb{display:flex;flex-direction:column;height:100vh;height:100dvh') !== -1 && styleText3b.indexOf('.a2s-wb-body{flex:1;') !== -1);
 
   // --- Bottom nav on every project route (desktop render).
@@ -4416,7 +4450,7 @@ console.log('\n== Stage 3b (mobile workspace: bottom nav, back-link top bar, pho
 
   // --- 390px: 3D widget small; worksheet holds only the drawing.
   var frP3b = firstLoad3b('app/project/:id/frame', 'p-stageF-flag');
-  check('stage3b: the 3D nav widget is small on the phone (CSS shrinks it, never hides it)', !!frP3b.root.querySelector('[data-navcube]') && styleText3b.indexOf('.a2s-navcube-scene{width:32px;height:32px') !== -1);
+  check('stage3b: the 3D nav widget is small on the phone (CSS shrinks it, never hides it)', !!frP3b.root.querySelector('[data-navcube]') && styleText3b.indexOf('.a2s-navcube-scene{width:48px;height:48px') !== -1);
   var edWs3b = firstLoad3b('app/project/:id/editor', 'p-stageF-flag');
   check('stage3b: the worksheet holds only the drawing (no buttons on the sheet)', edWs3b.root.querySelectorAll('.a2s-ws-sheet .a2s-btn').length === 0);
   delete globalThis.innerWidth;
@@ -4601,6 +4635,49 @@ console.log('\n== Stage 3c (Frame audit + navigation: cube drag, Details, back b
   check('stage3c: clicking a cube face still snaps (Front)', elText3c(fr3c.root, '[data-navcube-label]') === 'Front');
   fr3c.root.querySelector('[data-navcube-face="iso"]').click();
   check('stage3c: clicking Iso still snaps back (Isometric)', elText3c(fr3c.root, '[data-navcube-label]') === 'Isometric');
+
+  // --- Defect 2 (face snap, 1 Jan 2027): tapping a cube face must
+  // orient the view — by POINTER tap, not only by synthetic click.
+  // Root cause: the old cube pointerdown called preventDefault()
+  // (which suppresses the compatibility click) and setPointerCapture
+  // (which retargets pointerup to the cube, so the face button's
+  // click listener never fired) — only drag-to-orbit worked. The
+  // snap now runs on pointerup on the outer .a2s-navcube container
+  // when the pointer did not move. The stub does not bubble events
+  // and does not implement capture, so the pointerdown/pointerup
+  // are dispatched directly on the container with target = the face
+  // button — the same delivery the container sees in a real browser
+  // (the event bubbles from the face button to it). On unfixed code
+  // there is no pointerup snap path, so every tap below leaves the
+  // label unchanged and fails. The stub still cannot prove real
+  // click suppression — the live-browser re-check must tap each
+  // face on the live site.
+  var cubeBox3c = fr3c.root.querySelector('.a2s-navcube');
+  function cubeTap3c(face, x1, y1, x2, y2) {
+    var btn = fr3c.root.querySelector('[data-navcube-face="' + face + '"]');
+    fireEvent3c(cubeBox3c, 'pointerdown', { target: btn, pointerType: 'mouse', button: 0, pointerId: 9, clientX: x1, clientY: y1 });
+    fireEvent3c(cubeBox3c, 'pointerup', { target: btn, pointerType: 'mouse', button: 0, pointerId: 9, clientX: x2, clientY: y2 });
+  }
+  cubeTap3c('front', 100, 100, 100, 100);
+  check('defect2-cube: tapping Front (pointer tap) snaps to Front', elText3c(fr3c.root, '[data-navcube-label]') === 'Front', elText3c(fr3c.root, '[data-navcube-label]'));
+  cubeTap3c('top', 100, 100, 100, 100);
+  check('defect2-cube: tapping Top (pointer tap) snaps to Top', elText3c(fr3c.root, '[data-navcube-label]') === 'Top', elText3c(fr3c.root, '[data-navcube-label]'));
+  cubeTap3c('side', 100, 100, 100, 100);
+  check('defect2-cube: tapping Side (pointer tap) snaps to Side', elText3c(fr3c.root, '[data-navcube-label]') === 'Side', elText3c(fr3c.root, '[data-navcube-label]'));
+  cubeTap3c('iso', 100, 100, 100, 100);
+  check('defect2-cube: tapping Iso (pointer tap) returns to Isometric', elText3c(fr3c.root, '[data-navcube-label]') === 'Isometric', elText3c(fr3c.root, '[data-navcube-label]'));
+  // A tap that jitters a couple of pixels still snaps (<=4px).
+  cubeTap3c('front', 100, 100, 102, 101);
+  check('defect2-cube: a tap that jitters 3px still snaps to Front', elText3c(fr3c.root, '[data-navcube-label]') === 'Front', elText3c(fr3c.root, '[data-navcube-label]'));
+  // A drag that starts on a face orbits and does NOT snap on
+  // release (moved > 4px): the label stays where it was.
+  cubeTap3c('iso', 100, 100, 100, 100);
+  cubeTap3c('front', 100, 100, 150, 80);
+  check('defect2-cube: a drag starting on Front does not snap (label stays Isometric)', elText3c(fr3c.root, '[data-navcube-label]') === 'Isometric', elText3c(fr3c.root, '[data-navcube-label]'));
+  // A tap on the cube that is not on a face snaps nothing.
+  fireEvent3c(cubeBox3c, 'pointerdown', { target: cube3c, pointerType: 'mouse', button: 0, pointerId: 9, clientX: 100, clientY: 100 });
+  fireEvent3c(cubeBox3c, 'pointerup', { target: cube3c, pointerType: 'mouse', button: 0, pointerId: 9, clientX: 100, clientY: 100 });
+  check('defect2-cube: a tap on the cube but not on a face snaps nothing', elText3c(fr3c.root, '[data-navcube-label]') === 'Isometric', elText3c(fr3c.root, '[data-navcube-label]'));
 
   // --- 390px: small cube, controls, all tabs, condensed bar, back bar on beams.
   globalThis.innerWidth = 390;
@@ -4808,7 +4885,7 @@ console.log('\n== Stage 3 Item 1 (2D zoom/pan/origin + Fix 1 frame fit, Fix 2 ed
 
   // --- Fix 1 CSS: hint wraps (never truncated), cube clears the scrollbar.
   check('item1: frame controls wrap instead of truncating the hint', styleText1.indexOf('.a2s-frame-controls{position:absolute;left:12px;bottom:12px;z-index:5;display:flex;align-items:center;flex-wrap:wrap') !== -1 && styleText1.indexOf('.a2s-frame-hint{font-size:12px;color:#5B403D;white-space:nowrap}') === -1);
-  check('item1: NavCube sits right:28px, clear of the sheet scrollbar', styleText1.indexOf('.a2s-navcube{position:absolute;top:12px;right:28px') !== -1);
+  check('item1: NavCube sits right:48px, clear of the sheet scrollbar (Defect 2 — right:28px + a 64px scene clipped the rotated cube at the viewport edge)', styleText1.indexOf('.a2s-navcube{position:absolute;top:12px;right:48px') !== -1);
 
   // --- Fix 3: the frame back bar returns to the exact editor state.
   var edFl1 = renderNav1('app/project/:id/editor', 'p-stageF-flag');
@@ -5161,13 +5238,51 @@ console.log('\n== Stage 3 Item 2 (member click pop-up + finding 5 ribbon/tabs + 
 
   // --- Frame: a member tap opens the same pop-up (in place — the
   // frame never re-renders on selection, or the orbit would reset).
+  // Defect 1 (1 Jan 2027): the tap dispatches with target = the svg
+  // itself, at the column's real screen position — a real browser
+  // delivers pointerup to the svg after pointer capture, never to
+  // the polygon. The old test dispatched target = the polygon, so
+  // e.target.closest() found the column and the test passed while
+  // the live site did nothing. The column is the first whose
+  // centroid is inside no other face (a covered centroid would
+  // open the nearer member instead).
   var edFrP = renderNavP('app/project/:id/frame', 'p-stageF-flag');
   var frSvgP = edFrP.root.querySelector('[data-frame]').querySelector('svg');
-  var frColP = frSvgP.querySelector('[data-col-id]');
+  function frInPolyP(x, y, pts) {
+    var inside = false;
+    for (var i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      var xi = pts[i][0], yi = pts[i][1], xj = pts[j][0], yj = pts[j][1];
+      if ((yi > y) !== (yj > y)) { var xInt = xi + (y - yi) * (xj - xi) / (yj - yi); if (xInt > x) inside = !inside; }
+    }
+    return inside;
+  }
+  function frPolyPtsP(poly) {
+    var nums = (poly.getAttribute('points') || '').trim().split(/[\s,]+/).map(Number);
+    var xy = [];
+    for (var k = 0; k + 1 < nums.length; k += 2) xy.push([nums[k], nums[k + 1]]);
+    return xy;
+  }
+  var frColP = null, frColCX = 300, frColCY = 200;
+  (function () {
+    var allP = frSvgP.querySelectorAll('polygon');
+    outerFr: for (var ci = 0; ci < allP.length; ci++) {
+      var cp = allP[ci];
+      if (!cp.getAttribute('data-col-id') || cp.getAttribute('data-ghost') !== null) continue;
+      var cpts = frPolyPtsP(cp);
+      var cx = 0, cy = 0;
+      cpts.forEach(function (p) { cx += p[0] / cpts.length; cy += p[1] / cpts.length; });
+      for (var oi = 0; oi < allP.length; oi++) {
+        if (oi === ci) continue;
+        if (frInPolyP(cx, cy, frPolyPtsP(allP[oi]))) continue outerFr;
+      }
+      frColP = cp; frColCX = cx; frColCY = cy;
+      break;
+    }
+  })();
   var frColId = frColP ? frColP.getAttribute('data-col-id') : '';
   if (frColP) {
-    dispatchP(frSvgP, 'pointerdown', { target: frColP, pointerType: 'mouse', pointerId: 42, button: 0, clientX: 300, clientY: 200 });
-    dispatchP(frSvgP, 'pointerup', { target: frColP, pointerType: 'mouse', pointerId: 42, button: 0, clientX: 300, clientY: 200 });
+    dispatchP(frSvgP, 'pointerdown', { target: frSvgP, pointerType: 'mouse', pointerId: 42, button: 0, clientX: frColCX, clientY: frColCY });
+    dispatchP(frSvgP, 'pointerup', { target: frSvgP, pointerType: 'mouse', pointerId: 42, button: 0, clientX: frColCX, clientY: frColCY });
   }
   check('item2: tapping a column in the 3D frame opens the member pop-up', !!popElP(edFrP.root), 'col ' + frColId);
   if (popElP(edFrP.root)) {
@@ -5178,6 +5293,140 @@ console.log('\n== Stage 3 Item 2 (member click pop-up + finding 5 ribbon/tabs + 
     var sliceFr = (function () { var h = edFr2P.root.innerHTML || ''; var a = h.indexOf('a2s-member-pop'); if (a === -1) return ''; var b = h.indexOf('a2s-navcube', a); return b === -1 ? h.slice(a) : h.slice(a, b); })();
     check('item2: the frame pop-up shows the column fields (Column + Axial N)', sliceFr.indexOf('Column ' + frColId) !== -1 && sliceFr.indexOf('Axial N') !== -1, sliceFr.slice(0, 120));
     keyP('Escape');
+  }
+
+  // --- Defect 1 (3D click-to-inspect, 1 Jan 2027): the frame tap
+  // must open the pop-up for the member ACTUALLY tapped, of the
+  // CORRECT type — a beam tap opens a beam, a slab tap opens a
+  // slab, never a default column. Every tap dispatches with
+  // target = the svg itself, at the member's real screen position
+  // read off the rendered polygons — the same delivery a real
+  // browser gives after pointer capture. (The verify-frame suite
+  // covers the same picking at the frame3d level; this block
+  // covers it through the live route, pop-up included.)
+  function tapF(svg, x, y) {
+    dispatchP(svg, 'pointerdown', { target: svg, pointerType: 'mouse', pointerId: 42, button: 0, clientX: x, clientY: y });
+    dispatchP(svg, 'pointerup', { target: svg, pointerType: 'mouse', pointerId: 42, button: 0, clientX: x, clientY: y });
+  }
+  function polyF(poly) {
+    var xy = frPolyPtsP(poly);
+    var cx = 0, cy = 0;
+    xy.forEach(function (p) { cx += p[0] / xy.length; cy += p[1] / xy.length; });
+    return { pts: xy, cx: cx, cy: cy, colId: poly.getAttribute('data-col-id'), beamId: poly.getAttribute('data-beam-id'), fill: poly.getAttribute('fill') || '', ghost: poly.getAttribute('data-ghost') !== null };
+  }
+  function kindOfF(p) {
+    if (p.colId) return 'column';
+    if (p.beamId) return 'beam';
+    if (p.fill === '#E5E7EB' || p.fill === '#CBD5E1') return 'slab';
+    if (p.fill === '#93C5FD' || p.fill === '#2563EB') return 'stair';
+    return 'other';
+  }
+  function winnerF(polys, x, y) {
+    var w = null;
+    polys.forEach(function (p) { if (!p.ghost && kindOfF(p) !== 'other' && frInPolyP(x, y, p.pts)) w = p; });
+    return w;
+  }
+  function popTextF(root) {
+    var pop = popElP(root);
+    if (!pop) return '';
+    var out = '';
+    (function walk(n) {
+      if (!n) return;
+      if (n.nodeType === 3) { out += n.textContent || ''; return; }
+      (n.children || []).forEach(walk);
+    })(pop);
+    return out;
+  }
+  function popHeadF(root) {
+    var pop = popElP(root);
+    if (!pop) return '';
+    var head = pop.querySelector('.a2s-member-pop-head');
+    if (!head) return '';
+    var out = '';
+    (function walk(n) {
+      if (!n) return;
+      if (n.nodeType === 3) { out += n.textContent || ''; return; }
+      (n.children || []).forEach(walk);
+    })(head);
+    return out;
+  }
+  var edFrF = renderNavP('app/project/:id/frame', 'p-stageF-flag');
+  var frSvgF = edFrF.root.querySelector('[data-frame]').querySelector('svg');
+  var frPolysF = frSvgF.querySelectorAll('polygon').map(polyF);
+  function tapPointF(kind) {
+    for (var i = 0; i < frPolysF.length; i++) {
+      var p = frPolysF[i];
+      if (kindOfF(p) !== kind) continue;
+      if (kind === 'slab' && p.fill !== '#E5E7EB') continue;
+      if (kind === 'stair' && p.fill !== '#93C5FD') continue;
+      if (winnerF(frPolysF, p.cx, p.cy) === p) return p;
+    }
+    return null;
+  }
+  var colPtF = tapPointF('column');
+  check('defect1-frame: a column face exists whose centroid is not covered by a nearer face', !!colPtF);
+  if (colPtF) {
+    tapF(frSvgF, colPtF.cx, colPtF.cy);
+    check('defect1-frame: tapping a column in 3D opens THAT column\'s pop-up (head + Axial N)', !!popElP(edFrF.root) && popHeadF(edFrF.root).indexOf('Column ' + colPtF.colId) !== -1 && popTextF(edFrF.root).indexOf('Axial N') !== -1, popHeadF(edFrF.root).slice(0, 80));
+  }
+  var beamPtF = tapPointF('beam');
+  check('defect1-frame: a beam face exists whose centroid is not covered by a nearer face', !!beamPtF);
+  if (beamPtF) {
+    tapF(frSvgF, beamPtF.cx, beamPtF.cy);
+    check('defect1-frame: tapping a beam in 3D opens THAT beam\'s pop-up (not a default column)', !!popElP(edFrF.root) && popHeadF(edFrF.root).indexOf('Beam ' + beamPtF.beamId) !== -1 && popHeadF(edFrF.root).indexOf('Column') === -1 && popTextF(edFrF.root).indexOf('Section') !== -1, popHeadF(edFrF.root).slice(0, 80));
+  }
+  // Slab: sample points across the slab-top strips until one opens
+  // a slab pop-up. A strip centroid alone is not enough — the
+  // strips span the whole floor plate, and a centroid can land in
+  // the stairwell room or another room with no panel (then the tap
+  // opens the room pop-up, or nothing, by design — the same as the
+  // plan's room tap on a panel-less room). A grid over each strip
+  // reaches the panelled rooms.
+  var slabTxtF = '';
+  var slabTapsF = 0;
+  outerSlabF: for (var sj = 0; sj < frPolysF.length && slabTxtF.indexOf('Slab S') === -1; sj++) {
+    var sq = frPolysF[sj];
+    if (kindOfF(sq) !== 'slab' || sq.fill !== '#E5E7EB') continue;
+    var sx0 = Math.min.apply(null, sq.pts.map(function (p) { return p[0]; }));
+    var sx1 = Math.max.apply(null, sq.pts.map(function (p) { return p[0]; }));
+    var sy0 = Math.min.apply(null, sq.pts.map(function (p) { return p[1]; }));
+    var sy1 = Math.max.apply(null, sq.pts.map(function (p) { return p[1]; }));
+    for (var gxF2 = 0; gxF2 <= 4 && slabTxtF.indexOf('Slab S') === -1; gxF2++) {
+      for (var gyF2 = 0; gyF2 <= 2 && slabTxtF.indexOf('Slab S') === -1; gyF2++) {
+        var pxF = sx0 + (sx1 - sx0) * (gxF2 + 0.5) / 5;
+        var pyF = sy0 + (sy1 - sy0) * (gyF2 + 0.5) / 3;
+        if (!frInPolyP(pxF, pyF, sq.pts)) continue;
+        if (winnerF(frPolysF, pxF, pyF) !== sq) continue;
+        slabTapsF++;
+        tapF(frSvgF, pxF, pyF);
+        slabTxtF = popTextF(edFrF.root);
+        if (slabTapsF >= 40) break outerSlabF;
+      }
+    }
+  }
+  check('defect1-frame: tapping a slab in 3D opens the slab pop-up (Slab + Thickness)', !!popElP(edFrF.root) && slabTxtF.indexOf('Slab S') !== -1 && slabTxtF.indexOf('Thickness') !== -1, 'taps ' + slabTapsF + ' :: ' + slabTxtF.slice(0, 140));
+  var stairPtF = tapPointF('stair');
+  check('defect1-frame: a stair tread exists whose centroid is not covered by a nearer face', !!stairPtF);
+  if (stairPtF) {
+    tapF(frSvgF, stairPtF.cx, stairPtF.cy);
+    check('defect1-frame: tapping a stair in 3D opens the stair pop-up (Stair ST + Run)', !!popElP(edFrF.root) && popTextF(edFrF.root).indexOf('Stair ST') !== -1 && popTextF(edFrF.root).indexOf('Run') !== -1, popTextF(edFrF.root).slice(0, 140));
+  }
+  // Moves to the next member, and closes on background.
+  if (colPtF) {
+    tapF(frSvgF, colPtF.cx, colPtF.cy);
+    check('defect1-frame: tapping another member moves the pop-up to it (stair -> column)', !!popElP(edFrF.root) && popHeadF(edFrF.root).indexOf('Column ' + colPtF.colId) !== -1, popHeadF(edFrF.root).slice(0, 80));
+  }
+  var bgPtF = null;
+  outerF: for (var gyF = 20; gyF <= 500; gyF += 20) {
+    for (var gxF = 20; gxF <= 780; gxF += 20) {
+      if (!winnerF(frPolysF, gxF, gyF)) { bgPtF = { x: gxF, y: gyF }; break outerF; }
+    }
+  }
+  if (bgPtF) {
+    tapF(frSvgF, bgPtF.x, bgPtF.y);
+    check('defect1-frame: tapping empty 3D space closes the pop-up', !popElP(edFrF.root));
+  } else {
+    check('defect1-frame: tapping empty 3D space closes the pop-up', false, 'no empty canvas point found');
   }
 
   // --- Finding 5: ribbon tabs + tools wrap at laptop width, all

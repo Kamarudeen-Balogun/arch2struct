@@ -14,6 +14,11 @@
  *     failColumnIds — same, for columns
  *     onColumnClick(col, floorIdx)
  *     onBeamClick(beam, floorIdx) — a beam tapped in the frame
+ *     onSlabClick({floorIdx, strip, x, y}, pt) — a slab tapped:
+ *       strip is the slab strip index, (x, y) the tap's model
+ *       point, so the route can resolve the room/panel
+ *     onStairClick({floorIdx, flightIdx}, pt) — a stair tapped:
+ *       flightIdx is the flight's index in floor.stairs
  *     onVerifyBeam(col, floorIdx)  — if omitted, the store is updated
  *                                    directly (overrides.verifiedNewColumns)
  *     onToast(msg)
@@ -33,8 +38,20 @@
  * excluded from the fit and skipped when drawn, and a non-finite
  * transform falls back to the default box (see num3/faceFinite in
  * render()). The bad member is skipped, never repositioned.
- * Returns a handle: { setLayouts, select, selectBeam, setPreset,
- *   setWireframe, setSlabs, setStairs, fit, zoomBy, destroy }.
+ * Defect 1 (3D click-to-inspect, 1 Jan 2027): the tap handler used
+ * to read e.target.closest('[data-col-id]') — but pointer capture
+ * retargets pointerup to the svg, so e.target is always the svg
+ * and every tap fell through to onBackgroundClick. Taps now
+ * resolve geometrically from their coordinates (pickAt) against
+ * the screen polygons recorded at render time, for columns,
+ * beams, slabs and stairs — the same correct-type principle as
+ * the 2D plan's pickMemberAt — and the 28px hit lines are gone
+ * (they blanketed nearby beams/slabs with the column). Footings
+ * and roof truss members are NOT rendered in this view (separate
+ * routes), so they have no tap here.
+ * Returns a handle: { setLayouts, select, selectBeam, selectSlab,
+ *   selectStair, setPreset, setWireframe, setSlabs, setStairs, fit,
+ *   zoomBy, destroy }.
  *   (Stage 1: the canvas is always light drafting paper — the
  *   old lightPaper option / setLightPaper handle are gone.)
  *
@@ -130,6 +147,11 @@
       zoom: 1, fitScale: 40, cx: 0, cy: 0,
       selected: null, // {col, floorIdx}
       selectedBeam: null, // {beam, floorIdx}
+      selectedSlab: null, // {floorIdx, strip} — the slab strip tapped
+      selectedStair: null, // {flightIdx, floorIdx} — the flight tapped
+      pickFaces: [], // geometric picking: projected screen polygons
+      pickCols: [], // projected column axes (proximity fallback)
+      pickBeams: [], // projected beam centrelines (proximity fallback)
       verified: {},
       wireframe: false,
       showSlabs: true,
@@ -333,6 +355,7 @@
     function collectFaces() {
       var faces = [];
       var hitLines = [];
+      var beamLines = [];
       var storeys = state.project.storeys || [];
       var elevs = elevationsOf(storeys);
       state.layouts.forEach(function (lay, fi) {
@@ -361,12 +384,12 @@
             if (oy0 > b.minY) strips.push([ox0, b.minY, ox1, oy0]);
             if (oy1 < b.maxY) strips.push([ox0, oy1, ox1, b.maxY]);
           }
-          strips.forEach(function (r) {
+          strips.forEach(function (r, si) {
             if (r[2] - r[0] <= 0.01 || r[3] - r[1] <= 0.01) return;
             faces = faces.concat(boxFaces([
               [r[0], r[1], slabZ0], [r[2], r[1], slabZ0], [r[2], r[3], slabZ0], [r[0], r[3], slabZ0],
               [r[0], r[1], slabZ1], [r[2], r[1], slabZ1], [r[2], r[3], slabZ1], [r[0], r[3], slabZ1]
-            ], 'slab', { floorIdx: fi }, false));
+            ], 'slab', { floorIdx: fi, strip: si }, false));
           });
         }
         (lay.columns || []).forEach(function (col) {
@@ -380,6 +403,10 @@
           var d = ((bm.size && bm.size[1]) || 450) / 1000;
           var z1 = elev + h, z0 = elev + h - d;
           faces = faces.concat(boxFaces(beamBoxCorners(bm, z0, z1), 'beam', { beam: bm, floorIdx: fi }, false));
+          // Geometric picking (Defect 1, 3D click-to-inspect): the
+          // beam's centreline at mid-depth, for the proximity
+          // fallback when no face contains the tap.
+          beamLines.push({ beam: bm, floorIdx: fi, x1: bm.x1, y1: bm.y1, x2: bm.x2, y2: bm.y2, z: elev + h - d / 2 });
         });
         // Stair flights, from the floor's stored stair geometry (the
         // cleanup's `stairs` channel — never wall lines). A flight
@@ -403,7 +430,7 @@
         }
       });
       faces.sort(function (a, b) { return a.depth - b.depth; }); // far first
-      return { faces: faces, hitLines: hitLines };
+      return { faces: faces, hitLines: hitLines, beamLines: beamLines };
     }
 
     // Stair flights as stacked tread boxes. `flight` is one entry of
@@ -431,6 +458,11 @@
         });
         var base = elev;
         group.forEach(function (f) {
+          // Geometric picking (Defect 1, 3D click-to-inspect):
+          // flightIdx is the flight's index in floor.stairs — the
+          // design run names the stair ST{fi+1}-F{idx+1}, so the
+          // route can open the same pop-up as the plan's stair tap.
+          var flightIdx = (floor.stairs || []).indexOf(f);
           var rise = (f.riseShare || 0) * h;
           var n = Math.max(1, f.treads || 1);
           var riser = rise / n;
@@ -455,7 +487,7 @@
                 [a0, f.y0, z1], [a1, f.y0, z1], [a1, f.y1, z1], [a0, f.y1, z1]
               ];
             }
-            faces = faces.concat(boxFaces(corners, 'stair', { flight: f, floorIdx: fi }, false));
+            faces = faces.concat(boxFaces(corners, 'stair', { flight: f, flightIdx: flightIdx, floorIdx: fi }, false));
           }
           base += rise;
         });
@@ -496,6 +528,8 @@
       if (isFail(f)) return '#6E0008';
       if (state.selected && f.kind === 'column' && f.meta.col && state.selected.col && f.meta.col.id === state.selected.col.id && f.meta.floorIdx === state.selected.floorIdx) return '#F59E0B';
       if (state.selectedBeam && f.kind === 'beam' && f.meta.beam && f.meta.beam.id === state.selectedBeam.beam.id && f.meta.floorIdx === state.selectedBeam.floorIdx) return '#2563EB';
+      if (state.selectedSlab && f.kind === 'slab' && f.meta.floorIdx === state.selectedSlab.floorIdx && f.meta.strip === state.selectedSlab.strip) return '#F59E0B';
+      if (state.selectedStair && f.kind === 'stair' && f.meta.floorIdx === state.selectedStair.floorIdx && f.meta.flightIdx === state.selectedStair.flightIdx) return '#F59E0B';
       if (f.ghost) return GREY;
       if (f.kind === 'slab') return SLAB_EDGE;
       if (f.kind === 'stair') return '#1D4ED8';
@@ -714,6 +748,15 @@
       function px(p) { return fmt(p[0] * S + ox, 1) + ',' + fmt(p[1] * S + oy, 1); }
 
       var s = '';
+      // Geometric picking (Defect 1, 3D click-to-inspect): the pick
+      // data is rebuilt on every render, beside the drawing — the
+      // projected screen polygon of every face actually drawn, plus
+      // the column axes and beam centrelines for the proximity
+      // fallback. A tap resolves from its coordinates against this
+      // data (see pickAt), never from e.target.
+      state.pickFaces = [];
+      state.pickCols = [];
+      state.pickBeams = [];
       data.faces.forEach(function (f) {
         // NOTE: never `.map(project3)` here — Array.map calls its
         // callback as (value, index, array), so project3 would receive
@@ -729,6 +772,8 @@
         for (var pi = 0; pi < proj.length; pi++) {
           if (!isFinite(proj[pi][0]) || !isFinite(proj[pi][1])) return;
         }
+        var screenPts = proj.map(function (p) { return [p[0] * S + ox, p[1] * S + oy]; });
+        state.pickFaces.push({ pts: screenPts, pts3: f.pts3, kind: f.kind, meta: f.meta, depth: f.depth, ghost: !!f.ghost });
         var pts = proj.map(px).join(' ');
         var dash = f.ghost ? ' stroke-dasharray="5 4"' : '';
         var attrs = '';
@@ -739,23 +784,55 @@
         if (f.kind === 'beam' && f.meta.beam) {
           attrs = ' class="a2s-f3-beam" data-beam-id="' + esc(f.meta.beam.id) + '" data-floor="' + f.meta.floorIdx + '"';
         }
+        // Defect 1 (3D click-to-inspect): slab strips and stair
+        // flights carry their floor too (columns/beams already do)
+        // — the pick is geometric, but the floor on the face makes
+        // a tap's floor auditable in the markup and in tests.
+        if (f.kind === 'slab') attrs = ' data-floor="' + f.meta.floorIdx + '"';
+        if (f.kind === 'stair') attrs = ' data-floor="' + f.meta.floorIdx + '"';
         // Selected column: amber outline, 2.5px — visible against
         // navy/blue/red fills alike. Selected beam: blue outline,
+        // 2.5px. Selected slab strip / stair flight: amber outline,
         // 2.5px. Wireframe: 1.5px outlines.
         var sw = '1';
         if (state.selected && f.kind === 'column' && f.meta.col && state.selected.col && f.meta.col.id === state.selected.col.id && f.meta.floorIdx === state.selected.floorIdx) sw = '2.5';
         else if (state.selectedBeam && f.kind === 'beam' && f.meta.beam && f.meta.beam.id === state.selectedBeam.beam.id && f.meta.floorIdx === state.selectedBeam.floorIdx) sw = '2.5';
+        else if (state.selectedSlab && f.kind === 'slab' && f.meta.floorIdx === state.selectedSlab.floorIdx && f.meta.strip === state.selectedSlab.strip) sw = '2.5';
+        else if (state.selectedStair && f.kind === 'stair' && f.meta.floorIdx === state.selectedStair.floorIdx && f.meta.flightIdx === state.selectedStair.flightIdx) sw = '2.5';
         else if (state.wireframe) sw = '1.5';
         s += '<polygon points="' + pts + '" fill="' + faceFill(f) + '" stroke="' + faceStroke(f) + '" stroke-width="' + sw + '"' + dash + attrs + '/>';
       });
-      // Wide invisible hit lines along each column axis (easy tapping).
-      data.hitLines.forEach(function (hl) {
-        var a = project3(hl.x, hl.y, hl.z0), b2 = project3(hl.x, hl.y, hl.z1);
-        // Defect 1: a hit line on a bad column has non-finite ends —
-        // skip it instead of drawing a zero-length line at 0,0.
-        if (!isFinite(a[0]) || !isFinite(a[1]) || !isFinite(b2[0]) || !isFinite(b2[1])) return;
-        s += '<line class="a2s-f3-col" data-col-id="' + esc(hl.col.id) + '" data-floor="' + hl.floorIdx + '" x1="' + fmt(a[0] * S + ox, 1) + '" y1="' + fmt(a[1] * S + oy, 1) + '" x2="' + fmt(b2[0] * S + ox, 1) + '" y2="' + fmt(b2[1] * S + oy, 1) + '" stroke="transparent" stroke-width="28" pointer-events="stroke"/>';
-      });
+      // Geometric picking (Defect 1): the column axes and beam
+      // centrelines, projected to screen, for the proximity
+      // fallback in pickAt. The old 28px-wide invisible hit lines
+      // are GONE: drawn after (on top of) every face, they
+      // blanketed the model — a tap on a beam or slab near a column
+      // axis hit the column's line first and opened a column (the
+      // same blanketing class Worker 4 fixed in 2D). A column is
+      // still easy to tap: its axis counts within 12px when no face
+      // contains the tap, and only for columns with a visible face
+      // in this render (an occluded member is not pickable).
+      (function () {
+        var visibleCols = {}, visibleBeams = {};
+        state.pickFaces.forEach(function (pf) {
+          if (pf.ghost) return;
+          if (pf.kind === 'column' && pf.meta.col) visibleCols[pf.meta.floorIdx + ':' + pf.meta.col.id] = true;
+          if (pf.kind === 'beam' && pf.meta.beam) visibleBeams[pf.meta.floorIdx + ':' + pf.meta.beam.id] = true;
+        });
+        function sp2(p) { return [p[0] * S + ox, p[1] * S + oy]; }
+        data.hitLines.forEach(function (hl) {
+          if (!visibleCols[hl.floorIdx + ':' + hl.col.id]) return;
+          var a = sp2(project3(hl.x, hl.y, hl.z0)), b2 = sp2(project3(hl.x, hl.y, hl.z1));
+          if (!isFinite(a[0]) || !isFinite(a[1]) || !isFinite(b2[0]) || !isFinite(b2[1])) return;
+          state.pickCols.push({ x1: a[0], y1: a[1], x2: b2[0], y2: b2[1], col: hl.col, floorIdx: hl.floorIdx });
+        });
+        (data.beamLines || []).forEach(function (bl) {
+          if (!visibleBeams[bl.floorIdx + ':' + bl.beam.id]) return;
+          var a = sp2(project3(bl.x1, bl.y1, bl.z)), b2 = sp2(project3(bl.x2, bl.y2, bl.z));
+          if (!isFinite(a[0]) || !isFinite(a[1]) || !isFinite(b2[0]) || !isFinite(b2[1])) return;
+          state.pickBeams.push({ x1: a[0], y1: a[1], x2: b2[0], y2: b2[1], beam: bl.beam, floorIdx: bl.floorIdx });
+        });
+      })();
       // Stage 3 Item 1 — the 3D origin: the SAME reference point as
       // the 2D plan (the ground floor's A/1 grid corner — first
       // column centrelines, z = 0), with X (vermilion), Y (green)
@@ -902,6 +979,116 @@
       render();
     }
 
+    /* ----- geometric picking (Defect 1, 3D click-to-inspect) ----- */
+    // Root cause (1 Jan 2027, live site): the old tap handler read
+    // e.target.closest('[data-col-id]') — but the pointerdown
+    // handler calls svg.setPointerCapture, which retargets every
+    // later pointer event to the svg itself, so on pointerup
+    // e.target is ALWAYS the svg, closest() finds nothing, and
+    // every tap falls through to onBackgroundClick: clicking a
+    // member did nothing (and cleared the selection). The harness
+    // never caught it — jsdom does not implement pointer capture,
+    // so synthetic events kept their dispatched target. The tap
+    // now resolves from its COORDINATES against the pick data
+    // recorded at render time (see render()), never from e.target.
+    // The same correct-type principle as the 2D plan's geometric
+    // pickMemberAt (Worker 4): the member whose true geometry is
+    // under the tap wins — a beam tap opens a beam, never a default
+    // column — and the 28px hit lines are gone (they blanketed
+    // nearby beams/slabs with the column).
+    function pickPointInPoly(x, y, pts) {
+      var inside = false;
+      for (var i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+        var xi = pts[i][0], yi = pts[i][1], xj = pts[j][0], yj = pts[j][1];
+        if ((yi > y) !== (yj > y)) {
+          var xInt = xi + (y - yi) * (xj - xi) / (yj - yi);
+          if (xInt > x) inside = !inside;
+        }
+      }
+      return inside;
+    }
+    function pickDistToSeg(x, y, x1, y1, x2, y2) {
+      var dx = x2 - x1, dy = y2 - y1;
+      var len2 = dx * dx + dy * dy;
+      var t = len2 > 0 ? ((x - x1) * dx + (y - y1) * dy) / len2 : 0;
+      t = Math.max(0, Math.min(1, t));
+      return Math.hypot(x - (x1 + t * dx), y - (y1 + t * dy));
+    }
+    // The tap's model (x, y) on a picked face: the face is a planar
+    // quad, so split it into two triangles and interpolate the model
+    // point barycentrically. Exact for every face (top faces are one
+    // z, side faces are planar). Falls back to the face centroid.
+    function faceModelPoint(face, sx, sy) {
+      var sp = face.pts, mp = face.pts3;
+      var idx = [[0, 1, 2], [0, 2, 3]];
+      for (var t = 0; t < idx.length; t++) {
+        var a = sp[idx[t][0]], b = sp[idx[t][1]], c = sp[idx[t][2]];
+        var ma = mp[idx[t][0]], mb = mp[idx[t][1]], mc = mp[idx[t][2]];
+        var d = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);
+        if (Math.abs(d) < 1e-9) continue;
+        var w0 = ((b[1] - c[1]) * (sx - c[0]) + (c[0] - b[0]) * (sy - c[1])) / d;
+        var w1 = ((c[1] - a[1]) * (sx - c[0]) + (a[0] - c[0]) * (sy - c[1])) / d;
+        var w2 = 1 - w0 - w1;
+        if (w0 < -0.001 || w1 < -0.001 || w2 < -0.001) continue;
+        return { x: w0 * ma[0] + w1 * mb[0] + w2 * mc[0], y: w0 * ma[1] + w1 * mb[1] + w2 * mc[1] };
+      }
+      var cx = 0, cy = 0;
+      mp.forEach(function (p) { cx += p[0] / mp.length; cy += p[1] / mp.length; });
+      return { x: cx, y: cy };
+    }
+    // Resolve a tap (svg pixels) to the member under it, or null.
+    // 1) Faces whose projected polygon contains the tap — the
+    //    NEAREST one wins (faces draw far first, so the last
+    //    containing face is the nearest): a column face over a slab,
+    //    a beam over a slab, a tread over a slab. Ghosts
+    //    (discontinued echoes, fill none) never pick — a tap on one
+    //    is a tap on whatever is behind it. Faces at (exactly) the
+    //    same depth are a JOINT tie — the 2D plan's rule applies
+    //    (column > beam > stair > slab): in Top view a column's top
+    //    face and the beam top face ending at its centre are
+    //    coplanar (both depth = elev + h), so without the tie the
+    //    beam (drawn later) would win every column-centre tap and
+    //    no column could be tapped in Top view at all.
+    // 2) No face: the column axis within 12px (half the old hit
+    //    line's width), then the beam centreline within 8px —
+    //    columns first, the same tie rule as the 2D plan.
+    function pickAt(sx, sy) {
+      var faces = state.pickFaces || [];
+      var KIND_PRI = { column: 4, beam: 3, stair: 2, slab: 1 };
+      var hit = null, hitDepth = -Infinity;
+      for (var i = 0; i < faces.length; i++) {
+        var f = faces[i];
+        if (f.ghost) continue;
+        if (!pickPointInPoly(sx, sy, f.pts)) continue;
+        if (!hit) { hit = f; hitDepth = f.depth; continue; }
+        if (f.depth > hitDepth + 1e-9) { hit = f; hitDepth = f.depth; }
+        else if (Math.abs(f.depth - hitDepth) <= 1e-9 && (KIND_PRI[f.kind] || 0) > (KIND_PRI[hit.kind] || 0)) { hit = f; }
+      }
+      if (hit) {
+        if (hit.kind === 'column' && hit.meta.col) return { kind: 'column', member: hit.meta.col, floorIdx: hit.meta.floorIdx };
+        if (hit.kind === 'beam' && hit.meta.beam) return { kind: 'beam', member: hit.meta.beam, floorIdx: hit.meta.floorIdx };
+        if (hit.kind === 'slab') {
+          var mp = faceModelPoint(hit, sx, sy);
+          return { kind: 'slab', member: { floorIdx: hit.meta.floorIdx, strip: hit.meta.strip, x: mp.x, y: mp.y }, floorIdx: hit.meta.floorIdx, face: hit };
+        }
+        if (hit.kind === 'stair' && hit.meta) return { kind: 'stair', member: { floorIdx: hit.meta.floorIdx, flightIdx: hit.meta.flightIdx }, floorIdx: hit.meta.floorIdx, face: hit };
+        return null;
+      }
+      var bestCol = null, bestColD = 12;
+      (state.pickCols || []).forEach(function (pc) {
+        var d = pickDistToSeg(sx, sy, pc.x1, pc.y1, pc.x2, pc.y2);
+        if (d <= bestColD) { bestColD = d; bestCol = pc; }
+      });
+      if (bestCol) return { kind: 'column', member: bestCol.col, floorIdx: bestCol.floorIdx };
+      var bestBeam = null, bestBeamD = 8;
+      (state.pickBeams || []).forEach(function (pb) {
+        var d = pickDistToSeg(sx, sy, pb.x1, pb.y1, pb.x2, pb.y2);
+        if (d <= bestBeamD) { bestBeamD = d; bestBeam = pb; }
+      });
+      if (bestBeam) return { kind: 'beam', member: bestBeam.beam, floorIdx: bestBeam.floorIdx };
+      return null;
+    }
+
     /* ----- controls ----- */
     function setPreset(mode) {
       state.mode = mode;
@@ -989,39 +1176,56 @@
       var d = state.drag;
       state.drag = null;
       if (d && !d.moved) {
-        var t = e.target.closest ? e.target.closest('[data-col-id]') : null;
-        if (t && !t.getAttribute('data-ghost')) {
-          var id = t.getAttribute('data-col-id');
-          var fi = Number(t.getAttribute('data-floor'));
-          var col = null;
-          (state.layouts[fi] && state.layouts[fi].columns || []).forEach(function (c) { if (c.id === id) col = c; });
-          if (col) {
-            state.selected = { col: col, floorIdx: fi };
-            state.selectedBeam = null;
-            // Stage 3 Item 2 — the click point travels with the
-            // tap, so the caller can anchor the member pop-up
-            // beside the member that was clicked.
-            if (opts.onColumnClick) opts.onColumnClick(col, fi, { x: e.clientX, y: e.clientY });
-            // Full re-render, not just the inspector: the selected
-            // column's faces pick up the amber outline (#F59E0B).
-            render();
-          }
+        // Geometric picking (Defect 1): e.target is NOT read here
+        // at all — pointer capture retargets pointerup to the svg,
+        // so e.target is always the svg in a real browser and any
+        // closest() lookup returns null. The tap resolves from its
+        // client coordinates against the pick data recorded at
+        // render time (pickAt); the svg rect converts client px to
+        // svg px (the stub has no getBoundingClientRect — the
+        // fallback is an origin rect, same as the live origin).
+        var rect = { left: 0, top: 0 };
+        try { if (svg.getBoundingClientRect) rect = svg.getBoundingClientRect() || rect; } catch (e2) { /* keep origin */ }
+        var pt = { x: e.clientX - (rect.left || 0), y: e.clientY - (rect.top || 0) };
+        var picked = pickAt(pt.x, pt.y);
+        if (picked && picked.kind === 'column') {
+          state.selected = { col: picked.member, floorIdx: picked.floorIdx };
+          state.selectedBeam = null; state.selectedSlab = null; state.selectedStair = null;
+          // Stage 3 Item 2 — the click point travels with the tap,
+          // so the caller can anchor the member pop-up beside the
+          // member that was clicked.
+          if (opts.onColumnClick) opts.onColumnClick(picked.member, picked.floorIdx, { x: e.clientX, y: e.clientY });
+          // Full re-render, not just the inspector: the selected
+          // column's faces pick up the amber outline (#F59E0B).
+          render();
           return;
         }
-        var bt = e.target.closest ? e.target.closest('[data-beam-id]') : null;
-        if (bt) {
-          var bid = bt.getAttribute('data-beam-id');
-          var bfi = Number(bt.getAttribute('data-floor'));
-          var bm = null;
-          (state.layouts[bfi] && state.layouts[bfi].beams || []).forEach(function (b) { if (b.id === bid) bm = b; });
-          if (bm) {
-            state.selectedBeam = { beam: bm, floorIdx: bfi };
-            state.selected = null;
-            if (opts.onBeamClick) opts.onBeamClick(bm, bfi, { x: e.clientX, y: e.clientY });
-            // Full re-render: the selected beam's faces pick up the
-            // blue outline (#2563EB).
-            render();
-          }
+        if (picked && picked.kind === 'beam') {
+          state.selectedBeam = { beam: picked.member, floorIdx: picked.floorIdx };
+          state.selected = null; state.selectedSlab = null; state.selectedStair = null;
+          if (opts.onBeamClick) opts.onBeamClick(picked.member, picked.floorIdx, { x: e.clientX, y: e.clientY });
+          // Full re-render: the selected beam's faces pick up the
+          // blue outline (#2563EB).
+          render();
+          return;
+        }
+        if (picked && picked.kind === 'slab') {
+          state.selectedSlab = { floorIdx: picked.floorIdx, strip: picked.member.strip };
+          state.selected = null; state.selectedBeam = null; state.selectedStair = null;
+          // The route resolves the tap's model (x, y) to the room
+          // and slab panel, and opens the same slab pop-up as the
+          // plan's room tap.
+          if (opts.onSlabClick) opts.onSlabClick(picked.member, { x: e.clientX, y: e.clientY });
+          render();
+          return;
+        }
+        if (picked && picked.kind === 'stair') {
+          state.selectedStair = { floorIdx: picked.floorIdx, flightIdx: picked.member.flightIdx };
+          state.selected = null; state.selectedBeam = null; state.selectedSlab = null;
+          // The route builds the ST{fi+1}-F{idx+1} design id and
+          // opens the same stair pop-up as the plan's stair tap.
+          if (opts.onStairClick) opts.onStairClick(picked.member, { x: e.clientX, y: e.clientY });
+          render();
           return;
         }
         // Stage 3 Item 2 — a tap on empty space (no drag, no member
@@ -1067,17 +1271,29 @@
       select: function (colId, floorIdx) {
         var lay = state.layouts[floorIdx || 0] || {};
         var col = (lay.columns || []).find(function (c) { return c.id === colId; }) || null;
-        if (col) { state.selected = { col: col, floorIdx: floorIdx || 0 }; state.selectedBeam = null; render(); }
+        if (col) { state.selected = { col: col, floorIdx: floorIdx || 0 }; state.selectedBeam = null; state.selectedSlab = null; state.selectedStair = null; render(); }
       },
       selectBeam: function (beamId, floorIdx) {
         var lay = state.layouts[floorIdx || 0] || {};
         var bm = (lay.beams || []).find(function (b) { return b.id === beamId; }) || null;
-        if (bm) { state.selectedBeam = { beam: bm, floorIdx: floorIdx || 0 }; state.selected = null; render(); }
+        if (bm) { state.selectedBeam = { beam: bm, floorIdx: floorIdx || 0 }; state.selected = null; state.selectedSlab = null; state.selectedStair = null; render(); }
+      },
+      // Defect 1 (3D click-to-inspect): a slab strip / stair flight
+      // has no member id to look up — the selection is the strip /
+      // flight itself, so the handle takes (floorIdx, strip) and
+      // (floorIdx, flightIdx) directly.
+      selectSlab: function (floorIdx, strip) {
+        state.selectedSlab = { floorIdx: floorIdx || 0, strip: strip };
+        state.selected = null; state.selectedBeam = null; state.selectedStair = null; render();
+      },
+      selectStair: function (floorIdx, flightIdx) {
+        state.selectedStair = { floorIdx: floorIdx || 0, flightIdx: flightIdx };
+        state.selected = null; state.selectedBeam = null; state.selectedSlab = null; render();
       },
       // Stage 3 Item 2 — clear the selection (background tap):
       // the route's onBackgroundClick calls this so the amber /
       // blue outline leaves with the pop-up.
-      deselect: function () { state.selected = null; state.selectedBeam = null; render(); },
+      deselect: function () { state.selected = null; state.selectedBeam = null; state.selectedSlab = null; state.selectedStair = null; render(); },
       setPreset: function (mode) { setPreset(mode); },
       // 3D navigation widget (31 Dec): the live view — mode, orbit
       // angles and zoom — so the cube can follow the model.
