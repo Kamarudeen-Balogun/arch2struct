@@ -175,6 +175,9 @@ function analyseSvg(svgHtml) {
     minY = Math.min(minY, ...ys); maxY = Math.max(maxY, ...ys);
   }
   const lines = (svgHtml.match(/<line/g) || []).length;
+  // Hit lines only (class a2s-f3-col): the 3D origin axes are
+  // <line> elements too (Stage 3 Item 1) and must not count here.
+  const hitLines = (svgHtml.match(/<line[^>]*class="a2s-f3-col"/g) || []).length;
   // Column faces only (the fit target, Frame audit #1): the members
   // must fill the canvas even when a stray wall + its slab span far
   // beyond them — the fit is member-based, so the column bbox is
@@ -199,7 +202,7 @@ function analyseSvg(svgHtml) {
     }
   }
   return {
-    total: polys.length, degen, byFill, lines,
+    total: polys.length, degen, byFill, lines, hitLines,
     bboxW: maxX - minX, bboxH: maxY - minY,
     bbox: [minX, minY, maxX, maxY].map((n) => Math.round(n * 10) / 10),
     colCount: colPolys.length,
@@ -244,11 +247,16 @@ function renderPreset(project, layouts, preset) {
   eq(iso.degen, 0, 'iso: no degenerate (zero-area) polygon — the 31 Dec blank-canvas bug');
   check(iso.bboxW > 400 && iso.bboxH > 400,
     'iso: frame spans the canvas (bbox ' + Math.round(iso.bboxW) + ' x ' + Math.round(iso.bboxH) + ' px of 800 x 560)');
-  eq(iso.lines, 74, 'iso: one hit line per column (74)');
+  eq(iso.hitLines, 74, 'iso: one hit line per column (74)');
   check((iso.byFill['#93C5FD'] || 0) > 0, 'iso: stair flights draw (stair-top fill #93C5FD present, ' + (iso.byFill['#93C5FD'] || 0) + ')');
   check((iso.byFill['#E5E7EB'] || 0) === 12, 'iso: four slab-top strips per floor around the stairwell opening (fill #E5E7EB x12, got ' + (iso.byFill['#E5E7EB'] || 0) + ')');
   check((iso.byFill['#0F172A'] || 0) > 0, 'iso: columns draw (navy fill #0F172A present, ' + (iso.byFill['#0F172A'] || 0) + ')');
   check((iso.byFill['#00497F'] || 0) > 0, 'iso: beams draw (cobalt fill #00497F present, ' + (iso.byFill['#00497F'] || 0) + ')');
+  // Stage 3 Item 1 — the 3D origin: the same reference point as
+  // the 2D plan (ground floor A/1, z = 0), labelled, on top.
+  const isoSvg = (function () { const h = new El('div'); h.clientWidth = 800; frame3d.renderFrame(h, project, layouts, {}); const s = h.children.find((c) => c.tagName === 'SVG'); return s ? s.innerHTML : ''; })();
+  check(isoSvg.indexOf('a2s-f3-origin') !== -1 && isoSvg.indexOf('Origin (0, 0, 0)') !== -1, 'iso: 3D origin marker present with the "Origin (0, 0, 0)" label');
+  check(isoSvg.indexOf('Origin (0, 0, 0)') > isoSvg.lastIndexOf('a2s-f3-col'), 'iso: 3D origin draws on top of the members (after the columns)');
 
   const front = renderPreset(project, layouts, 'front');
   console.log('  front: ' + front.total + ' polygons, ' + front.degen + ' degenerate, bbox ' + JSON.stringify(front.bbox));
@@ -297,6 +305,54 @@ function renderPreset(project, layouts, preset) {
   check(a.colCount > 0, 'stray wall: column faces draw');
   check(a.visColBboxW > 400 && a.visColBboxH > 400,
     'stray wall: the building still fills the canvas (visible column bbox ' + Math.round(a.visColBboxW) + ' x ' + Math.round(a.visColBboxH) + ' px of 800 x 560) — the fit frames the main cluster, not the far wall, its columns, beam or slab');
+}
+
+/* --- Fix 1 (1 Jan, live browser): the fit hole the stray-wall test
+ * missed. A beam counted when EITHER end was in the main cluster, so
+ * a beam from a building column to a column 100 m away dragged the
+ * whole fit off-canvas (the live frame showed only a sliver at the
+ * bottom edge). The fit is now a model-space box around the pruned
+ * main cluster's columns (+ 5 m): a face counts only when ALL its
+ * model points lie inside it. These two cases are the live failure
+ * modes — a stray beam to (100,100), and a hand-drawn wall with
+ * columns at y = -20 (the live plan showed -20 m on the ruler). */
+{
+  console.log('\n== stray beam + stray wall at y=-20 (Fix 1: fit is a cluster box, not cluster membership) ==');
+  const flagship = data.EXAMPLES.find((e) => e.id === 'apartment-3storey');
+  const project = { id: 'apartment-3storey', name: flagship.name, storeys: flagship.storeys, prefs: data.defaultPrefs(), overrides: {} };
+  const baseLayouts = engine.checkContinuity(project.storeys.map((f) => engine.generateLayout(f, data.defaultPrefs())));
+
+  // Case A: a beam from a building column to a column at (100,100).
+  const layoutsA = JSON.parse(JSON.stringify(baseLayouts));
+  layoutsA[0].columns.push({ id: 'CY1', x: 100, y: 100, size: [225, 225], status: 'new' });
+  layoutsA[0].beams.push({ id: 'BY1', x1: 32.65, y1: 13.95, x2: 100, y2: 100, size: [225, 450], span: 107 });
+  const hostA = new El('div');
+  hostA.clientWidth = 800;
+  frame3d.renderFrame(hostA, project, layoutsA, {});
+  const svgA = hostA.children.find((c) => c.tagName === 'SVG');
+  const aA = analyseSvg(svgA ? svgA.innerHTML : '');
+  console.log('  stray beam: visible column bbox ' + Math.round(aA.visColBboxW) + ' x ' + Math.round(aA.visColBboxH) + ' px');
+  check(aA.visColBboxW > 400 && aA.visColBboxH > 400,
+    'stray beam: the building still fills the canvas (visible column bbox ' + Math.round(aA.visColBboxW) + ' x ' + Math.round(aA.visColBboxH) + ' px of 800 x 560) — a beam to a far column must not drag the fit');
+
+  // Case B: a hand-drawn wall at y=-20 with two columns + a beam on it.
+  const layoutsB = JSON.parse(JSON.stringify(baseLayouts));
+  layoutsB[0].columns.push({ id: 'CX1', x: 10, y: -20, size: [225, 225], status: 'new' });
+  layoutsB[0].columns.push({ id: 'CX2', x: 20, y: -20, size: [225, 225], status: 'new' });
+  layoutsB[0].beams.push({ id: 'BX1', x1: 10, y1: -20, x2: 20, y2: -20, size: [225, 450], span: 10 });
+  const hostB = new El('div');
+  hostB.clientWidth = 800;
+  frame3d.renderFrame(hostB, project, layoutsB, {});
+  const svgB = hostB.children.find((c) => c.tagName === 'SVG');
+  const aB = analyseSvg(svgB ? svgB.innerHTML : '');
+  console.log('  stray wall y=-20: visible column bbox ' + Math.round(aB.visColBboxW) + ' x ' + Math.round(aB.visColBboxH) + ' px');
+  check(aB.visColBboxW > 400 && aB.visColBboxH > 400,
+    'stray wall y=-20: the building still fills the canvas (visible column bbox ' + Math.round(aB.visColBboxW) + ' x ' + Math.round(aB.visColBboxH) + ' px of 800 x 560) — the live frame showed only a sliver');
+  // The stray members still DRAW at their true positions (off-canvas),
+  // so the user can zoom out to them — the fit ignores them, the
+  // drawing does not hide them.
+  check((svgB.innerHTML || '').indexOf('CX1') !== -1 && (svgB.innerHTML || '').indexOf('BX1') !== -1,
+    'stray wall y=-20: the stray column + beam still draw (off-canvas, at their true positions)');
 }
 
 /* --- cube drag orbit + fill height (Frame audit #1/#4, cube fix) ------ */

@@ -66,11 +66,22 @@
  *       restore survives a container-width change.
  *     onViewChange(view) — (Stage H) called whenever the pan/zoom
  *       changes, with the same { ratio, cx, cy } shape.
+ *     onOrigin(origin) — (Stage 3 Item 1) called on every render
+ *       with the plan origin { x, y } in model metres: the A/1 grid
+ *       corner (first x- and y-column centrelines), or the floor
+ *       bounds corner when there are no columns. The status bar
+ *       measures its X/Y from this point, not from the model's
+ *       (0,0) — the flagship's A/1 sits at (5.55, 4.95) m.
  *   }
  * Returns a handle: { setLayout, setSelected, setSelectedBeam,
  *   setLayers, setHighlightNew, setAddMode, setDrawTool,
- *   getDrawTool, setGrid, getView, zoomIn, zoomOut,
- *   zoomPct, reset, fit, destroy }.
+ *   getDrawTool, setGrid, getView, getOrigin, zoomIn, zoomOut,
+ *   zoomAt, zoomPct, reset, fit, destroy }.
+ *     getOrigin() — the plan origin { x, y } (model metres).
+ *     zoomAt(cx, cy, factor) — (Stage 3 Item 1) zoom centred on the
+ *       screen point (cx, cy) in svg pixels: the model point under
+ *       the cursor stays put. The wheel handler uses it; the +/−
+ *       keys and buttons use zoomIn/zoomOut (viewport centre).
  *     selectedBeamId — id of the beam to highlight (like selectedId
  *       for columns).
  *     onBeamClick(beam) — tap on a beam's hit stroke. Beams are
@@ -152,6 +163,70 @@
       if (r.labelAt) pt(r.labelAt[0], r.labelAt[1]);
     });
     if (!isFinite(minX)) { minX = 0; minY = 0; maxX = 10; maxY = 8; }
+    return { minX: minX, minY: minY, maxX: maxX, maxY: maxY };
+  }
+
+  // Fix 1/2 (1 Jan, live browser) — the bounds the FIT uses, not
+  // the bounds the drawing uses. The fit frames the STRUCTURAL
+  // members: columns + beams define the extent, and wall / room /
+  // label points count only when they lie within 3 m of it, so
+  // veranda walls at the building edge still count and a stray
+  // hand-drawn wall 20 m away does not. The old fit used
+  // floorBounds directly, so one stored wall above the building
+  // dragged the whole plan to the bottom of a tall sheet (the live
+  // editor showed -20 m on the ruler and the plan sitting low).
+  // The drawing itself still uses floorBounds (the grid, the
+  // dimensions and the walls draw at their true extents — a stray
+  // wall still draws, off-canvas, and the user can zoom out to
+  // it). With no columns/beams the floor bounds stand, so a
+  // wall-only floor still fits.
+  function fitBounds(floor, layout) {
+    var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    function pt(x, y) {
+      if (x < minX) minX = x;
+      if (y < minY) minY = y;
+      if (x > maxX) maxX = x;
+      if (y > maxY) maxY = y;
+    }
+    var cols = (layout && layout.columns) || [];
+    var beams = (layout && layout.beams) || [];
+    // Prune far outliers from the structural extent (the same
+    // median-distance rule as the 3D frame's main cluster): a
+    // column more than max(20 m, 3x the median distance from the
+    // median column position) away is not part of the building
+    // for framing purposes. It still draws at its true position.
+    var useCols = cols;
+    if (cols.length >= 3) {
+      var cxs = cols.map(function (c) { return c.x; }).sort(function (a, b) { return a - b; });
+      var cys = cols.map(function (c) { return c.y; }).sort(function (a, b) { return a - b; });
+      var medX = cxs[Math.floor(cxs.length / 2)], medY = cys[Math.floor(cys.length / 2)];
+      var ds = cols.map(function (c) { return Math.hypot(c.x - medX, c.y - medY); }).sort(function (a, b) { return a - b; });
+      var medD = ds[Math.floor(ds.length / 2)] || 0;
+      var thresh = Math.max(20, 3 * medD);
+      var kept = cols.filter(function (c) { return Math.hypot(c.x - medX, c.y - medY) <= thresh; });
+      if (kept.length) useCols = kept;
+    }
+    useCols.forEach(function (c) { pt(c.x, c.y); });
+    // A beam counts only when both ends sit near the surviving
+    // columns — a beam from the building to a pruned column must
+    // not reintroduce the outlier through its far end.
+    var near0 = isFinite(minX) ? { minX: minX - 3, minY: minY - 3, maxX: maxX + 3, maxY: maxY + 3 } : null;
+    beams.forEach(function (b) {
+      if (near0 && b.x1 >= near0.minX && b.x1 <= near0.maxX && b.y1 >= near0.minY && b.y1 <= near0.maxY &&
+          b.x2 >= near0.minX && b.x2 <= near0.maxX && b.y2 >= near0.minY && b.y2 <= near0.maxY) {
+        pt(b.x1, b.y1); pt(b.x2, b.y2);
+      }
+    });
+    if (!isFinite(minX)) return floorBounds(floor);
+    var near = { minX: minX - 3, minY: minY - 3, maxX: maxX + 3, maxY: maxY + 3 };
+    function nearPt(x, y) {
+      if (x >= near.minX && x <= near.maxX && y >= near.minY && y <= near.maxY) pt(x, y);
+    }
+    (floor.walls || []).forEach(function (w) { nearPt(w.x1, w.y1); nearPt(w.x2, w.y2); });
+    (floor.rooms || []).forEach(function (r) {
+      (r.polygon || []).forEach(function (p) { nearPt(p[0], p[1]); });
+      if (r.labelAt) nearPt(r.labelAt[0], r.labelAt[1]);
+    });
     return { minX: minX, minY: minY, maxX: maxX, maxY: maxY };
   }
 
@@ -342,6 +417,7 @@
       layers: layerState(opts.layers),
       addMode: !!opts.addMode,
       drag: null, pan: null, roomTap: null, beamTap: null,
+      pointers: {}, pinch: null, origin: null,
       listeners: [], toolbarEl: null, legendEl: null
     };
     svgEl._a2sPlan = state;
@@ -358,13 +434,16 @@
     }
 
     /* ----- legend ----- */
-    // Stitch (31 Dec): NO zoom controls on the CAD Editor at all
-    // — zoom stays via keyboard (+/−), wheel and pinch only, with
-    // the zoom % as text in the status bar. The old toolbar row
-    // (zoom + Grid + one button per layer, stacked across the top
-    // of the plan) is gone, and the floating zoom cluster is gone
-    // too. Grid + the layer toggles live in the properties panel's
-    // LAYER VISIBILITY section (the app drives them through
+    // Stage 3 Item 1 (owner 31 Dec ~23:40 — OVERRIDES the Stitch
+    // "no zoom controls" rule below): ONE compact floating zoom
+    // control (+/−/Fit + live %) sits in a corner of the worksheet,
+    // owned by the workbench shell (views-app.js renders it beside
+    // the sheet and drives it through this handle's zoomIn /
+    // zoomOut / fit / zoomPct). Wheel (cursor-centred), pinch and
+    // the +/− keys still work, as before. The worksheet rule still
+    // holds: that single corner cluster, nothing else stacked on
+    // the drawing. Grid + the layer toggles live in the properties
+    // panel's LAYER VISIBILITY section (the app drives them through
     // setLayers / setGrid). The legend stays — it is the drawing's
     // own key, not a control — and sits BELOW the plan.
     if (showControls) {
@@ -386,6 +465,19 @@
     /* ----- drawing ----- */
     function render() {
       var b = floorBounds(state.floor);
+      // Stage 3 Item 1 — the plan origin: the A/1 grid corner, the
+      // intersection of the first x-gridline (letter A) and the
+      // first y-gridline (number 1) — the first column centrelines.
+      // The flagship's A/1 is at (5.55, 4.95) m, NOT at the model's
+      // (0,0): the status-bar X/Y are measured from this point.
+      // With no columns there is no grid, so the origin falls back
+      // to the floor-bounds corner (minX, minY).
+      var oCols = state.layout.columns || [];
+      var oXs = uniqueSorted(oCols.map(function (c) { return c.x; }));
+      var oYs = uniqueSorted(oCols.map(function (c) { return c.y; }));
+      var origin = (oXs.length && oYs.length) ? { x: oXs[0], y: oYs[0] } : { x: b.minX, y: b.minY };
+      state.origin = origin;
+      if (opts.onOrigin) { try { opts.onOrigin({ x: origin.x, y: origin.y }); } catch (e) { /* reporting only */ } }
       var hit = 44 / state.k; // 44px hit area in metres
       var s = '';
       s += '<g class="pv-viewport" transform="translate(' + fmt(state.tx, 1) + ',' + fmt(state.ty, 1) + ') scale(' + fmt(state.k, 3) + ')">';
@@ -635,6 +727,29 @@
         s += '<text x="' + fmt(dX - 0.12, 2) + '" y="' + fmt((b.minY + b.maxY) / 2, 2) + '" font-size="0.34" font-weight="600" text-anchor="middle" stroke="none" transform="rotate(-90 ' + fmt(dX - 0.12, 2) + ' ' + fmt((b.minY + b.maxY) / 2, 2) + ')">' + dD + ' m</text>';
         s += '</g>';
       }
+      // Stage 3 Item 1 — the origin marker (AutoCAD UCS / Prota
+      // origin style): X (vermilion) and Y (green) axes from the
+      // A/1 corner, labelled "Origin (0, 0)". It lives INSIDE the
+      // viewport group, so it pans and zooms with the drawing, and
+      // is drawn LAST (on top of the grid and the members) with
+      // pointer-events none, so it never steals a column tap.
+      // Model +y runs down the page (the grid numbers increase
+      // downward), so the Y arrow points down-screen — honest to
+      // the drawing, like the grid labels.
+      (function () {
+        var ox = origin.x, oy = origin.y;
+        var oS = '<g class="pv-origin" pointer-events="none">';
+        oS += '<line x1="' + fmt(ox, 2) + '" y1="' + fmt(oy, 2) + '" x2="' + fmt(ox + 1.0, 2) + '" y2="' + fmt(oy, 2) + '" stroke="#93000B" stroke-width="0.06"/>';
+        oS += '<polygon points="' + fmt(ox + 1.0, 2) + ',' + fmt(oy, 2) + ' ' + fmt(ox + 0.88, 2) + ',' + fmt(oy - 0.09, 2) + ' ' + fmt(ox + 0.88, 2) + ',' + fmt(oy + 0.09, 2) + '" fill="#93000B"/>';
+        oS += '<text x="' + fmt(ox + 1.18, 2) + '" y="' + fmt(oy + 0.1, 2) + '" font-size="0.3" font-weight="700" fill="#93000B" text-anchor="middle">X</text>';
+        oS += '<line x1="' + fmt(ox, 2) + '" y1="' + fmt(oy, 2) + '" x2="' + fmt(ox, 2) + '" y2="' + fmt(oy + 1.0, 2) + '" stroke="#15803D" stroke-width="0.06"/>';
+        oS += '<polygon points="' + fmt(ox, 2) + ',' + fmt(oy + 1.0, 2) + ' ' + fmt(ox - 0.09, 2) + ',' + fmt(oy + 0.88, 2) + ' ' + fmt(ox + 0.09, 2) + ',' + fmt(oy + 0.88, 2) + '" fill="#15803D"/>';
+        oS += '<text x="' + fmt(ox + 0.14, 2) + '" y="' + fmt(oy + 1.28, 2) + '" font-size="0.3" font-weight="700" fill="#15803D" text-anchor="middle">Y</text>';
+        oS += '<circle cx="' + fmt(ox, 2) + '" cy="' + fmt(oy, 2) + '" r="0.12" fill="#93000B" stroke="#FFFFFF" stroke-width="0.03"/>';
+        oS += '<text x="' + fmt(ox + 0.45, 2) + '" y="' + fmt(oy - 0.45, 2) + '" font-size="0.28" font-weight="600" fill="' + NAVY + '" stroke="#FFFFFF" stroke-width="0.06" paint-order="stroke">Origin (0, 0)</text>';
+        oS += '</g>';
+        s += oS;
+      })();
       s += '</g>';
       // Stage F — rulers: a screen-space group (outside the
       // viewport transform) filled by updateRulers() from the
@@ -699,6 +814,9 @@
       // Structure-tree highlight, in words (never colour alone).
       var hiAny = (opts.highlightColIds && opts.highlightColIds.length) || (opts.highlightBeamIds && opts.highlightBeamIds.length) || opts.highlightWalls || (opts.highlightRoomIdxs && opts.highlightRoomIdxs.length) || opts.highlightStairs;
       if (hiAny) notes += '<span><i style="background:#D97706;height:3px"></i>Amber — highlighted from the structure tree</span>';
+      // Stage 3 Item 1 — the origin, in words (never colour alone):
+      // the A/1 grid corner is the datum for the status-bar X/Y.
+      if (state.origin) notes += '<span><i style="background:#93000B;height:3px"></i>Origin (0, 0) — the A/1 grid corner; X/Y in the status bar are measured from it.</span>';
       if (opts.momentCurve) notes += '<span>Moment curve: support + midspan moments from the design run (kNm); the curve between them is the parabolic shape for a uniformly loaded span.</span>';
       state.legendEl.innerHTML = legendHTML() + notes;
     }
@@ -752,7 +870,15 @@
 
     function fit() {
       var m = measure();
-      var b = floorBounds(state.floor);
+      // Stage 3 Item 1 — the zoom % is always a real value, so the
+      // fit can never produce a non-positive or non-finite scale:
+      // a zero-size viewport falls back to the default canvas size
+      // and the scale clamps to at least 0.1 px/m.
+      var mw = (m.w && isFinite(m.w) && m.w > 0) ? m.w : 800;
+      var mh = (m.h && isFinite(m.h) && m.h > 0) ? m.h : height;
+      // Fix 1/2 — fit to the structural bounds (fitBounds), not
+      // the raw floor bounds: a stray wall must not drag the fit.
+      var b = fitBounds(state.floor, state.layout);
       // Stage F — the dimensions and grid labels live OUTSIDE the
       // extents, so the fit pads for them (dimensions: left +
       // bottom; grid labels: top + left). Without the pad the fit
@@ -762,17 +888,39 @@
       if (state.layers.gridlabels) { padT += 0.95; if (padL < 0.95) padL = 0.95; }
       var minX = b.minX - padL, maxX = b.maxX + padR, minY = b.minY - padT, maxY = b.maxY + padB;
       var bw = Math.max(maxX - minX, 0.5), bh = Math.max(maxY - minY, 0.5);
-      var k = Math.min((m.w - 48) / bw, (m.h - 48) / bh);
+      var k = Math.max(0.1, Math.min((mw - 48) / bw, (mh - 48) / bh));
       state.fitK = k;
       state.k = k;
-      state.tx = (m.w - bw * k) / 2 - minX * k;
-      state.ty = (m.h - bh * k) / 2 - minY * k;
+      state.tx = (mw - bw * k) / 2 - minX * k;
+      state.ty = (mh - bh * k) / 2 - minY * k;
       applyRestoreView();
+      render();
+    }
+
+    // Stage 3 Item 1 — zoom centred on a screen point (svg pixels):
+    // the model point under the cursor stays put, like Prota. The
+    // wheel handler uses it; zoomBy (below) is the viewport-centre
+    // version for the +/− keys and buttons. The scale clamps to
+    // 0.25×–8× the fitted scale, so the drawing can never invert
+    // or vanish.
+    function fitKGuard() {
+      if (!isFinite(state.fitK) || state.fitK <= 0) state.fitK = (isFinite(state.k) && state.k > 0) ? state.k : 40;
+    }
+    function zoomAt(cx, cy, factor) {
+      clearRestore();
+      if (!isFinite(factor) || factor <= 0) return;
+      fitKGuard();
+      var nk = Math.max(state.fitK * 0.25, Math.min(state.fitK * 8, state.k * factor));
+      if (nk === state.k) return;
+      state.tx = cx - (cx - state.tx) * (nk / state.k);
+      state.ty = cy - (cy - state.ty) * (nk / state.k);
+      state.k = nk;
       render();
     }
 
     function zoomBy(factor) {
       clearRestore();
+      fitKGuard();
       var m = measure();
       var cx = m.w / 2, cy = m.h / 2;
       var nk = Math.max(state.fitK * 0.25, Math.min(state.fitK * 8, state.k * factor));
@@ -868,6 +1016,41 @@
 
     if (interactive) {
       on(svgEl, 'pointerdown', function (e) {
+        // Stage 3 Item 1 — two-pointer pinch: the second pointer
+        // down starts a pinch (the drag/pan in progress is cancelled,
+        // so a pinch never fires a tap or drags a column). The
+        // anchor is the midpoint between the two pointers, in svg
+        // pixels; the model point under it stays put (see
+        // pointermove). A pointer without an id cannot pinch (the
+        // stub's synthetic events carry none — single-pointer only).
+        if (e.pointerId != null) {
+          state.pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+          if (Object.keys(state.pointers).length === 2) {
+            var pIds = Object.keys(state.pointers);
+            var pa0 = state.pointers[pIds[0]], pb0 = state.pointers[pIds[1]];
+            var r0 = svgEl.getBoundingClientRect();
+            state.drag = null; state.pan = null; state.roomTap = null; state.beamTap = null;
+            state.pinch = {
+              d0: Math.hypot(pa0.x - pb0.x, pa0.y - pb0.y) || 1,
+              k0: state.k,
+              ax: (pa0.x + pb0.x) / 2 - (r0.left || 0),
+              ay: (pa0.y + pb0.y) / 2 - (r0.top || 0),
+              tx0: state.tx, ty0: state.ty
+            };
+            if (e.preventDefault) e.preventDefault();
+            return;
+          }
+        }
+        // Stage 3 Item 1 — middle-mouse drag pans (AutoCAD /
+        // Prota): it starts a pan whatever the tool, even over a
+        // column, and never selects or drags one. preventDefault
+        // stops the browser's middle-click autoscroll.
+        if (e.pointerType === 'mouse' && e.button === 1) {
+          state.pan = { x: e.clientX, y: e.clientY, tx: state.tx, ty: state.ty, moved: false };
+          try { svgEl.setPointerCapture(e.pointerId); } catch (err) { /* older browsers */ }
+          if (e.preventDefault) e.preventDefault();
+          return;
+        }
         if (e.button !== 0 && e.pointerType === 'mouse') return;
         // Stage F — draw tools + pan mode. In a draw tool the
         // pointer never starts a column drag or a pan: a tap places
@@ -946,6 +1129,26 @@
         if (opts.onCursorMove) {
           try { opts.onCursorMove(toMetres(e)); } catch (err) { /* reporting only */ }
         }
+        // Stage 3 Item 1 — pinch zoom: the scale follows the
+        // finger distance from the pinch start, anchored on the
+        // midpoint, clamped 0.25×–8× the fitted scale. The viewport
+        // transform updates live (no full re-render per move); the
+        // view is reported when the pinch ends (pointerup).
+        if (e.pointerId != null && state.pointers[e.pointerId]) state.pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+        if (state.pinch && Object.keys(state.pointers).length === 2) {
+          var pIds = Object.keys(state.pointers);
+          var pa = state.pointers[pIds[0]], pb = state.pointers[pIds[1]];
+          var pd = Math.hypot(pa.x - pb.x, pa.y - pb.y);
+          if (pd > 0 && state.pinch.d0 > 0) {
+            fitKGuard();
+            var nk = Math.max(state.fitK * 0.25, Math.min(state.fitK * 8, state.pinch.k0 * pd / state.pinch.d0));
+            state.tx = state.pinch.ax - (state.pinch.ax - state.pinch.tx0) * (nk / state.pinch.k0);
+            state.ty = state.pinch.ay - (state.pinch.ay - state.pinch.ty0) * (nk / state.pinch.k0);
+            state.k = nk;
+            applyTransform();
+          }
+          return;
+        }
         if (state.drag) {
           var m = toMetres(e);
           var snap = snapPoint(state.floor, m.x, m.y);
@@ -978,6 +1181,17 @@
       });
 
       on(svgEl, 'pointerup', function (e) {
+        // Stage 3 Item 1 — a pinch ends here: the last writer is
+        // the finished zoom, so clear any pending restore and
+        // report the view (the zoom % follows). A pinch never fires
+        // a tap, a column drag or a background click.
+        var wasPinch = !!state.pinch;
+        if (e.pointerId != null) delete state.pointers[e.pointerId];
+        if (state.pinch && Object.keys(state.pointers).length < 2) {
+          state.pinch = null;
+          clearRestore(); reportView();
+        }
+        if (wasPinch) { state.drag = null; state.pan = null; state.roomTap = null; state.beamTap = null; return; }
         if (state.drag) {
           var d = state.drag;
           state.drag = null;
@@ -1031,7 +1245,22 @@
         }
       });
 
-      on(svgEl, 'pointercancel', function () { state.drag = null; state.pan = null; state.roomTap = null; state.beamTap = null; });
+      on(svgEl, 'pointercancel', function (e) {
+        if (e && e.pointerId != null) delete state.pointers[e.pointerId];
+        state.drag = null; state.pan = null; state.roomTap = null; state.beamTap = null; state.pinch = null;
+      });
+
+      // Stage 3 Item 1 — wheel zoom, centred on the cursor: the
+      // model point under the pointer stays put (zoomAt), like
+      // Prota. { passive: false } so preventDefault can stop the
+      // page scrolling under the drawing. Works in every draw tool.
+      on(svgEl, 'wheel', function (e) {
+        if (e.preventDefault) e.preventDefault();
+        var r = svgEl.getBoundingClientRect();
+        var cx = (e.clientX != null ? e.clientX : 0) - (r.left || 0);
+        var cy = (e.clientY != null ? e.clientY : 0) - (r.top || 0);
+        zoomAt(cx, cy, (e.deltaY || 0) < 0 ? 1.12 : 1 / 1.12);
+      }, { passive: false });
     }
 
     function destroy() {
@@ -1083,8 +1312,10 @@
       getDrawTool: function () { return state.drawTool; },
       setGrid: function (b) { state.showGrid = !!b; render(); },
       getView: function () { return { k: state.k, tx: state.tx, ty: state.ty, fitK: state.fitK }; },
+      getOrigin: function () { return state.origin ? { x: state.origin.x, y: state.origin.y } : null; },
       zoomIn: function () { zoomBy(1.25); },
       zoomOut: function () { zoomBy(1 / 1.25); },
+      zoomAt: zoomAt,
       zoomPct: function () { return Math.round((state.k / state.fitK) * 100); },
       reset: resetView,
       fit: fit,

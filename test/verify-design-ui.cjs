@@ -2397,7 +2397,7 @@ console.log('\n== Stage E coverage (audit trail, Engineer/Checker role toggle) =
     var auE = renderNavE('app/project/:id/audit', 'p-stageE-flag');
     check('stageE: audit trail lists the export, fix and checker events', auE.html.indexOf('Exported IFC') !== -1 && auE.html.indexOf('Checker accepted Beam B17') !== -1 && auE.html.indexOf('Checker rejected Beam B3') !== -1);
     check('stageE: audit trail is newest first', auE.html.indexOf('Exported IFC') !== -1 && auE.html.indexOf('Exported IFC') < auE.html.indexOf('Checker rejected Beam B3') && auE.html.indexOf('Checker rejected Beam B3') < auE.html.indexOf('Checker accepted Beam B17'), 'order wrong');
-    check('stageE: audit entries carry who and when', auE.html.indexOf('B. K. Ayomide') !== -1 && auE.html.indexOf('2026') !== -1);
+    check('stageE: audit entries carry who and when', auE.html.indexOf('B. K. Ayomide') !== -1 && /\b20\d\d\b/.test(auE.html));
     // Quick Fix audit + the fix itself.
     var ov = (pe.analysis && pe.analysis.designOverrides) || {};
     check('stageE: Quick Fix saved the B12 override (depth 500)', !!((ov.beams || {})['0:B12'] && (ov.beams || {})['0:B12'].depthMm === 500), JSON.stringify((ov.beams || {})['0:B12']));
@@ -2729,7 +2729,7 @@ console.log('\n== Stage E coverage (audit trail, Engineer/Checker role toggle) =
     (headEl.children || []).forEach(function (c) { if (c.tagName === 'STYLE') styleTextF += c.textContent || ''; });
     check('stageF: mode banner CSS is gone (removed 31 Dec)', styleTextF.indexOf('.a2s-mode-banner') === -1 && styleTextF.indexOf('data-wb-mode-banner') === -1);
     check('stageF: draw-tool buttons are 44px tap targets', styleTextF.indexOf('.a2s-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px') !== -1);
-    check('stageF: plan has no floating zoom controls (Stitch: zoom is keyboard/wheel/pinch only)', styleTextF.indexOf('a2s-plan-zoom-float') === -1 && styleTextF.indexOf('.a2s-legend{display:flex') !== -1);
+    check('stageF: plan has ONE compact corner zoom control (owner 31 Dec ~23:40 overrides Stitch — the old no-zoom-controls rule is gone)', styleTextF.indexOf('.a2s-plan-zoom{position:absolute;left:60px;bottom:12px') !== -1 && styleTextF.indexOf('a2s-plan-zoom-float') === -1 && styleTextF.indexOf('.a2s-legend{display:flex') !== -1);
     check('stageF: status bar is one line (nowrap + horizontal scroll, never wraps)', styleTextF.indexOf('.a2s-wb-status{flex:none;display:flex;flex-wrap:nowrap') !== -1 && styleTextF.indexOf('overflow-x:auto') !== -1);
     const narrowHost = makeEl('div');
     const narrowSvg = makeEl('svg');
@@ -3372,7 +3372,7 @@ console.log('\n== Stage 2 (in-workspace tools: sheets/drawers, tabs, tree, 3D wi
   check('stage2: fixed shell is 100dvh with the worksheet fixed', styleText2.indexOf('.a2s-wb{display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden') !== -1);
   check('stage2: tab bar scrolls horizontally', styleText2.indexOf('.a2s-ws-tabs{flex:none;display:flex;gap:4px;overflow-x:auto') !== -1);
   check('stage2: active tab is vermilion', styleText2.indexOf('.a2s-ws-tab-active{background:#93000B') !== -1);
-  check('stage2: navcube is top-right and small on the phone, never hidden', styleText2.indexOf('.a2s-navcube{position:absolute;top:12px;right:12px') !== -1 && styleText2.indexOf('.a2s-navcube{display:none}') === -1 && styleText2.indexOf('@media(max-width:899px){.a2s-navcube{gap:4px}.a2s-navcube-scene{width:32px;height:32px') !== -1);
+  check('stage2: navcube is top-right and small on the phone, never hidden (right:28px clears the sheet scrollbar — Fix 1)', styleText2.indexOf('.a2s-navcube{position:absolute;top:12px;right:28px') !== -1 && styleText2.indexOf('.a2s-navcube{display:none}') === -1 && styleText2.indexOf('@media(max-width:899px){.a2s-navcube{gap:4px}.a2s-navcube-scene{width:32px;height:32px') !== -1);
   check('stage2: phone tree is a left drawer (off-canvas until opened)', styleText2.indexOf('transform:translateX(-102%)') !== -1);
   check('stage2: active ribbon category is vermilion', styleText2.indexOf('.a2s-ribbon-tab[aria-selected="true"]{background:#93000B') !== -1);
 
@@ -3601,7 +3601,7 @@ console.log('\n== Stage 2 (in-workspace tools: sheets/drawers, tabs, tree, 3D wi
   var edS = renderNav2('app/project/:id/editor', 'p-stage2-flag');
   clickRibbon2(edS.root, 'Home', 'shortcuts');
   check('stage2: shortcuts sheet opens over the worksheet (dialog, aria-modal)', openSheets().length === 1 && sheetEl().getAttribute('role') === 'dialog' && sheetEl().getAttribute('aria-modal') === 'true');
-  check('stage2: shortcuts sheet lists the real shortcuts', sheetHTML().indexOf('Ctrl+Z') !== -1 && sheetHTML().indexOf('Undo the last model change') !== -1 && sheetHTML().indexOf('Mouse wheel / pinch (no zoom buttons on the drawing)') !== -1);
+  check('stage2: shortcuts sheet lists the real shortcuts', sheetHTML().indexOf('Ctrl+Z') !== -1 && sheetHTML().indexOf('Undo the last model change') !== -1 && sheetHTML().indexOf('Mouse wheel / pinch / corner zoom control') !== -1);
   check('stage2: worksheet stays in the DOM behind the open sheet', !!edS.root.querySelector('.a2s-ws'));
   key2('Tab');
   check('stage2: Tab inside the dialog does not close it (focus trap)', openSheets().length === 1);
@@ -4184,7 +4184,7 @@ console.log('\n== Stage 3b (mobile workspace: bottom nav, back-link top bar, pho
   check('stage3b: phone panel is a fixed bottom sheet', styleText3b.indexOf('.a2s-wb-panel{display:none;position:fixed;left:0;right:0;bottom:0') !== -1);
   check('stage3b: phone modals are bottom sheets (88vh max)', styleText3b.indexOf('max-height:88vh') !== -1);
   check('stage3b: drawing tabs scroll horizontally', styleText3b.indexOf('.a2s-ws-tabs{flex:none;display:flex;gap:4px;overflow-x:auto') !== -1);
-  check('stage3b: 3D nav widget is small on the phone, not hidden', styleText3b.indexOf('.a2s-navcube{display:none') === -1 && styleText3b.indexOf('.a2s-navcube-scene{width:32px;height:32px') !== -1);
+  check('stage3b: 3D nav widget is small on the phone, not hidden (the print rule hides it for print only)', styleText3b.indexOf('.a2s-navcube{display:none}') === -1 && styleText3b.indexOf('.a2s-navcube-scene{width:32px;height:32px') !== -1);
   check('stage3b: worksheet is the fixed 100dvh flex column', styleText3b.indexOf('.a2s-wb{display:flex;flex-direction:column;height:100vh;height:100dvh') !== -1 && styleText3b.indexOf('.a2s-wb-body{flex:1;') !== -1);
 
   // --- Bottom nav on every project route (desktop render).
@@ -4448,7 +4448,7 @@ console.log('\n== Stage 3c (Frame audit + navigation: cube drag, Details, back b
   var edNoBack3c = firstLoad3c('app/project/:id/editor', 'p-stageF-flag');
   check('stage3c: the editor itself has no back bar (one Editor link)', !edNoBack3c.root.querySelector('.a2s-wb-back') && edNoBack3c.root.querySelectorAll('[data-wb-nav-editor]').length === 1);
   var frNoBack3c = firstLoad3c('app/project/:id/frame', 'p-stageF-flag');
-  check('stage3c: the frame view has no back bar (one Editor link)', !frNoBack3c.root.querySelector('.a2s-wb-back') && frNoBack3c.root.querySelectorAll('[data-wb-nav-editor]').length === 1);
+  check('stage3c: the frame view HAS a back bar (Fix 3 — two Editor links: top bar + back bar)', !!frNoBack3c.root.querySelector('.a2s-wb-back') && frNoBack3c.root.querySelectorAll('[data-wb-nav-editor]').length === 2, 'got ' + frNoBack3c.root.querySelectorAll('[data-wb-nav-editor]').length);
 
   // --- Back restores the exact workspace state: selection.
   var edSel3c = firstLoad3c('app/project/:id/editor', 'p-stageF-flag');
@@ -4523,7 +4523,7 @@ console.log('\n== Stage 3c (Frame audit + navigation: cube drag, Details, back b
   globalThis.innerWidth = 390;
   var frPh3c = renderNav3c('app/project/:id/frame', 'p-stageF-flag');
   check('stage3c: at 390px the frame keeps its cube + controls + six tabs', !!frPh3c.root.querySelector('[data-navcube]') && !!frPh3c.root.querySelector('[data-frame-fit]') && !!frPh3c.root.querySelector('[data-frame-zoom-in]') && frPh3c.root.querySelectorAll('[data-ws-tab]').length === 6);
-  check('stage3c: at 390px the frame bar is condensed (no cursor span, no back bar) and the nav is there', !frPh3c.root.querySelector('[data-wb-cursor]') && !frPh3c.root.querySelector('.a2s-wb-back') && !!frPh3c.root.querySelector('[data-wb-mnav="editor"]'));
+  check('stage3c: at 390px the frame bar is condensed (no cursor span) but keeps its back bar, and the nav is there', !frPh3c.root.querySelector('[data-wb-cursor]') && !!frPh3c.root.querySelector('.a2s-wb-back') && !!frPh3c.root.querySelector('[data-wb-mnav="editor"]'));
   var bmPh3c = renderNav3c('app/project/:id/beams', 'p-stageF-flag');
   check('stage3c: at 390px the beams view still has its back bar', !!bmPh3c.root.querySelector('.a2s-wb-back'));
   delete globalThis.innerWidth;
@@ -4548,6 +4548,211 @@ console.log('\n== Stage 3c (Frame audit + navigation: cube drag, Details, back b
   if (ribEnd3c && ribEnd3c.className.indexOf('a2s-ribbon-collapsed') === -1) edEnd3c.root.querySelector('[data-wb-ribbon-toggle]').click();
   check('stage3c: cleanup leaves one tab (plan:0)', edEnd3c.root.querySelectorAll('[data-ws-tab]').length === 1 && !!edEnd3c.root.querySelector('[data-ws-tab="plan:0"]'));
   key3c('Escape');
+}
+
+console.log('\n== Stage 3 Item 1 (2D zoom/pan/origin + Fix 1 frame fit, Fix 2 editor Fit/readouts/fill, Fix 3 back bar) ==');
+{
+  function renderNav1(route, id) {
+    const root = fakeRoot();
+    const navs = [];
+    const toasts = [];
+    const ctx = { params: { id: id }, navigate: (r) => { navs.push(r); }, toast: (m) => { toasts.push(m); } };
+    A2S.routes[route](root, ctx);
+    return { root: root, html: root.innerHTML, ctx: ctx, navs: navs, toasts: toasts };
+  }
+  function elText1(root, sel) { var el = root.querySelector(sel); return el ? (el.textContent || '') : ''; }
+  function planSvg1(root) { return root.querySelector('[data-plan]'); }
+  function planHTML1(root) { var s = planSvg1(root); return s ? s.innerHTML : ''; }
+  function dispatch1(el, type, ev) {
+    ev = ev || {};
+    ev.target = ev.target || el; ev.currentTarget = el;
+    if (!ev.preventDefault) ev.preventDefault = function () { ev._prevented = true; };
+    if (!ev.stopPropagation) ev.stopPropagation = function () { ev._stopped = true; };
+    (el._listeners[type] || []).slice().forEach(function (fn) { fn(ev); });
+    return ev;
+  }
+  function viewOf1(svg) { var st = svg._a2sPlan || {}; return { k: st.k, tx: st.tx, ty: st.ty, fitK: st.fitK }; }
+  // Polygon bbox over the faces drawn INSIDE the canvas: the
+  // building's faces are all inside when the fit is right, while
+  // a stray member draws off-canvas (its true position) — so a
+  // correct fit is a bbox that spans the canvas, and a broken fit
+  // is a small bbox, whatever the stray holds.
+  function frameBbox1(svgHtml, W, H) {
+    const polys = [...svgHtml.matchAll(/<polygon points="([^"]+)"/g)];
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity, n = 0;
+    for (const [, pts] of polys) {
+      const nums = pts.split(/[\s,]+/).map(Number);
+      const xs = [], ys = [];
+      for (let i = 0; i + 1 < nums.length; i += 2) { xs.push(nums[i]); ys.push(nums[i + 1]); }
+      if (Math.min(...xs) < -2 || Math.max(...xs) > W + 2 || Math.min(...ys) < -2 || Math.max(...ys) > H + 2) continue;
+      n++;
+      minX = Math.min(minX, ...xs); maxX = Math.max(maxX, ...xs);
+      minY = Math.min(minY, ...ys); maxY = Math.max(maxY, ...ys);
+    }
+    return { n: n, bbox: [minX, minY, maxX, maxY].map(function (v) { return Math.round(v * 10) / 10; }) };
+  }
+
+  var styleText1 = '';
+  (headEl.children || []).forEach(function (c) { if (c.tagName === 'STYLE') styleText1 += c.textContent || ''; });
+
+  // --- The corner zoom control: one compact cluster, bottom-left.
+  var ed1 = renderNav1('app/project/:id/editor', 'p-stageF-flag');
+  var zc1 = ed1.root.querySelectorAll('.a2s-plan-zoom');
+  check('item1: exactly one compact corner zoom control on the editor', zc1.length === 1, 'got ' + zc1.length);
+  check('item1: the control carries Fit + zoom-out + live % + zoom-in', !!ed1.root.querySelector('[data-plan-fit]') && !!ed1.root.querySelector('[data-plan-zoom-out]') && !!ed1.root.querySelector('[data-plan-zoom-in]') && /^\d+%$/.test(elText1(ed1.root, '[data-plan-zoom]')), elText1(ed1.root, '[data-plan-zoom]'));
+  check('item1: the control is a labelled toolbar with tooltips + accessible labels', (ed1.root.querySelector('.a2s-plan-zoom') || { getAttribute: function () { return ''; } }).getAttribute('aria-label') === 'Plan zoom controls' && (ed1.root.querySelector('[data-plan-fit]') || { getAttribute: function () { return ''; } }).getAttribute('aria-label') === 'Fit the plan to the canvas');
+  check('item1: zoom control CSS is bottom-left, clear of the rail and the right scrollbar', styleText1.indexOf('.a2s-plan-zoom{position:absolute;left:60px;bottom:12px') !== -1);
+  check('item1: zoom % is a real finite value on first load (never —%)', /^Zoom \d+%$/.test(elText1(ed1.root, '[data-wb-zoom]')) && /^\d+%$/.test(elText1(ed1.root, '[data-plan-zoom]')), elText1(ed1.root, '[data-wb-zoom]') + ' / ' + elText1(ed1.root, '[data-plan-zoom]'));
+
+  // --- Plan fitted on load: the columns sit inside the svg, centred.
+  var lay1 = A2S.engine.generateLayout(A2S.data.EXAMPLES[0].storeys[0], A2S.data.defaultPrefs());
+  var cxs1 = lay1.columns.map(function (c) { return c.x; }), cys1 = lay1.columns.map(function (c) { return c.y; });
+  var minX1 = Math.min.apply(null, cxs1), maxX1 = Math.max.apply(null, cxs1), minY1 = Math.min.apply(null, cys1), maxY1 = Math.max.apply(null, cys1);
+  var vF1 = viewOf1(planSvg1(ed1.root));
+  var left1 = minX1 * vF1.k + vF1.tx, right1 = maxX1 * vF1.k + vF1.tx, top1 = minY1 * vF1.k + vF1.ty, bot1 = maxY1 * vF1.k + vF1.ty;
+  check('item1: plan is fitted on load (columns inside the 800x520 svg)', left1 >= 0 && right1 <= 800 && top1 >= 0 && bot1 <= 520, 'corners ' + [left1, top1, right1, bot1].map(function (v) { return Math.round(v); }).join(','));
+  check('item1: plan is centred on load (column centre near the svg centre)', Math.abs((left1 + right1) / 2 - 400) < 60 && Math.abs((top1 + bot1) / 2 - 260) < 60, 'centre ' + Math.round((left1 + right1) / 2) + ',' + Math.round((top1 + bot1) / 2));
+
+  // --- Origin marker: labelled "Origin (0, 0)", on top of the grid.
+  var ph1 = planHTML1(ed1.root);
+  check('item1: origin marker is present with the exact "Origin (0, 0)" label', ph1.indexOf('pv-origin') !== -1 && ph1.indexOf('Origin (0, 0)') !== -1);
+  check('item1: origin marker draws on top of the grid and members (after the columns)', ph1.indexOf('Origin (0, 0)') > ph1.lastIndexOf('pv-col'));
+  check('item1: origin axes are X vermilion + Y green', ph1.indexOf('#93000B') !== -1 && ph1.indexOf('#15803D') !== -1);
+
+  // --- Cursor X/Y are measured from the origin (A/1): model
+  // (10, 10) reads X 4450 mm · Y 5050 mm (origin 5.55, 4.95).
+  var svgC1 = planSvg1(ed1.root);
+  var vC0 = viewOf1(svgC1);
+  dispatch1(svgC1, 'pointermove', { pointerType: 'mouse', pointerId: 21, button: 0, clientX: vC0.tx + 10 * vC0.k, clientY: vC0.ty + 10 * vC0.k });
+  check('item1: cursor X/Y are origin-relative (model 10,10 reads X 4450 mm · Y 5050 mm)', elText1(ed1.root, '[data-wb-cursor]') === 'X 4450 mm · Y 5050 mm', elText1(ed1.root, '[data-wb-cursor]'));
+
+  // --- + / − / Fit buttons work (status bar + corner readout agree).
+  ed1.root.querySelector('[data-plan-zoom-in]').click();
+  check('item1: + zooms the plan to 125% (readout + status bar)', elText1(ed1.root, '[data-plan-zoom]') === '125%' && elText1(ed1.root, '[data-wb-zoom]') === 'Zoom 125%', elText1(ed1.root, '[data-plan-zoom]') + ' / ' + elText1(ed1.root, '[data-wb-zoom]'));
+  ed1.root.querySelector('[data-plan-zoom-out]').click();
+  check('item1: − returns to 100%', elText1(ed1.root, '[data-plan-zoom]') === '100%' && elText1(ed1.root, '[data-wb-zoom]') === 'Zoom 100%');
+  ed1.root.querySelector('[data-plan-zoom-in]').click();
+  ed1.root.querySelector('[data-plan-zoom-in]').click();
+  check('item1: + twice is 156% (still a real value)', elText1(ed1.root, '[data-plan-zoom]') === '156%');
+  ed1.root.querySelector('[data-plan-fit]').click();
+  var svgFit1 = planSvg1(ed1.root);
+  var vFit1 = viewOf1(svgFit1);
+  check('item1: Fit re-fits the plan (100%, k back to the fitted scale)', elText1(ed1.root, '[data-plan-zoom]') === '100%' && Math.abs(vFit1.k - vFit1.fitK) < 0.001, 'k ' + vFit1.k + ' fitK ' + vFit1.fitK);
+
+  // --- Wheel zoom is centred on the cursor: k changes, the model
+  // point under the cursor stays put.
+  var edW1 = renderNav1('app/project/:id/editor', 'p-stageF-flag');
+  var svgW1 = planSvg1(edW1.root);
+  var vW0 = viewOf1(svgW1);
+  var cxW = 400, cyW = 260;
+  var mxW = (cxW - vW0.tx) / vW0.k, myW = (cyW - vW0.ty) / vW0.k;
+  dispatch1(svgW1, 'wheel', { deltaY: -100, clientX: cxW, clientY: cyW });
+  var vW1 = viewOf1(svgW1);
+  var mxW1 = (cxW - vW1.tx) / vW1.k, myW1 = (cyW - vW1.ty) / vW1.k;
+  check('item1: wheel zoom changes the scale (k grows on scroll up)', vW1.k > vW0.k + 0.5, 'k ' + vW0.k.toFixed(2) + ' -> ' + vW1.k.toFixed(2));
+  check('item1: wheel zoom is centred on the cursor (model point under it stays put)', Math.abs(mxW1 - mxW) < 0.01 && Math.abs(myW1 - myW) < 0.01, 'model (' + mxW.toFixed(2) + ',' + myW.toFixed(2) + ') -> (' + mxW1.toFixed(2) + ',' + myW1.toFixed(2) + ')');
+  check('item1: wheel zoom updates the readouts (112%)', elText1(edW1.root, '[data-plan-zoom]') === '112%' && elText1(edW1.root, '[data-wb-zoom]') === 'Zoom 112%', elText1(edW1.root, '[data-plan-zoom]'));
+
+  // --- Pinch zoom (two-pointer): the scale follows the finger spread.
+  var edP1 = renderNav1('app/project/:id/editor', 'p-stageF-flag');
+  var svgP1 = planSvg1(edP1.root);
+  var vP0 = viewOf1(svgP1);
+  dispatch1(svgP1, 'pointerdown', { pointerType: 'touch', pointerId: 1, button: 0, clientX: 350, clientY: 260 });
+  dispatch1(svgP1, 'pointerdown', { pointerType: 'touch', pointerId: 2, button: 0, clientX: 450, clientY: 260 });
+  dispatch1(svgP1, 'pointermove', { pointerType: 'touch', pointerId: 1, clientX: 300, clientY: 260 });
+  dispatch1(svgP1, 'pointermove', { pointerType: 'touch', pointerId: 2, clientX: 500, clientY: 260 });
+  var vP1 = viewOf1(svgP1);
+  check('item1: pinch-out zooms in (k grows as the fingers spread)', vP1.k > vP0.k * 1.5, 'k ' + vP0.k.toFixed(2) + ' -> ' + vP1.k.toFixed(2));
+  dispatch1(svgP1, 'pointerup', { pointerType: 'touch', pointerId: 1, clientX: 300, clientY: 260 });
+  dispatch1(svgP1, 'pointerup', { pointerType: 'touch', pointerId: 2, clientX: 500, clientY: 260 });
+
+  // --- Drag pan (empty grid + middle mouse): the drawing moves.
+  var edD1 = renderNav1('app/project/:id/editor', 'p-stageF-flag');
+  var svgD1 = planSvg1(edD1.root);
+  var vD0 = viewOf1(svgD1);
+  // Empty grid above the building (model y ~2.8, above all walls).
+  dispatch1(svgD1, 'pointerdown', { pointerType: 'mouse', pointerId: 11, button: 0, clientX: 60, clientY: 60 });
+  dispatch1(svgD1, 'pointermove', { pointerType: 'mouse', pointerId: 11, button: 0, clientX: 110, clientY: 60 });
+  dispatch1(svgD1, 'pointerup', { pointerType: 'mouse', pointerId: 11, button: 0, clientX: 110, clientY: 60 });
+  var vD1 = viewOf1(svgD1);
+  check('item1: drag on empty grid pans the drawing (tx moves with the drag)', Math.abs(vD1.tx - vD0.tx - 50) < 1 && Math.abs(vD1.ty - vD0.ty) < 1, 'tx ' + vD0.tx.toFixed(1) + ' -> ' + vD1.tx.toFixed(1));
+  check('item1: the plan still draws after the pan', planHTML1(edD1.root).indexOf('pv-col') !== -1);
+  var vM0 = viewOf1(svgD1);
+  dispatch1(svgD1, 'pointerdown', { pointerType: 'mouse', pointerId: 12, button: 1, clientX: 400, clientY: 260 });
+  dispatch1(svgD1, 'pointermove', { pointerType: 'mouse', pointerId: 12, button: 1, clientX: 370, clientY: 290 });
+  dispatch1(svgD1, 'pointerup', { pointerType: 'mouse', pointerId: 12, button: 1, clientX: 370, clientY: 290 });
+  var vM1 = viewOf1(svgD1);
+  check('item1: middle-mouse drag pans too (tx/ty follow the drag)', Math.abs(vM1.tx - vM0.tx + 30) < 1 && Math.abs(vM1.ty - vM0.ty - 30) < 1, 'tx ' + vM0.tx.toFixed(1) + ' -> ' + vM1.tx.toFixed(1));
+
+  // --- Fix 2: editor View → Fit fits in place, never navigates.
+  var edV1 = renderNav1('app/project/:id/editor', 'p-stageF-flag');
+  var svgV1 = planSvg1(edV1.root);
+  edV1.root.querySelector('[data-plan-zoom-in]').click();
+  edV1.root.querySelector('[data-plan-zoom-in]').click();
+  var navsBeforeV = edV1.navs.length;
+  edV1.root.querySelector('[data-wb-tab="View"]').click();
+  var fitTool1 = edV1.root.querySelector('[data-wb-act="frame-view:fit"]');
+  check('item1: View ribbon carries a Fit tool', !!fitTool1);
+  if (fitTool1) fitTool1.click();
+  var vV1 = viewOf1(svgV1);
+  check('item1: editor View → Fit fits the plan in place (100%, k back to fit)', elText1(edV1.root, '[data-plan-zoom]') === '100%' && Math.abs(vV1.k - vV1.fitK) < 0.001, 'zoom ' + elText1(edV1.root, '[data-plan-zoom]'));
+  check('item1: editor View → Fit never navigates to /frame', edV1.navs.length === navsBeforeV && !edV1.navs.some(function (r) { return r.indexOf('/frame') !== -1; }), edV1.navs.join(' | '));
+  check('item1: editor still shows the plan after View → Fit', !!planSvg1(edV1.root) && planHTML1(edV1.root).indexOf('pv-col') !== -1);
+
+  // --- Fix 1: frame first load frames the model on the REAL
+  // flagship data (live route), and Fit re-frames after a zoom.
+  var fr1 = renderNav1('app/project/:id/frame', 'p-stageF-flag');
+  var fSvg1 = fr1.root.querySelector('[data-frame]').querySelector('svg');
+  var fb1 = frameBbox1(fSvg1 ? (fSvg1.innerHTML || '') : '', 800, 560);
+  check('item1: frame first load frames the model (building fills the 800x560 canvas)', fb1.bbox[2] - fb1.bbox[0] > 500 && fb1.bbox[3] - fb1.bbox[1] > 400 && fb1.bbox[0] < 150 && fb1.bbox[1] < 100 && fb1.bbox[2] > 650 && fb1.bbox[3] > 450, 'bbox ' + fb1.bbox.join(','));
+  check('item1: frame first load carries the 3D origin (Origin (0, 0, 0))', (fSvg1.innerHTML || '').indexOf('Origin (0, 0, 0)') !== -1 && (fSvg1.innerHTML || '').indexOf('a2s-f3-origin') !== -1);
+  fr1.root.querySelector('[data-frame-zoom-in]').click();
+  fr1.root.querySelector('[data-frame-zoom-in]').click();
+  fr1.root.querySelector('[data-frame-fit]').click();
+  var fb1b = frameBbox1(fSvg1 ? (fSvg1.innerHTML || '') : '', 800, 560);
+  check('item1: frame Fit re-frames after zooming (100%, model fills again)', elText1(fr1.root, '[data-frame-zoom]') === '100%' && fb1b.bbox[2] - fb1b.bbox[0] > 500 && fb1b.bbox[3] - fb1b.bbox[1] > 400, 'zoom ' + elText1(fr1.root, '[data-frame-zoom]') + ' bbox ' + fb1b.bbox.join(','));
+
+  // --- Fix 1 CSS: hint wraps (never truncated), cube clears the scrollbar.
+  check('item1: frame controls wrap instead of truncating the hint', styleText1.indexOf('.a2s-frame-controls{position:absolute;left:12px;bottom:12px;z-index:5;display:flex;align-items:center;flex-wrap:wrap') !== -1 && styleText1.indexOf('.a2s-frame-hint{font-size:12px;color:#5B403D;white-space:nowrap}') === -1);
+  check('item1: NavCube sits right:28px, clear of the sheet scrollbar', styleText1.indexOf('.a2s-navcube{position:absolute;top:12px;right:28px') !== -1);
+
+  // --- Fix 3: the frame back bar returns to the exact editor state.
+  var edFl1 = renderNav1('app/project/:id/editor', 'p-stageF-flag');
+  edFl1.root.querySelector('[data-floor="1"]').click();
+  check('item1: editor on the 2nd floor shows plan:1 active', (edFl1.root.querySelector('[data-ws-tab="plan:1"]') || { getAttribute: function () { return ''; } }).getAttribute('aria-selected') === 'true');
+  var frBk1 = renderNav1('app/project/:id/frame', 'p-stageF-flag');
+  var backLink1 = (frBk1.root.querySelector('.a2s-wb-back') || { querySelector: function () { return null; } }).querySelector('[data-wb-nav-editor]');
+  check('item1: frame page carries a Back to Editor bar', !!frBk1.root.querySelector('.a2s-wb-back') && !!backLink1);
+  if (backLink1) backLink1.click();
+  check('item1: the frame back bar navigates to the editor', frBk1.navs.some(function (r) { return r.indexOf('/editor') !== -1; }), frBk1.navs.join(' | '));
+  var edBk1 = renderNav1('app/project/:id/editor', 'p-stageF-flag');
+  check('item1: back restores the 2nd-floor tab (plan:1 active)', (edBk1.root.querySelector('[data-ws-tab="plan:1"]') || { getAttribute: function () { return ''; } }).getAttribute('aria-selected') === 'true');
+
+  // --- Fix 1/2 regression: a stray hand-drawn wall + columns far
+  // from the building (the live failure) must not drag either fit.
+  var strayBase = JSON.parse(JSON.stringify(A2S.store.getProject('p-stageF-flag')));
+  strayBase.id = 'p-item1-stray';
+  strayBase.overrides = strayBase.overrides || {};
+  strayBase.overrides.addedWalls = { 0: [{ x1: 10, y1: -20, x2: 20, y2: -20 }] };
+  strayBase.overrides.addedColumns = { 0: [{ id: 'CX1', x: 10, y: -20, size: [225, 225], status: 'new' }, { id: 'CX2', x: 20, y: -20, size: [225, 225], status: 'new' }] };
+  A2S.store.saveProject(strayBase);
+  var edS1 = renderNav1('app/project/:id/editor', 'p-item1-stray');
+  var vS1 = viewOf1(planSvg1(edS1.root));
+  check('item1: stray wall + columns at y=-20 do not move the plan fit (k/ty unchanged)', Math.abs(vS1.k - vF1.k) < 0.01 && Math.abs(vS1.ty - vF1.ty) < 1, 'clean k ' + vF1.k.toFixed(2) + ' ty ' + vF1.ty.toFixed(1) + ' vs stray k ' + vS1.k.toFixed(2) + ' ty ' + vS1.ty.toFixed(1));
+  var frS1 = renderNav1('app/project/:id/frame', 'p-item1-stray');
+  var fSvgS1 = frS1.root.querySelector('[data-frame]').querySelector('svg');
+  var fbS1 = frameBbox1(fSvgS1 ? (fSvgS1.innerHTML || '') : '', 800, 560);
+  check('item1: stray wall + columns at y=-20 do not shrink the frame fit (model still fills)', fbS1.bbox[2] - fbS1.bbox[0] > 500 && fbS1.bbox[3] - fbS1.bbox[1] > 400 && fbS1.bbox[0] < 150 && fbS1.bbox[1] < 100 && fbS1.bbox[2] > 650 && fbS1.bbox[3] > 450, 'bbox ' + fbS1.bbox.join(','));
+  A2S.store.deleteProject('p-item1-stray');
+
+  // --- 390px: zoom control + readouts present, plan fitted, frame back bar present.
+  globalThis.innerWidth = 390;
+  var edPh1 = renderNav1('app/project/:id/editor', 'p-stageF-flag');
+  check('item1: at 390px the editor keeps its zoom control + real zoom % + drawing plan', !!edPh1.root.querySelector('.a2s-plan-zoom') && /^\d+%$/.test(elText1(edPh1.root, '[data-plan-zoom]')) && /^Zoom \d+%$/.test(elText1(edPh1.root, '[data-wb-zoom]')) && planHTML1(edPh1.root).indexOf('pv-col') !== -1, elText1(edPh1.root, '[data-plan-zoom]'));
+  check('item1: at 390px the origin marker is still labelled', planHTML1(edPh1.root).indexOf('Origin (0, 0)') !== -1);
+  var frPh1 = renderNav1('app/project/:id/frame', 'p-stageF-flag');
+  check('item1: at 390px the frame keeps its cube + controls + back bar', !!frPh1.root.querySelector('[data-navcube]') && !!frPh1.root.querySelector('[data-frame-fit]') && !!frPh1.root.querySelector('.a2s-wb-back'));
+  delete globalThis.innerWidth;
 }
 
 // The export download above runs on a timer — wait for it before

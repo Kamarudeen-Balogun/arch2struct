@@ -107,6 +107,7 @@
       '<span><i style="background:' + BLUE + '"></i>Stair flight</span>' +
       '<span><i style="background:#00497F;height:2px"></i>Beam</span>' +
       '<span><i style="background:#93000B"></i>Failing member (see Beams / Columns)</span>' +
+      '<span><i style="background:#93000B;height:3px"></i>Origin (0, 0, 0) — X/Y/Z axes at the A/1 grid corner, the same reference point as the 2D plan</span>' +
       '</div>';
   }
 
@@ -540,10 +541,43 @@
       Object.keys(groups).forEach(function (r) {
         if (!best || groups[r].length > groups[best].length) best = r;
       });
+      var idxs = groups[best] || [];
+      // Fix 1 (1 Jan, live browser): prune far outliers from the
+      // main cluster before the fit uses it. A hand-drawn wall from
+      // the building to a point far away joins its far column to
+      // the main cluster through its beam, so the cluster's own
+      // bbox would span the stray and the fit would shrink the
+      // whole model to a sliver at the canvas edge (the live frame
+      // showed only the top corner peeking in). The building's
+      // columns cluster around the median position (the flagship's
+      // farthest corner is ~14 m from the median); a column more
+      // than max(20 m, 3x the median distance from the median)
+      // away is not part of the building, whatever the beam graph
+      // says. The pruned column still DRAWS at its true position —
+      // only the fit ignores it, and the user can zoom out to it.
       var set = new Set();
-      (groups[best] || []).forEach(function (i) { set.add(cols[i].col); });
+      var bbox = null;
+      if (idxs.length) {
+        var xs = idxs.map(function (i) { return cols[i].col.x; }).sort(function (a, b) { return a - b; });
+        var ys = idxs.map(function (i) { return cols[i].col.y; }).sort(function (a, b) { return a - b; });
+        var medX = xs[Math.floor(xs.length / 2)], medY = ys[Math.floor(ys.length / 2)];
+        var ds = idxs.map(function (i) { return Math.hypot(cols[i].col.x - medX, cols[i].col.y - medY); }).sort(function (a, b) { return a - b; });
+        var medD = ds[Math.floor(ds.length / 2)] || 0;
+        var thresh = Math.max(20, 3 * medD);
+        var kept = idxs.filter(function (i) { return Math.hypot(cols[i].col.x - medX, cols[i].col.y - medY) <= thresh; });
+        if (!kept.length) kept = idxs;
+        kept.forEach(function (i) { set.add(cols[i].col); });
+        var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        kept.forEach(function (i) {
+          var c = cols[i].col;
+          if (c.x < minX) minX = c.x; if (c.y < minY) minY = c.y;
+          if (c.x > maxX) maxX = c.x; if (c.y > maxY) maxY = c.y;
+        });
+        bbox = { minX: minX, minY: minY, maxX: maxX, maxY: maxY };
+      }
       return {
         cols: set,
+        bbox: bbox,
         has: function (fi, x, y) {
           for (var i = 0; i < cols.length; i++) {
             if (cols[i].fi === fi && set.has(cols[i].col) &&
@@ -558,34 +592,44 @@
       var W = svg.clientWidth || (el.clientWidth || 800);
       var H = height;
       var data = collectFaces();
-      // Fit (31 Dec, Frame audit #1): fit to the structural members
-      // actually drawn — columns, beams and stairs — of the MAIN
-      // building cluster, not the wall corners and not the slab
-      // plate. Two outlier classes used to shrink the whole model
-      // to ~10% of the canvas: (a) a wall span wider than the
-      // members — and the slab plate spans the wall footprint, so
-      // it inherits the outlier — and (b) a stray wall far from the
-      // building, whose two end columns + beam form their own tiny
-      // cluster. The slab is excluded outright; columns and beams
-      // outside the largest beam-connected cluster are excluded
-      // too. The slab still draws at its true size — it may run
-      // past the fitted edge when the wall footprint is far wider
-      // than the frame, which is the truth of the model, and the
-      // user can zoom out. Stairs always count (they live at the
-      // stairwell, inside the building). The fit centres the model
+      // Fit (31 Dec, Frame audit #1; hardened 1 Jan, Fix 1): fit
+      // to the structural members actually drawn — columns, beams
+      // and stairs — of the MAIN building cluster, not the wall
+      // corners and not the slab plate. Two outlier classes used to
+      // shrink the whole model to ~10% of the canvas: (a) a wall
+      // span wider than the members — and the slab plate spans the
+      // wall footprint, so it inherits the outlier — and (b) a stray
+      // wall far from the building, whose two end columns + beam
+      // form their own tiny cluster. The slab is excluded outright.
+      // The fit rule is now a model-space box, not cluster
+      // membership alone: a face counts only when ALL its model
+      // points lie within the pruned main cluster's column bbox
+      // expanded by 5 m. That closes the hole the old rule left —
+      // a beam counted when EITHER end was in the cluster, so a
+      // beam from a building column to a column 100 m away dragged
+      // the whole fit off-canvas (the live frame showed only a
+      // sliver at the bottom edge; the old stray-wall harness test
+      // never caught it because a wall with no columns on it makes
+      // no beam). The slab still draws at its true size — it may
+      // run past the fitted edge when the wall footprint is far
+      // wider than the frame, which is the truth of the model, and
+      // the user can zoom out. Stairs count when they sit at the
+      // building (inside the box + 5 m). The fit centres the model
       // with 24px padding on every render, so load, Iso and tab
       // switch all re-fit.
       var cluster = mainClusterCols();
+      var fitBbox = cluster && cluster.bbox ? cluster.bbox : null;
       function fitFace(f) {
         if (f.kind === 'slab') return false;
-        if (!cluster) return true;
-        if (f.kind === 'column') return !!(f.meta && f.meta.col && cluster.cols.has(f.meta.col));
-        if (f.kind === 'beam') {
-          var bm = f.meta && f.meta.beam;
-          if (!bm) return true;
-          return cluster.has(f.meta.floorIdx, bm.x1, bm.y1) || cluster.has(f.meta.floorIdx, bm.x2, bm.y2);
+        if (!fitBbox) return true;
+        var pts = f.pts3 || [];
+        if (!pts.length) return true;
+        for (var i = 0; i < pts.length; i++) {
+          var px = pts[i][0], py = pts[i][1];
+          if (px < fitBbox.minX - 5 || px > fitBbox.maxX + 5 ||
+              py < fitBbox.minY - 5 || py > fitBbox.maxY + 5) return false;
         }
-        return true; // stairs and anything else: in the building
+        return true;
       }
       var all = [];
       data.faces.forEach(function (f) {
@@ -645,6 +689,47 @@
         var a = project3(hl.x, hl.y, hl.z0), b2 = project3(hl.x, hl.y, hl.z1);
         s += '<line class="a2s-f3-col" data-col-id="' + esc(hl.col.id) + '" data-floor="' + hl.floorIdx + '" x1="' + fmt(a[0] * S + ox, 1) + '" y1="' + fmt(a[1] * S + oy, 1) + '" x2="' + fmt(b2[0] * S + ox, 1) + '" y2="' + fmt(b2[1] * S + oy, 1) + '" stroke="transparent" stroke-width="28" pointer-events="stroke"/>';
       });
+      // Stage 3 Item 1 — the 3D origin: the SAME reference point as
+      // the 2D plan (the ground floor's A/1 grid corner — first
+      // column centrelines, z = 0), with X (vermilion), Y (green)
+      // and Z (cobalt) axes, labelled "Origin (0, 0, 0)". Drawn
+      // last, on top of the members, pointer-events none so it
+      // never steals a member tap. The axes are 2 m long in model
+      // units, so they scale with the view. In Top view the Z axis
+      // projects to a point (plan from above has no z) — X and Y
+      // still draw.
+      (function () {
+        var oCols = (state.layouts[0] && state.layouts[0].columns) || [];
+        if (!oCols.length) {
+          state.layouts.forEach(function (lay) { oCols = oCols.concat(lay.columns || []); });
+        }
+        var oX = 0, oY = 0;
+        if (oCols.length) {
+          oX = Math.min.apply(null, oCols.map(function (c) { return c.x; }));
+          oY = Math.min.apply(null, oCols.map(function (c) { return c.y; }));
+        }
+        function sp(p) { return [p[0] * S + ox, p[1] * S + oy]; }
+        var L = 2;
+        var pO = sp(project3(oX, oY, 0));
+        var pX = sp(project3(oX + L, oY, 0));
+        var pY = sp(project3(oX, oY + L, 0));
+        var pZ = sp(project3(oX, oY, L));
+        function axis(p, colour) {
+          return '<line x1="' + fmt(pO[0], 1) + '" y1="' + fmt(pO[1], 1) + '" x2="' + fmt(p[0], 1) + '" y2="' + fmt(p[1], 1) + '" stroke="' + colour + '" stroke-width="2"/>';
+        }
+        function axisLabel(p, colour, letter) {
+          var dx = p[0] - pO[0], dy = p[1] - pO[1];
+          var dl = Math.hypot(dx, dy) || 1;
+          var lx = p[0] + dx / dl * 10, ly = p[1] + dy / dl * 10;
+          return '<text x="' + fmt(lx, 1) + '" y="' + fmt(ly + 4, 1) + '" font-size="12" font-weight="700" fill="' + colour + '" text-anchor="middle">' + letter + '</text>';
+        }
+        s += '<g class="a2s-f3-origin" pointer-events="none">';
+        s += axis(pX, '#93000B') + axis(pY, '#15803D') + axis(pZ, '#00497F');
+        s += axisLabel(pX, '#93000B', 'X') + axisLabel(pY, '#15803D', 'Y') + axisLabel(pZ, '#00497F', 'Z');
+        s += '<circle cx="' + fmt(pO[0], 1) + '" cy="' + fmt(pO[1], 1) + '" r="4" fill="#93000B" stroke="#FFFFFF" stroke-width="1"/>';
+        s += '<text x="' + fmt(pO[0] + 10, 1) + '" y="' + fmt(pO[1] - 8, 1) + '" font-size="12" font-weight="600" fill="#1E1B19" stroke="#FFFFFF" stroke-width="3" paint-order="stroke">Origin (0, 0, 0)</text>';
+        s += '</g>';
+      })();
       svg.innerHTML = s;
       svg.setAttribute('aria-label', (state.mode === 'top' ? 'Top view' : state.mode === 'front' ? 'Front view' : state.mode === 'side' ? 'Side view' : 'Isometric view') + ' of the 3D structural frame' + (state.wireframe ? ' (wireframe — all members visible)' : ''));
       if (readoutEl) readoutEl.textContent = Math.round(state.zoom * 100) + '%';
