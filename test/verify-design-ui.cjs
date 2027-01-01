@@ -5052,6 +5052,100 @@ console.log('\n== Stage 3 Item 2 (member click pop-up + finding 5 ribbon/tabs + 
   };
 }
 
+console.log('\n== Stage 3 Item 3 (React Bits landing effects) ==');
+{
+  // The harness has no IntersectionObserver and no matchMedia, so
+  // publicEffects.run() takes its no-IO fallback here (reveal all at
+  // once, synchronously) — exactly the production fallback for a
+  // browser without it. The stub leaves a parsed element's
+  // textContent empty, so word presence is asserted off the root
+  // render HTML string; counts and classes off querySelector.
+  var fsP3 = require('fs');
+  var mainCssP3 = fsP3.readFileSync('/home/hatch/workspace/arch2struct/mvp/css/main.css', 'utf8');
+  var vpSrcP3 = fsP3.readFileSync('/home/hatch/workspace/arch2struct/mvp/js/views-public.js', 'utf8');
+  var vaSrcP3 = fsP3.readFileSync('/home/hatch/workspace/arch2struct/mvp/js/views-app.js', 'utf8');
+  var appSrcP3 = fsP3.readFileSync('/home/hatch/workspace/arch2struct/mvp/js/app.js', 'utf8');
+
+  // (a) SplitText rise — the landing hero carries the split hooks.
+  var landP3 = renderRouteCtx('', null);
+  var splitWordsP3 = landP3.root.querySelectorAll('.a2s-split-word');
+  check('item3: landing hero h1 carries the split-reveal hook', landP3.html.indexOf('<h1 class="a2s-split">') !== -1);
+  eq('item3: hero splits into 8 words', splitWordsP3.length, 8);
+  ['Turn', 'an', 'architectural', 'plan', 'into', 'a', 'structural', 'design'].forEach(function (w) {
+    check('item3: hero word "' + w + '" is present in the markup', landP3.html.indexOf('>' + w + '<') !== -1);
+  });
+  check('item3: first word delay is 0ms', splitWordsP3.length > 0 && (splitWordsP3[0].getAttribute('style') || '').indexOf('--a2s-d:0ms') !== -1);
+  check('item3: last word delay is 315ms (7 x 45ms stagger)', splitWordsP3.length === 8 && (splitWordsP3[7].getAttribute('style') || '').indexOf('--a2s-d:315ms') !== -1);
+  // Degradation: no inline hiding anywhere in the landing markup —
+  // the hidden state lives only in CSS under html.a2s-js.
+  check('item3: landing markup carries no inline opacity/visibility hiding (degrades to visible text)', landP3.html.indexOf('opacity') === -1 && landP3.html.indexOf('visibility') === -1);
+  check('item3: split hidden state is gated on html.a2s-js in the CSS', mainCssP3.indexOf('html.a2s-js .a2s-split-word') !== -1);
+  check('item3: split animation is 200ms Stitch enter, transform/opacity only', mainCssP3.indexOf('animation: a2s-split-in 200ms cubic-bezier(0.2,0,0,1)') !== -1 && mainCssP3.indexOf('@keyframes a2s-split-in') !== -1);
+
+  // (b) ScrollReveal rise — how-it-works steps + example cards.
+  var landRevealsP3 = landP3.root.querySelectorAll('.a2s-reveal');
+  eq('item3: landing how-it-works steps carry the reveal class (4)', landRevealsP3.length, 4);
+  var howP3 = renderRouteCtx('how', null);
+  var howRevealsP3 = howP3.root.querySelectorAll('.a2s-reveal');
+  eq('item3: how-it-works steps carry the reveal class (6)', howRevealsP3.length, 6);
+  var exP3 = renderRouteCtx('examples', null);
+  var exRevealsP3 = exP3.root.querySelectorAll('.a2s-reveal');
+  check('item3: example cards carry the reveal class (7)', exRevealsP3.length === 7, 'got ' + exRevealsP3.length);
+  // The handlers call run() themselves; in this harness (no IO) every
+  // reveal must already be visible — and a second run() changes nothing.
+  check('item3: landing reveals are shown without IntersectionObserver', landP3.root.querySelectorAll('.a2s-in').length === 4);
+  check('item3: how-it-works reveals are shown without IntersectionObserver', howP3.root.querySelectorAll('.a2s-in').length === 6);
+  check('item3: example reveals are shown without IntersectionObserver', exP3.root.querySelectorAll('.a2s-in').length === 7);
+  A2S.publicEffects.run(exP3.root);
+  check('item3: run() is idempotent (second call adds nothing)', exP3.root.querySelectorAll('.a2s-in').length === 7);
+  check('item3: reveal hidden state is gated on html.a2s-js in the CSS', mainCssP3.indexOf('html.a2s-js .a2s-reveal') !== -1);
+  check('item3: reveal transition is 200ms, transform/opacity only', mainCssP3.indexOf('transition: opacity 200ms cubic-bezier(0.2,0,0,1), transform 200ms cubic-bezier(0.2,0,0,1)') !== -1);
+
+  // (c) StarBorder sweep + (d) SpotlightCard glow — the CSS rules exist.
+  check('item3: CTA sweep rule exists (StarBorder adaptation)', mainCssP3.indexOf('.hero-cta .btn::before') !== -1 && mainCssP3.indexOf('translateX(-101%)') !== -1);
+  check('item3: CTA sweep uses the vermilion hover colour', mainCssP3.indexOf('.hero-cta .btn-primary::before { background: var(--primary-container); }') !== -1);
+  check('item3: CTA press scale is 0.98 at 100ms', mainCssP3.indexOf('.hero-cta .btn:active:not(:disabled) { transform: scale(0.98); }') !== -1);
+  check('item3: dashboard card hover lifts 2px with a vermilion border (SpotlightCard adaptation)', mainCssP3.indexOf('article.a2s-card[data-project]:hover') !== -1 && mainCssP3.indexOf('transform: translateY(-2px)') !== -1 && mainCssP3.indexOf('border-color: var(--primary);') !== -1);
+  check('item3: dashboard card glow is a low-intensity vermilion radial gradient', mainCssP3.indexOf('radial-gradient(240px circle at var(--a2s-mx, 50%) var(--a2s-my, 50%), rgba(147, 0, 11, 0.07)') !== -1);
+  check('item3: card rules add no drop shadow (Stitch zero-shadow rule)', mainCssP3.indexOf('article.a2s-card[data-project]') !== -1 && (mainCssP3.split('article.a2s-card[data-project]')[1] || '').slice(0, 400).indexOf('box-shadow') === -1);
+
+  // (d) wiring — the dashboard render + run() mark each project card.
+  var dashP3 = renderRouteCtx('app', null);
+  var dashCardsP3 = dashP3.root.querySelectorAll('article.a2s-card[data-project]');
+  check('item3: dashboard renders project cards to hover', dashCardsP3.length > 0, 'got ' + dashCardsP3.length);
+  A2S.publicEffects.run(dashP3.root);
+  var spottedP3 = 0, listenedP3 = 0;
+  dashCardsP3.forEach(function (c) {
+    if (c.getAttribute('data-a2s-spot') === '1') spottedP3++;
+    if (c._listeners && (c._listeners.mousemove || []).length) listenedP3++;
+  });
+  eq('item3: every dashboard project card is marked for the spotlight', spottedP3, dashCardsP3.length);
+  eq('item3: every dashboard project card has a mousemove listener', listenedP3, dashCardsP3.length);
+  A2S.publicEffects.run(dashP3.root);
+  check('item3: dashboard run() is idempotent (no duplicate listeners)', dashCardsP3.every(function (c) { return (c._listeners.mousemove || []).length === 1; }));
+
+  // Reduced motion: every effect switches off in the CSS.
+  var rmP3 = (mainCssP3.match(/@media \(prefers-reduced-motion: reduce\)/g) || []).length;
+  check('item3: reduced-motion rules cover split + reveal + CTA + card', rmP3 >= 1 && mainCssP3.indexOf('html.a2s-js .a2s-split-word { opacity: 1; transform: none; animation: none; }') !== -1 && mainCssP3.indexOf('article.a2s-card[data-project]::before { display: none; }') !== -1, 'reduced-motion blocks: ' + rmP3);
+
+  // No React anywhere in the pushed surface: no React import, no
+  // hooks, no JSX runtime, no shadcn install. The only "React" text
+  // allowed is the credit comments naming the adapted components.
+  ['views-public.js', 'app.js'].forEach(function (f) {
+    var src = f === 'app.js' ? appSrcP3 : vpSrcP3;
+    check('item3: no React code in ' + f, src.indexOf("from 'react'") === -1 && src.indexOf('require(\'react') === -1 && src.indexOf('useState') === -1 && src.indexOf('React.createElement') === -1 && src.indexOf('jsx-runtime') === -1, f);
+  });
+  check('item3: no React dependency in the CSS (no import, no package reference)', mainCssP3.indexOf('@import') === -1 && mainCssP3.indexOf('node_modules') === -1 && mainCssP3.indexOf('from \'react\'') === -1);
+  check('item3: CSS credit header names React Bits as the source', mainCssP3.indexOf('React Bits landing effects (Stage 3 Item 3)') !== -1);
+  check('item3: credit comments name all four adapted components', vpSrcP3.indexOf('SplitText') !== -1 && vpSrcP3.indexOf('ScrollReveal') !== -1 && vpSrcP3.indexOf('StarBorder') !== -1 && vpSrcP3.indexOf('SpotlightCard') !== -1);
+  check('item3: credit comments cite the react-bits repo paths', vpSrcP3.indexOf('src/content/TextAnimations/SplitText/SplitText.jsx') !== -1 && vpSrcP3.indexOf('src/content/TextAnimations/ScrollReveal/ScrollReveal.jsx') !== -1 && vpSrcP3.indexOf('src/content/Animations/StarBorder/StarBorder.jsx') !== -1 && vpSrcP3.indexOf('src/content/Components/SpotlightCard/SpotlightCard.jsx') !== -1);
+  check('item3: no workspace file carries a landing-effect class', (function () {
+    var edP3 = renderRouteCtx('app/project/:id/editor', 'p-flag');
+    return edP3.html.indexOf('a2s-split') === -1 && edP3.html.indexOf('a2s-reveal') === -1 && edP3.html.indexOf('a2s-spot') === -1;
+  })());
+  check('item3: views-app.js carries no landing-effect code', vaSrcP3.indexOf('a2s-split') === -1 && vaSrcP3.indexOf('a2s-reveal') === -1 && vaSrcP3.indexOf('publicEffects') === -1);
+}
+
 // The export download above runs on a timer — wait for it before
 // the final tally, or the anchor check would run after the summary.
 setTimeout(function () {

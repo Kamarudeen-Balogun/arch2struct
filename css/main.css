@@ -577,3 +577,111 @@ details.faq > *:not(summary) { padding-bottom: 16px; }
   #view { padding: 20px 16px 32px; }
   .stat { min-width: calc(50% - 6px); }
 }
+
+/* ---------- React Bits landing effects (Stage 3 Item 3) ----------
+   Adapted to vanilla JS/CSS from React Bits (MIT + Commons Clause),
+   https://github.com/DavidHDev/react-bits — NO React, no dependency,
+   no GSAP. Landing page (+ lightly dashboard / how-it-works /
+   examples) ONLY — never in the CAD workspace. One effect per area,
+   transform/opacity only, Stitch motion 100/200/150ms, on-brand
+   vermilion #93000B / cobalt #00497F / limestone #FFF8F5/#F4ECE8.
+   (a) SplitText rise — src/content/TextAnimations/SplitText/SplitText.jsx
+       (default 'rise': from {opacity: 0, y: 40} to {opacity: 1, y: 0},
+       staggered per word). The headline words are split in the
+       markup (js/views-public.js); the hidden state applies ONLY
+       under html.a2s-js (added by js/app.js boot), so with JS off or
+       failed the headline is plain fully-visible text.
+   (b) ScrollReveal rise — src/content/TextAnimations/ScrollReveal/ScrollReveal.jsx
+       + ScrollReveal.css (easeOut translateY + opacity as pieces
+       enter view). Here: whole cards/steps fade/slide in via
+       IntersectionObserver; without it (or with reduced motion)
+       everything is shown at once.
+   (c) StarBorder sweep — src/content/Animations/StarBorder/StarBorder.jsx
+       + StarBorder.css (a light sweeping around the button). Here:
+       a vermilion fill sweeping left-to-right across the landing
+       hero CTAs on hover, plus a gentle press scale.
+   (d) SpotlightCard glow — src/content/Components/SpotlightCard/SpotlightCard.jsx
+       + SpotlightCard.css (cursor-following radial light + border
+       glow; light theme surface #ffffff). Here: a low-intensity
+       vermilion radial glow following the cursor on dashboard
+       project cards, plus a 2px lift and a vermilion border on hover.
+       No shadow, no grain — Stitch cards stay border-separated.
+   Every effect honours prefers-reduced-motion: effects off, content
+   fully visible. */
+
+/* (a) SplitText rise — landing hero headline, words staggered 45ms. */
+html.a2s-js .a2s-split-word {
+  display: inline-block;
+  opacity: 0;
+  transform: translateY(0.4em);
+  animation: a2s-split-in 200ms cubic-bezier(0.2,0,0,1) forwards;
+  animation-delay: var(--a2s-d, 0ms);
+}
+@keyframes a2s-split-in { to { opacity: 1; transform: translateY(0); } }
+
+/* (b) ScrollReveal rise — how-it-works steps + example cards. */
+html.a2s-js .a2s-reveal {
+  opacity: 0;
+  transform: translateY(12px);
+  transition: opacity 200ms cubic-bezier(0.2,0,0,1), transform 200ms cubic-bezier(0.2,0,0,1);
+}
+html.a2s-js .a2s-reveal.a2s-in { opacity: 1; transform: translateY(0); }
+
+/* (c) StarBorder sweep — landing hero CTAs. */
+.hero-cta .btn {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  transition: background-color 100ms ease-out, border-color 100ms ease-out, color 100ms ease-out, transform 100ms ease-out;
+}
+.hero-cta .btn::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  transform: translateX(-101%);
+  transition: transform 200ms cubic-bezier(0.2,0,0,1);
+  pointer-events: none;
+}
+.hero-cta .btn-primary::before { background: var(--primary-container); }
+.hero-cta .btn-secondary::before { background: var(--surface-container-low); }
+/* The sweep IS the hover colour — keep the resting background until it arrives. */
+.hero-cta .btn-primary:hover:not(:disabled) { background: var(--primary); }
+.hero-cta .btn-secondary:hover:not(:disabled) { background: var(--surface-container-lowest); }
+.hero-cta .btn:hover::before, .hero-cta .btn:focus-visible::before { transform: translateX(0); }
+.hero-cta .btn:active:not(:disabled) { transform: scale(0.98); }
+
+/* (d) SpotlightCard glow + lift — dashboard project cards. */
+article.a2s-card[data-project] {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  transition: transform 200ms cubic-bezier(0.2,0,0,1), border-color 200ms ease-out;
+}
+article.a2s-card[data-project]:hover {
+  transform: translateY(-2px);
+  border-color: var(--primary);
+}
+article.a2s-card[data-project]::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(240px circle at var(--a2s-mx, 50%) var(--a2s-my, 50%), rgba(147, 0, 11, 0.07), transparent 70%);
+  opacity: 0;
+  transition: opacity 200ms ease-out;
+  pointer-events: none;
+}
+article.a2s-card[data-project]:hover::before { opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  html.a2s-js .a2s-split-word { opacity: 1; transform: none; animation: none; }
+  html.a2s-js .a2s-reveal { opacity: 1; transform: none; transition: none; }
+  .hero-cta .btn::before { display: none; }
+  .hero-cta .btn-primary:hover:not(:disabled) { background: var(--primary-container); }
+  .hero-cta .btn-secondary:hover:not(:disabled) { background: var(--surface-container-low); }
+  .hero-cta .btn:active:not(:disabled) { transform: none; }
+  article.a2s-card[data-project] { transition: none; }
+  article.a2s-card[data-project]:hover { transform: none; }
+  article.a2s-card[data-project]::before { display: none; }
+}

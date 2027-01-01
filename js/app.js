@@ -226,6 +226,16 @@
         'The view for "#/' + path + '" failed to render (' + (err && err.message ? err.message : err) + '). ' +
         'Reload the page; if it keeps happening, the route’s module may have failed to load.');
     }
+    // Stage 3 Item 3 (React Bits landing effects): wire scroll
+    // reveals + dashboard card spotlights after every render. The
+    // runner is scoped to public surfaces only (.a2s-reveal,
+    // article.a2s-card[data-project]) and never runs on project
+    // pages — the CAD workspace carries no landing effects.
+    try {
+      if (path.indexOf('app/project/') !== 0 && A2S.publicEffects && typeof A2S.publicEffects.run === 'function') {
+        A2S.publicEffects.run(viewEl);
+      }
+    } catch (e) { /* landing effects never break a route */ }
     window.scrollTo(0, 0);
   }
 
@@ -273,6 +283,15 @@
     navToggle = document.getElementById('nav-toggle');
     topnav = document.getElementById('topnav');
     signinLink = document.getElementById('signin-link');
+
+    // Stage 3 Item 3: marks JS as present, so the landing effects'
+    // hidden states (gated on html.a2s-js in css/main.css) may apply;
+    // without this class every effect degrades to fully-visible content.
+    try {
+      if (document.documentElement && document.documentElement.classList) {
+        document.documentElement.classList.add('a2s-js');
+      }
+    } catch (e) { /* effects stay off; content stays visible */ }
 
     if (navToggle && topnav) {
       navToggle.addEventListener('click', function () {

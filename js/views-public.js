@@ -241,6 +241,85 @@
       '</div>';
   }
 
+  /* --- React Bits landing effects, adapted to vanilla JS/CSS ---
+     (Stage 3 Item 3; owner approved 31 Dec 2026 ~23:50 WAT.)
+     Sources (free library only, MIT + Commons Clause — no React, no
+     GSAP, no dependency; the site stays vanilla):
+     (a) SplitText rise — DavidHDev/react-bits,
+         src/content/TextAnimations/SplitText/SplitText.jsx
+         (default 'rise': {opacity: 0, y: 40} -> {opacity: 1, y: 0},
+         staggered per word; prefers-reduced-motion respected).
+     (b) ScrollReveal rise — DavidHDev/react-bits,
+         src/content/TextAnimations/ScrollReveal/ScrollReveal.jsx
+         and src/content/TextAnimations/ScrollReveal/ScrollReveal.css
+         (easeOut translateY + opacity as pieces enter view).
+     (c) StarBorder sweep — DavidHDev/react-bits,
+         src/content/Animations/StarBorder/StarBorder.jsx
+         and src/content/Animations/StarBorder/StarBorder.css
+         (a light sweeping the button).
+     (d) SpotlightCard glow — DavidHDev/react-bits,
+         src/content/Components/SpotlightCard/SpotlightCard.jsx
+         and src/content/Components/SpotlightCard/SpotlightCard.css
+         (cursor-following radial light + border glow; light theme).
+     Landing (+ lightly dashboard / how-it-works / examples) ONLY —
+     never in the CAD workspace. The split words are plain markup:
+     the hidden state lives in CSS under html.a2s-js (added by
+     js/app.js boot), so with JS off the headline reads in full. */
+  var HERO_HEADLINE = 'Turn an architectural plan into a structural design';
+  function splitHeadlineHtml(text) {
+    return String(text).split(' ').map(function (w, i) {
+      return '<span class="a2s-split-word" style="--a2s-d:' + (i * 45) + 'ms">' + esc(w) + '</span>';
+    }).join(' ');
+  }
+  function a2sHasCls(el, cls) { return (' ' + (el.className || '') + ' ').indexOf(' ' + cls + ' ') !== -1; }
+  function a2sAddCls(el, cls) { if (!a2sHasCls(el, cls)) el.className = ((el.className || '') + ' ' + cls).replace(/^\s+/, ''); }
+  A2S.publicEffects = {
+    /* Wire scroll reveals + dashboard card spotlights inside root.
+       Idempotent (elements are marked data-a2s-wired / data-a2s-spot);
+       safe to call once per route render and again from the router.
+       No IntersectionObserver, or reduced motion: everything is shown
+       at once — content is never left hidden. */
+    run: function (root) {
+      if (!root || !root.querySelectorAll) return;
+      var reduce = false;
+      try {
+        reduce = typeof window !== 'undefined' && window.matchMedia &&
+          window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      } catch (e) { reduce = false; }
+      var targets = root.querySelectorAll('.a2s-reveal');
+      if (reduce || typeof IntersectionObserver === 'undefined') {
+        targets.forEach(function (el) { a2sAddCls(el, 'a2s-in'); });
+      } else {
+        var io = new IntersectionObserver(function (entries) {
+          entries.forEach(function (en) {
+            if (en.isIntersecting) { a2sAddCls(en.target, 'a2s-in'); io.unobserve(en.target); }
+          });
+        }, { threshold: 0.1, rootMargin: '0px 0px -8% 0px' });
+        targets.forEach(function (el) {
+          if (el.getAttribute && el.getAttribute('data-a2s-wired') !== null) return;
+          if (el.setAttribute) el.setAttribute('data-a2s-wired', '1');
+          io.observe(el);
+        });
+      }
+      // (d) SpotlightCard: the radial glow follows the cursor; the
+      // CSS vars default to the card centre, so a card never shows a
+      // glow in the wrong place before the first move.
+      var cards = root.querySelectorAll('article.a2s-card[data-project]');
+      cards.forEach(function (card) {
+        if (card.getAttribute && card.getAttribute('data-a2s-spot') !== null) return;
+        if (card.setAttribute) card.setAttribute('data-a2s-spot', '1');
+        if (!card.addEventListener) return;
+        card.addEventListener('mousemove', function (ev) {
+          if (!card.style || !card.style.setProperty || !card.getBoundingClientRect) return;
+          var r = card.getBoundingClientRect();
+          if (!r) return;
+          card.style.setProperty('--a2s-mx', (ev.clientX - r.left) + 'px');
+          card.style.setProperty('--a2s-my', (ev.clientY - r.top) + 'px');
+        });
+      });
+    }
+  };
+
   /* ---------------- Landing ---------------- */
   A2S.routes[''] = function (rootEl, ctx) {
     var bungalow = findBungalow();
@@ -261,7 +340,7 @@
 
     rootEl.innerHTML =
       '<section class="hero">' +
-        '<h1>Turn an architectural plan into a structural design</h1>' +
+        '<h1 class="a2s-split">' + splitHeadlineHtml(HERO_HEADLINE) + '</h1>' +
         '<p class="lead">Upload a DXF floor plan. Arch2Struct proposes columns and beams on your walls, designs and checks every member, draws the detail sheets, and exports a ProtaStructure-ready file — in minutes, not days.</p>' +
         '<div class="hero-cta">' +
           '<a class="btn btn-primary" href="#/app/new">Upload a DXF plan</a>' +
@@ -274,10 +353,10 @@
 
       '<h2>How it works</h2>' +
       '<ol class="steps">' +
-        '<li><strong>Upload</strong><p>Drop in your architectural DXF. Pick the wall layer; room labels are read from the plan text.</p></li>' +
-        '<li><strong>Review proposal</strong><p>Columns and beams are proposed on your walls. Move, add or delete columns, change room importance, and regenerate.</p></li>' +
-        '<li><strong>Design &amp; check</strong><p>Loads, beams, columns, slabs, footings, stairs and roof are designed to BS 8110, with every calculation shown and pass/fail per member.</p></li>' +
-        '<li><strong>Export to ProtaStructure</strong><p>Download an IFC file, a Prota-friendly DXF, a SAF file, detailing sheets and a bar bending schedule — ready to import.</p></li>' +
+        '<li class="a2s-reveal"><strong>Upload</strong><p>Drop in your architectural DXF. Pick the wall layer; room labels are read from the plan text.</p></li>' +
+        '<li class="a2s-reveal"><strong>Review proposal</strong><p>Columns and beams are proposed on your walls. Move, add or delete columns, change room importance, and regenerate.</p></li>' +
+        '<li class="a2s-reveal"><strong>Design &amp; check</strong><p>Loads, beams, columns, slabs, footings, stairs and roof are designed to BS 8110, with every calculation shown and pass/fail per member.</p></li>' +
+        '<li class="a2s-reveal"><strong>Export to ProtaStructure</strong><p>Download an IFC file, a Prota-friendly DXF, a SAF file, detailing sheets and a bar bending schedule — ready to import.</p></li>' +
       '</ol>' +
 
       '<h2>What you get</h2>' +
@@ -300,6 +379,7 @@
       boundariesBlock();
 
     wireOpenExampleButtons(rootEl, ctx);
+    A2S.publicEffects.run(rootEl);
   };
 
   /* ---------------- How it works ---------------- */
@@ -310,19 +390,19 @@
       'At every stage you stay in control — the tool proposes, you decide.</p>' +
 
       '<ol class="steps">' +
-        '<li><strong>1. Upload your DXF</strong><p>Architectural DXF (ASCII, R12–R2018). The parser reads LINE, LWPOLYLINE, POLYLINE and TEXT entities, ' +
+        '<li class="a2s-reveal"><strong>1. Upload your DXF</strong><p>Architectural DXF (ASCII, R12–R2018). The parser reads LINE, LWPOLYLINE, POLYLINE and TEXT entities, ' +
         'lists the layers found, and asks you to pick the wall layer. Units are read from INSUNITS (default millimetres to metres). ' +
         'Room types come from the text labels on the plan — sitting, dining, bedroom, kitchen, toilet, corridor, hall.</p></li>' +
-        '<li><strong>2. Review walls &amp; rooms</strong><p>Check the walls and room labels the parser found. Fix a room type or its importance ' +
+        '<li class="a2s-reveal"><strong>2. Review walls &amp; rooms</strong><p>Check the walls and room labels the parser found. Fix a room type or its importance ' +
         '(High / Medium / Low) before generating — importance decides where columns may and may not go.</p></li>' +
-        '<li><strong>3. Generate the proposal</strong><p>The engine places columns at wall intersections, corners and endpoints, ' +
+        '<li class="a2s-reveal"><strong>3. Generate the proposal</strong><p>The engine places columns at wall intersections, corners and endpoints, ' +
         'then joins them with beams along wall lines, keeping every span between your minimum and maximum (standard: 2.5 m – 6.0 m, BS 8110). ' +
         'It never places a column in the middle of a High-importance room, and it never adds a column just to split a span that already complies.</p></li>' +
-        '<li><strong>4. Review &amp; adjust</strong><p>Drag columns along walls, add or delete them, change room importance and regenerate. ' +
+        '<li class="a2s-reveal"><strong>4. Review &amp; adjust</strong><p>Drag columns along walls, add or delete them, change room importance and regenerate. ' +
         'Multi-storey projects show continuity: a column that continues up, one that starts on a beam below, or one that stops below — each labelled, never silently fixed. ' +
         'Over-long spans are flagged as warnings for you to decide on; the engine does not silently add a column.</p></li>' +
-        '<li><strong>5. Design &amp; analysis</strong><p>From the Loads page: the loads takedown, then beam, column, slab, footing, stair and roof design to BS 8110 — every calculation shown with its formula and clause, pass/fail per member, and a fix offered for every failure. Wind and soil bearing are your inputs, never guessed.</p></li>' +
-        '<li><strong>6. Export</strong><p>Download an IFC file (columns, beams, slabs, footings, stairs and roof per storey, correct elevations), a SAF file for ProtaStructure to re-analyse, or a Prota-friendly DXF ' +
+        '<li class="a2s-reveal"><strong>5. Design &amp; analysis</strong><p>From the Loads page: the loads takedown, then beam, column, slab, footing, stair and roof design to BS 8110 — every calculation shown with its formula and clause, pass/fail per member, and a fix offered for every failure. Wind and soil bearing are your inputs, never guessed.</p></li>' +
+        '<li class="a2s-reveal"><strong>6. Export</strong><p>Download an IFC file (columns, beams, slabs, footings, stairs and roof per storey, correct elevations), a SAF file for ProtaStructure to re-analyse, or a Prota-friendly DXF ' +
         '(axes through every column centre, columns as closed rectangles on one layer). Detailing sheets, a bar bending schedule and a review report are also available.</p></li>' +
       '</ol>' +
 
@@ -348,6 +428,8 @@
       '<tr><td>Design code</td><td>BS 8110 (Nigeria)</td><td>—</td></tr>' +
       '</tbody></table></div>' +
       boundariesBlock();
+
+    A2S.publicEffects.run(rootEl);
   };
 
   /* Storey badge (owner, 31 Dec 2026): STOREYS count floors ABOVE
@@ -398,7 +480,7 @@
         // A small plan thumbnail of THIS example's own ground floor
         // (walls + columns + beams, engine-computed) — the cards no
         // longer look identical. Rendered after the HTML lands.
-        cards += '<article class="card">' +
+        cards += '<article class="card a2s-reveal">' +
           (ex.id === FLAGSHIP_ID ? '<p><span class="badge">MAIN EXAMPLE</span></p>' : '') +
           '<svg class="a2s-thumb" data-thumb="' + esc(ex.id) + '" height="160" aria-label="Plan thumbnail for ' + esc(ex.id === FLAGSHIP_ID ? flagshipName(ex) : (ex.name || 'Untitled project')) + '"></svg>' +
           '<h3>' + esc(ex.id === FLAGSHIP_ID ? flagshipName(ex) : (ex.name || 'Untitled project')) + '</h3>' +
@@ -431,6 +513,7 @@
     }
 
     wireOpenExampleButtons(rootEl, ctx);
+    A2S.publicEffects.run(rootEl);
   };
 
   /* ---------------- FAQ ---------------- */
