@@ -610,10 +610,17 @@ details.faq > *:not(summary) { padding-bottom: 16px; }
 
 /* Stage 3 Item 4 (finding 7): on the phone a modal is a COMPACT
    bottom sheet, like every other sheet — 42vh, scrolling inside
-   itself, never a full-screen panel. */
+   itself, never a full-screen panel. Worker 13 (M5, 1 Jan 2027):
+   42vh alone was NOT the cap the live sheet obeyed — vh measures
+   the LARGE viewport, and with the phone browser's dynamic toolbar
+   showing, 42% of the large viewport is ~55% of the VISIBLE height
+   (the live B30 sheet covered roughly the lower 55%). 42dvh caps it
+   at 42% of the visible height; 42vh stays as the fallback for
+   browsers without dvh — the same fix the member pop-up
+   (.a2s-member-pop) already carries. */
 @media (max-width: 899px) {
   .modal-overlay { align-items: flex-end; padding: 0; }
-  .modal { max-width: none; border-radius: 6px 6px 0 0; max-height: 42vh; overflow: auto; }
+  .modal { max-width: none; border-radius: 6px 6px 0 0; max-height: 42vh; max-height: 42dvh; overflow: auto; }
 }
 
 /* ---------- Error / empty states ---------- */

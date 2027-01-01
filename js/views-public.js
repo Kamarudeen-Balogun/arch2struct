@@ -18,6 +18,24 @@
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
 
+  /* Worker 13 (M5, 1 Jan 2027) — the design engine's bars are an
+     OBJECT {count, dia, area}, not a string: esc() does String(s),
+     so the trace modal printed "Bars provided [object Object]
+     (339.3 mm²)" for B30 — the live finding. Format the object as
+     bar text ("3T12": count + 'T' + dia) — the same bars the engine
+     chose, with AsProv beside it — and never stringify the object.
+     A plain string passes through unchanged (defensive: no caller
+     passes one today); anything without count+dia renders nothing,
+     so the row is omitted rather than invented. Exposed as
+     A2S.barsText for the harness (same pattern as the views-app
+     test hooks). */
+  function barsText(bars) {
+    if (!bars) return '';
+    if (typeof bars === 'string') return bars;
+    if (typeof bars.count === 'number' && typeof bars.dia === 'number') return bars.count + 'T' + bars.dia;
+    return '';
+  }
+
   function safe(fn) {
     try { return fn(); } catch (e) { return null; }
   }
@@ -327,7 +345,7 @@
       var K = (typeof mid.K === 'number') ? mid.K : null;
       var z = (typeof mid.z === 'number') ? mid.z : null;
       var asReq = (typeof mid.AsReq === 'number') ? mid.AsReq : null;
-      var bars = mid.bars || '';
+      var bars = barsText(mid.bars);
       var asProv = (typeof mid.AsProv === 'number') ? mid.AsProv : null;
       var dd = (typeof mid.d === 'number') ? mid.d : ((typeof d.d === 'number') ? d.d : null);
       modal.innerHTML = '<h2>Beam ' + esc(trace.id) + ' — design trace</h2>' +
@@ -1033,6 +1051,12 @@
       openBeamTraceModal(flagship, ctx, 'B14');
     });
   };
+
+  // Worker 13 (M5, 1 Jan 2027) — harness hook for the bars-text
+  // formatter (see barsText above): the suite proves the text for
+  // every beam in the design through this, plus the real B30/B14
+  // modals through the UI.
+  A2S.barsText = barsText;
 
   // Removal Worker A (1 Jan 2027, §3.1) — the signin/signup
   // redirect routes are gone with sign-in itself: there is no
