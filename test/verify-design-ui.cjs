@@ -5367,7 +5367,8 @@ console.log('\n== Stage 3 Item 4 (Push 3: mobile screens re-skin + finding 7) ==
     const out = renderPublic4(r);
     const items4 = out.root.querySelectorAll('.a2s-mnav-item');
     check('item4: nav on public route "' + (r || 'landing') + '" at 390px (5 stages, icons)', items4.length === 5 && items4.every(function (it) { return it.querySelectorAll('.material-symbols-outlined').length === 1; }));
-    check('item4: nav on public route "' + (r || 'landing') + '" links Editor at the (most recent) project', /^#\/app\/project\/[^/]+\/editor$/.test((out.root.querySelector('[data-wb-mnav="editor"]') || { getAttribute: function () { return ''; } }).getAttribute('href') || ''));
+    check('item4: nav on public route "' + (r || 'landing') + '" links Editor at the bare stage route (never a project)', (out.root.querySelector('[data-wb-mnav="editor"]') || { getAttribute: function () { return ''; } }).getAttribute('href') === '#/app/editor');
+    check('item4: nav on public route "' + (r || 'landing') + '" links Checks / Detail / Settings at bare stage routes (never a project)', (out.root.querySelector('[data-wb-mnav="checks"]') || { getAttribute: function () { return ''; } }).getAttribute('href') === '#/app/checks' && (out.root.querySelector('[data-wb-mnav="detail"]') || { getAttribute: function () { return ''; } }).getAttribute('href') === '#/app/detail' && (out.root.querySelector('[data-wb-mnav="settings"]') || { getAttribute: function () { return ''; } }).getAttribute('href') === '#/app/project-settings');
   });
   const appRoutes4 = ['app', 'app/new', 'app/settings', 'app/import'];
   appRoutes4.forEach(function (r) {
@@ -5384,15 +5385,20 @@ console.log('\n== Stage 3 Item 4 (Push 3: mobile screens re-skin + finding 7) ==
       (!!out.root.querySelector('[data-wb-mnav="report"]')) === isReport &&
       (!!out.root.querySelector('[data-wb-mnav="detail"]')) === !isReport);
   });
-  // The no-project fallback: the nav's Editor/Checks/Detail buttons
-  // open the flagship example once and navigate to that stage.
+  // Project scoping (1 Jan 2027) — the no-project nav NEVER
+  // auto-opens anything: there is no [data-mnav-example] button any
+  // more, the stage items are plain links to the bare stage routes,
+  // and a bare route with no open project renders the empty state
+  // (no flagship data, no navigation to a project). The project
+  // routes rendered above set the open record, so clear it first —
+  // that is the "never opened anything" state.
   {
-    const root4 = fakeRoot();
-    root4.innerHTML = '<button type="button" class="a2s-mnav-item" data-mnav-example="beams">Checks</button>';
-    const navs4 = [];
-    A2S.viewsApp.bindPublicMnav(root4, { navigate: (r) => { navs4.push(r); }, toast: () => {} });
-    root4.querySelector('[data-mnav-example="beams"]').click();
-    check('item4: nav with no project opens the flagship example into Checks', navs4.some(function (r) { return r.indexOf('#/app/project/') === 0 && r.indexOf('/beams') === r.length - 6; }), navs4.join(' | '));
+    A2S.store.clearOpenProjectId();
+    const outNoProj = renderNav4('app/checks', null);
+    check('scoping: nav with no project has no auto-open example button', outNoProj.root.querySelectorAll('[data-mnav-example]').length === 0);
+    check('scoping: bare Checks route with no project open shows the empty state, not a project', outNoProj.html.indexOf('No project open') !== -1 && outNoProj.navs.length === 0);
+    check('scoping: empty state carries no flagship data (no name, no 74/91 counts, no FAIL)', outNoProj.html.indexOf('2-Storey') === -1 && outNoProj.html.indexOf('Apartment Block') === -1 && outNoProj.html.indexOf('74 cols') === -1 && outNoProj.html.indexOf('91 beams') === -1 && outNoProj.html.indexOf('FAIL') === -1);
+    check('scoping: empty state offers Projects + the flagship example as an explicit choice', outNoProj.html.indexOf('href="#/app">Open Projects</a>') !== -1 && !!outNoProj.root.querySelector('[data-act="open-flagship"]'));
   }
 
   // --- 4. Dashboard mobile re-skin: header, live search, real counts.

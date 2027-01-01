@@ -12,7 +12,16 @@
   var KEYS = {
     session: 'arch2struct.v1.session',
     projects: 'arch2struct.v1.projects',
-    prefs: 'arch2struct.v1.preferences'
+    prefs: 'arch2struct.v1.preferences',
+    // Project scoping (1 Jan 2027) — the ONE open project. Set ONLY
+    // by an explicit open (a project/example card tap, a finished
+    // upload/wizard, or a direct navigation to that project's route);
+    // never by a nav tap, never by a default, never by "most
+    // recently updated". Cleared ONLY by an explicit close. A stale
+    // id (project deleted since) reads as no open project. The old
+    // auto-open/leak never wrote this key, so the first load after
+    // the fix has no record and shows the empty state once.
+    openProject: 'arch2struct.v1.openProject'
   };
 
   /* Standards (BS 8110, Nigeria) — shown beside every editable setting;
@@ -205,6 +214,21 @@
     return copy.id;
   }
 
+  /* --- open project (project scoping, 1 Jan 2027) --- */
+  function getOpenProjectId() {
+    var id = readJSON(KEYS.openProject, null);
+    return (typeof id === 'string' && id) ? id : null;
+  }
+
+  function setOpenProjectId(id) {
+    if (typeof id !== 'string' || !id) return false;
+    return writeJSON(KEYS.openProject, id);
+  }
+
+  function clearOpenProjectId() {
+    removeKey(KEYS.openProject);
+  }
+
   /* --- preferences (saved defaults) --- */
   function getPrefs() {
     var saved = readJSON(KEYS.prefs, null);
@@ -240,6 +264,9 @@
     openExample: openExample,
     getPrefs: getPrefs,
     savePrefs: savePrefs,
+    getOpenProjectId: getOpenProjectId,
+    setOpenProjectId: setOpenProjectId,
+    clearOpenProjectId: clearOpenProjectId,
     defaultPrefs: defaultPrefs,
     STANDARDS: STANDARDS
   };

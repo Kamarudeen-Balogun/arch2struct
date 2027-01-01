@@ -8,6 +8,27 @@
  *   app/project/:id/report     Review & report
  *   app/project/:id/export     Export (IFC / Prota DXF / drawing DXF)
  *   app/settings               Settings (profile + saved defaults)
+ *   app/<stage>                Bare stage routes (editor, checks, detail,
+ *     report, issue, audit, export, footings, roof, frame, loads,
+ *     beams, columns, slabs, stairs, lateral, detailing,
+ *     project-settings): with an open project they redirect to that
+ *     project's stage; with none open they render the "No project
+ *     open" empty state — they never auto-open a project.
+ *
+ * PROJECT SCOPING (1 Jan 2027, standing rule — restore last
+ * explicitly-opened project + explicit close + empty state only
+ * when none open): exactly one "open project", recorded in the
+ * store (arch2struct.v1.openProject) and set ONLY by an explicit
+ * open — tapping a project/example card, finishing an upload or
+ * wizard that creates a project, or navigating directly to that
+ * project's route. NEVER by a nav tap, a default, "most recently
+ * updated", or the landing preview (load or hover). The open
+ * project persists across reloads and is restored on load: that is
+ * continuity, not a leak. Going to the Projects list does NOT
+ * close it. Closing is explicit only (top-bar ×, File menu,
+ * dashboard card) and clears the record, so the working routes
+ * show the empty state again. Close is not delete: the project
+ * stays in the list with all its data.
  *
  * Every view function takes (rootEl, ctx) with
  *   ctx = { params, store, navigate, toast, confirm }.
@@ -1175,6 +1196,12 @@
       '.a2s-topbar-back{display:inline-flex;flex:1;min-width:0;align-items:center;gap:4px;font-size:12px;font-weight:700;color:#1E1B19;text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
       '.a2s-topbar-back .material-symbols-outlined{font-size:16px;flex:0 0 auto}' +
       '.a2s-topbar-back-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+      // Project scoping (1 Jan 2027) — the top-bar close (×):
+      // the mobile variant shows with the phone back link, the
+      // desktop variant with the crumb; the min-width:900px block
+      // below swaps them.
+      '.a2s-topbar-close{display:none}' +
+      '.a2s-topbar-close-m{display:inline-flex}' +
       '.a2s-role-toggle-m{display:inline-flex;flex:0 0 auto;border:1px solid #E4BEB9;border-radius:4px;overflow:hidden}' +
       '.a2s-role-btn-m{flex:0 0 auto;min-height:32px;padding:4px 8px;border:none;background:#fff;color:#5B403D;font:inherit;font-size:11px;font-weight:700;cursor:pointer}' +
       '.a2s-role-btn-m.a2s-role-btn-on{background:#93000B;color:#fff}' +
@@ -1236,7 +1263,7 @@
       // bottom nav and the back-link top bar were in the DOM but
       // display:none at 390px. Same for the desktop logo, which
       // the phone block hides: its display lives here too.)
-      '@media(min-width:900px){.a2s-topbar-back{display:none}.a2s-role-toggle-m{display:none}.a2s-wb-mnav{display:none}.a2s-topbar .a2s-logo{display:inline-flex}.a2s-tab-short{display:none}.a2s-ws-fail{display:none}}' +
+      '@media(min-width:900px){.a2s-topbar-back{display:none}.a2s-role-toggle-m{display:none}.a2s-wb-mnav{display:none}.a2s-topbar .a2s-logo{display:inline-flex}.a2s-tab-short{display:none}.a2s-ws-fail{display:none}.a2s-topbar-close{display:inline-flex}.a2s-topbar-close-m{display:none}}' +
       '.a2s-topbar .a2s-logo{align-items:center;gap:8px;font-family:"Space Grotesk","Geist",sans-serif;font-weight:700;font-size:18px;color:#1E1B19;text-decoration:none;white-space:nowrap;min-height:32px}' +
       '.a2s-topbar .a2s-logo .material-symbols-outlined{color:#93000B}' +
       '.a2s-topbar-crumb{font-family:"Space Mono",ui-monospace,monospace;font-size:12px;color:#5B403D;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}' +
@@ -2453,7 +2480,10 @@
       // status-bar Keys hint) are removed. Save stays: VERIFY
       // FIRST (§3.12 — the removal workers confirm no edit path
       // leaves unsaved state before removing it).
-      { label: 'File', tools: [nav('＋ New', '#/app/new'), act('Save', 'save')] },
+      // Project scoping (1 Jan 2027) — Close project lives here
+      // too (the project menu): it clears the open record and
+      // lands on the Projects list. Close is not delete.
+      { label: 'File', tools: [nav('＋ New', '#/app/new'), act('Save', 'save'), act('Close project', 'close-project')] },
       // The Worksheet Rule — Undo / Redo moved off the canvas
       // toolbar into the ribbon (the same undo stack, the same
       // Ctrl+Z / Ctrl+Shift+Z shortcuts).
@@ -2529,6 +2559,7 @@
   // file_export). No text-only tool button remains.
   var WB_RIBBON_ICONS = {
     '＋ New': 'note_add', 'Open': 'folder_open', 'Save': 'save',
+    'Close project': 'close',
     'Dashboard': 'dashboard', 'Switch project': 'swap_horiz',
     'Import plan': 'upload_file', 'Keyboard shortcuts': 'keyboard',
     'Undo': 'undo', 'Redo': 'redo',
@@ -2623,7 +2654,15 @@
       // back to Projects + the short project name, shown on the
       // phone only (CSS); the desktop logo + crumb + nav stay.
       '<a class="a2s-topbar-back" href="#/app" data-wb-back title="Back to Projects"><span class="material-symbols-outlined" aria-hidden="true">arrow_back</span><span class="a2s-topbar-back-name">' + esc(wbShortName(project.name)) + '</span></a>' +
+      // Project scoping (1 Jan 2027) — the explicit close, phone
+      // variant: an × next to the short project name. Going to
+      // Projects does NOT close; this button does (clears the open
+      // record, lands on the Projects list). Close is not delete.
+      '<button type="button" class="a2s-btn a2s-topbar-close-m" data-wb-close-project title="Close project" aria-label="Close project"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>' +
       '<span class="a2s-topbar-crumb">' + esc(crumb) + '</span>' +
+      // Project scoping (1 Jan 2027) — the explicit close, desktop
+      // variant: an × next to the full project name in the crumb.
+      '<button type="button" class="a2s-btn a2s-topbar-close" data-wb-close-project title="Close project" aria-label="Close project"><span class="material-symbols-outlined" aria-hidden="true">close</span></button>' +
       '<nav class="a2s-topbar-nav" aria-label="Project">' +
       navItem('dashboard', 'Dashboard', '#/app') +
       // Navigation (31 Dec): the CAD Editor link is the workspace
@@ -5507,55 +5546,44 @@
   // every page, without scrolling — the project shell's nav was
   // display:none (cascade bug, fixed above) and these pages had no
   // workspace nav at all (only the retired three-link .bottombar).
-  function wbNavProjectId() {
-    // The project the stage links point at: the most recently
-    // updated user project, else null (the nav then opens the
-    // flagship example on tap instead of linking nowhere).
-    try {
-      var list = (storeAPI().listProjects() || []).filter(function (p) { return !p.builtin; });
-      if (!list.length) return null;
-      list.sort(function (a, b) {
-        var ka = String(a.updatedAt || a.createdAt || ''), kb = String(b.updatedAt || b.createdAt || '');
-        return kb < ka ? -1 : (kb > ka ? 1 : 0);
-      });
-      return list[0].id;
-    } catch (e) { return null; }
-  }
+  // Stage 3 Item 4 — the shared mobile bottom nav for every
+  // NON-project page (dashboard, wizard, settings, import, and the
+  // public pages). Same five stages, same 56px, same icons as the
+  // project shell's .a2s-wb-mnav — but fixed to the viewport bottom
+  // (.a2s-mnav, css/main.css), because these pages scroll. Finding 7
+  // (1 Jan 2027): the nav must be present AND visible at 390px on
+  // every page, without scrolling — the project shell's nav was
+  // display:none (cascade bug, fixed above) and these pages had no
+  // workspace nav at all (only the retired three-link .bottombar).
+  //
+  // Project scoping (1 Jan 2027): the stage links are BARE stage
+  // routes (#/app/editor, #/app/checks, #/app/detail,
+  // #/app/project-settings). A bare route restores the OPEN project
+  // when one is recorded, and renders the "No project open" empty
+  // state when none is — it NEVER opens a project on its own. The
+  // old behaviour (stage links resolving to the most recently
+  // updated user project, and opening the flagship example on tap
+  // when there was none) was the leak: the nav talked about the
+  // 2-storey building before the user ever opened it. Deleted.
   function wbPublicMnavHTML(active) {
-    var pid = wbNavProjectId();
-    var P = pid ? '#/app/project/' + pid + '/' : null;
     function item(key, icon, label, href) {
       var on = active === key;
       return '<a class="a2s-mnav-item" href="' + href + '" data-wb-mnav="' + key + '"' + (on ? ' aria-current="page"' : '') + '><span class="material-symbols-outlined" aria-hidden="true">' + icon + '</span>' + label + '</a>';
     }
-    function exItem(key, icon, label, route) {
-      // No project yet: tapping opens the flagship example once and
-      // navigates to that stage — the same "Open it" path as the
-      // landing page, never a dead link.
-      return '<button type="button" class="a2s-mnav-item" data-wb-mnav="' + key + '" data-mnav-example="' + route + '"><span class="material-symbols-outlined" aria-hidden="true">' + icon + '</span>' + label + '</button>';
-    }
     return '<nav class="a2s-mnav" aria-label="Workspace stages">' +
       item('projects', 'folder', 'Projects', '#/app') +
-      (P ? item('editor', 'architecture', 'Editor', P + 'editor') : exItem('editor', 'architecture', 'Editor', 'editor')) +
-      (P ? item('checks', 'analytics', 'Checks', P + 'beams') : exItem('checks', 'analytics', 'Checks', 'beams')) +
-      (P ? item('detail', 'view_in_ar', 'Detail', P + 'detailing') : exItem('detail', 'view_in_ar', 'Detail', 'detailing')) +
-      item('settings', 'settings', 'Settings', '#/app/settings') +
+      item('editor', 'architecture', 'Editor', '#/app/editor') +
+      item('checks', 'analytics', 'Checks', '#/app/checks') +
+      item('detail', 'view_in_ar', 'Detail', '#/app/detail') +
+      item('settings', 'settings', 'Settings', '#/app/project-settings') +
       '</nav>';
   }
   function wbBindPublicMnav(rootEl, ctx) {
-    // Binds the no-project example buttons (the href items need no
-    // binding — they are plain links). Safe to call on any route;
-    // the public routes call it through A2S.viewsApp (below).
+    // The stage items are plain links to the bare stage routes
+    // (nothing to bind — the routes themselves resolve the open
+    // project or render the empty state). Kept so the public
+    // routes' shared call still resolves.
     if (!rootEl || !rootEl.querySelectorAll) return;
-    rootEl.querySelectorAll('[data-mnav-example]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var route = btn.getAttribute('data-mnav-example') || 'editor';
-        var opened = null;
-        try { opened = openExampleOnce('apartment-3storey'); } catch (e) { opened = null; }
-        if (!opened) { if (ctx && ctx.toast) ctx.toast('Could not open the example project.', 'error'); return; }
-        if (ctx && ctx.navigate) ctx.navigate('#/app/project/' + opened.id + '/' + route);
-      });
-    });
   }
   // Stage 3 Item 4 — the mobile-only KPI chip strip for the checks
   // routes (Beams / Columns / Slabs / Footings / Lateral / Stairs /
@@ -7241,6 +7269,11 @@
         } else if (act === 'save') {
           saveProject(project);
           toast(ctx, 'Project saved.');
+        } else if (act === 'close-project') {
+          // Project scoping (1 Jan 2027) — the File menu's Close:
+          // clears the open record, lands on the Projects list.
+          // Close is not delete.
+          closeOpenProject(ctx);
         } else if (act === 'loads-inputs') {
           wbState.pendingLoadsView = 'inputs';
           go(ctx, '#/app/project/' + project.id + '/loads');
@@ -7417,6 +7450,12 @@
         if (e && e.preventDefault) e.preventDefault();
         wbGoEditor(project, ctx);
       });
+    });
+    // Project scoping (1 Jan 2027) — the top-bar close (×),
+    // desktop and phone variants: clears the open record and
+    // lands on the Projects list. Close is not delete.
+    rootEl.querySelectorAll('[data-wb-close-project]').forEach(function (b) {
+      b.addEventListener('click', function () { closeOpenProject(ctx); });
     });
     rootEl.querySelectorAll('[data-wb-tab]').forEach(function (tabBtn) {
       tabBtn.addEventListener('click', function () {
@@ -7733,6 +7772,15 @@
     rootEl.querySelectorAll('[data-wb-cmd-run]').forEach(function (b) {
       b.addEventListener('click', runCmd);
     });
+    // Project scoping (1 Jan 2027) — the bare #/app/project-settings
+    // route lands on the editor with this flag set: open the
+    // project settings (conditions) modal over the workspace, once.
+    // A modal failure never breaks the shell (the editor is still
+    // the project the user asked for).
+    if (wbState.openConditionsOnLoad) {
+      wbState.openConditionsOnLoad = false;
+      try { openConditionsModal(project, ctx, active); } catch (e) { /* settings stay one tap away on the bottom nav */ }
+    }
   }
 
   /* ---------- shared chrome ----------
@@ -7740,6 +7788,56 @@
    * workbench tree (wbTreeHTML) replaces it, and the stepper lives
    * in the shell (wbShellOpen). The function is deleted, not kept
    * for compatibility: every project route goes through the shell. */
+
+  /* ---------- project scoping (1 Jan 2027) ----------
+   * Exactly one "open project", recorded in the store. Set ONLY by
+   * an explicit open (see the header note); read here so every
+   * working route resolves to the open project or to nothing.
+   * A stale record (deleted project, or a built-in template id)
+   * clears itself and reads as no open project. */
+  function getOpenProjectId() {
+    try {
+      var s = storeAPI();
+      if (s && s.getOpenProjectId) return s.getOpenProjectId();
+    } catch (e) { /* no store: no open project */ }
+    return null;
+  }
+
+  function getOpenProject() {
+    var id = getOpenProjectId();
+    if (!id) return null;
+    var p = null;
+    try { p = storeAPI().getProject(id); } catch (e) { p = null; }
+    if (!p || p.builtin) {
+      try { var s = storeAPI(); if (s && s.clearOpenProjectId) s.clearOpenProjectId(); } catch (e2) { /* record stays stale; still reads as none */ }
+      return null;
+    }
+    return p;
+  }
+
+  function setOpenProjectId(id) {
+    try {
+      var s = storeAPI();
+      if (s && s.setOpenProjectId) s.setOpenProjectId(id);
+    } catch (e) { /* the record is best-effort; the route still renders */ }
+  }
+
+  function clearOpenProjectId() {
+    try {
+      var s = storeAPI();
+      if (s && s.clearOpenProjectId) s.clearOpenProjectId();
+    } catch (e) { /* nothing to clear */ }
+  }
+
+  // Explicit close: clear the record and land on the Projects
+  // list. No confirmation — closing is reversible (re-open the
+  // project). Close is NOT delete: the project and all its data
+  // stay in the list.
+  function closeOpenProject(ctx) {
+    clearOpenProjectId();
+    toast(ctx, 'Project closed.');
+    go(ctx, '#/app');
+  }
 
   function loadProjectOrError(rootEl, ctx, routeSuffix) {
     var project = null;
@@ -7763,6 +7861,11 @@
       } catch (e) { /* fall through: show the template read-only below */ }
       toast(ctx, 'This is a built-in example — open a copy from My projects to edit it.');
     }
+    // Explicit open: a direct navigation to this project's route
+    // (card tap, example open, wizard/import finish, pasted link)
+    // makes it the open project, so it is restored on reload and
+    // the working routes keep showing ITS data until it is closed.
+    setOpenProjectId(project.id);
     return project;
   }
 
@@ -7905,6 +8008,10 @@
     // same building appeared twice and read as a duplicate project.
     var userProjects = projects.filter(function (p) { return !p.builtin; });
     var exampleProjects = projects.filter(function (p) { return !!p.builtin; });
+    // Project scoping (1 Jan 2027): the open project's card shows
+    // its Current state and a Close action. Going to the Projects
+    // list does NOT close anything — the record is untouched here.
+    var openId = getOpenProjectId();
 
     function projectCardHTML(p) {
       var date = p.createdAt ? new Date(p.createdAt).toLocaleDateString() : '';
@@ -7933,7 +8040,7 @@
             return t ? '<p class="a2s-m-card-counts" style="margin:0 0 8px">' + esc(t) + '</p>' : '';
           } catch (e) { return ''; }
         })() +
-        '<p style="margin:0 0 12px"><span class="a2s-badge a2s-badge-' + esc(p.status || 'Draft') + '">' + esc(p.status || 'Draft') + '</span></p>' +
+        '<p style="margin:0 0 12px"><span class="a2s-badge a2s-badge-' + esc(p.status || 'Draft') + '">' + esc(p.status || 'Draft') + '</span>' + ((!isBuiltin && p.id === openId) ? ' <span class="a2s-badge" style="background:#E6EEF5;color:#00497F">Current</span>' : '') + '</p>' +
         '<div style="display:flex;flex-wrap:wrap;gap:8px">';
       if (isBuiltin) {
         card += '<button type="button" class="a2s-btn a2s-btn-primary" data-act="open-sample" data-id="' + esc(p.id) + '">Open a copy</button>' +
@@ -7941,7 +8048,11 @@
       } else {
         card += '<a class="a2s-btn a2s-btn-primary" href="#/app/project/' + esc(p.id) + '/editor">Open editor</a>' +
           '<a class="a2s-btn" href="#/app/project/' + esc(p.id) + '/frame">Frame view</a>' +
-          '<button type="button" class="a2s-btn" data-act="delete" data-id="' + esc(p.id) + '">Delete</button>';
+          '<button type="button" class="a2s-btn" data-act="delete" data-id="' + esc(p.id) + '">Delete</button>' +
+          // Project scoping (1 Jan 2027): Close is shown ONLY on
+          // the open project's card, and it only clears the open
+          // record — the project stays, with all its data.
+          (p.id === openId ? '<button type="button" class="a2s-btn" data-act="close-project" data-id="' + esc(p.id) + '">Close</button>' : '');
       }
       return card + '</div></article>';
     }
@@ -8016,6 +8127,17 @@
           toast(ctx, 'Project deleted.');
           A2S.routes['app'](rootEl, ctx);
         });
+      });
+    });
+    rootEl.querySelectorAll('[data-act="close-project"]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        // Project scoping (1 Jan 2027): closing from the card
+        // clears the open record only — the project stays in the
+        // list with all its data, and the user stays on the
+        // Projects list (they are already there).
+        clearOpenProjectId();
+        toast(ctx, 'Project closed.');
+        A2S.routes['app'](rootEl, ctx);
       });
     });
     rootEl.querySelectorAll('[data-act="open-sample"]').forEach(function (btn) {
@@ -16363,6 +16485,101 @@
     }
 
     render();
+  };
+
+  /* ---------- Bare stage routes + the "No project open" empty state ----------
+   * Project scoping (1 Jan 2027): the mobile bottom nav and the
+   * desktop nav point at BARE stage routes (#/app/editor,
+   * #/app/checks, …), never at a project. A bare route restores the
+   * OPEN project when one is recorded (continuity, not a leak —
+   * the user chose that project) and renders the empty state when
+   * none is open. No plan, no members, no counts, no FAIL status,
+   * no tree, no tabs, no status-bar project figures — and the
+   * flagship's name and figures never appear here. The only way
+   * out of the empty state is an EXPLICIT choice: Projects, or the
+   * labelled "Open the flagship example" button below.
+   *
+   * NOTE — #/app/settings is NOT a bare stage route: it is the
+   * global Settings page (profile + saved defaults) and carries no
+   * project data, so it needs no empty state. The project-scoped
+   * settings surface is the conditions modal inside the project
+   * shell, reached through #/app/project-settings below. */
+  function wbNoProjectHTML(stageLabel, stageRoute) {
+    return '<div class="a2s-wrap">' +
+      '<div class="a2s-card" data-a2s-no-project>' +
+      '<h1 style="margin-top:0">No project open</h1>' +
+      '<p>Open a project to use the ' + esc(stageLabel) + ' — nothing is open right now, so there is no plan, no members and no checks to show.</p>' +
+      '<div style="display:flex;flex-wrap:wrap;gap:8px">' +
+      '<a class="a2s-btn a2s-btn-primary" href="#/app">Open Projects</a>' +
+      '<button type="button" class="a2s-btn" data-act="open-flagship" data-stage="' + esc(stageRoute) + '">Open the flagship example</button>' +
+      '<a class="a2s-btn" href="#/app/new">＋ New project</a>' +
+      '</div></div></div>';
+  }
+
+  function wbBindNoProject(rootEl, ctx) {
+    if (!rootEl || !rootEl.querySelectorAll) return;
+    rootEl.querySelectorAll('[data-act="open-flagship"]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        // Explicit choice: opening the flagship from the empty
+        // state is the user choosing it, so the project route it
+        // lands on records it as the open project.
+        var opened = null;
+        try { opened = openExampleOnce('apartment-3storey'); } catch (e) { opened = null; }
+        if (!opened) { toast(ctx, 'Could not open the example project.', 'error'); return; }
+        go(ctx, '#/app/project/' + opened.id + '/' + (btn.getAttribute('data-stage') || 'editor'));
+      });
+    });
+  }
+
+  function bareStageRoute(stageRoute, stageLabel, mnavKey) {
+    return function (rootEl, ctx) {
+      injectStyle();
+      var open = getOpenProject();
+      if (open) {
+        go(ctx, '#/app/project/' + open.id + '/' + stageRoute);
+        return;
+      }
+      rootEl.innerHTML = wbNoProjectHTML(stageLabel, stageRoute) + wbPublicMnavHTML(mnavKey);
+      wbBindPublicMnav(rootEl, ctx);
+      wbBindNoProject(rootEl, ctx);
+    };
+  }
+
+  // Every working route has a bare form: Editor, Checks, Detail,
+  // Report, Issue, Audit, Export, Footings, Roof Truss, 3D Frame,
+  // and the stage routes the shell links between (Loads, Beams,
+  // Columns, Slabs, Stairs, Lateral, Detailing).
+  A2S.routes['app/editor'] = bareStageRoute('editor', 'Editor', 'editor');
+  A2S.routes['app/checks'] = bareStageRoute('beams', 'Checks', 'checks');
+  A2S.routes['app/detail'] = bareStageRoute('detailing', 'Detail', 'detail');
+  A2S.routes['app/report'] = bareStageRoute('report', 'Report', null);
+  A2S.routes['app/issue'] = bareStageRoute('issue', 'Issue report', null);
+  A2S.routes['app/audit'] = bareStageRoute('audit', 'Audit trail', null);
+  A2S.routes['app/export'] = bareStageRoute('export', 'Export', null);
+  A2S.routes['app/footings'] = bareStageRoute('footings', 'Footings', 'checks');
+  A2S.routes['app/roof'] = bareStageRoute('roof', 'Roof Truss', 'checks');
+  A2S.routes['app/frame'] = bareStageRoute('frame', '3D Frame', 'editor');
+  A2S.routes['app/loads'] = bareStageRoute('loads', 'Loads', 'checks');
+  A2S.routes['app/beams'] = bareStageRoute('beams', 'Beams', 'checks');
+  A2S.routes['app/columns'] = bareStageRoute('columns', 'Columns', 'checks');
+  A2S.routes['app/slabs'] = bareStageRoute('slabs', 'Slabs', 'checks');
+  A2S.routes['app/stairs'] = bareStageRoute('stairs', 'Stairs', 'checks');
+  A2S.routes['app/lateral'] = bareStageRoute('lateral', 'Lateral', 'checks');
+  A2S.routes['app/detailing'] = bareStageRoute('detailing', 'Detailing', 'detail');
+  // Project settings (the conditions modal in the shell): with a
+  // project open, land on its editor and open the modal there;
+  // with none open, the empty state.
+  A2S.routes['app/project-settings'] = function (rootEl, ctx) {
+    injectStyle();
+    var open = getOpenProject();
+    if (open) {
+      wbState.openConditionsOnLoad = true;
+      go(ctx, '#/app/project/' + open.id + '/editor');
+      return;
+    }
+    rootEl.innerHTML = wbNoProjectHTML('Settings', 'editor') + wbPublicMnavHTML('settings');
+    wbBindPublicMnav(rootEl, ctx);
+    wbBindNoProject(rootEl, ctx);
   };
 
   A2S.viewsApp = {
