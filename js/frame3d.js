@@ -627,13 +627,14 @@
       // only the fit ignores it, and the user can zoom out to it.
       var set = new Set();
       var bbox = null;
+      var medX = null, medY = null, thresh = 0;
       if (idxs.length) {
         var xs = idxs.map(function (i) { return cols[i].col.x; }).sort(function (a, b) { return a - b; });
         var ys = idxs.map(function (i) { return cols[i].col.y; }).sort(function (a, b) { return a - b; });
-        var medX = xs[Math.floor(xs.length / 2)], medY = ys[Math.floor(ys.length / 2)];
+        medX = xs[Math.floor(xs.length / 2)]; medY = ys[Math.floor(ys.length / 2)];
         var ds = idxs.map(function (i) { return Math.hypot(cols[i].col.x - medX, cols[i].col.y - medY); }).sort(function (a, b) { return a - b; });
         var medD = ds[Math.floor(ds.length / 2)] || 0;
-        var thresh = Math.max(20, 3 * medD);
+        thresh = Math.max(20, 3 * medD);
         var kept = idxs.filter(function (i) { return Math.hypot(cols[i].col.x - medX, cols[i].col.y - medY) <= thresh; });
         if (!kept.length) kept = idxs;
         kept.forEach(function (i) { set.add(cols[i].col); });
@@ -648,6 +649,12 @@
       return {
         cols: set,
         bbox: bbox,
+        // Follow-up round Worker 4 (A1/F2): the fit rule below
+        // reuses this cluster's own near-field test — the median
+        // point and the prune radius — so a face and a column are
+        // judged "part of the building" by the same measure.
+        median: (medX == null) ? null : { x: medX, y: medY },
+        thresh: thresh,
         has: function (fi, x, y) {
           for (var i = 0; i < cols.length; i++) {
             if (cols[i].fi === fi && set.has(cols[i].col) &&
@@ -662,47 +669,57 @@
       var W = svg.clientWidth || (el.clientWidth || 800);
       var H = height;
       var data = collectFaces();
-      // Fit (31 Dec, Frame audit #1; hardened 1 Jan, Fix 1): fit
-      // to the structural members actually drawn — columns, beams
-      // and stairs — of the MAIN building cluster, not the wall
-      // corners and not the slab plate. Two outlier classes used to
-      // shrink the whole model to ~10% of the canvas: (a) a wall
-      // span wider than the members — and the slab plate spans the
-      // wall footprint, so it inherits the outlier — and (b) a stray
+      // Fit (31 Dec, Frame audit #1; hardened 1 Jan, Fix 1;
+      // reworked 1 Jan, follow-up Worker 4, A1/F2): the fit frames
+      // the whole DRAWN model — columns, beams, stairs AND the
+      // slab plates — inside the main cluster's near field, never
+      // a far-field stray. Two outlier classes used to shrink the
+      // whole model to ~10% of the canvas: (a) a wall span wider
+      // than the members — and the slab plate spans the wall
+      // footprint, so it inherits the outlier — and (b) a stray
       // wall far from the building, whose two end columns + beam
-      // form their own tiny cluster. The slab is excluded outright.
-      // The fit rule is now a model-space box, not cluster
-      // membership alone: a face counts only when ALL its model
-      // points lie within the pruned main cluster's column bbox
-      // expanded by 5 m. That closes the hole the old rule left —
-      // a beam counted when EITHER end was in the cluster, so a
-      // beam from a building column to a column 100 m away dragged
-      // the whole fit off-canvas (the live frame showed only a
-      // sliver at the bottom edge; the old stray-wall harness test
-      // never caught it because a wall with no columns on it makes
-      // no beam). The slab still draws at its true size — it may
-      // run past the fitted edge when the wall footprint is far
-      // wider than the frame, which is the truth of the model, and
-      // the user can zoom out. Stairs count when they sit at the
-      // building (inside the box + 5 m). The fit centres the model
+      // form their own tiny cluster. The old rule fitted the
+      // members inside the pruned cluster's column bbox + 5 m and
+      // excluded the slab outright, and that left two live
+      // failures the harness never caught (it only asserted the
+      // model SPANS the canvas, never that it is CONTAINED in it):
+      // (1) the live stored copy's stray column C40 (Second floor,
+      // 23.15 m, -3.5 m) forms a singleton cluster — no beam joins
+      // it to the building — so the bbox + 5 m dropped its faces
+      // while the renderer still drew them at their true position:
+      // in Side view its face sat 361 px past the left edge, in
+      // Top 80 px past the top edge (Node probe, real flagship
+      // data + C40, 742 x 520); (2) a stray wall out to C40 makes
+      // the roof slab span past the fitted frame — 54 px past the
+      // top, 48 px past the right in Iso — so after Fit the model
+      // filled the canvas with its top cut off. The rule is now
+      // the cluster's OWN near-field test, applied to every face
+      // alike: a face counts only when ALL its model points lie
+      // within the prune radius (max(20 m, 3x the median column
+      // distance from the median)) of the cluster median — the
+      // same measure that prunes columns. C40 sits 14.75 m from
+      // the flagship median (radius 25.7 m), so its faces and the
+      // near-building slab strips count; a beam to a column 100 m
+      // away, a wall at y = -20 and a wall at (100, 100) stay
+      // outside it, so the far stray still cannot shrink the fit
+      // to a sliver — it draws off-canvas at its true position and
+      // the user can zoom out to it. The fit centres the model
       // with 24px padding on every render, so load, Iso and tab
       // switch all re-fit.
       var cluster = mainClusterCols();
-      var fitBbox = cluster && cluster.bbox ? cluster.bbox : null;
+      var fitMedian = cluster ? cluster.median : null;
+      var fitThresh = cluster ? cluster.thresh : 0;
       function fitFace(f) {
-        if (f.kind === 'slab') return false;
         // Defect 1: a face with a non-finite model point must not
         // frame the fit — see num3/faceFinite above. (NaN
         // comparisons are all false, so without this the bad face
         // sails through the bounds check below and poisons min/max.)
         if (!faceFinite(f)) return false;
-        if (!fitBbox) return true;
+        if (!fitMedian) return true;
         var pts = f.pts3 || [];
         if (!pts.length) return true;
         for (var i = 0; i < pts.length; i++) {
-          var px = pts[i][0], py = pts[i][1];
-          if (px < fitBbox.minX - 5 || px > fitBbox.maxX + 5 ||
-              py < fitBbox.minY - 5 || py > fitBbox.maxY + 5) return false;
+          if (Math.hypot(pts[i][0] - fitMedian.x, pts[i][1] - fitMedian.y) > fitThresh) return false;
         }
         return true;
       }
@@ -712,12 +729,11 @@
         (f.pts3 || []).forEach(function (p) { all.push(project3(p[0], p[1], p[2])); });
       });
       if (!all.length) {
-        // No member face survived the filter (or no columns at
-        // all): fall back to every non-slab face, then the default.
+        // No face survived the filter (or no columns at all):
+        // fall back to every finite face, then the default.
         // Defect 1: the fallback needs the same finite guard — a
         // bad face here would poison the fit exactly as above.
         data.faces.forEach(function (f) {
-          if (f.kind === 'slab') return;
           if (!faceFinite(f)) return;
           (f.pts3 || []).forEach(function (p) { all.push(project3(p[0], p[1], p[2])); });
         });
@@ -1090,8 +1106,18 @@
     }
 
     /* ----- controls ----- */
+    // Follow-up round Worker 4 (A1/F2): a preset snap RE-FRAMES —
+    // zoom resets to 1x, like Fit. The old code kept a stale zoom
+    // across presets, so after any wheel-zoom a tap on Top (or
+    // Front / Side) re-oriented the view but left the model
+    // 2x the canvas — almost entirely out of frame, only thin
+    // strips at the bottom (Node probe: 323 px overflow at 2x
+    // zoom, 742 x 520). A preset is a framing action; zooming back
+    // in after it is one wheel step. Orbit (drag) still keeps the
+    // zoom — rotating is not re-framing.
     function setPreset(mode) {
       state.mode = mode;
+      state.zoom = 1;
       if (mode === 'iso') { state.theta = 45; state.phi = 35; }
       if (mode === 'front') { state.theta = 0; state.phi = 0; }
       if (mode === 'side') { state.theta = 90; state.phi = 0; }

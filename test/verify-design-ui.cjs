@@ -3804,6 +3804,12 @@ console.log('\n== Stage 2 (in-workspace tools: sheets/drawers, tabs, tree, 3D wi
   delete globalThis.innerWidth;
 
   // ---------- 3D navigation widget ----------
+  // Follow-up round Worker 4 (A1/F2, 1 Jan 2027): the cube's iso
+  // transform is rotateX(-phi) rotateY(-theta) — the old
+  // rotateY(+theta) showed the cube's LEFT face where Side belongs
+  // (see wbNavCubeUpdate). These orbit pins assert the corrected
+  // sign: a rightward drag turns theta up and the cube's rotateY
+  // goes NEGATIVE.
   var frW = renderNav2('app/project/:id/frame', 'p-stage2-flag');
   var cube = frW.root.querySelector('[data-navcube]');
   check('stage2: 3D widget exists on the frame route (cube + Iso + label)', !!cube && frW.root.querySelectorAll('[data-navcube-face]').length === 4 && !!frW.root.querySelector('[data-navcube-label]'));
@@ -3818,7 +3824,7 @@ console.log('\n== Stage 2 (in-workspace tools: sheets/drawers, tabs, tree, 3D wi
   fireEvent2(fSvg, 'pointerdown', { pointerType: 'mouse', button: 2, pointerId: 1, clientX: 100, clientY: 100 });
   fireEvent2(fSvg, 'pointermove', { pointerType: 'mouse', pointerId: 1, clientX: 140, clientY: 80 });
   fireEvent2(fSvg, 'pointerup', { pointerType: 'mouse', pointerId: 1, clientX: 140, clientY: 80 });
-  check('stage2: right-click-drag orbits the model (cube follows)', frW.root.querySelector('[data-navcube-label]').textContent === 'Orbit' && (frW.root.querySelector('[data-navcube]').style.transform || '').indexOf('rotateY(16deg)') !== -1, 'transform ' + (frW.root.querySelector('[data-navcube]').style.transform || '?'));
+  check('stage2: right-click-drag orbits the model (cube follows)', frW.root.querySelector('[data-navcube-label]').textContent === 'Orbit' && (frW.root.querySelector('[data-navcube]').style.transform || '').indexOf('rotateY(-16deg)') !== -1, 'transform ' + (frW.root.querySelector('[data-navcube]').style.transform || '?'));
   // Wheel zooms: the frame controls readout follows (Frame audit
   // #4 — the zoom % lives in the visible Fit / Zoom cluster now,
   // not in the condensed status bar).
@@ -4827,13 +4833,13 @@ console.log('\n== Stage 3c (Frame audit + navigation: cube drag, Details, back b
   fireEvent3c(cube3c, 'pointerdown', { pointerType: 'mouse', button: 0, pointerId: 1, clientX: 100, clientY: 100 });
   fireEvent3c(cube3c, 'pointermove', { pointerType: 'mouse', pointerId: 1, clientX: 150, clientY: 80 });
   fireEvent3c(cube3c, 'pointerup', { pointerType: 'mouse', pointerId: 1, clientX: 150, clientY: 80 });
-  check('stage3c: left-drag on the cube orbits the model (cube turns with it)', elText3c(fr3c.root, '[data-navcube-label]') === 'Orbit' && (cube3c.style.transform || '').indexOf('rotateY(65deg)') !== -1 && (cube3c.style.transform || '').indexOf('rotateX(-41deg)') !== -1, 'transform ' + (cube3c.style.transform || '?'));
+  check('stage3c: left-drag on the cube orbits the model (cube turns with it)', elText3c(fr3c.root, '[data-navcube-label]') === 'Orbit' && (cube3c.style.transform || '').indexOf('rotateY(-65deg)') !== -1 && (cube3c.style.transform || '').indexOf('rotateX(-41deg)') !== -1, 'transform ' + (cube3c.style.transform || '?'));
   var supEv3c = fireEvent3c(cube3c, 'click', {});
   check('stage3c: a click right after a cube drag is swallowed (no snap)', !!supEv3c._prevented && !!supEv3c._stopped);
   fireEvent3c(cube3c, 'pointerdown', { pointerType: 'mouse', button: 2, pointerId: 2, clientX: 150, clientY: 80 });
   fireEvent3c(cube3c, 'pointermove', { pointerType: 'mouse', pointerId: 2, clientX: 170, clientY: 90 });
   fireEvent3c(cube3c, 'pointerup', { pointerType: 'mouse', pointerId: 2, clientX: 170, clientY: 90 });
-  check('stage3c: right-click-drag on the cube also orbits', (cube3c.style.transform || '').indexOf('rotateY(73deg)') !== -1, 'transform ' + (cube3c.style.transform || '?'));
+  check('stage3c: right-click-drag on the cube also orbits', (cube3c.style.transform || '').indexOf('rotateY(-73deg)') !== -1, 'transform ' + (cube3c.style.transform || '?'));
   var supEvR3c = fireEvent3c(cube3c, 'click', {});
   check('stage3c: a click right after a right-drag is swallowed too', !!supEvR3c._prevented && !!supEvR3c._stopped);
   fireEvent3c(cube3c, 'pointerdown', { pointerType: 'mouse', button: 0, pointerId: 3, clientX: 200, clientY: 200 });
@@ -5463,6 +5469,20 @@ console.log('\n== Stage 3 Item 2 (member click pop-up + finding 5 ribbon/tabs + 
   // the live site did nothing. The column is the first whose
   // centroid is inside no other face (a covered centroid would
   // open the nearer member instead).
+  // Follow-up round Worker 4 (A1/F2, 1 Jan 2027): the centroid
+  // must also clear every other face's edge by 1px. A column
+  // centre is a joint where a beam ends, so its centroid can sit
+  // exactly on the beam's end edge — under the old fit 0.06px off
+  // it (tap: column), under the new fit (slabs frame the fit) 0.02px
+  // off it (tap: beam) — containment on a shared edge is rounding,
+  // not a pick, and the picking code is untouched.
+  function frDistToSegP(x, y, x1, y1, x2, y2) {
+    var dx = x2 - x1, dy = y2 - y1;
+    var len2 = dx * dx + dy * dy;
+    var t = len2 > 0 ? ((x - x1) * dx + (y - y1) * dy) / len2 : 0;
+    t = Math.max(0, Math.min(1, t));
+    return Math.hypot(x - (x1 + t * dx), y - (y1 + t * dy));
+  }
   var edFrP = renderNavP('app/project/:id/frame', 'p-stageF-flag');
   var frSvgP = edFrP.root.querySelector('[data-frame]').querySelector('svg');
   function frInPolyP(x, y, pts) {
@@ -5490,7 +5510,12 @@ console.log('\n== Stage 3 Item 2 (member click pop-up + finding 5 ribbon/tabs + 
       cpts.forEach(function (p) { cx += p[0] / cpts.length; cy += p[1] / cpts.length; });
       for (var oi = 0; oi < allP.length; oi++) {
         if (oi === ci) continue;
-        if (frInPolyP(cx, cy, frPolyPtsP(allP[oi]))) continue outerFr;
+        var opts = frPolyPtsP(allP[oi]);
+        if (frInPolyP(cx, cy, opts)) continue outerFr;
+        for (var ei = 0; ei < opts.length; ei++) {
+          var ea = opts[ei], eb = opts[(ei + 1) % opts.length];
+          if (frDistToSegP(cx, cy, ea[0], ea[1], eb[0], eb[1]) < 1) continue outerFr;
+        }
       }
       frColP = cp; frColCX = cx; frColCY = cy;
       break;
@@ -5570,13 +5595,31 @@ console.log('\n== Stage 3 Item 2 (member click pop-up + finding 5 ribbon/tabs + 
   var edFrF = renderNavP('app/project/:id/frame', 'p-stageF-flag');
   var frSvgF = edFrF.root.querySelector('[data-frame]').querySelector('svg');
   var frPolysF = frSvgF.querySelectorAll('polygon').map(polyF);
+  // Follow-up round Worker 4 (A1/F2, 1 Jan 2027): same 1px edge
+  // clearance as the item2 column pick above — a column centre is
+  // a joint where a beam ends, so its centroid can sit on the
+  // beam's end edge (0.02px under the new fit) and the tap returns
+  // the beam on rounding alone. Column points only; stair treads
+  // are small and tightly packed, so their centroids legitimately
+  // sit within 1px of a neighbouring tread's edge.
+  function edgeClearF(p) {
+    for (var i = 0; i < frPolysF.length; i++) {
+      var q = frPolysF[i];
+      if (q === p || q.ghost) continue;
+      for (var j = 0; j < q.pts.length; j++) {
+        var a = q.pts[j], b = q.pts[(j + 1) % q.pts.length];
+        if (frDistToSegP(p.cx, p.cy, a[0], a[1], b[0], b[1]) < 1) return false;
+      }
+    }
+    return true;
+  }
   function tapPointF(kind) {
     for (var i = 0; i < frPolysF.length; i++) {
       var p = frPolysF[i];
       if (kindOfF(p) !== kind) continue;
       if (kind === 'slab' && p.fill !== '#E5E7EB') continue;
       if (kind === 'stair' && p.fill !== '#93C5FD') continue;
-      if (winnerF(frPolysF, p.cx, p.cy) === p) return p;
+      if (winnerF(frPolysF, p.cx, p.cy) === p && (kind !== 'column' || edgeClearF(p))) return p;
     }
     return null;
   }

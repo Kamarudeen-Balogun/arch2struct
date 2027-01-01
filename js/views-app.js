@@ -1301,6 +1301,16 @@
       '.a2s-ws-body{flex:1;min-height:0;display:flex;align-items:stretch;position:relative}' +
       '.a2s-ws-sheet{flex:1;min-width:0;display:flex;flex-direction:column;padding:16px;overflow:auto}' +
       '.a2s-ws-sheet-card{margin:auto;width:100%;max-width:768px;background:#FFFFFF;border:1px solid #E4BEB9;border-radius:4px;padding:12px}' +
+      // Follow-up round Worker 4 (A1/F2): the FRAME sheet card is
+      // top-aligned (margin:0 auto), not vertically centred.
+      // margin:auto in the column flex sheet centres the card —
+      // and when the card is taller than the sheet (svg + legend +
+      // inspector), the overflow splits above and below, pushing
+      // the drawing's top above the visible area where the sheet
+      // cannot scroll to it. A drawing sheet starts at the top of
+      // its scroller. Scoped to the frame route only; the editor
+      // keeps its centred card (Worker 1, A2).
+      '.a2s-ws-frame .a2s-ws-sheet-card{margin:0 auto}' +
       // Fix round (defect 2) — on the editor the sheet card fills
       // the worksheet width: at desktop widths the 768 px cap
       // shrank the 27.1 m flagship plan ~30% even after the fit
@@ -1340,11 +1350,26 @@
       // edge clearance grow. Stitch has no cube dimension to copy
       // (the Stitch cad_editor_desktop screen has no nav cube) —
       // this is an improvement with a reason, not a Stitch match.
+      // Follow-up round Worker 4 (A1/F2): the 4px margin did NOT
+      // centre the cube — it sat at the scene's top-left, so the
+      // rotated cube's corners still poked 9px left and 12px
+      // above the 88px scene (Node probe), putting its top corner
+      // flush against the worksheet body's top edge. The scene is
+      // a flex box now and the cube's margin is 0: centred, the
+      // projected cube spans ~4.5–83.5px of the 88px scene, inside
+      // it on every side at desktop and at 390px.
       '.a2s-navcube{position:absolute;top:12px;right:48px;z-index:5;display:flex;flex-direction:column;align-items:center;gap:6px}' +
-      '.a2s-navcube-scene{width:88px;height:88px;perspective:440px}' +
-      '.a2s-navcube-cube{position:relative;width:56px;height:56px;margin:4px;transform-style:preserve-3d;transition:transform 200ms cubic-bezier(0.2,0,0,1)}' +
+      '.a2s-navcube-scene{width:88px;height:88px;perspective:440px;display:flex;align-items:center;justify-content:center}' +
+      '.a2s-navcube-cube{position:relative;width:56px;height:56px;margin:0;transform-style:preserve-3d;transition:transform 200ms cubic-bezier(0.2,0,0,1)}' +
       '.a2s-navcube-face{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;border:1px solid #8F6F6C;border-radius:2px;background:rgba(255,255,255,0.92);color:#1E1B19;font:inherit;font-size:11px;font-weight:700;cursor:pointer;padding:0}' +
       '.a2s-navcube-face:hover{background:#93000B;color:#fff}' +
+      // Follow-up round Worker 4 (A1/F2): the visual faces (Back /
+      // Left / Bottom — the cube's far side) are spans, not snap
+      // targets: no data-navcube-face, no pointer events, so they
+      // can never intercept a tap meant for a near face or snap
+      // the view. Without them the cube fell apart when orbited
+      // past 90° (only Top/Front painted, the far side a hole).
+      '.a2s-navcube-face[aria-hidden="true"]{pointer-events:none;cursor:default}' +
       '.a2s-navcube-top{transform:rotateX(90deg) translateZ(28px)}' +
       '.a2s-navcube-bottom{transform:rotateX(-90deg) translateZ(28px)}' +
       '.a2s-navcube-front{transform:translateZ(28px)}' +
@@ -1421,7 +1446,13 @@
       // 28px (it must NOT inherit the desktop 48px on a 390px
       // viewport) — the rotated cube fits its scene and clears
       // the edge. The cube itself is unchanged (28px, 2px margin).
-      '@media(max-width:899px){.a2s-navcube{gap:4px;right:28px}.a2s-navcube-scene{width:48px;height:48px;perspective:240px}.a2s-navcube-cube{width:28px;height:28px;margin:2px}.a2s-navcube-face{font-size:8px}.a2s-navcube-top{transform:rotateX(90deg) translateZ(14px)}.a2s-navcube-bottom{transform:rotateX(-90deg) translateZ(14px)}.a2s-navcube-front{transform:translateZ(14px)}.a2s-navcube-back{transform:rotateY(180deg) translateZ(14px)}.a2s-navcube-right{transform:rotateY(90deg) translateZ(14px)}.a2s-navcube-left{transform:rotateY(-90deg) translateZ(14px)}.a2s-navcube-iso{min-height:28px;padding:2px 8px;font-size:11px}}' +
+      // Follow-up round Worker 4 (A1/F2): same centring fix as
+      // desktop — the 2px margin left the cube at the scene's
+      // top-left and its corners poked 4.5px left / 6.1px above
+      // the 48px scene (Node probe). Margin 0 + the base flex
+      // centring: the projected cube spans ~4.2–43.8px of the
+      // 48px scene, inside it on every side.
+      '@media(max-width:899px){.a2s-navcube{gap:4px;right:28px}.a2s-navcube-scene{width:48px;height:48px;perspective:240px}.a2s-navcube-cube{width:28px;height:28px;margin:0}.a2s-navcube-face{font-size:8px}.a2s-navcube-top{transform:rotateX(90deg) translateZ(14px)}.a2s-navcube-bottom{transform:rotateX(-90deg) translateZ(14px)}.a2s-navcube-front{transform:translateZ(14px)}.a2s-navcube-back{transform:rotateY(180deg) translateZ(14px)}.a2s-navcube-right{transform:rotateY(90deg) translateZ(14px)}.a2s-navcube-left{transform:rotateY(-90deg) translateZ(14px)}.a2s-navcube-iso{min-height:28px;padding:2px 8px;font-size:11px}}' +
       // Section labels: UPPERCASE mono/label, never sentence case.
       '.a2s-section-label{font-family:"Space Mono",ui-monospace,monospace;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#5B403D}' +
       // Figures: Space Mono tabular-nums with units.
@@ -2524,6 +2555,18 @@
   // 3D navigation widget (31 Dec): turn the cube to the live view
   // and name the view. A preset shows its name; any orbit away
   // from a preset shows "Orbit".
+  // Follow-up round Worker 4 (A1/F2): the general transform is
+  // rotateX(-phi) rotateY(-theta) — the MINUS on theta is the fix.
+  // The old rotateY(+theta) turned the cube the wrong way round
+  // the vertical axis, so in Isometric it showed Top / Front /
+  // LEFT and the Side (right) face sat round the back, invisible
+  // and untappable — the live "Side is not visible as a cube
+  // face". The Front / Side / Top special cases below already
+  // used the corrected sign (rotateY(-90deg) for Side); the
+  // general orbit formula was the only one with the wrong sign.
+  // (Cube axes: +z is the Front face, +x the Side face, -y the
+  // Top face; the model's iso camera sits at +x/+y, so the cube
+  // must show its +x face, not its -x face.)
   function wbNavCubeUpdate(rootEl, v) {
     if (!rootEl || !v) return;
     var cube = rootEl.querySelector('[data-navcube]');
@@ -2531,7 +2574,7 @@
     var theta = v.theta || 0, phi = v.phi || 0;
     function near(a, b) { return Math.abs(a - b) < 0.5; }
     var name = 'Orbit';
-    var transform = 'rotateX(' + (-phi) + 'deg) rotateY(' + theta + 'deg)';
+    var transform = 'rotateX(' + (-phi) + 'deg) rotateY(' + (-theta) + 'deg)';
     if (v.mode === 'top') { name = 'Top'; transform = 'rotateX(-90deg)'; }
     else if (v.mode === 'front' && near(theta, 0) && near(phi, 0)) { name = 'Front'; transform = 'rotateX(0deg) rotateY(0deg)'; }
     else if (v.mode === 'side' && near(theta, 90) && near(phi, 0)) { name = 'Side'; transform = 'rotateY(-90deg)'; }
@@ -9694,7 +9737,7 @@
       // allowed, and only in this view. Stage 3 — no title block and no help
       // paragraph above the frame either: the rotate help lives in
       // the Shortcuts sheet and the ribbon View tab.
-      '<div class="a2s-ws cad-grid-bg' + (wbState.wsTopHidden ? ' a2s-ws-top-hidden' : '') + '">' +
+      '<div class="a2s-ws a2s-ws-frame cad-grid-bg' + (wbState.wsTopHidden ? ' a2s-ws-top-hidden' : '') + '">' +
       (function () {
         var headHTML = warningsBanner(project.prefs) +
           (loadError ? '<div class="a2s-error">' + esc(loadError) + '</div>' : '');
@@ -9716,6 +9759,17 @@
       '<button type="button" class="a2s-navcube-face a2s-navcube-top" data-navcube-face="top">Top</button>' +
       '<button type="button" class="a2s-navcube-face a2s-navcube-front" data-navcube-face="front">Front</button>' +
       '<button type="button" class="a2s-navcube-face a2s-navcube-right" data-navcube-face="side">Side</button>' +
+      // Follow-up round Worker 4 (A1/F2): the cube is a COMPLETE
+      // cube — its far faces (Back / Left / Bottom) exist as
+      // visual faces only. They carry no data-navcube-face, so a
+      // tap on them never snaps (the tap reads the face under the
+      // pointer, and these have none), and the CSS gives them no
+      // pointer events. Without them the cube fell apart when
+      // orbited past 90°: only Top/Front painted and the far side
+      // was a hole showing the sheet behind it.
+      '<span class="a2s-navcube-face a2s-navcube-back" aria-hidden="true"></span>' +
+      '<span class="a2s-navcube-face a2s-navcube-left" aria-hidden="true"></span>' +
+      '<span class="a2s-navcube-face a2s-navcube-bottom" aria-hidden="true"></span>' +
       '</div></div>' +
       // Full-scan §3.23 — Bottom / Back / Left were aliases of Top
       // / Front / Side (same preset); the cube keeps Top / Front /

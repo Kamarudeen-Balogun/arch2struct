@@ -384,13 +384,46 @@ function renderPreset(project, layouts, preset) {
   // A tap point for a member of the given kind: the centroid of one
   // of its faces, chosen so the predicted winner IS that member
   // (no nearer face covers the point).
+  // Follow-up round Worker 4 (A1/F2, 1 Jan 2027): the point must
+  // also sit clear of every OTHER face's edge (1px), not just
+  // inside its own face. The old selection took C27's top-face
+  // centroid — the column centre, which is exactly the end vertex
+  // of beam B1 (B1 starts at C27). Under the old fit it sat 0.06px
+  // from B1's edge and the tap returned the column; under the new
+  // fit (the slabs frame the fit, so the scale moved ~1%) it sits
+  // 0.02px from the edge and the tap returns the beam — containment
+  // on a shared edge is rounding, not a pick, and the picking code
+  // is untouched. A real tap 1px off the joint picks the column.
+  function distToSeg(x, y, x1, y1, x2, y2) {
+    const dx = x2 - x1, dy = y2 - y1;
+    const len2 = dx * dx + dy * dy;
+    let t = len2 > 0 ? ((x - x1) * dx + (y - y1) * dy) / len2 : 0;
+    t = Math.max(0, Math.min(1, t));
+    return Math.hypot(x - (x1 + t * dx), y - (y1 + t * dy));
+  }
+  function edgeClear(p) {
+    for (const q of polys) {
+      if (q === p || q.ghost) continue;
+      for (let i = 0; i < q.pts.length; i++) {
+        const a = q.pts[i], b = q.pts[(i + 1) % q.pts.length];
+        if (distToSeg(p.cx, p.cy, a[0], a[1], b[0], b[1]) < 1) return false;
+      }
+    }
+    return true;
+  }
   function tapPointFor(kind) {
     for (const p of polys) {
       if (kindOf(p) !== kind) continue;
       if (kind === 'slab' && p.fill !== '#E5E7EB') continue; // top strip, not an edge
       if (kind === 'stair' && p.fill !== '#93C5FD') continue; // tread top, not a side
       const w = predictedWinner(polys, p.cx, p.cy);
-      if (w === p) return p;
+      // The 1px edge clearance applies to COLUMN points only: a
+      // column centre is a joint where a beam ends (see above), so
+      // its centroid can sit on another face's edge. Stair treads
+      // are small and tightly packed — their centroids legitimately
+      // sit within 1px of a neighbouring tread's edge — and the
+      // slab/stair selections never had the joint ambiguity.
+      if (w === p && (kind !== 'column' || edgeClear(p))) return p;
     }
     return null;
   }
