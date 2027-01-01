@@ -899,9 +899,20 @@
       '.a2s-overflow-menu{position:absolute;right:0;top:48px;background:#fff;border:1px solid #E4BEB9;border-radius:4px;padding:4px;z-index:50;min-width:200px}' +
       '.a2s-overflow-menu .a2s-btn{width:100%;justify-content:flex-start}' +
       '.a2s-panel-close{display:none}' +
-      '.a2s-panel-fab{display:none}' +
-      '@media(max-width:899px){.a2s-editor-panel{position:fixed;left:0;right:0;bottom:0;max-height:42vh;overflow:auto;background:#fff;border-top:1px solid #E4BEB9;border-radius:6px 6px 0 0;z-index:9990;padding:16px}.a2s-editor-panel-collapsed{display:none}.a2s-panel-close{display:inline-flex}.a2s-panel-fab{display:inline-flex;position:fixed;right:16px;bottom:16px;z-index:9990}}' +
-      '@media print{.a2s-tabs,.a2s-btn,.a2s-stepper,.a2s-toast-fallback,.a2s-confirm-overlay,.a2s-editor-toolbar,.a2s-editor-panel,.a2s-panel-fab{display:none!important}.a2s-wrap{max-width:none;padding:0}.a2s-card{border:1px solid #999;break-inside:avoid;margin-bottom:12px}.a2s-wrap h1{font-size:20px}}' +
+      // Fix round W6 (C8): the `.a2s-panel-fab` rules are DELETED
+      // here — base `display:none`, the phone
+      // `position:fixed;right:16px;bottom:16px;z-index:9990` and
+      // the print mention. No element in the codebase ever
+      // carried that class (the only Properties FAB is
+      // `.a2s-wb-panel-fab`, an in-flow top-bar button — see
+      // wbPanelFabStyle), so the floating rule was dead CSS that
+      // a code read mistook for the live FAB floating over the
+      // bottom nav. Deleting it removes the contradiction at the
+      // source: no rule can float a Properties FAB any more.
+      // `.a2s-editor-panel` stays: verify-design-ui.cjs asserts
+      // its 42vh phone cap, and its rules are untouched.
+      '@media(max-width:899px){.a2s-editor-panel{position:fixed;left:0;right:0;bottom:0;max-height:42vh;overflow:auto;background:#fff;border-top:1px solid #E4BEB9;border-radius:6px 6px 0 0;z-index:9990;padding:16px}.a2s-editor-panel-collapsed{display:none}.a2s-panel-close{display:inline-flex}}' +
+      '@media print{.a2s-tabs,.a2s-btn,.a2s-stepper,.a2s-toast-fallback,.a2s-confirm-overlay,.a2s-editor-toolbar,.a2s-editor-panel{display:none!important}.a2s-wrap{max-width:none;padding:0}.a2s-card{border:1px solid #999;break-inside:avoid;margin-bottom:12px}.a2s-wrap h1{font-size:20px}}' +
       // Stage C print area: a single sheet (or the filtered
       // selection of sheets) is printed from here, not from the
       // page — the workbench shell and any open modal are hidden
@@ -1047,9 +1058,20 @@
       '.a2s-wb-tree{background:#fff;border-right:1px solid #E4BEB9;min-height:0;overflow-y:auto;overflow-x:hidden}' +
       '.a2s-wb-tree-rail{display:flex;flex-direction:column;gap:2px;padding:8px 4px}' +
       '.a2s-wb-tree-rail .a2s-wb-tree-label{display:none}' +
-      '.a2s-wb-tree:not(.a2s-wb-tree-open) .a2s-wb-tree-children{display:none}' +
-      '.a2s-wb-tree:not(.a2s-wb-tree-open) .a2s-wb-tree-toggle{display:none}' +
-      '.a2s-wb-tree:not(.a2s-wb-tree-open) .a2s-wb-tree-count{display:none}' +
+      // Fix round W6 (phone tree drawer bug, found by Worker 2,
+      // 1 Jan 2027): these three rules hid the children, the
+      // toggles and the counts whenever the tree lacked
+      // a2s-wb-tree-open — and on the phone the tree NEVER gets
+      // that class (the drawer opens with
+      // a2s-wb-tree-sheet-open instead), so the drawer showed the
+      // storey rows but no member rows, no toggles, no counts:
+      // members were unreachable on the phone. The drawer-open
+      // class is now exempt too: on the phone the open/closed
+      // state of each group is governed by its own `hidden`
+      // attribute alone, exactly like the open desktop tree.
+      '.a2s-wb-tree:not(.a2s-wb-tree-open):not(.a2s-wb-tree-sheet-open) .a2s-wb-tree-children{display:none}' +
+      '.a2s-wb-tree:not(.a2s-wb-tree-open):not(.a2s-wb-tree-sheet-open) .a2s-wb-tree-toggle{display:none}' +
+      '.a2s-wb-tree:not(.a2s-wb-tree-open):not(.a2s-wb-tree-sheet-open) .a2s-wb-tree-count{display:none}' +
       '.a2s-wb-tree-open .a2s-wb-tree-rail .a2s-wb-tree-label{display:inline}' +
       '.a2s-wb-tree-btn{display:flex;align-items:center;gap:8px;width:100%;min-height:32px;padding:6px 8px;border:1px solid transparent;border-radius:4px;background:#fff;color:#1E1B19;font:inherit;font-size:12px;cursor:pointer;text-align:left;text-decoration:none;white-space:nowrap;min-width:0}' +
       '.a2s-wb-tree-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}' +
@@ -1153,6 +1175,11 @@
       '.a2s-wb-tree{display:block;position:fixed;left:0;top:0;bottom:0;width:280px;max-width:85vw;max-height:none;z-index:9991;border-right:1px solid #E4BEB9;border-top:none;border-radius:0;overflow-y:auto;transform:translateX(-102%);transition:transform 200ms cubic-bezier(0.2,0,0,1)}' +
       '.a2s-wb-tree.a2s-wb-tree-sheet-open{transform:none}' +
       '.a2s-wb-tree-rail .a2s-wb-tree-label{display:inline}' +
+      // Fix round W6 — the open drawer uses the open tree's
+      // 12px child indent (the base 48px compounds to 96px for
+      // member rows in a 280px drawer, squeezing the member id
+      // and its pass/fail count off the edge).
+      '.a2s-wb-tree.a2s-wb-tree-sheet-open .a2s-wb-tree-children{padding-left:12px}' +
       '.a2s-wb-panel{display:none;position:fixed;left:0;right:0;bottom:0;top:auto;width:auto;max-height:42vh;z-index:9990;border-top:1px solid #E4BEB9;border-radius:6px 6px 0 0;overflow-y:auto}' +
       '.a2s-wb-panel.a2s-wb-panel-open{display:block}' +
       '.a2s-wb-panel.a2s-wb-panel-tall{max-height:42vh}' +
@@ -1452,7 +1479,16 @@
       // frame controls, and sits clear of the sheet's right
       // scrollbar (the live check showed the NavCube clipped by
       // that scrollbar at right:12px).
-      '.a2s-plan-zoom{position:absolute;left:60px;bottom:12px;z-index:5;display:flex;align-items:center;gap:4px;background:#FFFFFF;border:1px solid #E4BEB9;border-radius:4px;padding:4px 8px}' +
+      // Fix round W6 (C6 — surface, do not add duplicates): the
+      // corner control is the worksheet's VIEW tool set (Pan /
+      // Fit / Zoom out / live % / Zoom in), not just a zoom
+      // readout — it carries a visible "View" label, and Pan
+      // joins it here because the drawing rail (Pan's other home)
+      // is hidden on the phone, so this is the only Pan on a
+      // 390px screen. flex-wrap + max-width: the set is one row
+      // on desktop and wraps instead of overflowing the worksheet
+      // on the phone (the X/Y readout is the wide item).
+      '.a2s-plan-zoom{position:absolute;left:60px;bottom:12px;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:4px;max-width:calc(100% - 72px);background:#FFFFFF;border:1px solid #E4BEB9;border-radius:4px;padding:4px 8px}' +
       '.a2s-plan-zoom .a2s-btn{min-height:32px;padding:4px 8px;font-size:12px}' +
       '.a2s-plan-zoom .a2s-btn .material-symbols-outlined{font-size:16px}' +
       '.a2s-plan-zoom-pct{font-family:"Space Mono",ui-monospace,monospace;font-size:12px;min-width:44px;text-align:center}' +
@@ -1463,7 +1499,7 @@
       // the compact "X n · Y n mm" form keeps the whole control
       // inside 390px.
       '.a2s-plan-cursor{font-family:"Space Mono",ui-monospace,monospace;font-size:12px;color:#5B403D;white-space:nowrap;margin-left:4px}' +
-      '@media(max-width:899px){.a2s-plan-zoom{left:12px}}' +
+      '@media(max-width:899px){.a2s-plan-zoom{left:12px;max-width:calc(100% - 24px)}}' +
       // Cube correction (31 Dec) — SMALL on the phone: roughly
       // half the desktop cube, never wider than ~15% of a 390px
       // viewport (the whole widget stays under 58px wide). These
@@ -2721,6 +2757,18 @@
   // Stage 3 — the Properties FAB lives in the top bar (fixed
   // chrome), not floating over the worksheet: visible exactly
   // when the panel is closed, so there is always a way back in.
+  // Fix round W6 (C8 — placement decision): the top bar IS the
+  // placement. The FAB is an in-flow top-bar button (an
+  // `.a2s-btn` inside `header.a2s-topbar`, the shell's first
+  // flex child), so it sits above the worksheet and can never
+  // cover the bottom nav (the shell's last flex child) or the
+  // status bar — no `position:fixed`, no bottom offset on this
+  // class anywhere. The old floating
+  // `right:16px;bottom:16px;z-index:9990` rule belonged to the
+  // dead `.a2s-panel-fab` class (no element ever carried it) and
+  // is deleted, not moved: `bottom:72px` would have covered the
+  // status bar's Continue link, and top-bar flow was already the
+  // placement — it only needed the contradiction removed.
   // Stage 3 Item 2 — the FAB follows panelOpen, not the
   // selection: a selection opens the small pop-up, not the panel,
   // so the FAB stays visible with a member selected.
@@ -5997,6 +6045,10 @@
     }
     var panBtn = root.querySelector('[data-act="pan-tool"]');
     if (panBtn) panBtn.setAttribute('aria-pressed', String(t === 'pan'));
+    // Fix round W6 (C6): the View set's Pan button tracks the
+    // same tool, so the rail and the corner control never disagree.
+    var pan2Btn = root.querySelector('[data-plan-pan]');
+    if (pan2Btn) pan2Btn.setAttribute('aria-pressed', String(t === 'pan'));
     var selBtn = root.querySelector('[data-act="select-tool"]');
     if (selBtn) selBtn.setAttribute('aria-pressed', String(t === 'select'));
   }
@@ -10050,7 +10102,19 @@
         // too, as [data-plan-cursor] — origin-relative, seeded to
         // the viewport centre on load, updated on pointermove and
         // touch drag (wbSetCursor). It is NOT in the status bar.
-        '<div class="a2s-plan-zoom" role="toolbar" aria-label="Plan zoom controls">' +
+        // Fix round W6 (C6 — surface, do not add duplicates): the
+        // corner control is the worksheet's VIEW tool set, labelled
+        // so: Pan / Fit / Zoom out / live % / Zoom in, plus the
+        // live cursor X/Y readout. Pan is the same draw tool the
+        // rail's Pan button writes (wbApplyDrawTool('pan')) — it
+        // is surfaced here, not duplicated as a feature, because
+        // the rail is hidden on the phone and this is the only
+        // Pan a 390px screen can reach. Snap stays rail-only (it
+        // was already surfaced there by Worker 2); the More-tools
+        // sheet is untouched (queued for the removal workers).
+        '<div class="a2s-plan-zoom" role="toolbar" aria-label="View tools">' +
+        '<span class="a2s-section-label">View</span>' +
+        '<button type="button" class="a2s-btn" data-plan-pan title="Pan (H)" aria-label="Pan (H)" aria-pressed="' + (((wbState.drawTool || 'select') === 'pan') ? 'true' : 'false') + '"><span class="material-symbols-outlined" aria-hidden="true">pan_tool</span>Pan</button>' +
         '<button type="button" class="a2s-btn" data-plan-fit title="Fit the plan to the canvas" aria-label="Fit the plan to the canvas"><span class="material-symbols-outlined" aria-hidden="true">fit_screen</span>Fit</button>' +
         '<button type="button" class="a2s-btn" data-plan-zoom-out title="Zoom out" aria-label="Zoom out"><span class="material-symbols-outlined" aria-hidden="true">remove</span></button>' +
         '<span class="a2s-plan-zoom-pct" data-plan-zoom aria-live="polite">100%</span>' +
@@ -10436,6 +10500,11 @@
       // syncs from the same source — one sync point, syncPlanZoom.
       if (planHandle && planHandle.zoomPct) { wbSetZoom(planHandle.zoomPct()); syncPlanZoom(planHandle.zoomPct()); }
       (function () {
+        // Fix round W6 (C6): the View set's Pan button is the
+        // same toggle as the rail's Pan — same writer
+        // (wbApplyDrawTool), same toast, same pressed state.
+        var pan2 = rootEl.querySelector('[data-plan-pan]');
+        if (pan2) pan2.addEventListener('click', function () { wbApplyDrawTool((wbState.drawTool || 'select') === 'pan' ? 'select' : 'pan', ctx); });
         var zi = rootEl.querySelector('[data-plan-zoom-in]');
         if (zi) zi.addEventListener('click', function () { if (planHandle) { planHandle.zoomIn(); var zp = planHandle.zoomPct(); wbSetZoom(zp); syncPlanZoom(zp); } });
         var zo = rootEl.querySelector('[data-plan-zoom-out]');
@@ -10624,7 +10693,13 @@
       // Frame audit #4 — visible Fit / Zoom +/− and a hint: the
       // orbit/zoom affordances, with the live zoom % (the cube is
       // no longer the only affordance).
-      '<div class="a2s-frame-controls" role="toolbar" aria-label="Frame view controls">' +
+      // Fix round W6 (C6): the frame's corner control carries
+      // the same visible "View" label as the plan's, so the view
+      // tool set reads as one labelled set on both worksheets.
+      // (No Pan button here: the frame pans by drag; the plan's
+      // Pan is a draw-tool mode and lives on the plan only.)
+      '<div class="a2s-frame-controls" role="toolbar" aria-label="View tools">' +
+      '<span class="a2s-section-label">View</span>' +
       '<button type="button" class="a2s-btn" data-frame-fit title="Fit the frame to the canvas"><span class="material-symbols-outlined" aria-hidden="true">fit_screen</span>Fit</button>' +
       '<button type="button" class="a2s-btn" data-frame-zoom-out title="Zoom out" aria-label="Zoom out"><span class="material-symbols-outlined" aria-hidden="true">remove</span></button>' +
       '<span class="a2s-frame-zoom" data-frame-zoom aria-live="polite">100%</span>' +
