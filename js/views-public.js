@@ -187,18 +187,15 @@
     });
   }
 
-  /* --- Stage 3 Item 4 — the shared mobile bottom nav ---
-     The workspace nav (Projects / Editor / Checks / Detail /
-     Settings) lives in views-app.js; the public routes render it
-     through A2S.viewsApp so the same five stages appear on every
-     page at 390px (finding 7). No-op before views-app.js loads. */
-  function publicMnavHTML(active) {
-    if (A2S.viewsApp && A2S.viewsApp.publicMnavHTML) return A2S.viewsApp.publicMnavHTML(active);
-    return '';
-  }
-  function bindPublicMnav(rootEl, ctx) {
-    if (A2S.viewsApp && A2S.viewsApp.bindPublicMnav) A2S.viewsApp.bindPublicMnav(rootEl, ctx);
-  }
+  // Worker D3 (1 Jan 2027, D3) — the shared mobile bottom nav is
+  // gone from the public routes: the landing / How / FAQ pages are
+  // public pages and the nav belongs to the app only. The nav
+  // builder itself (wbPublicMnavHTML in views-app.js, exported as
+  // A2S.viewsApp.publicMnavHTML) is untouched — the app routes
+  // (dashboard, wizard, import, settings, bare-stage empty states)
+  // still render it, and the project shell keeps its own
+  // .a2s-wb-mnav. The local wrappers are deleted with the call
+  // sites so no public route can render either nav variant.
 
   /* --- Stage 3 Item 4 — the landing preview card ---
      Stitch's landing mobile screen leads with a CAD preview card
@@ -856,14 +853,11 @@
         '</aside>' +
       '</div>' +
       '</section>' +
-      '</div>' +
-      // Stage 3 Item 4 — the mobile bottom nav (finding 7).
-      publicMnavHTML(null);
+      '</div>';
 
     wireOpenExampleButtons(rootEl, ctx);
     wirePreviewCard(rootEl, ctx, flagship);
     wireLandModals(rootEl, ctx, flagship);
-    bindPublicMnav(rootEl, ctx);
     A2S.publicEffects.run(rootEl);
   };
 
@@ -913,15 +907,12 @@
       '<tr><td>Column size</td><td>225 × 225 mm</td><td>BS 8110</td></tr>' +
       '<tr><td>Beam size</td><td>225 × 450 mm</td><td>BS 8110</td></tr>' +
       '<tr><td>Design code</td><td>BS 8110 (Nigeria)</td><td>—</td></tr>' +
-      '</tbody></table></div>' +
+      '</tbody></table></div>';
       // Worker 7 (landing retouch, 1 Jan 2027, §3.2): the "What
       // Arch2Struct does not do" callout lives on the landing page
       // only — removed from How (and FAQ) as a repeated verbatim
       // callout.
-      // Stage 3 Item 4 — the mobile bottom nav (finding 7).
-      publicMnavHTML(null);
 
-    bindPublicMnav(rootEl, ctx);
     A2S.publicEffects.run(rootEl);
   };
 
@@ -1024,14 +1015,11 @@
 
       '<details class="faq"><summary>Can I use it on my phone?</summary>' +
       '<p>Yes. The site is built mobile-first: tap targets are at least 44 px, there is no sideways scroll at 390 px wide, ' +
-      'and internal pages get a bottom tab bar. The editor canvas goes full-screen with settings in a bottom sheet.</p></details>' +
-
+      'and internal pages get a bottom tab bar. The editor canvas goes full-screen with settings in a bottom sheet.</p></details>';
       // Worker 7 (landing retouch, 1 Jan 2027, §3.2): the "What
       // Arch2Struct does not do" callout lives on the landing page
       // only — removed from FAQ (and How) as a repeated verbatim
       // callout.
-      // Stage 3 Item 4 — the mobile bottom nav (finding 7).
-      publicMnavHTML(null);
 
     // Worker 8 (all-pages retouch, 1 Jan 2027, D2) — "View B14
     // Trace": the real flagship B14 trace, computed lazily on tap
@@ -1044,7 +1032,6 @@
       try { flagship = findFlagship(); } catch (e) { flagship = null; }
       openBeamTraceModal(flagship, ctx, 'B14');
     });
-    bindPublicMnav(rootEl, ctx);
   };
 
   // Removal Worker A (1 Jan 2027, §3.1) — the signin/signup

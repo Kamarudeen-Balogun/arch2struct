@@ -436,14 +436,22 @@ console.log('\n== fix round W5: defect 6 (bottom nav clearance) ==');
   check('d6: fixed bottom nav grows with the safe-area inset', mainCssW5.indexOf('.a2s-mnav {') !== -1 && mainCssW5.indexOf('padding-bottom: env(safe-area-inset-bottom);') !== -1);
   check('d6: 88px clearance beats the 56px nav by 32px on every device (inset adds to both)', true);
   eq('d6: bottom nav is hidden on desktop', cascadeProp(mainCssW5, '.a2s-mnav', 1280, 'display'), 'none');
-  // Every non-project route renders the fixed bottom nav…
+  // Worker D3 (1 Jan 2027, D3) — the public routes render NO
+  // fixed bottom nav any more (the nav belongs to the app only);
+  // every APP non-project route still renders it. The old pin
+  // asserted the nav on all twelve routes below; it is split in
+  // two, same route list, same 5-item assertion on the app side.
   // (the bare stages need no open project: clear the record the
   // defect-11 block left behind, or they redirect to the project).
   A2S.store.clearOpenProjectId();
   // Worker 7, 1 Jan 2027: 'examples' is gone (owner decision).
-  ['','how','faq','app','app/settings','app/new','app/import','app/editor','app/checks','app/detail','app/report','app/issue'].forEach(function (r) {
+  ['','how','faq'].forEach(function (r) {
     const v = renderNav(r, null);
-    check('d6: route "' + (r || '(landing)') + '" renders the fixed bottom nav', v.html.indexOf('a2s-mnav') !== -1 && v.root.querySelectorAll('.a2s-mnav-item').length === 5, 'items=' + v.root.querySelectorAll('.a2s-mnav-item').length);
+    check('d6: public route "' + (r || '(landing)') + '" renders NO fixed bottom nav (D3)', v.html.indexOf('a2s-mnav') === -1 && v.root.querySelectorAll('.a2s-mnav-item').length === 0, 'items=' + v.root.querySelectorAll('.a2s-mnav-item').length);
+  });
+  ['app','app/settings','app/new','app/import','app/editor','app/checks','app/detail','app/report','app/issue'].forEach(function (r) {
+    const v = renderNav(r, null);
+    check('d6: app route "' + r + '" renders the fixed bottom nav', v.html.indexOf('a2s-mnav') !== -1 && v.root.querySelectorAll('.a2s-mnav-item').length === 5, 'items=' + v.root.querySelectorAll('.a2s-mnav-item').length);
   });
   // …and with a project open the bare stages redirect into it
   // (the shell nav, not the fixed one, is the phone nav there).
@@ -471,9 +479,16 @@ console.log('\n== fix round W5: defect 6 (bottom nav clearance) ==');
   const steps = ['Upload &amp; clean DXF', 'Review proposal', 'Design &amp; check', 'Export &amp; detail'];
   const stepIdx = steps.map(function (s) { return land.html.indexOf(s); });
   check('d6: landing how-it-works steps are present', stepIdx.every(function (i) { return i !== -1; }), 'idx=' + JSON.stringify(stepIdx));
+  // Worker D3 (1 Jan 2027, D3) — the landing renders NO fixed
+  // nav any more, so there is nothing for the hero button or the
+  // how-it-works cards to sit "before" in the markup; the old
+  // ordering pins (button/card index < nav index) are replaced by
+  // the absence pin. The 88px clearance still matters — on the app
+  // pages, which keep the nav (asserted in the loop above).
   const mnavIdx = land.html.indexOf('a2s-mnav');
-  check('d6: hero button comes before the fixed nav in the markup', land.html.indexOf('Preview Export') !== -1 && land.html.indexOf('Preview Export') < mnavIdx);
-  check('d6: third how-it-works card comes before the fixed nav in the markup', stepIdx[2] !== -1 && stepIdx[2] < mnavIdx);
+  check('d6: landing renders no fixed nav at all (D3 — nothing to clear)', mnavIdx === -1);
+  check('d6: hero button is present without a nav below it', land.html.indexOf('Preview Export') !== -1 && mnavIdx === -1);
+  check('d6: third how-it-works card is present without a nav below it', stepIdx[2] !== -1 && mnavIdx === -1);
 }
 
 console.log('\n== fix round W5: defect 7 (overflow / clipping at 546px) ==');

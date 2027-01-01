@@ -293,14 +293,19 @@ BARE_ROUTES.forEach(function (r) {
   check('scoping (a): bare route ' + r + ' with nothing open navigates nowhere (no auto-open)', out.navs.length === 0, out.navs.join(' | '));
   check('scoping (a): bare route ' + r + ' empty state offers Projects + flagship as an explicit choice', out.html.indexOf('href="#/app">Open Projects</a>') !== -1 && !!out.root.querySelector('[data-act="open-flagship"]'));
 });
-// The public mobile nav never points at a project, on any page.
+// Worker D3 (1 Jan 2027, D3) — the public routes carry NO bottom
+// nav any more: the nav belongs to the app only (landing / How /
+// FAQ are public pages). The old pins below asserted the shared
+// nav's 5 stages + bare stage links on the public routes; they
+// now assert its absence. The no-auto-open-example pin is kept
+// (still 0). The app-side nav pins are untouched.
 // Worker 7, 1 Jan 2027: 'examples' is gone (owner decision).
 ['', 'how', 'faq'].forEach(function (r) {
   const out = render(r, null);
   const items = out.root.querySelectorAll('.a2s-mnav-item');
-  check('scoping (a): public nav on "' + (r || 'landing') + '" has 5 stages, none linking at a project', items.length === 5 && items.every(function (it) { return (it.getAttribute('href') || '').indexOf('/project/') === -1; }));
-  check('scoping (a): public nav on "' + (r || 'landing') + '" links the bare stage routes', (out.root.querySelector('[data-wb-mnav="editor"]') || { getAttribute: function () { return ''; } }).getAttribute('href') === '#/app/editor' && (out.root.querySelector('[data-wb-mnav="checks"]') || { getAttribute: function () { return ''; } }).getAttribute('href') === '#/app/checks' && (out.root.querySelector('[data-wb-mnav="detail"]') || { getAttribute: function () { return ''; } }).getAttribute('href') === '#/app/detail' && (out.root.querySelector('[data-wb-mnav="settings"]') || { getAttribute: function () { return ''; } }).getAttribute('href') === '#/app/project-settings');
-  check('scoping (a): public nav on "' + (r || 'landing') + '" has no auto-open example button', out.root.querySelectorAll('[data-mnav-example]').length === 0);
+  check('scoping (a): public route "' + (r || 'landing') + '" renders NO bottom nav (D3 — nav belongs to the app only)', items.length === 0 && out.html.indexOf('a2s-mnav') === -1, 'items=' + items.length);
+  check('scoping (a): public route "' + (r || 'landing') + '" has no bottom-nav stage links at all', out.root.querySelectorAll('[data-wb-mnav]').length === 0);
+  check('scoping (a): public route "' + (r || 'landing') + '" has no auto-open example button', out.root.querySelectorAll('[data-mnav-example]').length === 0);
 });
 // The global Settings page is global scope (profile + defaults):
 // it shows no project data and is NOT an empty state.
