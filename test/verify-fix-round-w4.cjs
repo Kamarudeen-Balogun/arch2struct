@@ -434,8 +434,11 @@ console.log('\n== Fix round W4 — storey buttons: labels VISIBLE at 390px and d
   // The VISIBLE label text at each width (the owner's screenshot
   // showed blank buttons: no text at all). Counts are the live
   // layout column counts: Ground 22, First 26, Second 26 (= 74).
-  var wantLong = ['Ground (22)', '2nd (26)', '3rd (26)'];
-  var wantShort = ['F1 (22)', 'F2 (26)', 'F3 (26)'];
+  // Worker 6 (C1/M2, 1 Jan 2027): both spans now read the
+  // word-form names — 'First (26)' / 'Second (26)', not the old
+  // ordinals '2nd (26)' / '3rd (26)' and F1/F2/F3 pills.
+  var wantLong = ['Ground (22)', 'First (26)', 'Second (26)'];
+  var wantShort = ['Ground (22)', 'First (26)', 'Second (26)'];
   btns.forEach(function (b, i) {
     var longs = b.querySelectorAll('.a2s-tab-long');
     var shorts = b.querySelectorAll('.a2s-tab-short');

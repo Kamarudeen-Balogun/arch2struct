@@ -115,6 +115,20 @@
     var n = i + 1, s = ['th', 'st', 'nd', 'rd'], v = n % 100;
     return n + (s[(v - 20) % 10] || s[v] || s[0]);
   }
+  // Follow-up round Worker 6 (C1/M2, 1 Jan 2027) — the word-form
+  // short floor name: 'Ground', 'First', 'Second', … — the same
+  // words the landing preview uses (LAND_FLOOR_SHORT in
+  // views-public.js). shortFloorName's ordinals ('2nd', '3rd') and
+  // the F1/F2/F3 compact pills put the WRONG visible text on the
+  // Editor storey buttons and the open-drawings tabs at every
+  // width, while the accessible names (floorName: 'First floor',
+  // 'Second floor') were already right — so the fix is visible
+  // text only, from this name, at every width. shortFloorName
+  // stays for its one remaining use (the J1 overlay ghost name
+  // fallback).
+  var FLOOR_SHORT_NAMES = ['Ground', 'First', 'Second', 'Third',
+    'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth', 'Ninth'];
+  function floorShortName(i) { return FLOOR_SHORT_NAMES[i] || ('Floor ' + (i + 1)); }
   // Worker 3 follow-up, 1 Jan 2027 (E2) — the plan origin for one
   // floor, from a column list: the A/1 grid corner (the first
   // column centreline, the first row), the same datum the plan's
@@ -1109,8 +1123,10 @@
       // Stitch mobile worksheet (390px): no view controls, no tool
       // rail, no layer toggles; pinch zoom and the compact corner
       // zoom control remain (owner 31 Dec ~23:40). The plan sheet
-      // is full-width; storey pills are compact (F1/F2/F3) with the
-      // live FAIL count beside them.
+      // is full-width; storey pills carry the word-form name +
+      // the live count (Ground / First / Second — Worker 6,
+      // C1/M2, 1 Jan 2027; the old F1/F2/F3 pills were wrong)
+      // with the live FAIL count beside them.
       '.a2s-ws-top .a2s-vp-tabs{display:none}' +
       '.a2s-ws .a2s-tool-rail{display:none}' +
       '.a2s-ws-sheet{padding:12px}' +
@@ -2324,8 +2340,15 @@
       storeys = '<div class="a2s-ws-storeys" role="tablist" aria-label="Storeys">' +
         (project.storeys || []).map(function (f, i) {
           var cols = (counts[i] && counts[i].cols) || 0;
-          var longLabel = shortFloorName(i) + ' (' + cols + ')';
-          var shortLabel = 'F' + (i + 1) + ' (' + cols + ')';
+          // Worker 6 (C1/M2, 1 Jan 2027): BOTH spans carry the
+          // word-form name + the live count — the long/short CSS
+          // toggle only decides which span is visible, so the
+          // VISIBLE text is 'Ground (22)' / 'First (26)' /
+          // 'Second (26)' at every width. The old long label was
+          // shortFloorName ('2nd', '3rd') and the old short label
+          // was 'F1'/'F2'/'F3' — both wrong at every width.
+          var longLabel = floorShortName(i) + ' (' + cols + ')';
+          var shortLabel = floorShortName(i) + ' (' + cols + ')';
           return '<button type="button" class="a2s-tab" role="tab" data-floor="' + i + '" aria-selected="' + (i === currentFloor) + '"' + (i === currentFloor ? ' aria-current="page"' : '') + ' title="' + esc(f.name || floorName(i)) + '" aria-label="' + esc((f.name || floorName(i)) + ' — ' + cols + ' columns') + '"><span class="a2s-tab-long">' + esc(longLabel) + '</span><span class="a2s-tab-short">' + esc(shortLabel) + '</span></button>';
         }).join('') + '</div>';
       var fails = 0;
@@ -2387,19 +2410,25 @@
   function wbWsTabLabel(key) {
     if (key.indexOf('plan:') === 0) {
       var i = parseInt(key.slice(5), 10);
-      return i === 0 ? 'Ground Plan' : shortFloorName(i) + ' Floor';
+      // Worker 6 (C1/M2, 1 Jan 2027): word-form names, matching
+      // the landing preview — 'First Floor', 'Second Floor'
+      // (was shortFloorName: '2nd Floor', '3rd Floor').
+      return i === 0 ? 'Ground Plan' : floorShortName(i) + ' Floor';
     }
     return { frame: '3D Frame', footings: 'Footings', roof: 'Roof Truss' }[key] || key;
   }
   // Stage 3 Item 2 (finding 5) — the short drawing-tab label for
   // laptop / phone widths (the long/short span pattern the storey
-  // buttons already use): "Ground Plan" → "Ground", "3rd Floor" →
-  // "3rd", "Roof Truss" → "Roof", so all six tabs fit without the
-  // bar truncating to "3rd Flo…".
+  // buttons already use): "Ground Plan" → "Ground", "First Floor" →
+  // "First", "Roof Truss" → "Roof", so all six tabs fit without the
+  // bar truncating to "3rd Flo…". (Worker 6, C1/M2, 1 Jan 2027:
+  // the short label is the word-form name now, never '2nd'/'3rd'.)
   function wbWsTabShortLabel(key) {
     if (key.indexOf('plan:') === 0) {
       var i = parseInt(key.slice(5), 10);
-      return i === 0 ? 'Ground' : shortFloorName(i);
+      // Worker 6 (C1/M2, 1 Jan 2027): word-form names — 'First',
+      // 'Second' (was shortFloorName: '2nd', '3rd').
+      return i === 0 ? 'Ground' : floorShortName(i);
     }
     return { frame: '3D Frame', footings: 'Footings', roof: 'Roof' }[key] || key;
   }

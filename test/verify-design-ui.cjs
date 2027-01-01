@@ -3589,7 +3589,10 @@ console.log('\n== Stage 2 (in-workspace tools: sheets/drawers, tabs, tree, 3D wi
   // ---------- Worksheet (flagship + all six samples) ----------
   var ed2 = renderNav2('app/project/:id/editor', 'p-stage2-flag');
   check('stage2: worksheet has the single compact top row (4 view tabs + storey buttons)', ed2.root.querySelectorAll('[data-wb-vp-tab]').length === 4 && ed2.root.querySelectorAll('button.a2s-tab[data-floor]').length === 3, 'vp ' + ed2.root.querySelectorAll('[data-wb-vp-tab]').length + ' floors ' + ed2.root.querySelectorAll('button.a2s-tab[data-floor]').length);
-  check('stage2: storey buttons carry the live column counts', ed2.html.indexOf('Ground (22)') !== -1 && ed2.html.indexOf('2nd (26)') !== -1 && ed2.html.indexOf('3rd (26)') !== -1);
+  // Worker 6 (C1/M2, 1 Jan 2027): word-form names — 'First (26)' /
+  // 'Second (26)', not the old ordinals '2nd (26)' / '3rd (26)'.
+  // Same live counts.
+  check('stage2: storey buttons carry the live column counts', ed2.html.indexOf('Ground (22)') !== -1 && ed2.html.indexOf('First (26)') !== -1 && ed2.html.indexOf('Second (26)') !== -1);
   check('stage2: plan svg sits in the white sheet card, centred', (function () { var card = ed2.root.querySelector('.a2s-ws-sheet-card'); return !!(card && card.querySelector('[data-plan]')); })());
   check('stage2: no zoom buttons anywhere on the editor screen', !ed2.root.querySelector('[data-act="zoom-in"]') && !ed2.root.querySelector('[data-act="zoom-out"]') && ed2.html.indexOf('a2s-plan-zoom-float') === -1 && ed2.html.indexOf('a2s-frame-zoom-float') === -1);
   check('stage2: no layer buttons on the drawing (layers live in the panel)', (function () { var ws = ed2.root.querySelector('.a2s-ws'); return ws && ws.querySelectorAll('[data-layer]').length === 0; })());
@@ -3688,7 +3691,7 @@ console.log('\n== Stage 2 (in-workspace tools: sheets/drawers, tabs, tree, 3D wi
   check('stage2: tab bar opens with one tab, Ground Plan, active', edT.root.querySelectorAll('[data-ws-tab]').length === 1 && edT.root.querySelector('[data-ws-tab="plan:0"]').getAttribute('aria-selected') === 'true' && edT.root.innerHTML.indexOf('Ground Plan') !== -1, 'tabs ' + edT.root.querySelectorAll('[data-ws-tab]').length + ' keys ' + edT.root.querySelectorAll('[data-ws-tab]').map(function (t) { return t.getAttribute('data-ws-tab'); }).join(','));
   check('stage2: one tab has no close button (the last tab cannot close)', (function () { var xs = edT.root.querySelectorAll('[data-ws-tab-close]'); return xs.length === 0 || xs[0].style.display === 'none'; })());
   edT.root.querySelector('[data-floor="1"]').click();
-  check('stage2: storey button opens the 2nd Floor tab and activates it', edT.root.querySelectorAll('[data-ws-tab]').length === 2 && edT.root.querySelector('[data-ws-tab="plan:1"]').getAttribute('aria-selected') === 'true', 'tabs ' + edT.root.querySelectorAll('[data-ws-tab]').length + ' plan:1 sel ' + (edT.root.querySelector('[data-ws-tab="plan:1"]') || { getAttribute: function () { return '?'; } }).getAttribute('aria-selected'));
+  check('stage2: storey button opens the First Floor tab and activates it', edT.root.querySelectorAll('[data-ws-tab]').length === 2 && edT.root.querySelector('[data-ws-tab="plan:1"]').getAttribute('aria-selected') === 'true', 'tabs ' + edT.root.querySelectorAll('[data-ws-tab]').length + ' plan:1 sel ' + (edT.root.querySelector('[data-ws-tab="plan:1"]') || { getAttribute: function () { return '?'; } }).getAttribute('aria-selected'));
   check('stage2: two tabs carry close buttons', edT.root.querySelectorAll('[data-ws-tab-close]').length === 2);
   edT.root.querySelector('[data-wb-vp-tab="frame"]').click();
   check('stage2: view tab navigates to the frame', edT.navs.some(function (r) { return r.indexOf('/frame') !== -1; }));
@@ -3768,7 +3771,7 @@ console.log('\n== Stage 2 (in-workspace tools: sheets/drawers, tabs, tree, 3D wi
   // navigation). The floor name in the tree is a label now
   // (§3.19) — it no longer opens the tab.
   edTr.root.querySelector('button.a2s-tab[data-floor="1"]').click();
-  check('stage2: storey switcher button activates the 2nd Floor tab', edTr.root.querySelector('[data-floor="1"]').getAttribute('aria-selected') === 'true');
+  check('stage2: storey switcher button activates the First Floor tab', edTr.root.querySelector('[data-floor="1"]').getAttribute('aria-selected') === 'true');
   var edTr2 = renderNav2('app/project/:id/editor', 'p-stage2-flag');
   check('stage2: tree floor name is a label, not a button', !edTr2.root.querySelector('[data-wb-floor]') && edTr2.html.indexOf('First floor (Storey 2)') !== -1);
   // Member click selects the member.
@@ -5696,7 +5699,9 @@ console.log('\n== Stage 3 Item 2 (member click pop-up + finding 5 ribbon/tabs + 
   globalThis.innerWidth = 546;
   var edLapP = renderNavP('app/project/:id/editor', 'p-stageF-flag');
   check('item2: at 546px all four ribbon tabs are in the DOM (Home, Model, Loads, Design — View removed, Export removed)', ['Home', 'Model', 'Loads', 'Design'].every(function (t) { return edLapP.root.querySelectorAll('[data-wb-tab]').length === 4 && edLapP.html.indexOf('>' + t + '<') !== -1; }), 'tabs ' + edLapP.root.querySelectorAll('[data-wb-tab]').length);
-  check('item2: at 546px the drawing tabs use short labels (Ground, 2nd, 3D Frame)', edLapP.html.indexOf('a2s-tab-short') !== -1 && edLapP.html.indexOf('>Ground<') !== -1, edLapP.html.slice(edLapP.html.indexOf('a2s-tab-short') - 40, edLapP.html.indexOf('a2s-tab-short') + 60));
+  // Worker 6 (C1/M2, 1 Jan 2027): the short drawing-tab label is
+  // the word-form name now — 'First', not '2nd'.
+  check('item2: at 546px the drawing tabs use short labels (Ground, First, 3D Frame)', edLapP.html.indexOf('a2s-tab-short') !== -1 && edLapP.html.indexOf('>Ground<') !== -1 && edLapP.html.indexOf('>First<') !== -1, edLapP.html.slice(edLapP.html.indexOf('a2s-tab-short') - 40, edLapP.html.indexOf('a2s-tab-short') + 60));
   check('item2: at 546px the plan is still drawn on first load', planHTMLP(edLapP.root).indexOf('pv-col') !== -1);
   check('item2: the Run button is icon-only at <=899px (command line gets the room)', styleTextP.indexOf('.a2s-wb-cmd-row .a2s-btn-label{display:none') !== -1);
   delete globalThis.innerWidth;
@@ -6187,7 +6192,10 @@ console.log('\n== Stage 3 Item 4 (Push 3: mobile screens re-skin + finding 7) ==
   // --- 11. Editor at 390px: storey pills + FAIL, plan full-width,
   // first-load drawing visible, member pop-up sheet compact.
   const ed4 = renderNav4('app/project/:id/editor', 'p-item4-flag');
-  check('item4: editor storey pills carry short labels at 390px (F1 (22))', ed4.html.indexOf('F1 (22)') !== -1 && ed4.html.indexOf('F2 (26)') !== -1);
+  // Worker 6 (C1/M2, 1 Jan 2027): the storey pills carry the
+  // word-form names at 390px now — 'Ground (22)' / 'First (26)' /
+  // 'Second (26)', not the old F1/F2/F3 pills. Same live counts.
+  check('item4: editor storey pills carry word-form labels at 390px (Ground (22) / First (26))', ed4.html.indexOf('Ground (22)') !== -1 && ed4.html.indexOf('First (26)') !== -1 && ed4.html.indexOf('Second (26)') !== -1);
   check('item4: editor FAIL badge shows at 390px', /✗ \d+ FAIL/.test(ed4.html));
   check('item4: editor first-load drawing is visible at 390px (plan svg in the worksheet)', !!ed4.root.querySelector('[data-plan] svg') || !!(ed4.root.querySelector('[data-plan]') || { innerHTML: '' }).innerHTML);
   check('item4: editor plan is full-width (no fixed pixel width on the sheet)', !/width:\s*[4-9]\d\dpx/.test(ed4.html));

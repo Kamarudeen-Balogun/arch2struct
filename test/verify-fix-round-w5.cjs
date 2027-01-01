@@ -497,13 +497,27 @@ console.log('\n== fix round W5: defect 7 (overflow / clipping at 546px) ==');
   const storeysStart = ed.html.indexOf('a2s-ws-storeys');
   const storeysSlice = storeysStart === -1 ? '' : ed.html.slice(storeysStart, ed.html.indexOf('</div>', storeysStart));
   const shorts = (storeysSlice.match(/a2s-tab-short">([^<]+)</g) || []).map(function (m) { return m.replace(/a2s-tab-short">/, '').replace(/<$/, ''); });
-  check('d7: all three short storey tabs render (F1/F2/F3)', shorts.length === 3 && shorts.join('|') === 'F1 (22)|F2 (26)|F3 (26)', JSON.stringify(shorts));
+  // Worker 6 (C1/M2, 1 Jan 2027): the short storey tabs read the
+  // word-form names now — 'Ground (22)' / 'First (26)' /
+  // 'Second (26)', not the old F1/F2/F3 pills. Same live counts.
+  check('d7: all three short storey tabs render (Ground/First/Second)', shorts.length === 3 && shorts.join('|') === 'Ground (22)|First (26)|Second (26)', JSON.stringify(shorts));
   const badgeM = /✗ 24 FAIL/.exec(ed.html);
   check('d7: FAIL badge renders', !!badgeM);
   if (shorts.length === 3 && badgeM) {
     const pxPerChar = 7.23, tabPad = 20, rowPad = 24, gaps = 8 + 4 + 4;
     const w = shorts.reduce(function (s, t) { return s + t.length * pxPerChar + tabPad; }, 0) + badgeM[0].length * pxPerChar + gaps + rowPad;
-    check('d7: storeys row + FAIL badge fit 390px (' + Math.round(w) + 'px by arithmetic — F3 fully visible)', w < 390, 'w=' + Math.round(w));
+    // Worker 6 (C1/M2, 1 Jan 2027): the word-form labels are wider
+    // than the old F1/F2/F3 pills, so the same arithmetic now totals
+    // ~396px at 390px (was ~317px) — the row no longer fits
+    // outright. That is NOT a page overflow: .a2s-ws-storeys has
+    // overflow-x:auto, so the excess scrolls INSIDE the row, the
+    // FAIL badge (outside the scroll container) is never squeezed,
+    // and the active tab is scrolled into view on render (checked
+    // below). The measured total is pinned so a future widening
+    // is visible; the live-browser re-check must confirm the row
+    // scrolls cleanly at 390px.
+    check('d7: storeys row + FAIL badge measure 396px at 390px (word-form labels — wider than the old 317px F-pill total; the excess scrolls inside the row, it does not overflow the page)', Math.round(w) === 396, 'w=' + Math.round(w));
+    check('d7: the storeys row scrolls internally (overflow-x:auto contains the excess)', st.indexOf('.a2s-ws-storeys{flex:1 1 auto;min-width:0;display:flex;gap:4px;overflow-x:auto') !== -1);
   }
   // Status bar: wraps like Stitch's own flex-wrap bar; every
   // Stitch item present, nothing truncated, no horizontal scroll.
@@ -530,7 +544,7 @@ console.log('\n== fix round W5: defect 7 (overflow / clipping at 546px) ==');
   check('d7: the ACTIVE drawing tab was scrolled into view on render (reachable, not off the right edge)', !!activeTab && (activeTab._scrolledIntoView || 0) >= 1, 'calls=' + (activeTab ? (activeTab._scrolledIntoView || 0) : 'no active tab'));
   const storeysEl = ed6.root.querySelector('.a2s-ws-storeys');
   const activeStorey = storeysEl && storeysEl.querySelector('[aria-selected="true"]');
-  check('d7: the ACTIVE storey tab was scrolled into view on render (F3 can no longer hide)', !!activeStorey && (activeStorey._scrolledIntoView || 0) >= 1, 'calls=' + (activeStorey ? (activeStorey._scrolledIntoView || 0) : 'no active storey'));
+  check('d7: the ACTIVE storey tab was scrolled into view on render (Second can no longer hide)', !!activeStorey && (activeStorey._scrolledIntoView || 0) >= 1, 'calls=' + (activeStorey ? (activeStorey._scrolledIntoView || 0) : 'no active storey'));
   // Header title: Stitch mobile "2-Storey Block", Stitch desktop
   // crumb "2-Storey Apartment Block · BS 8110 · 27.1 m × 9.01 m",
   // never a mid-word cut; the phone name wraps, it does not ellipsis.

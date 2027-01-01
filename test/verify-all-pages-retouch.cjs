@@ -433,7 +433,10 @@ check('T0: no Settings item in either topbar nav (H7 BLOCKED — no link added)'
   check('E1: pipeline strip present with the live step names', html.indexOf('Beams') !== -1 && html.indexOf('Columns') !== -1 && html.indexOf('Slabs') !== -1 && html.indexOf('Footings') !== -1);
   check('E1: tool rail carries the 5 documented tools (Select/Add Column/Draw Wall/Pan/Snap — Stage 1 + §3.22; the Stitch Draw Beam/Slab/Measure buttons are drafting tools this app deliberately has not)', ['near_me', 'crop_square', 'fence', 'pan_tool', 'magnet'].every(function (ic) { return html.indexOf(ic) !== -1; }));
   check('E1: view tabs present (2D Plan / 3D Frame / Footings / Roof Truss)', html.indexOf('2D Plan') !== -1 && html.indexOf('3D Frame') !== -1 && html.indexOf('Footings') !== -1 && html.indexOf('Roof Truss') !== -1);
-  ['Ground (22)', '2nd (26)', '3rd (26)'].forEach(function (t, i) {
+  // Worker 6 (C1/M2, 1 Jan 2027): the storey buttons read the
+  // word-form names now — 'First (26)' / 'Second (26)', not the
+  // old ordinals '2nd (26)' / '3rd (26)'. Same live counts.
+  ['Ground (22)', 'First (26)', 'Second (26)'].forEach(function (t, i) {
     check('E1: storey button "' + t + '" carries the real count', html.indexOf(t) !== -1);
   });
   check('E1: status bar carries the Stitch 5 items (verdict, counts, unresolved, Keys, Continue)', html.indexOf('FAIL') !== -1 && html.indexOf('Beams') !== -1 && html.indexOf('Unresolved') !== -1 && html.indexOf('Keys: V select') !== -1 && html.indexOf('Continue to') !== -1);
