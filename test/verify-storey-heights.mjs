@@ -377,16 +377,26 @@ data.EXAMPLES.slice(1).forEach(function (ex) {
 
 /* ---------- UI source guards (js/views-app.js) ---------- */
 console.log('\n== UI source guards ==');
-check(/data-storey-height-floor/.test(viewsAppSrc),
-  'ui: Loads page has one height input per floor (data-storey-height-floor)');
+// Removal Worker B (1 Jan 2027, §3.25) — the per-floor height
+// inputs are gone from the Loads page: one project height field
+// only (the quick path, checked next). Per-floor editing now lives
+// in the storey-stack dock ([data-storey-height]), and the engine
+// still honours stored per-floor values (resolver tests above).
+check(!/data-storey-height-floor/.test(viewsAppSrc),
+  'ui: Loads page has NO per-floor height inputs (one project height field only)');
 check(/Floor-to-floor height for every floor \(m\)', 'storeyHeightM'/.test(viewsAppSrc),
   'ui: Loads page keeps the project height as the quick path');
 check(/lay\.height = resolvedHeight\(project\.storeys\[i\], i\)/.test(viewsAppSrc),
   'ui: computeLayouts stamps each layout with its resolved per-floor height');
 check(/function projectWithResolvedHeights/.test(viewsAppSrc),
   'ui: frame and IFC export use a project copy with resolved heights');
-check(/Pre-filled from the height of the floor shown above/.test(viewsAppSrc),
-  'ui: Stairs page pre-fills from the displayed floor height');
+// Removal Worker B (1 Jan 2027, §3.27) — the Stairs settings
+// override input (and its pre-fill help text) is gone; the
+// pre-fill survives as the one-line status on the Stairs page.
+check(!/Pre-filled from the height of the floor shown above/.test(viewsAppSrc),
+  'ui: Stairs settings override pre-fill text is gone with the input');
+check(/pre-filled from the height of the floor shown on this page/.test(viewsAppSrc),
+  'ui: Stairs page status still states the pre-fill from the displayed floor height');
 check(/storeyHeightMmByFloor/.test(viewsAppSrc),
   'ui: Stairs page shows the per-floor heights in its summary');
 check(!/lay\.height = effH/.test(viewsAppSrc),

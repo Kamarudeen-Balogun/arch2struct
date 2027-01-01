@@ -535,10 +535,13 @@ console.log('\n== fix round W6: C7 + A7 + A12 (left sidebar) ==');
   // project route (treeTouched is still false — no pill tap yet
   // in this process). This is defect 12 / A7's desktop half.
   globalThis.innerWidth = 1280;
-  ['editor', 'frame', 'loads', 'beams', 'columns', 'slabs', 'footings', 'lateral', 'stairs', 'roof', 'detailing', 'report', 'export', 'issue', 'audit'].forEach(function (r) {
+  // Removal Worker B (1 Jan 2027, §3.30) — the audit route is gone,
+  // merged into Issue as a History section.
+  ['editor', 'frame', 'loads', 'beams', 'columns', 'slabs', 'footings', 'lateral', 'stairs', 'roof', 'detailing', 'report', 'export', 'issue'].forEach(function (r) {
     const v = renderNav('app/project/:id/' + r, 'p-w6-flag');
     check('c7/a12: tree default-opens on desktop first load — route ' + r, v.html.indexOf('a2s-wb-tree-open') !== -1);
   });
+  check('c7/a12: audit route is gone (§3.30)', A2S.routes['app/project/:id/audit'] === undefined);
   eq('c7: open tree takes the 252px grid track at desktop', cascadeProp(st, '.a2s-wb-body.a2s-wb-tree-open', 1280, 'grid-template-columns'), '252px');
   // The tree is simple and readable: project > storey > member
   // type > member, with counts, plain labels — and the removed

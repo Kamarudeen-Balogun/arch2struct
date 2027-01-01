@@ -190,10 +190,20 @@ check(/lay\.height = resolvedHeight\(project\.storeys\[i\], i\)/.test(viewsAppSr
   'per-floor: computeLayouts stamps each layout with its resolved height');
 check(/Floor-to-floor height for every floor \(m\)', 'storeyHeightM'/.test(viewsAppSrc),
   'per-floor: Loads page keeps the project height as the quick path');
-check(/data-storey-height-floor/.test(viewsAppSrc),
-  'per-floor: Loads page has one height input per floor');
-check(/Pre-filled from the height of the floor shown above/.test(viewsAppSrc),
-  'per-floor: Stairs page pre-fills from the displayed floor height');
+// Removal Worker B (1 Jan 2027, §3.25) — the per-floor height
+// inputs are gone from the Loads page: one project height field
+// only. Per-floor editing now lives in the storey-stack dock
+// ([data-storey-height]); the engine still honours stored
+// per-floor values (resolver tests above).
+check(!/data-storey-height-floor/.test(viewsAppSrc),
+  'per-floor: Loads page has NO per-floor height inputs');
+// Removal Worker B (1 Jan 2027, §3.27) — the Stairs settings
+// override input (and its pre-fill help text) is gone; the
+// pre-fill survives as the one-line status on the Stairs page.
+check(!/Pre-filled from the height of the floor shown above/.test(viewsAppSrc),
+  'per-floor: Stairs settings override pre-fill text is gone with the input');
+check(/pre-filled from the height of the floor shown on this page/.test(viewsAppSrc),
+  'per-floor: Stairs page status still states the pre-fill from the displayed floor height');
 check(/projectWithResolvedHeights/.test(viewsAppSrc),
   'per-floor: frame and IFC export use a project copy with resolved heights');
 

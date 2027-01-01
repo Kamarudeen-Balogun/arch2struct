@@ -269,7 +269,9 @@ function noProjectData(html) {
     html.indexOf('Ground floor') === -1 && html.indexOf('First floor') === -1 &&
     html.indexOf('SITTING ROOM') === -1;
 }
-const BARE_ROUTES = ['app/editor', 'app/checks', 'app/detail', 'app/report', 'app/issue', 'app/audit', 'app/export', 'app/footings', 'app/roof', 'app/frame', 'app/loads', 'app/beams', 'app/columns', 'app/slabs', 'app/stairs', 'app/lateral', 'app/detailing', 'app/project-settings'];
+// Removal Worker B (1 Jan 2027, §3.30) — 'app/audit' is gone with
+// the #/audit route; the audit trail lives on Issue as History.
+const BARE_ROUTES = ['app/editor', 'app/checks', 'app/detail', 'app/report', 'app/issue', 'app/export', 'app/footings', 'app/roof', 'app/frame', 'app/loads', 'app/beams', 'app/columns', 'app/slabs', 'app/stairs', 'app/lateral', 'app/detailing', 'app/project-settings'];
 
 console.log('\n== Project scoping (restore + explicit close + empty state) ==');
 

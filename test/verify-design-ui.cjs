@@ -304,7 +304,7 @@ console.log('== Beams route (Piece 2: list + member modal) ==');
   check('beams: no full member card on the page', html.indexOf('<article class="a2s-member"') === -1);
   check('beams: traced steps are NOT on the page (they live in the modal)', html.indexOf('Full steps') === -1);
   check('beams: Fix-it buttons are NOT on the page (they live in the modal)', html.indexOf('Deepen the beam by 50 mm') === -1);
-  check('beams: edit form is NOT on the page (it lives in the modal)', html.indexOf('Edit this beam') === -1);
+  check('beams: edit form is NOT on the page (§3.26 — removed, not moved to the modal)', html.indexOf('Edit this beam') === -1);
   check('beams: failing shown by default — Failed filter counts 8 beams + 19 transfer beams', html.indexOf('Failed (27)') !== -1);
   check('beams: passing hidden by default but counted', html.indexOf('Passing (19)') !== -1);
   check('beams: All filter counts 27 beams + 19 transfer beams', html.indexOf('All (46)') !== -1);
@@ -322,34 +322,30 @@ console.log('== Beams route (Piece 2: list + member modal) ==');
   // covers it in Piece 4) — no other page's counts on this page.
   check('beams: no cross-page summary (no columns/slabs/footings lines)', html.indexOf('69 of 74') === -1 && html.indexOf('8 of 19') === -1 && html.indexOf('needs bearing pressure') === -1 && html.indexOf('Transfer columns (proposal)') === -1);
 
-  // Stage C: a row tap opens the member in the PROPERTIES PANEL
-  // first (no modal yet); the panel's "Open full calculation"
-  // opens the modal with the same full card.
+  // Removal Worker B (1 Jan 2027, §5.1 SURFACE) — a row tap opens
+  // the full calculation DIRECTLY in the modal now; the properties
+  // panel is the extra step, not the way in.
   const r = renderRouteCtx('app/project/:id/beams', 'p-flag');
   const rows = r.root.querySelectorAll('[data-member]');
   check('beams modal: rows are bound (3 worst + 27 shown)', rows.length === 30, 'got ' + rows.length);
   const beamKey = rows[0].getAttribute('data-member');
   rows[0].click();
-  check('beams panel: row tap opens the member in the panel, not a modal', openSheets().length === 0 && panelHTML(r.root).indexOf('Beam B17') !== -1);
-  check('beams panel: panel shows the checks table', panelHTML(r.root).indexOf('a2s-checks') !== -1);
-  check('beams panel: panel offers Open full calculation', panelHTML(r.root).indexOf('Open full calculation') !== -1);
-  // Removal Worker A (1 Jan 2027, §5.1 SURFACE) — the panel
-  // Design conditions entry is gone; the single entry is the
-  // top-bar Conditions button, always visible.
-  check('beams panel: panel does NOT offer Design conditions', panelHTML(r.root).indexOf('Design conditions…') === -1);
-  check('beams panel: top bar offers Design conditions', !!r.root.querySelector('[data-wb-act="design-conditions"]'));
-  r.root.querySelector('[data-wb-open-member]').click();
-  renderRouteCtx('app/project/:id/beams', 'p-flag');
-  check('beams modal: a sheet opens', openSheets().length === 1);
+  check('beams modal: row tap opens the member modal directly', openSheets().length === 1);
   const modal = sheetHTML();
+  check('beams modal: row tap opens the right member', modal.indexOf('B17 — Beam') !== -1);
   check('beams modal: member card has a drawn cross-section', modal.indexOf('<svg') !== -1 && modal.indexOf('Reinforced beam cross-section') !== -1);
   check('beams modal: checks table has PASS/FAIL words', modal.indexOf('✓ PASS') !== -1 && modal.indexOf('✗ FAIL') !== -1);
   check('beams modal: checks table is wrapped (no sideways-scroll trap)', modal.indexOf('a2s-table-wrap') !== -1);
   check('beams modal: traced steps shown', modal.indexOf('Full steps') !== -1);
   check('beams modal: Fix-it button offered', modal.indexOf('Deepen the beam by 50 mm') !== -1);
-  check('beams modal: edit form present', modal.indexOf('Edit this beam') !== -1);
+  check('beams modal: no edit form in the modal (§3.26)', modal.indexOf('Edit this beam') === -1);
   closeTopSheet();
   check('beams modal: Close dismisses the sheet', openSheets().length === 0);
+  // Removal Worker A (1 Jan 2027, §5.1 SURFACE) — the panel
+  // Design conditions entry is gone; the single entry is the
+  // top-bar Conditions button, always visible.
+  check('beams panel: no Design conditions entry on the route', !r.root.querySelector('[data-wb-conditions]'));
+  check('beams panel: top bar offers Design conditions', !!r.root.querySelector('[data-wb-act="design-conditions"]'));
 
   // Filter: All shows the passing members too (49 rows: 3 worst +
   // 27 beams + 19 transfer beams); Passing shows only passing.
@@ -397,22 +393,20 @@ console.log('== Beams route (Piece 2: list + member modal) ==');
   check('beams settings: merged layout fields live in Design conditions', !!sheetEl().querySelector('[data-cond-layout="maxSpan"]') && !!sheetEl().querySelector('[data-cond-layout="beamSize1"]'));
   check('beams settings: no design-code select in Design conditions', sheetHTML().indexOf('Eurocode 2') === -1 && sheetHTML().indexOf('ACI 318') === -1);
   closeTopSheet();
-  // Stage C: clear the selection (tap the selected row again) so
-  // the fix test below starts from a clean panel.
-  r2.root.querySelector('[data-member="' + beamKey + '"]').click();
-  check('beams panel: tapping the selected row again clears the selection', panelHTML(r2.root).indexOf('Nothing selected') !== -1);
+  // Removal Worker B (1 Jan 2027, §5.1 SURFACE) — the tap-again-
+  // clears-selection behaviour is gone with the panel-first
+  // pattern: a row tap opens the modal, it no longer toggles a
+  // selection, so there is nothing to clear here.
 
   // Fix-it inside the member modal: applies, re-runs, and the modal
   // reopens on the fresh member — with the engineer name recorded.
   const r3 = renderRouteCtx('app/project/:id/beams', 'p-flag');
   r3.root.querySelectorAll('[data-member]')[0].click();
-  check('beams fix: row tap opens B17 in the panel', panelHTML(r3.root).indexOf('Beam B17') !== -1);
-  r3.root.querySelector('[data-wb-open-member]').click();
-  const r3m = renderRouteCtx('app/project/:id/beams', 'p-flag');
+  check('beams fix: row tap opens B17 in the modal', sheetHTML().indexOf('B17 — Beam') !== -1);
   const fixBtn = sheetEl().querySelector('[data-fix]');
   check('beams fix: a Fix-it button exists in the modal', !!fixBtn);
   fixBtn.click();
-  check('beams fix: toast confirms the re-run', r3m.toasts.some((t) => t.indexOf('design re-run') !== -1));
+  check('beams fix: toast confirms the re-run', r3.toasts.some((t) => t.indexOf('design re-run') !== -1));
   check('beams fix: modal reopens on the fresh member', openSheets().length === 1);
   check('beams fix: override saved under the floor-scoped key', !!(A2S.store.getProject('p-flag').analysis.designOverrides && A2S.store.getProject('p-flag').analysis.designOverrides.beams && A2S.store.getProject('p-flag').analysis.designOverrides.beams['0:B17']));
   check('beams fix: override records the engineer', A2S.store.getProject('p-flag').analysis.designOverrides.beams['0:B17'].by === 'B. K. Ayomide');
@@ -422,11 +416,9 @@ console.log('== Beams route (Piece 2: list + member modal) ==');
   fresh.analysis.designOverrides = {};
   A2S.store.saveProject(fresh);
   check('beams fix: counts pin back after reset', renderRoute('app/project/:id/beams', 'p-flag').indexOf('Beams: 83 of 91 pass — 8 fail') !== -1);
-  // Stage C: the fix test left B17 selected — clear it (fresh
-  // render, tap the row again) so later blocks start clean.
+  // The fix test leaves no selection behind (rows open modals now).
   const r4 = renderRouteCtx('app/project/:id/beams', 'p-flag');
-  r4.root.querySelector('[data-member="' + beamKey + '"]').click();
-  check('beams panel: selection cleared after the fix test', panelHTML(r4.root).indexOf('Nothing selected') !== -1);
+  check('beams panel: panel shows Nothing selected with no row tapped', r4.html.indexOf('Nothing selected') !== -1);
 }
 
 console.log('\n== Columns route (Piece 2: list + member modal) ==');
@@ -453,17 +445,14 @@ console.log('\n== Columns route (Piece 2: list + member modal) ==');
   check('columns modal: rows are bound (3 worst + 5 failing)', rows.length === 8, 'got ' + rows.length);
   const colKey = rows[0].getAttribute('data-member');
   rows[0].click();
-  check('columns panel: row tap opens the member in the panel, not a modal', openSheets().length === 0 && panelHTML(r.root).indexOf('Column C5') !== -1);
-  check('columns panel: panel offers Open full calculation', panelHTML(r.root).indexOf('Open full calculation') !== -1);
-  r.root.querySelector('[data-wb-open-member]').click();
-  renderRouteCtx('app/project/:id/columns', 'p-flag');
-  check('columns modal: a sheet opens', openSheets().length === 1);
+  check('columns modal: row tap opens the member modal directly', openSheets().length === 1);
   const modal = sheetHTML();
+  check('columns modal: row tap opens the right member', modal.indexOf('C5 — Column') !== -1);
   check('columns modal: member card has a drawn cross-section', modal.indexOf('Reinforced column cross-section') !== -1);
   check('columns modal: checks table has PASS/FAIL words', modal.indexOf('✓ PASS') !== -1 && modal.indexOf('✗ FAIL') !== -1);
   check('columns modal: traced steps shown', modal.indexOf('Full steps') !== -1);
   check('columns modal: Fix-it button offered', modal.indexOf('Enlarge the column by 75 mm') !== -1 || modal.indexOf('Tighten the links') !== -1);
-  check('columns modal: edit form present', modal.indexOf('Edit this column') !== -1);
+  check('columns modal: no edit form in the modal (§3.26)', modal.indexOf('Edit this column') === -1);
   closeTopSheet();
   check('columns modal: Close dismisses the sheet', openSheets().length === 0);
 
@@ -473,10 +462,10 @@ console.log('\n== Columns route (Piece 2: list + member modal) ==');
   check('columns settings: gravity-only wind note shown', sheetHTML().indexOf('gravity-only') !== -1);
   check('columns settings: must-verify flagged', sheetHTML().indexOf('Must verify') !== -1);
   closeTopSheet();
-  // Stage C: clear the selection so later blocks start clean.
+  // A row tap opens a modal now, so there is no selection to clear
+  // — the panel shows Nothing selected with no row tapped.
   const rc = renderRouteCtx('app/project/:id/columns', 'p-flag');
-  rc.root.querySelector('[data-member="' + colKey + '"]').click();
-  check('columns panel: selection cleared', panelHTML(rc.root).indexOf('Nothing selected') !== -1);
+  check('columns panel: panel shows Nothing selected with no row tapped', rc.html.indexOf('Nothing selected') !== -1);
 }
 
 console.log('\n== Slabs route (Phase C) ==');
@@ -517,22 +506,23 @@ console.log('\n== Slabs route (Phase C) ==');
   const worstRow = r.root.querySelector('.a2s-worst-row');
   const slabKey = worstRow.getAttribute('data-member');
   worstRow.click();
-  check('slabs panel: worst row opens the slab in the panel, not a modal', openSheets().length === 0 && panelHTML(r.root).indexOf('Slab S2') !== -1);
-  check('slabs panel: panel offers Open full calculation', panelHTML(r.root).indexOf('Open full calculation') !== -1);
-  r.root.querySelector('[data-wb-open-member]').click();
-  const rm = renderRouteCtx('app/project/:id/slabs', 'p-flag');
-  check('slabs modal: worst row opens the slab modal', openSheets().length === 1);
+  check('slabs modal: worst row opens the slab modal directly', openSheets().length === 1);
+  check('slabs modal: worst row opens the right slab', sheetHTML().indexOf('S2 — Slab') !== -1);
   check('slabs modal: plan svg drawn', sheetHTML().indexOf('Slab plan') !== -1);
   check('slabs modal: strip section svgs drawn', sheetHTML().indexOf('Slab strip section') !== -1);
   check('slabs modal: checks table has PASS/FAIL words', sheetHTML().indexOf('✓ PASS') !== -1 && sheetHTML().indexOf('✗ FAIL') !== -1);
   check('slabs modal: traced steps shown', sheetHTML().indexOf('Full steps') !== -1);
   check('slabs modal: Fix-it button offered', sheetHTML().indexOf('Thicken the slab by 25 mm') !== -1);
-  check('slabs modal: edit form present', sheetHTML().indexOf('Edit this slab') !== -1);
-  check('slabs modal: bar edit uses H + diameter + @ + spacing', sheetHTML().indexOf('H10 @ 200') !== -1);
+  check('slabs modal: no edit form in the modal (§3.26)', sheetHTML().indexOf('Edit this slab') === -1);
+  // The bar schedule still states H + diameter + @ + spacing in the
+  // card caption (slabBarsLabel) — only the edit form is gone, and
+  // the form's H10 @ 200 default went with it: S2's real bars are
+  // H16 @ 225 (short-span bottom).
+  check('slabs modal: bar schedule shows H + diameter + @ + spacing', sheetHTML().indexOf('H16 @ 225') !== -1);
   // Fix-it applies (the engineer name is saved from the beams
   // section) and the modal reopens on the fresh member.
   sheetEl().querySelector('[data-fix]').click();
-  check('slabs fix: toast confirms the loads re-run', rm.toasts.some(function (t) { return t.indexOf('loads re-run') !== -1; }));
+  check('slabs fix: toast confirms the loads re-run', r.toasts.some(function (t) { return t.indexOf('loads re-run') !== -1; }));
   check('slabs fix: modal reopens on the fresh member', openSheets().length === 1);
   closeTopSheet();
   // The thicken fix raised the slab thickness — restore 150 mm and
@@ -551,10 +541,10 @@ console.log('\n== Slabs route (Phase C) ==');
   check('slabs settings: must-verify flagged', sheetHTML().indexOf('Must verify') !== -1);
   check('slabs settings: layout fields are NOT duplicated here', sheetHTML().indexOf('Max span') === -1);
   closeTopSheet();
-  // Stage C: clear the selection so later blocks start clean.
+  // A row tap opens a modal now, so there is no selection to clear
+  // — the panel shows Nothing selected with no row tapped.
   const rs = renderRouteCtx('app/project/:id/slabs', 'p-flag');
-  rs.root.querySelector('[data-member="' + slabKey + '"]').click();
-  check('slabs panel: selection cleared', panelHTML(rs.root).indexOf('Nothing selected') !== -1);
+  check('slabs panel: panel shows Nothing selected with no row tapped', rs.html.indexOf('Nothing selected') !== -1);
 }
 
 console.log('\n== Footings route (Phase D) — blocked, no bearing pressure ==');
@@ -570,9 +560,16 @@ console.log('\n== Footings route (Phase D) — blocked, no bearing pressure ==')
   // item — nothing is applied silently. The page only has the button.
   check('footings: transfer proposal button present with count', html.indexOf('Transfer proposal (19)') !== -1);
   check('footings: no proposal points on the page (they live in the modal)', html.indexOf('PROPOSED — awaiting decision') === -1);
-  check('footings: engineer name field present', html.indexOf('Engineer name') !== -1);
+  // Removal Worker B (1 Jan 2027, §3.27) — the engineer name is
+  // NOT on the bearing card any more; it lives in Design settings
+  // (the Footings page header has a Design settings button).
+  check('footings: engineer name NOT on the bearing card', html.indexOf('Engineer name') === -1);
   check('footings: must-verify flagged', html.indexOf('Must verify') !== -1);
   check('footings: no footing card is drawn while blocked', html.indexOf('Pad footing plan') === -1);
+  const rfb = renderRouteCtx('app/project/:id/footings', 'p-flag');
+  rfb.root.querySelector('[data-design-settings]').click();
+  check('footings: engineer name lives in Design settings', sheetHTML().indexOf('Engineer name') !== -1);
+  closeTopSheet();
 }
 
 {
@@ -597,12 +594,16 @@ console.log('\n== Footings route (Phase D) — blocked, no bearing pressure ==')
   sheetEl().querySelector('[data-proposal-accept]').click();
   check('footings proposal: accept without a name is refused', r.toasts.some(function (t) { return t.indexOf('Enter your name') !== -1; }));
   check('footings proposal: refused accept saves no decision', Object.keys(((A2S.store.getProject('p-flag').analysis.transferProposal || {}).decisions) || {}).length === 0);
-  // Set the name back through the bearing card on the page — the
+  // Set the name back through Design settings on the page — the
   // route's project picks it up, so the proposal gate opens.
+  // (Removal Worker B, 1 Jan 2027, §3.27: the bearing card no
+  // longer carries the engineer-name field.)
   closeTopSheet();
-  const nameInput = r.root.querySelector('[data-dset="engineerName"]');
+  r.root.querySelector('[data-design-settings]').click();
+  const nameInput = sheetEl().querySelector('[data-dset="engineerName"]');
   nameInput.value = savedName;
   (nameInput._listeners.change || []).forEach(function (fn) { fn({ target: nameInput, currentTarget: nameInput }); });
+  sheetEl().querySelector('[data-modal-act="1"]').click();
   check('footings proposal: name saved again', (A2S.store.getProject('p-flag').analysis.designSettings || {}).engineerName === savedName);
   r.root.querySelector('[data-proposal-open]').click();
   sheetEl().querySelector('[data-proposal-accept]').click();
@@ -681,19 +682,14 @@ console.log('\n== Lateral route (Phase H3) ==');
   const r2 = renderRouteCtx('app/project/:id/lateral', 'p-flag');
   check('lateral wall: designated wall is listed as a row', r2.root.querySelectorAll('[data-wall-card]').length === 1);
   r2.root.querySelector('[data-wall-card]').click();
-  check('lateral wall: wall row opens the wall in the panel, not a modal', openSheets().length === 0 && panelHTML(r2.root).indexOf('Shear wall WALL-0-3') !== -1);
-  check('lateral wall: panel offers Open full calculation', panelHTML(r2.root).indexOf('Open full calculation') !== -1);
-  r2.root.querySelector('[data-wb-open-member]').click();
-  renderRouteCtx('app/project/:id/lateral', 'p-flag');
-  check('lateral wall: wall row opens the shear-wall modal', openSheets().length === 1);
+  check('lateral wall: wall row opens the shear-wall modal directly', openSheets().length === 1);
   check('lateral wall: modal shows the wall checks', sheetHTML().indexOf('✓ PASS') !== -1 || sheetHTML().indexOf('✗ FAIL') !== -1);
   check('lateral wall: modal shows the traced steps', sheetHTML().indexOf('Full steps') !== -1);
   check('lateral wall: modal names the end-zone steel', sheetHTML().indexOf('end-zone steel') !== -1);
   closeTopSheet();
-  // Stage C: clear the selection (tap the wall row again) before
-  // the designation is reset — after the reset the wall is gone.
-  r2.root.querySelector('[data-wall-card]').click();
-  check('lateral wall: selection cleared', panelHTML(r2.root).indexOf('Nothing selected') !== -1);
+  // A wall row opens a modal now, so there is no selection to
+  // clear — the panel shows Nothing selected with no row tapped.
+  check('lateral wall: panel shows Nothing selected with no row tapped', r2.html.indexOf('Nothing selected') !== -1);
   // Reset the wind, Sb and designation the test set.
   const wallReset = A2S.store.getProject('p-flag');
   wallReset.analysis.designSettings = savedDS;
@@ -737,11 +733,7 @@ console.log('\n== Footings route (Phase D) — live at the 150 kN/m² test beari
   check('footings live modal: All filter lists all 22 footings', r.root.querySelectorAll('[data-member]').length === 27, 'got ' + r.root.querySelectorAll('[data-member]').length);
   const footKey = r.root.querySelector('.a2s-worst-row').getAttribute('data-member');
   r.root.querySelector('.a2s-worst-row').click();
-  check('footings live panel: worst row opens the footing in the panel, not a modal', openSheets().length === 0 && panelHTML(r.root).indexOf('Footing C9') !== -1);
-  check('footings live panel: panel offers Open full calculation', panelHTML(r.root).indexOf('Open full calculation') !== -1);
-  r.root.querySelector('[data-wb-open-member]').click();
-  renderRouteCtx('app/project/:id/footings', 'p-flag');
-  check('footings live modal: worst row opens the footing modal', openSheets().length === 1);
+  check('footings live modal: worst row opens the footing modal directly', openSheets().length === 1);
   check('footings live modal: worst footing is C9', sheetHTML().indexOf('Footing C9') !== -1);
   check('footings live modal: card draws the plan with bars', sheetHTML().indexOf('Pad footing plan') !== -1);
   check('footings live modal: card draws the section', sheetHTML().indexOf('Pad footing section') !== -1);
@@ -749,16 +741,16 @@ console.log('\n== Footings route (Phase D) — live at the 150 kN/m² test beari
   check('footings live modal: card shows the two-thirds band note', sheetHTML().indexOf('central band') !== -1);
   check('footings live modal: checks table has PASS/FAIL words', sheetHTML().indexOf('✓ PASS') !== -1);
   check('footings live modal: traced steps shown', sheetHTML().indexOf('Full steps') !== -1);
-  check('footings live modal: edit form present', sheetHTML().indexOf('Edit this footing') !== -1);
+  check('footings live modal: no edit form in the modal (§3.26)', sheetHTML().indexOf('Edit this footing') === -1);
   closeTopSheet();
   // Proposal totals live in the proposal modal now.
   r.root.querySelector('[data-proposal-open]').click();
   check('footings live modal: proposal totals show the before/after', sheetHTML().indexOf('3771.8') !== -1 && sheetHTML().indexOf('4471.6') !== -1);
   closeTopSheet();
-  // Stage C: clear the selection so later blocks start clean.
+  // A row tap opens a modal now, so there is no selection to clear
+  // — the panel shows Nothing selected with no row tapped.
   const rf = renderRouteCtx('app/project/:id/footings', 'p-flag');
-  rf.root.querySelector('[data-member="' + footKey + '"]').click();
-  check('footings live panel: selection cleared', panelHTML(rf.root).indexOf('Nothing selected') !== -1);
+  check('footings live panel: panel shows Nothing selected with no row tapped', rf.html.indexOf('Nothing selected') !== -1);
 }
 
 console.log('\n== Footings route (Phase D) — assumed bearing pressure is flagged ==');
@@ -800,7 +792,11 @@ console.log('\n== Stairs route (Phase E) — blocked, no storey height ==');
 {
   const r = renderRouteCtx('app/project/:id/stairs', 'p-flag');
   r.root.querySelector('[data-design-settings]').click();
-  check('stairs settings: storey-height input present in the modal', sheetHTML().indexOf('Storey height — floor to floor') !== -1);
+  // Removal Worker B (1 Jan 2027, §3.27) — the storey-height
+  // override is gone from Design settings (Loads owns heights);
+  // the maximum stair waist stays.
+  check('stairs settings: storey-height input NOT in the modal', sheetHTML().indexOf('Storey height — floor to floor') === -1);
+  check('stairs settings: maximum stair waist stays', sheetHTML().indexOf('Maximum stair waist (mm)') !== -1);
   check('stairs settings: engineer name field present', sheetHTML().indexOf('Engineer name') !== -1);
   check('stairs settings: must-verify flagged', sheetHTML().indexOf('Must verify') !== -1);
   closeTopSheet();
@@ -820,9 +816,9 @@ console.log('\n== Stairs route (Phase E) — live at the 3000 mm test storey hei
   check('stairs live: deflection failure is named in words', html.indexOf('deflect too much') !== -1);
   // Piece 3: the stair cards live in modals now — the page is a list.
   check('stairs live: page has no stair card inline (cards are in modals)', html.indexOf('Side elevation') === -1);
-  check('stairs live: reconciliation card present', html.indexOf('Reconciliation with the Phase A loads') !== -1);
-  check('stairs live: reconciliation states the unresolved load is NOT resolved', html.indexOf('does NOT resolve') !== -1);
-  check('stairs live: reconciliation states the slope-factor difference', html.indexOf('omitted the slope factor until the Phase F fix') !== -1);
+  // Removal Worker B (1 Jan 2027, §3.27) — the Reconciliation with
+  // Phase A card is gone with the storey-height override.
+  check('stairs live: reconciliation card gone', html.indexOf('Reconciliation with the Phase A loads') === -1 && html.indexOf('does NOT resolve') === -1);
   // Piece 3: transverse-landing, ×1.15, engineer name and
   // must-verify live in the member modal / settings modal now.
   check('stairs live: storey height is shown on the card', html.indexOf('Storey height 3000 mm') !== -1);
@@ -833,18 +829,15 @@ console.log('\n== Stairs route (Phase E) — live at the 3000 mm test storey hei
   check('stairs live modal: rows are bound (3 worst + 2 failing on this floor)', r.root.querySelectorAll('[data-member]').length === 5, 'got ' + r.root.querySelectorAll('[data-member]').length);
   const stairKey = r.root.querySelector('.a2s-worst-row').getAttribute('data-member');
   r.root.querySelector('.a2s-worst-row').click();
-  check('stairs live panel: worst row opens the stair in the panel, not a modal', openSheets().length === 0 && panelHTML(r.root).indexOf('Stair ST1-F1') !== -1);
-  check('stairs live panel: panel offers Open full calculation', panelHTML(r.root).indexOf('Open full calculation') !== -1);
-  r.root.querySelector('[data-wb-open-member]').click();
-  renderRouteCtx('app/project/:id/stairs', 'p-flag');
-  check('stairs live modal: worst row opens the stair modal', openSheets().length === 1);
+  check('stairs live modal: worst row opens the stair modal directly', openSheets().length === 1);
+  check('stairs live modal: worst row opens the right stair', sheetHTML().indexOf('ST1-F1 — Stair flight') !== -1);
   check('stairs live modal: card draws the stair side elevation', sheetHTML().indexOf('Side elevation') !== -1);
   check('stairs live modal: card draws the waist cross-section', sheetHTML().indexOf('1 m strip cross-section') !== -1);
   check('stairs live modal: card shows the effective span and trial waist', sheetHTML().indexOf('effective span 4.01 m') !== -1 && sheetHTML().indexOf('trial waist 225 mm') !== -1);
   check('stairs live modal: Fix-it buttons present with text labels', sheetHTML().indexOf('Thicken the waist to 225 mm') !== -1);
   check('stairs live modal: checks table has PASS/FAIL words', sheetHTML().indexOf('✓ PASS') !== -1 && sheetHTML().indexOf('✗ FAIL') !== -1);
   check('stairs live modal: traced steps shown', sheetHTML().indexOf('Full steps') !== -1);
-  check('stairs live modal: edit form present', sheetHTML().indexOf('Edit this flight') !== -1);
+  check('stairs live modal: no edit form in the modal (§3.26)', sheetHTML().indexOf('Edit this flight') === -1);
   check('stairs live modal: transverse landing is listed as not designed', sheetHTML().indexOf('NOT designed in this phase') !== -1);
   check('stairs live modal: the ×1.15 enhancement is stated as not applied', sheetHTML().indexOf('NOT applied') !== -1);
   closeTopSheet();
@@ -852,10 +845,10 @@ console.log('\n== Stairs route (Phase E) — live at the 3000 mm test storey hei
   check('stairs live settings: engineer name field present', sheetHTML().indexOf('Engineer name') !== -1);
   check('stairs live settings: must-verify flagged', sheetHTML().indexOf('Must verify') !== -1);
   closeTopSheet();
-  // Stage C: clear the selection so later blocks start clean.
+  // A row tap opens a modal now, so there is no selection to clear
+  // — the panel shows Nothing selected with no row tapped.
   const rst = renderRouteCtx('app/project/:id/stairs', 'p-flag');
-  rst.root.querySelector('[data-member="' + stairKey + '"]').click();
-  check('stairs live panel: selection cleared', panelHTML(rst.root).indexOf('Nothing selected') !== -1);
+  check('stairs live panel: panel shows Nothing selected with no row tapped', rst.html.indexOf('Nothing selected') !== -1);
 }
 {
   // Reset to the bearing-only settings the later sections expect.
@@ -959,32 +952,26 @@ console.log('\n== Roof route (Phase F) — live at pitch 22.5 deg ==');
   check('roof live modal: AP1 row is listed', !!ap1);
   const ap1Key = ap1.getAttribute('data-member');
   ap1.click();
-  check('roof live panel: member row opens the member in the panel, not a modal', openSheets().length === 0 && panelHTML(r.root).indexOf('Truss member AP1') !== -1);
-  check('roof live panel: panel offers Open full calculation', panelHTML(r.root).indexOf('Open full calculation') !== -1);
-  r.root.querySelector('[data-wb-open-member]').click();
-  renderRouteCtx('app/project/:id/roof', 'p-flag');
-  check('roof live modal: member row opens the member modal', openSheets().length === 1);
+  check('roof live modal: member row opens the member modal directly', openSheets().length === 1);
+  check('roof live modal: member row opens the right member', sheetHTML().indexOf('AP1 — Truss member') !== -1);
   check('roof live modal: worst ratio shown', sheetHTML().indexOf('0.989') !== -1);
   check('roof live modal: checks table has PASS/FAIL words', sheetHTML().indexOf('✓ PASS') !== -1);
   check('roof live modal: traced steps shown', sheetHTML().indexOf('Full steps') !== -1);
-  check('roof live modal: edit form present', sheetHTML().indexOf('Edit this member') !== -1);
+  check('roof live modal: no edit form in the modal (§3.26)', sheetHTML().indexOf('Edit this member') === -1);
   closeTopSheet();
   check('roof live modal: a purlin row is listed', !!purlin);
   const purlinKey = purlin.getAttribute('data-member');
   purlin.click();
-  check('roof live panel: purlin row opens the purlin in the panel, not a modal', openSheets().length === 0 && panelHTML(r.root).indexOf('Purlin at joint') !== -1);
-  r.root.querySelector('[data-wb-open-member]').click();
-  renderRouteCtx('app/project/:id/roof', 'p-flag');
-  check('roof live modal: purlin row opens the purlin modal', openSheets().length === 1);
+  check('roof live modal: purlin row opens the purlin modal directly', openSheets().length === 1);
   check('roof live modal: purlin modal has the purlin checks', sheetHTML().indexOf('Purlin at joint') !== -1 && (sheetHTML().indexOf('✓ PASS') !== -1 || sheetHTML().indexOf('✗ FAIL') !== -1));
   closeTopSheet();
   r.root.querySelector('[data-roof-settings]').click();
   check('roof live settings: must-verify flagged', sheetHTML().indexOf('Must verify') !== -1);
   closeTopSheet();
-  // Stage C: clear the selection so later blocks start clean.
+  // A row tap opens a modal now, so there is no selection to clear
+  // — the panel shows Nothing selected with no row tapped.
   const rr = renderRouteCtx('app/project/:id/roof', 'p-flag');
-  rr.root.querySelector('[data-member="' + purlinKey + '"]').click();
-  check('roof live panel: selection cleared', panelHTML(rr.root).indexOf('Nothing selected') !== -1);
+  check('roof live panel: panel shows Nothing selected with no row tapped', rr.html.indexOf('Nothing selected') !== -1);
   // Reset to the bearing-only settings the Loads section expects.
   flagship.analysis.designSettings = { bearingPressure: 150, bearingSource: 'soil-report', bearingSourceNote: 'TEST INPUT' };
   A2S.store.saveProject(flagship);
@@ -1001,37 +988,32 @@ console.log('\n== Loads route (Phase B updates) ==');
   check('loads: Inputs view hides the takedown cards', r.html.indexOf('a2s-col-card') === -1);
   check('loads: Inputs view hides the transfer cards', r.html.indexOf('Transfer beams — Phase B') === -1);
   check('loads: Inputs status card shows the precise unresolved transfer', r.html.indexOf('4471.56 kN') !== -1);
-  // The reference tables live behind ⓘ buttons now, not inline.
-  check('loads: Table 2 is NOT inline on the Inputs view', r.html.indexOf('Enforced in the takedown') === -1);
-  r.root.querySelector('[data-info="table2"]').click();
-  check('loads: Table 2 enforcement wording (in the ⓘ modal)', sheetHTML().indexOf('Enforced in the takedown') !== -1);
-  closeTopSheet();
-  r.root.querySelector('[data-info="imposed"]').click();
-  check('loads: imposed-load table opens in a modal', sheetHTML().indexOf('Imposed loads') !== -1);
-  closeTopSheet();
-  r.root.querySelector('[data-info="combinations"]').click();
-  check('loads: combinations table opens in a modal', sheetHTML().indexOf('Load combinations') !== -1);
-  closeTopSheet();
-  // Takedown view: totals card, filterable rows, transfer cards.
+  // Removal Worker B (1 Jan 2027, §3.25) — the three read-only
+  // code tables have no buttons or cards any more: they are fixed
+  // by code and never edited. (The ⓘ buttons that opened them in
+  // modals are gone with the cards.)
+  check('loads: no code-table buttons on the Inputs view', r.root.querySelectorAll('[data-info]').length === 0 && r.html.indexOf('Show the imposed') === -1 && r.html.indexOf('Show the combinations') === -1 && r.html.indexOf('Show the Table 2') === -1);
+  // Takedown view: totals card, filterable rows — the transfer
+  // cards are gone whole (§3.25: transfer beams belong on Beams,
+  // transfer columns on Footings, the method note in help).
   r.root.querySelector('[data-loads-view="takedown"]').click();
   const td = r.root.innerHTML;
   check('loads: Takedown view shows the totals card', td.indexOf('Totals') !== -1);
   check('loads: Takedown view lists column, beam and panel rows', r.root.querySelectorAll('[data-take]').length === 70, 'got ' + r.root.querySelectorAll('[data-take]').length + ' (was 69 — the ground floor now has 21 panels, not 20: the PARKING bay adds one panel row, 1 Jan 2027 plan-drawing fix)');
-  check('loads: transfer beams card present', td.indexOf('Transfer beams — Phase B') !== -1);
-  check('loads: transfer card shows 0 resolved', td.indexOf('0 of 19') !== -1);
-  check('loads: transfer card shows unresolved service', td.indexOf('still unresolved') !== -1);
-  check('loads: transfer-columns Phase D card present', td.indexOf('Transfer columns — Phase D') !== -1);
-  check('loads: Phase D card shows 19 points awaiting decision', td.indexOf('19 (0 accepted') !== -1 && td.indexOf('awaiting decision') !== -1);
+  check('loads: transfer beams card gone', td.indexOf('Transfer beams — Phase B') === -1);
+  check('loads: transfer-columns card gone', td.indexOf('Transfer columns — Phase D') === -1);
+  check('loads: no transfer-proposal link on Loads', td.indexOf('Review the proposal on the Footings page') === -1);
+  check('loads: no Method note card', td.indexOf('Method note') === -1);
+  check('loads: unresolved items listed inline, not behind a chip', td.indexOf('Unresolved — loads with no path (') !== -1 && r.root.querySelectorAll('[data-unresolved]').length === 0);
   // Stair-geometry correction (31 Dec 2026): the before total is now
   // 3771.77 kN (was 3866.20) and the unresolved transfer 4471.56 kN
-  // (was 4565.99). The Phase D card shows the before total at 2dp
-  // (3771.77) and the unresolved transfer rounded to 1dp (4471.6);
-  // the precise 4471.56 kN is in the Inputs status card (checked above).
-  check('loads: Phase D card shows the before/after footing totals', td.indexOf('3771.77') !== -1 && td.indexOf('4471.6') !== -1);
-  check('loads: Phase D card links to the Footings page', td.indexOf('Review the proposal on the Footings page') !== -1);
-  check('loads: Continue to Beams', td.indexOf('Continue to Beams') !== -1);
-  check('loads: unresolved chip present', td.indexOf('Unresolved:') !== -1);
-  // A column row opens its full 15-row traced breakdown in a modal.
+  // (was 4565.99). The precise 4471.56 kN is in the Inputs status
+  // card (checked above); the transfer totals now live on the
+  // Footings page, not on Loads.
+  check('loads: pipeline step link to Beams stays', td.indexOf('Continue to Beams') !== -1);
+  // A takedown row opens its full traced breakdown directly in a
+  // modal (Removal Worker B, 1 Jan 2027, §5.1 SURFACE) — the
+  // properties panel is the extra step, not the way in.
   const takeRows = r.root.querySelectorAll('[data-take]');
   let colRow = null;
   let beamRow = null;
@@ -1044,35 +1026,24 @@ console.log('\n== Loads route (Phase B updates) ==');
   });
   const colKey = colRow.getAttribute('data-take');
   colRow.click();
-  check('loads: column row opens the column in the panel, not a modal', openSheets().length === 0 && panelHTML(r.root).indexOf('— Loads') !== -1 && panelHTML(r.root).indexOf('Service load') !== -1);
-  check('loads: column panel offers Open full calculation', panelHTML(r.root).indexOf('Open full calculation') !== -1);
-  r.root.querySelector('[data-wb-open-member]').click();
-  renderRouteCtx('app/project/:id/loads', 'p-flag');
-  check('loads: column row opens the column modal', openSheets().length === 1);
+  check('loads: column row opens the column modal directly', openSheets().length === 1);
   check('loads: non-reducible Qk shown on column cards', sheetHTML().indexOf('non-reducible') !== -1);
   check('loads: column modal shows how it was worked out', sheetHTML().indexOf('How was this worked out?') !== -1);
   closeTopSheet();
   beamRow.click();
-  check('loads: beam row opens the beam in the panel, not a modal', openSheets().length === 0 && panelHTML(r.root).indexOf('— Loads') !== -1 && panelHTML(r.root).indexOf('Reaction L (service)') !== -1);
-  r.root.querySelector('[data-wb-open-member]').click();
-  renderRouteCtx('app/project/:id/loads', 'p-flag');
-  check('loads: beam row opens the beam modal', openSheets().length === 1);
+  check('loads: beam row opens the beam modal directly', openSheets().length === 1);
   check('loads: beam modal shows the reactions', sheetHTML().indexOf('Reaction L (service)') !== -1);
   check('loads: beam modal states the pattern loading', sheetHTML().indexOf('Pattern loading') !== -1);
   closeTopSheet();
   const panelKey = panelRow.getAttribute('data-take');
   panelRow.click();
-  check('loads: panel row opens the panel in the properties panel, not a modal', openSheets().length === 0 && panelHTML(r.root).indexOf('Panel ') !== -1 && panelHTML(r.root).indexOf('Panel service load') !== -1);
-  r.root.querySelector('[data-wb-open-member]').click();
-  renderRouteCtx('app/project/:id/loads', 'p-flag');
-  check('loads: panel row opens the panel modal', openSheets().length === 1);
+  check('loads: panel row opens the panel modal directly', openSheets().length === 1);
   check('loads: panel modal shows the panel service load', sheetHTML().indexOf('Panel service load') !== -1);
   closeTopSheet();
-  // The unresolved chip opens a modal list.
-  r.root.querySelector('[data-unresolved]').click();
-  check('loads: unresolved chip opens a modal list', openSheets().length === 1);
-  check('loads: unresolved modal lists the transfer loads', sheetHTML().indexOf('Transfer loads') !== -1);
-  closeTopSheet();
+  // The unresolved items are listed inline on the takedown page
+  // (§3.25) — no chip, no modal. The inline list names the
+  // transfer loads.
+  check('loads: inline unresolved list names the transfer loads', td.indexOf('Transfer loads') !== -1);
   // Confirming the loads works from the Inputs footer.
   const prevConf = (A2S.store.getProject('p-flag').analysis || {}).confirmation;
   r.root.querySelector('[data-loads-view="inputs"]').click();
@@ -1082,10 +1053,10 @@ console.log('\n== Loads route (Phase B updates) ==');
   const freshLoads = A2S.store.getProject('p-flag');
   freshLoads.analysis.confirmation = prevConf;
   A2S.store.saveProject(freshLoads);
-  // Stage C: clear the selection so later blocks start clean.
+  // A takedown row opens a modal now, so there is no selection to
+  // clear — the panel shows Nothing selected with no row tapped.
   const rl = renderRouteCtx('app/project/:id/loads', 'p-flag');
-  rl.root.querySelector('[data-take="' + panelKey + '"]').click();
-  check('loads: selection cleared', panelHTML(rl.root).indexOf('Nothing selected') !== -1);
+  check('loads: panel shows Nothing selected with no row tapped', rl.html.indexOf('Nothing selected') !== -1);
 }
 
 console.log('\n== Detailing route (Phase H2) ==');
@@ -1115,7 +1086,10 @@ console.log('\n== Detailing route (Phase H2) ==');
   check('detailing: Expand all / Collapse all are gone (nothing to expand on the list page)', html.indexOf('Expand all') === -1 && html.indexOf('Collapse all') === -1);
   check('detailing: print button present, printing the filtered selection', html.indexOf('Print / Save as PDF') !== -1 && html.indexOf('prints the filtered selection') !== -1);
   check('detailing: no fake PDF — the print note names Save as PDF from the browser dialog', html.indexOf('Save as PDF') !== -1);
-  check('detailing: link to the CSV export present', html.indexOf('Download the BBS as CSV') !== -1);
+  // Removal Worker B (1 Jan 2027, §3.31) — the BBS CSV download
+  // link is gone from Detailing (downloads live on Export); the
+  // totals table stays.
+  check('detailing: BBS CSV link gone', html.indexOf('Download the BBS as CSV') === -1);
   check('detailing: Continue to Report', html.indexOf('Continue to Report') !== -1);
   check('detailing: Back to Roof', html.indexOf('Back to Roof') !== -1);
   // Discoverability: the Detailing tab and stepper step appear on
@@ -1123,16 +1097,20 @@ console.log('\n== Detailing route (Phase H2) ==');
   const beams = renderRoute('app/project/:id/beams', 'p-flag');
   check('beams: Detailing tab present in the project tabs', beams.indexOf('/detailing') !== -1);
   check('beams: stepper shows Detailing live', beams.indexOf('Detailing — live') !== -1);
-  // Report page gains the BBS summary with a link to Detailing.
+  // Report page gains the one-line BBS summary with a link to
+  // Detailing (Removal Worker B, 1 Jan 2027, §3.28 — the BBS
+  // <details> section is replaced by the link).
   const reportHtml = renderRoute('app/project/:id/report', 'p-flag');
-  check('report: BBS summary card present', reportHtml.indexOf('Bar bending schedule (Phase H2)') !== -1);
+  check('report: BBS one-line summary present', reportHtml.indexOf('Bar bending schedule:') !== -1);
   check('report: BBS summary shows total steel', reportHtml.indexOf('of reinforcement in') !== -1);
   check('report: BBS summary links to Detailing', reportHtml.indexOf('/detailing') !== -1);
-  // Export page gains the BBS CSV card and the detail-sheets card.
+  check('report: BBS has no <details> section', reportHtml.indexOf('Bar bending schedule (Phase H2)') === -1);
+  // Export page gains the BBS CSV card; the detail-sheets print
+  // card is gone (Removal Worker B, 1 Jan 2027, §3.32).
   const exportHtml = renderRoute('app/project/:id/export', 'p-flag');
   check('export: BBS CSV card present', exportHtml.indexOf('Bar bending schedule (CSV)') !== -1);
   check('export: BBS CSV file named .csv, never .pdf', exportHtml.indexOf('-bbs.csv') !== -1);
-  check('export: detail-sheets print card present', exportHtml.indexOf('Detail sheets (print)') !== -1);
+  check('export: detail-sheets print card gone', exportHtml.indexOf('Detail sheets (print)') === -1);
   // Stage C: a sheet row opens ONE sheet in a modal (§3.10).
   const rd = renderRouteCtx('app/project/:id/detailing', 'p-flag');
   const sheetRows = rd.root.querySelectorAll('[data-detail-sheet]');
@@ -1581,10 +1559,18 @@ console.log('\n== Workbench shell (Stage A: ribbon, tree, panel, status, command
   renderNav('app/project/:id/beams', 'p-shell');
   check('shell tree: beams page opens the B17 modal', openSheets().length === 1 && sheetHTML().indexOf('B17 — Beam') !== -1, 'sheets ' + openSheets().length);
   closeTopSheet();
-  // Stage C: clear the selection so later blocks start clean.
+  // Removal Worker B (1 Jan 2027, §5.1 SURFACE) — a row tap opens
+  // the modal now, it no longer toggles the selection off, and the
+  // tap leaves a modal open. Close it, then Escape — the deliberate
+  // "nothing selected" — so later blocks start clean. (Escape
+  // returns early while a modal is open, so the close comes first.)
   const b3 = renderNav('app/project/:id/beams', 'p-shell');
   b3.root.querySelector('[data-member="beam:0:B17"]').click();
-  check('shell tree: selection cleared', panelHTML(b3.root).indexOf('Nothing selected') !== -1);
+  check('shell tree: row tap opens the B17 modal directly', openSheets().length === 1);
+  closeTopSheet();
+  (globalThis.document._listeners.keydown || []).slice().forEach(function (fn) { fn({ key: 'Escape', target: b3.root }); });
+  const b3b = renderNav('app/project/:id/beams', 'p-shell');
+  check('shell tree: selection cleared', b3b.html.slice(b3b.html.indexOf('data-wb-panel-body')).indexOf('Nothing selected') !== -1);
   A2S.store.deleteProject('p-shell');
 }
 
@@ -1774,8 +1760,12 @@ console.log('\n== Stage C coverage (panel-first, report, export, samples) ==');
   // gone; the picker opens from the top-bar Conditions button
   // (single entry), with a member selected or not.
   const cb = renderRouteCtx('app/project/:id/beams', 'p-stagec-flag');
+  // Removal Worker B (1 Jan 2027, §5.1) — a row tap opens the
+  // member modal now (the picker needs no selection any more).
   cb.root.querySelectorAll('[data-member]')[0].click();
-  check('stageC: top bar has a Design conditions button with a member selected', !!cb.root.querySelector('[data-wb-act="design-conditions"]'));
+  check('stageC: row tap opens the member modal directly', openSheets().length === 1);
+  closeTopSheet();
+  check('stageC: top bar has a Design conditions button', !!cb.root.querySelector('[data-wb-act="design-conditions"]'));
   cb.root.querySelector('[data-wb-act="design-conditions"]').click();
   check('stageC: conditions picker opens from the top bar', openSheets().length === 1 && sheetHTML().indexOf('Design conditions') !== -1);
   closeTopSheet();
@@ -1794,15 +1784,18 @@ console.log('\n== Stage C coverage (panel-first, report, export, samples) ==');
   // check to the ribbon tools row.
   const rTools = cr.root.querySelector('[data-wb-tools]');
   check('stageC: Design tab has no Design conditions tool on Roof', !!rTools && rTools.innerHTML.indexOf('Design conditions') === -1);
-  // Clear the beam selection.
+  // No beam selection is set in this block any more (row taps open
+  // modals now) — a fresh render shows Nothing selected in the panel.
   const cb2 = renderRouteCtx('app/project/:id/beams', 'p-stagec-flag');
-  cb2.root.querySelectorAll('[data-member]')[0].click();
-  check('stageC: selection cleared', panelHTML(cb2.root).indexOf('Nothing selected') !== -1);
+  check('stageC: panel shows Nothing selected with no row tapped', cb2.html.slice(cb2.html.indexOf('data-wb-panel-body')).indexOf('Nothing selected') !== -1);
 
-  // --- Report: collapsed phases + warnings filter (Stage C) ---
+  // --- Report: collapsed phases + warnings (Stage C) ---
   const rp = renderRouteCtx('app/project/:id/report', 'p-stagec-flag');
   const phases = rp.root.querySelectorAll('details[data-report-phase]');
-  check('stageC: report has collapsed phase sections', phases.length >= 5, 'got ' + phases.length);
+  // Removal Worker B (1 Jan 2027, §3.28) — the BBS <details> was
+  // the fifth phase section; it is a one-line summary + Detailing
+  // link now, so four sections remain.
+  check('stageC: report has collapsed phase sections', phases.length === 4, 'got ' + phases.length);
   check('stageC: phase sections are collapsed by default', phases.every(function (d) { return !d.open; }));
   check('stageC: report keeps the approach line', rp.html.indexOf('Design approach in force:') !== -1);
   check('stageC: report keeps the Transfer proposal row', rp.html.indexOf('Transfer proposal') !== -1);
@@ -1810,13 +1803,10 @@ console.log('\n== Stage C coverage (panel-first, report, export, samples) ==');
   const nFail = rp.root.querySelectorAll('[data-report-warn="fail"]').length;
   const nWarn = rp.root.querySelectorAll('[data-report-warn="warn"]').length;
   check('stageC: warnings list has both failures and warnings', nFail > 0 && nWarn > 0, 'fail ' + nFail + ' warn ' + nWarn);
-  check('stageC: warnings filter buttons show counts', rp.html.indexOf('All (' + allWarns.length + ')') !== -1 && rp.html.indexOf('Failures (' + nFail + ')') !== -1 && rp.html.indexOf('Warnings (' + nWarn + ')') !== -1);
-  rp.root.querySelector('[data-report-warn-filter="failures"]').click();
-  check('stageC: Failures filter shows only failures', rp.root.querySelectorAll('[data-report-warn]').length === nFail && rp.root.querySelectorAll('[data-report-warn="warn"]').length === 0);
-  rp.root.querySelector('[data-report-warn-filter="warnings"]').click();
-  check('stageC: Warnings filter shows only warnings', rp.root.querySelectorAll('[data-report-warn]').length === nWarn && rp.root.querySelectorAll('[data-report-warn="fail"]').length === 0);
-  rp.root.querySelector('[data-report-warn-filter="all"]').click();
-  check('stageC: All filter restores the full list', rp.root.querySelectorAll('[data-report-warn]').length === allWarns.length);
+  // Removal Worker B (1 Jan 2027, §3.28) — the warnings filter is
+  // gone: every warning is shown, nothing is hidden behind a filter.
+  check('stageC: warnings filter buttons gone', rp.root.querySelectorAll('[data-report-warn-filter]').length === 0);
+  check('stageC: all warnings shown with no filter', allWarns.length === nFail + nWarn && allWarns.length > 0);
   // Print expands the collapsed phases.
   rp.root.querySelector('[data-print]').click();
   check('stageC: print expands every phase section', rp.root.querySelectorAll('details[data-report-phase]').every(function (d) { return !!d.open; }));
@@ -1826,7 +1816,10 @@ console.log('\n== Stage C coverage (panel-first, report, export, samples) ==');
   check('stageC: six downloadable cards, one Download… each', ex.root.querySelectorAll('[data-export-open]').length === 6, 'got ' + ex.root.querySelectorAll('[data-export-open]').length);
   check('stageC: each downloadable card has one ⓘ button', ex.root.querySelectorAll('[data-export-info]').length === 6, 'got ' + ex.root.querySelectorAll('[data-export-info]').length);
   check('stageC: no old per-card whole/floor download buttons', ex.html.indexOf('data-export=') === -1);
-  check('stageC: Detail sheets and Printable report stay navigation cards', ex.html.indexOf('Open the Detailing page') !== -1 && ex.html.indexOf('Open the Report page') !== -1);
+  // Removal Worker B (1 Jan 2027, §3.32) — the Detail sheets and
+  // Printable report navigation cards are gone from Export (the
+  // ribbon Detailing/Report tabs are the way there).
+  check('stageC: Detail sheets and Printable report cards gone', ex.html.indexOf('Open the Detailing page') === -1 && ex.html.indexOf('Open the Report page') === -1);
   check('stageC: PRELIMINARY warning kept', ex.html.indexOf('PRELIMINARY') !== -1);
   // ⓘ modal.
   ex.root.querySelector('[data-export-info="ifc"]').click();
@@ -1864,8 +1857,11 @@ console.log('\n== Stage C coverage (panel-first, report, export, samples) ==');
     check('stageC: sample ' + sample.name + ' renders beams rows', srows.length > 0, 'got ' + srows.length);
     const skey = srows[0].getAttribute('data-member');
     srows[0].click();
-    check('stageC: sample ' + sample.name + ' row opens the panel, not a modal', openSheets().length === 0 && panelHTML(sb.root).length > 0);
-    sb.root.querySelector('[data-member="' + skey + '"]').click();
+    // Removal Worker B (1 Jan 2027, §5.1 SURFACE) — a row tap opens
+    // the full calculation directly in a modal now; close it before
+    // the next sample or the sheet count leaks into later checks.
+    check('stageC: sample ' + sample.name + ' row opens the member modal directly', openSheets().length === 1);
+    closeTopSheet();
     const sd = renderRouteCtx('app/project/:id/detailing', c.id);
     check('stageC: sample ' + sample.name + ' renders detailing rows', sd.root.querySelectorAll('[data-detail-sheet]').length > 0);
     A2S.store.deleteProject(c.id);
@@ -1995,17 +1991,25 @@ console.log('\n== Stage D coverage (viewport tabs, Issue Report gate, Quick Fix)
   check('stageD: 2D Plan is the active tab on the Editor', ed.root.querySelector('[data-wb-vp-tab="plan"]').getAttribute('aria-selected') === 'true');
   check('stageD: tapping the current tab navigates nowhere', (function () { ed.root.querySelector('[data-wb-vp-tab="plan"]').click(); return ed.navs.length === 0; })(), 'navs ' + ed.navs.join(','));
   // Stage 2 — the tree is now the structure tree (no Output nav
-  // group); the whole Export ribbon tab is removed (§3.17), and
-  // the Issue report lives on the Export page, reached from the
-  // top-bar Export button (the single export entry).
+  // group); the whole Export ribbon tab is removed (§3.17).
+  // Removal Worker B (1 Jan 2027, §3.32) — the Issue stamp card
+  // (with its direct 'Open the Issue report' link) is gone from
+  // Export; the Issue report is reached from Export via the Report
+  // step, and Report carries the Issue link.
   const exD = renderNavD('app/project/:id/export', 'p-staged-flag');
-  check('stageD: Issue report is reachable from the Export page', exD.html.indexOf('Open the Issue report') !== -1);
-  // Select B17 on the Beams page, then switch tabs — the selection
-  // must travel with the workspace. (A row tap toggles, so the
-  // selection is made once here and carried by the tab clicks.)
+  check('stageD: Export links to Report (the step before Issue)', exD.html.indexOf('#/app/project/p-staged-flag/report') !== -1);
+  const repD = renderNavD('app/project/:id/report', 'p-staged-flag');
+  check('stageD: Report links to the Issue report', repD.html.indexOf('Open the Issue report') !== -1);
+  // Select B17, then switch tabs — the selection must travel with
+  // the workspace. (Removal Worker B, 1 Jan 2027, §5.1 — a Beams
+  // row tap opens the modal now, so the selection is made from the
+  // editor tree instead; the tree row navigates to Beams with B17
+  // in the panel.)
+  const edSel = renderNavD('app/project/:id/editor', 'p-staged-flag');
+  edSel.root.querySelector('[data-wb-member="beam:0:B17"]').click();
+  check('stageD: tree row navigates to Beams', edSel.navs.indexOf('#/app/project/p-staged-flag/beams') !== -1, edSel.navs.join(','));
   const bm0 = renderNavD('app/project/:id/beams', 'p-staged-flag');
-  rowD(bm0.root, 'beam:0:B17').click();
-  check('stageD: B17 row selects into the panel', panelHTML(bm0.root).indexOf('Beam B17') !== -1);
+  check('stageD: B17 selected into the panel', panelTextD(bm0.root).indexOf('Beam B17') !== -1);
   const ed2 = renderNavD('app/project/:id/editor', 'p-staged-flag');
   ed2.root.querySelector('[data-wb-vp-tab="frame"]').click();
   check('stageD: 3D Frame tab navigates to the Frame route', ed2.navs.indexOf('#/app/project/p-staged-flag/frame') !== -1, ed2.navs.join(','));
@@ -2069,11 +2073,12 @@ console.log('\n== Stage D coverage (viewport tabs, Issue Report gate, Quick Fix)
   check('stageD: Open navigates to the Beams page', iss.navs.indexOf('#/app/project/p-staged-flag/beams') !== -1, iss.navs.join(','));
   const bmAfterOpen = renderNavD('app/project/:id/beams', 'p-staged-flag');
   check('stageD: Open selects B17 into the panel on the Beams page', panelTextD(bmAfterOpen.root).indexOf('Beam B17') !== -1);
-  // Review & Report and Export carry the same gate.
+  // Review & Report and Export carry the same gate — on Issue
+  // itself (§3.32 removed the second Issue stamp card from Export).
   const rep = renderNavD('app/project/:id/report', 'p-staged-flag');
   check('stageD: Report page carries the Issue Report card', rep.html.indexOf('Issue report — the pre-submission gate') !== -1 && rep.html.indexOf('Not ready to submit') !== -1 && rep.html.indexOf('/issue') !== -1);
   const ex = renderNavD('app/project/:id/export', 'p-staged-flag');
-  check('stageD: Export page carries the Issue stamp card and refuses the stamp', ex.html.indexOf('Issue stamp') !== -1 && ex.root.querySelector('[data-wb-issue-stamp]').hasAttribute('disabled') && ex.html.indexOf('Not ready to submit') !== -1);
+  check('stageD: Export page has NO second Issue stamp card', ex.html.indexOf('Issue stamp') === -1 && !ex.root.querySelector('[data-wb-issue-stamp]'));
 
   // Footing overlap warning: accept all 19 transfer points through
   // the conditions picker (the real flow) — the accepted pads
@@ -2135,8 +2140,11 @@ console.log('\n== Stage D coverage (viewport tabs, Issue Report gate, Quick Fix)
   A2S.store.deleteProject('p-staged-accfail');
 
   // --- (c) Quick Fix in the properties panel.
-  // A row tap toggles, so the selection is moved explicitly: a
-  // passing member first (no Quick Fix), then B17 (Quick Fix).
+  // Removal Worker B (1 Jan 2027, §5.1) — a row tap opens the
+  // modal now, it no longer selects into the panel. The selection
+  // is made from the editor tree (tree row navigates to Beams with
+  // the member in the panel); the passing-row lookup below only
+  // finds the member id, it does not tap the row.
   const qf = renderNavD('app/project/:id/beams', 'p-staged-flag');
   // The list defaults to the Failed filter — switch to Passing for
   // a passing member. (Real member rows only: the "worst members"
@@ -2145,34 +2153,42 @@ console.log('\n== Stage D coverage (viewport tabs, Issue Report gate, Quick Fix)
   qf.root.querySelector('[data-filter="passing"]').click();
   const passingRow = qf.root.querySelectorAll('[data-member]').filter(function (r) { return (r.className || '').indexOf('a2s-member-row') !== -1 && (r.className || '').indexOf('a2s-member-row-fail') === -1; })[0];
   check('stageD: the beams page has a passing member row to tap', !!passingRow);
-  passingRow.click();
-  check('stageD: a passing member gets no Quick Fix button', !qf.root.querySelector('[data-wb-quick-fix]'));
-  qf.root.querySelector('[data-filter="failed"]').click();
-  rowD(qf.root, 'beam:0:B17').click();
-  const qfBtn = qf.root.querySelector('[data-wb-quick-fix]');
+  const passingKey = passingRow.getAttribute('data-member');
+  const qfEdP = renderNavD('app/project/:id/editor', 'p-staged-flag');
+  qfEdP.root.querySelector('[data-wb-member="' + passingKey + '"]').click();
+  const qfPass = renderNavD('app/project/:id/beams', 'p-staged-flag');
+  check('stageD: a passing member gets no Quick Fix button', !qfPass.root.querySelector('[data-wb-quick-fix]'));
+  const qfEdB = renderNavD('app/project/:id/editor', 'p-staged-flag');
+  qfEdB.root.querySelector('[data-wb-member="beam:0:B17"]').click();
+  const qfB = renderNavD('app/project/:id/beams', 'p-staged-flag');
+  const qfBtn = qfB.root.querySelector('[data-wb-quick-fix]');
   check('stageD: failing B17 gets a Quick Fix button', !!qfBtn);
-  check('stageD: Quick Fix states the real Fix-it proposal', panelHTML(qf.root).indexOf('Quick fix: Deepen the beam by 50 mm') !== -1 && panelHTML(qf.root).indexOf('Depth 450 mm → 500 mm') !== -1);
+  check('stageD: Quick Fix states the real Fix-it proposal', panelTextD(qfB.root).indexOf('Quick fix: Deepen the beam by 50 mm') !== -1 && panelTextD(qfB.root).indexOf('Depth 450 mm → 500 mm') !== -1);
   // Without an engineer name the fix is refused and nothing is saved.
-  qf.root.querySelector('[data-wb-quick-fix]').click();
-  check('stageD: Quick Fix without a name is blocked', qf.toasts.some(function (t) { return t.indexOf('Enter your name') !== -1; }) && !(A2S.store.getProject('p-staged-flag').analysis.designOverrides || {}).beams, qf.toasts.join(' | '));
+  qfB.root.querySelector('[data-wb-quick-fix]').click();
+  check('stageD: Quick Fix without a name is blocked', qfB.toasts.some(function (t) { return t.indexOf('Enter your name') !== -1; }) && !(A2S.store.getProject('p-staged-flag').analysis.designOverrides || {}).beams, qfB.toasts.join(' | '));
   // Enter the name through the Design conditions picker (the real
   // path — the top-bar Conditions button, 1 Jan 2027 §5.1), then
   // apply the fix to B17 and to B12.
-  qf.root.querySelector('[data-wb-act="design-conditions"]').click();
+  qfB.root.querySelector('[data-wb-act="design-conditions"]').click();
   check('stageD: conditions picker opens from the top bar', openSheets().length === 1);
   sheetEl().querySelector('[data-cond-name]').value = 'B. K. Ayomide';
   sheetEl().querySelector('[data-cond-apply-settings]').click();
   check('stageD: name saved through the picker', (A2S.store.getProject('p-staged-flag').analysis.designSettings || {}).engineerName === 'B. K. Ayomide');
   if (openSheets().length) closeTopSheet();
+  const qfEd12 = renderNavD('app/project/:id/editor', 'p-staged-flag');
+  qfEd12.root.querySelector('[data-wb-member="beam:0:B12"]').click();
+  const qfEd17 = renderNavD('app/project/:id/editor', 'p-staged-flag');
+  qfEd17.root.querySelector('[data-wb-member="beam:0:B17"]').click();
   const qf2 = renderNavD('app/project/:id/beams', 'p-staged-flag');
-  rowD(qf2.root, 'beam:0:B12').click();
-  rowD(qf2.root, 'beam:0:B17').click();
   const qfBtn2 = qf2.root.querySelector('[data-wb-quick-fix]');
   qfBtn2.click();
   check('stageD: Quick Fix disables the button while it runs', qfBtn2.disabled === true);
   check('stageD: Quick Fix shows Applying fix… in the status line', qf2.root.querySelector('[data-wb-quick-fix-status]').textContent.indexOf('Applying fix') !== -1);
-  rowD(qf2.root, 'beam:0:B12').click();
-  const qfBtn3 = qf2.root.querySelector('[data-wb-quick-fix]');
+  const qfEd12b = renderNavD('app/project/:id/editor', 'p-staged-flag');
+  qfEd12b.root.querySelector('[data-wb-member="beam:0:B12"]').click();
+  const qf3 = renderNavD('app/project/:id/beams', 'p-staged-flag');
+  const qfBtn3 = qf3.root.querySelector('[data-wb-quick-fix]');
   qfBtn3.click();
   check('stageD: B12 Quick Fix also disables while it runs', qfBtn3.disabled === true);
 
@@ -2247,12 +2263,26 @@ console.log('\n== Stage D coverage (viewport tabs, Issue Report gate, Quick Fix)
     check('stageD: Quick Fix saved the B12 override (depth 500)', !!(b12ov && b12ov.depthMm === 500), JSON.stringify(b12ov));
     var bm2 = renderNavD('app/project/:id/beams', 'p-staged-flag');
     check('stageD: B12 now passes — beams 84 of 91 pass', bm2.html.indexOf('84 of 91 pass') !== -1);
-    rowD(bm2.root, 'beam:0:B17').click();
-    check('stageD: B17 panel still shows FAIL after the fix (honest)', panelHTML(bm2.root).indexOf('FAIL') !== -1 && panelHTML(bm2.root).indexOf('500 mm') !== -1);
-    rowD(bm2.root, 'beam:0:B12').click();
-    check('stageD: B12 panel shows PASS after the fix', panelHTML(bm2.root).indexOf('PASS') !== -1);
-    rowD(bm2.root, 'beam:0:B12').click(); // clear the selection
-    // Bungalow: the stamp was recorded, shows on both pages, and a
+    // Removal Worker B (1 Jan 2027, §5.1) — a row tap opens the
+    // modal now, it no longer selects into the panel; the panel
+    // reads come from the editor-tree selection instead.
+    function selectTreeD(key) {
+      var ed = renderNavD('app/project/:id/editor', 'p-staged-flag');
+      ed.root.querySelector('[data-wb-member="' + key + '"]').click();
+      return renderNavD('app/project/:id/beams', 'p-staged-flag');
+    }
+    var bmB17 = selectTreeD('beam:0:B17');
+    check('stageD: B17 panel still shows FAIL after the fix (honest)', panelTextD(bmB17.root).indexOf('FAIL') !== -1 && panelTextD(bmB17.root).indexOf('500 mm') !== -1);
+    // Removal Worker B (1 Jan 2027, §5.1) — B12 passes now, and the
+    // tree lists only failing members + the worst 3 passing, so B12
+    // has no tree row to select from. Its PASS is read off its own
+    // full calculation, opened directly by its row tap.
+    var bmB12 = renderNavD('app/project/:id/beams', 'p-staged-flag');
+    bmB12.root.querySelector('[data-filter="all"]').click();
+    bmB12.root.querySelector('[data-member="beam:0:B12"]').click();
+    check('stageD: B12 modal shows PASS after the fix', openSheets().length === 1 && sheetHTML().indexOf('✓ PASS') !== -1);
+    closeTopSheet();
+    // Bungalow: the stamp was recorded, shows on the Issue page, and a
     // new critical issue withdraws the wording.
     var pb = A2S.store.getProject('p-staged-bung');
     check('stageD: stamp recorded the engineer and the date', !!(pb.issued && pb.issued.by === 'B. K. Ayomide' && typeof pb.issued.at === 'string' && pb.issued.at.length >= 10), JSON.stringify(pb.issued));
@@ -2260,7 +2290,10 @@ console.log('\n== Stage D coverage (viewport tabs, Issue Report gate, Quick Fix)
     check('stageD: Issue Report shows the ISSUED banner after stamping', issB2.html.indexOf('✓ ISSUED — B. K. Ayomide') !== -1);
     check('stageD: stamp button becomes Re-stamp after stamping', issB2.html.indexOf('Re-stamp as issued') !== -1);
     var exB = renderNavD('app/project/:id/export', 'p-staged-bung');
-    check('stageD: Export page shows the ISSUED banner too', exB.html.indexOf('✓ ISSUED — B. K. Ayomide') !== -1);
+    // Removal Worker B (1 Jan 2027, §3.32) — the ISSUED banner on
+    // Export lived in the removed Issue stamp card; Issue is the
+    // stamp's home, Export shows no banner.
+    check('stageD: Export page shows no ISSUED banner (stamp lives on Issue)', exB.html.indexOf('✓ ISSUED — B. K. Ayomide') === -1);
     pb.analysis.settings.wind = { speedMs: null, source: '', notGoverning: false };
     A2S.store.saveProject(pb);
     var issB3 = renderNavD('app/project/:id/issue', 'p-staged-bung');
@@ -2307,10 +2340,14 @@ console.log('\n== Stage E coverage (audit trail, Engineer/Checker role toggle) =
   A2S.store.saveProject(ef);
 
   // --- (d) Audit trail: a fresh project has no entries — nothing is seeded.
-  const au0 = renderNavE('app/project/:id/audit', 'p-stageE-flag');
-  check('stageE: audit route renders the empty state on a fresh project', au0.html.indexOf('No activity recorded yet') !== -1);
-  check('stageE: audit trail is reachable from the tree', au0.html.indexOf('Audit trail') !== -1);
-  check('stageE: audit route is a workbench page (ribbon + tree)', au0.root.querySelectorAll('[data-wb-role]').length === 2 && au0.html.indexOf('Recent activity') === -1);
+  // Removal Worker B (1 Jan 2027, §3.30) — the #/audit route is
+  // gone, merged into Issue as a History section. The same empty
+  // state and entry list live there now.
+  const au0 = renderNavE('app/project/:id/issue', 'p-stageE-flag');
+  check('stageE: Issue History shows the empty state on a fresh project', au0.html.indexOf('No activity recorded yet') !== -1);
+  check('stageE: Issue carries the History section (the merged audit trail)', au0.html.indexOf('History') !== -1);
+  check('stageE: audit route is gone', A2S.routes['app/project/:id/audit'] === undefined);
+  check('stageE: Issue is a workbench page (ribbon + tree)', au0.root.querySelectorAll('[data-wb-role]').length === 2 && au0.html.indexOf('Recent activity') === -1);
 
   // --- Transfer accept-all through the conditions picker records a real event.
   const tp = JSON.parse(JSON.stringify(A2S.data.EXAMPLES[0]));
@@ -2360,18 +2397,26 @@ console.log('\n== Stage E coverage (audit trail, Engineer/Checker role toggle) =
   A2S.store.deleteProject(copies[0].id);
 
   // --- (e) Role toggle: Engineer is the default, Checker flips the panel.
+  // Removal Worker B (1 Jan 2027, §5.1) — a Beams row tap opens
+  // the modal now, it no longer selects into the panel. Selections
+  // here are made from the editor tree (tree row navigates to Beams
+  // with the member in the panel).
+  function selectViaTreeE(key) {
+    const ed = renderNavE('app/project/:id/editor', 'p-stageE-flag');
+    ed.root.querySelector('[data-wb-member="' + key + '"]').click();
+    return renderNavE('app/project/:id/beams', 'p-stageE-flag');
+  }
   const bm = renderNavE('app/project/:id/beams', 'p-stageE-flag');
   check('stageE: ribbon carries the Engineer/Checker toggle', bm.root.querySelectorAll('[data-wb-role]').length === 2);
   check('stageE: Engineer is the default role', bm.root.querySelector('[data-wb-role="engineer"]').getAttribute('aria-pressed') === 'true' && bm.root.querySelector('[data-wb-role="checker"]').getAttribute('aria-pressed') === 'false');
   bm.root.querySelector('[data-wb-role="checker"]').click();
   check('stageE: switching to Checker flips the toggle', bm.root.querySelector('[data-wb-role="checker"]').getAttribute('aria-pressed') === 'true' && bm.root.querySelector('[data-wb-role="engineer"]').getAttribute('aria-pressed') === 'false');
   check('stageE: switching to Checker re-renders the same page', bm.navs.indexOf('#/app/project/p-stageE-flag/beams') !== -1, bm.navs.join(','));
-  const bmC = renderNavE('app/project/:id/beams', 'p-stageE-flag');
-  rowE(bmC.root, 'beam:0:B17').click();
+  const bmC = selectViaTreeE('beam:0:B17');
   check('stageE: Checker panel shows the Review comment box', !!bmC.root.querySelector('[data-wb-review-comment]'));
   check('stageE: Checker panel shows Accept and Reject with text labels', !!bmC.root.querySelector('[data-wb-review-accept]') && !!bmC.root.querySelector('[data-wb-review-reject]') && panelTextE(bmC.root).indexOf('Accept') !== -1 && panelTextE(bmC.root).indexOf('Reject') !== -1);
   check('stageE: Checker panel has no Quick Fix button', !bmC.root.querySelector('[data-wb-quick-fix]'));
-  check('stageE: Checker panel keeps the traced checks table', panelTextE(bmC.root).indexOf('Beam B17') !== -1 && bmC.root.querySelector('[data-wb-panel-body]').innerHTML.indexOf('a2s-checks') !== -1);
+  check('stageE: Checker panel keeps the traced checks table', panelTextE(bmC.root).indexOf('Beam B17') !== -1 && bmC.html.slice(bmC.html.indexOf('data-wb-panel-body')).indexOf('a2s-checks') !== -1);
   // Reject without a comment is refused and stores nothing.
   bmC.root.querySelector('[data-wb-review-reject]').click();
   check('stageE: Reject without a comment is refused', bmC.toasts.some(function (t) { return t.indexOf('Give a reason for rejecting') !== -1; }), bmC.toasts.join(' | '));
@@ -2381,19 +2426,19 @@ console.log('\n== Stage E coverage (audit trail, Engineer/Checker role toggle) =
   bmC.root.querySelector('[data-wb-review-accept]').click();
   check('stageE: Accept disables the button while it records', bmC.root.querySelector('[data-wb-review-accept]').disabled === true);
   check('stageE: Accept shows Recording acceptance… in the status line', bmC.root.querySelector('[data-wb-review-status]').textContent.indexOf('Recording acceptance') !== -1);
-  rowE(bmC.root, 'beam:0:B3').click();
-  bmC.root.querySelector('[data-wb-review-comment]').value = 'Width governs — needs widening, not deepening.';
-  bmC.root.querySelector('[data-wb-review-reject]').click();
-  check('stageE: Reject disables the button while it records', bmC.root.querySelector('[data-wb-review-reject]').disabled === true);
+  const bmC3 = selectViaTreeE('beam:0:B3');
+  bmC3.root.querySelector('[data-wb-review-comment]').value = 'Width governs — needs widening, not deepening.';
+  bmC3.root.querySelector('[data-wb-review-reject]').click();
+  check('stageE: Reject disables the button while it records', bmC3.root.querySelector('[data-wb-review-reject]').disabled === true);
   // Conditions picker: Apply settings is disabled in Checker mode.
-  bmC.root.querySelector('[data-wb-act="design-conditions"]').click();
+  bmC3.root.querySelector('[data-wb-act="design-conditions"]').click();
   check('stageE: conditions picker opens in Checker mode', openSheets().length === 1);
   check('stageE: Apply settings is disabled in Checker mode', sheetEl().querySelector('[data-cond-apply-settings]').hasAttribute('disabled'));
   sheetEl().querySelector('[data-cond-apply-settings]').click();
-  check('stageE: disabled Apply still refuses in Checker mode', bmC.toasts.some(function (t) { return t.indexOf('review-only') !== -1; }), bmC.toasts.join(' | '));
+  check('stageE: disabled Apply still refuses in Checker mode', bmC3.toasts.some(function (t) { return t.indexOf('review-only') !== -1; }), bmC3.toasts.join(' | '));
   if (openSheets().length) closeTopSheet();
   // Modal Fix-it is refused in Checker mode too.
-  bmC.root.querySelector('[data-wb-open-member]').click();
+  bmC3.root.querySelector('[data-wb-open-member]').click();
   const bmM = renderNavE('app/project/:id/beams', 'p-stageE-flag');
   check('stageE: member modal opens in Checker mode', openSheets().length === 1);
   const fixBtn = sheetEl().querySelector('[data-fix]');
@@ -2403,16 +2448,15 @@ console.log('\n== Stage E coverage (audit trail, Engineer/Checker role toggle) =
   check('stageE: refused Fix-it saved no override', !((A2S.store.getProject('p-stageE-flag').analysis.designOverrides || {}).beams));
   if (openSheets().length) closeTopSheet();
   // Switching back to Engineer restores the editing controls.
-  bmC.root.querySelector('[data-wb-role="engineer"]').click();
-  check('stageE: switching back to Engineer flips the toggle', bmC.root.querySelector('[data-wb-role="engineer"]').getAttribute('aria-pressed') === 'true');
-  const bmE = renderNavE('app/project/:id/beams', 'p-stageE-flag');
-  rowE(bmE.root, 'beam:0:B17').click();
+  bmC3.root.querySelector('[data-wb-role="engineer"]').click();
+  check('stageE: switching back to Engineer flips the toggle', bmC3.root.querySelector('[data-wb-role="engineer"]').getAttribute('aria-pressed') === 'true');
+  const bmE = selectViaTreeE('beam:0:B17');
   check('stageE: Engineer panel shows the Quick Fix again', !!bmE.root.querySelector('[data-wb-quick-fix]'));
   check('stageE: Engineer panel has no Review comment box', !bmE.root.querySelector('[data-wb-review-comment]'));
   // Quick Fix on B12 in Engineer mode (timer) — also proves the fix audit event.
-  rowE(bmE.root, 'beam:0:B12').click();
-  bmE.root.querySelector('[data-wb-quick-fix]').click();
-  check('stageE: Quick Fix disables the button while it runs', bmE.root.querySelector('[data-wb-quick-fix]').disabled === true);
+  const bmE12 = selectViaTreeE('beam:0:B12');
+  bmE12.root.querySelector('[data-wb-quick-fix]').click();
+  check('stageE: Quick Fix disables the button while it runs', bmE12.root.querySelector('[data-wb-quick-fix]').disabled === true);
   // Export IFC (timer) — proves the export audit event.
   const exE = renderNavE('app/project/:id/export', 'p-stageE-flag');
   exE.root.querySelector('[data-export-open="ifc"]').click();
@@ -2420,17 +2464,17 @@ console.log('\n== Stage E coverage (audit trail, Engineer/Checker role toggle) =
   sheetEl().querySelector('[data-export-scope="whole"]').click();
   check('stageE: export disables the scope button while it prepares', sheetEl().querySelector('[data-export-scope="whole"]').disabled === true);
 
-  // --- 390px: role toggle is a 44px target, audit + dashboard render at phone width.
+  // --- 390px: role toggle is a 44px target, Issue + dashboard render at phone width.
   var styleTextE = '';
   (headEl.children || []).forEach(function (c) { if (c.tagName === 'STYLE') styleTextE += c.textContent || ''; });
   check('stageE: role toggle buttons are 44px tap targets with text labels', styleTextE.indexOf('.a2s-role-btn{min-height:44px') !== -1);
   check('stageE: review comment box is full-width with a 44px minimum', styleTextE.indexOf('.a2s-review textarea{width:100%;min-height:44px') !== -1);
-  const au390 = renderNavE('app/project/:id/audit', 'p-stageE-flag');
-  check('stageE: audit renders at 390px with the role toggle', au390.root.querySelectorAll('[data-wb-role]').length === 2 && au390.html.length > 1000);
+  const au390 = renderNavE('app/project/:id/issue', 'p-stageE-flag');
+  check('stageE: Issue renders at 390px with the role toggle and History', au390.root.querySelectorAll('[data-wb-role]').length === 2 && au390.html.length > 1000 && au390.html.indexOf('History') !== -1);
   const dash390 = renderNavE('app', 'x');
   check('stageE: dashboard renders at 390px without the activity feed', dash390.html.indexOf('Recent activity') === -1 && dash390.html.length > 1000);
 
-  // --- Flagship + six samples: audit route + role toggle on every sample.
+  // --- Flagship + six samples: Issue History + role toggle on every sample.
   A2S.data.EXAMPLES.forEach(function (sample, i) {
     if (i === 0) return;
     const c = JSON.parse(JSON.stringify(sample));
@@ -2442,8 +2486,8 @@ console.log('\n== Stage E coverage (audit trail, Engineer/Checker role toggle) =
     st.roof = { deadBuildUp: 4.6, access: false };
     c.analysis = { settings: st };
     A2S.store.saveProject(c);
-    const sa = renderNavE('app/project/:id/audit', c.id);
-    check('stageE: sample ' + sample.name + ' renders the audit trail empty state', sa.html.indexOf('No activity recorded yet') !== -1 && sa.root.querySelectorAll('[data-wb-role]').length === 2);
+    const sa = renderNavE('app/project/:id/issue', c.id);
+    check('stageE: sample ' + sample.name + ' renders the Issue History empty state', sa.html.indexOf('No activity recorded yet') !== -1 && sa.root.querySelectorAll('[data-wb-role]').length === 2);
     A2S.store.deleteProject(c.id);
   });
 
@@ -2465,24 +2509,34 @@ console.log('\n== Stage E coverage (audit trail, Engineer/Checker role toggle) =
     // member is listed with its reason and an Open button.
     var issE = renderNavE('app/project/:id/issue', 'p-stageE-flag');
     check('stageE: Reviewer checklist gains the member reviews (19 + 2)', issE.html.indexOf('Reviewer checklist (21)') !== -1, 'checklist ' + (issE.html.match(/Reviewer checklist \(\d+\)/) || ['?'])[0]);
-    check('stageE: checklist shows the accepted member review', issE.html.indexOf('Member review — Beam B17') !== -1 && (issE.html.match(/✓ ACCEPTED/g) || []).length === 1);
-    check('stageE: checklist shows the rejected member with its reason', issE.html.indexOf('Member review — Beam B3') !== -1 && issE.html.indexOf('Width governs') !== -1 && (issE.html.match(/✗ REJECTED/g) || []).length === 1);
+    // Badge counts are read off the checklist card alone: the
+    // workbench panel below it can show the same member's recorded
+    // review when a stale selection from an earlier stage points
+    // at B17 (Removal Worker B, 1 Jan 2027 — the G5 row tap no
+    // longer moves the selection off it).
+    var chkSliceE = issE.html.slice(issE.html.indexOf('Reviewer checklist ('), issE.html.indexOf('Ready to submit'));
+    check('stageE: checklist shows the accepted member review', chkSliceE.indexOf('Member review — Beam B17') !== -1 && (chkSliceE.match(/✓ ACCEPTED/g) || []).length === 1);
+    check('stageE: checklist shows the rejected member with its reason', chkSliceE.indexOf('Member review — Beam B3') !== -1 && chkSliceE.indexOf('Width governs') !== -1 && (chkSliceE.match(/✗ REJECTED/g) || []).length === 1);
     check('stageE: rejected member blocks the stamp through the same gate', issE.html.indexOf('20 checker item(s) still open') !== -1 && issE.root.querySelector('[data-wb-issue-stamp]').hasAttribute('disabled'));
     check('stageE: member review row has an Open button to the member', !!issE.root.querySelector('[data-issue-open="beams|beam:0:B3"]'));
-    // Audit trail: newest first — Exported IFC, then the fix,
-    // then the checker decisions.
-    var auE = renderNavE('app/project/:id/audit', 'p-stageE-flag');
-    check('stageE: audit trail lists the export, fix and checker events', auE.html.indexOf('Exported IFC') !== -1 && auE.html.indexOf('Checker accepted Beam B17') !== -1 && auE.html.indexOf('Checker rejected Beam B3') !== -1);
-    check('stageE: audit trail is newest first', auE.html.indexOf('Exported IFC') !== -1 && auE.html.indexOf('Exported IFC') < auE.html.indexOf('Checker rejected Beam B3') && auE.html.indexOf('Checker rejected Beam B3') < auE.html.indexOf('Checker accepted Beam B17'), 'order wrong');
-    check('stageE: audit entries carry who and when', auE.html.indexOf('B. K. Ayomide') !== -1 && /\b20\d\d\b/.test(auE.html));
+    // Audit trail (now the Issue History section, §3.30): newest
+    // first — Exported IFC, then the fix, then the checker
+    // decisions. Read the order off the History section alone —
+    // the checklist above it lists the same reviews.
+    var auE = renderNavE('app/project/:id/issue', 'p-stageE-flag');
+    var histE = auE.html.slice(auE.html.indexOf('History ('));
+    check('stageE: History lists the export, fix and checker events', histE.indexOf('Exported IFC') !== -1 && histE.indexOf('Checker accepted Beam B17') !== -1 && histE.indexOf('Checker rejected Beam B3') !== -1);
+    check('stageE: History is newest first', histE.indexOf('Exported IFC') !== -1 && histE.indexOf('Exported IFC') < histE.indexOf('Checker rejected Beam B3') && histE.indexOf('Checker rejected Beam B3') < histE.indexOf('Checker accepted Beam B17'), 'order wrong');
+    check('stageE: History entries carry who and when', histE.indexOf('B. K. Ayomide') !== -1 && /\b20\d\d\b/.test(histE));
     // Quick Fix audit + the fix itself.
     var ov = (pe.analysis && pe.analysis.designOverrides) || {};
     check('stageE: Quick Fix saved the B12 override (depth 500)', !!((ov.beams || {})['0:B12'] && (ov.beams || {})['0:B12'].depthMm === 500), JSON.stringify((ov.beams || {})['0:B12']));
     check('stageE: fix recorded in the audit trail', (pe.audit || []).some(function (e) { return e.kind === 'fix' && e.text.indexOf('B12') !== -1; }));
     check('stageE: export recorded in the audit trail', (pe.audit || []).some(function (e) { return e.kind === 'export' && e.text.indexOf('Exported IFC') !== -1 && e.text.indexOf('whole project') !== -1; }));
     // Engineer panel shows the recorded decision read-only.
-    var bmE2 = renderNavE('app/project/:id/beams', 'p-stageE-flag');
-    rowE(bmE2.root, 'beam:0:B17').click();
+    // (Removal Worker B, 1 Jan 2027, §5.1 — the selection comes
+    // from the editor tree now; a row tap opens the modal.)
+    var bmE2 = selectViaTreeE('beam:0:B17');
     check('stageE: Engineer panel shows the recorded checker decision', panelTextE(bmE2.root).indexOf('✓ ACCEPTED') !== -1 && panelTextE(bmE2.root).indexOf('B. K. Ayomide') !== -1);
     check('stageE: Engineer panel shows the decision without the comment box', !bmE2.root.querySelector('[data-wb-review-comment]'));
     // Dashboard feed is removed (§3.6, 1 Jan 2027) — the checker
@@ -2705,29 +2759,23 @@ console.log('\n== Stage E coverage (audit trail, Engineer/Checker role toggle) =
 
     // --- Moment Curves on the plan: B17's real design moments.
     // Source of truth: the beam's own full calculation (the modal
-    // the panel opens on the Beams page), cross-checked against an
-    // independent engine design run in this test. The Beams-page
-    // read comes FIRST: tapping B17 on the plan below selects it,
-    // and a second tap on its row would toggle it off again.
+    // the row opens on the Beams page), cross-checked against an
+    // independent engine design run in this test.
+    // Removal Worker B (1 Jan 2027, §5.1 SURFACE) — the row tap
+    // opens B17's full calculation directly in the modal now, so
+    // the moment is read off that sheet. (The old path went through
+    // the panel's Open button, which follows the panel selection —
+    // a stale B12 selection from Stage E would open B12's modal
+    // on top of B17's instead.)
     var bmMom = renderNavF('app/project/:id/beams', 'p-stageF-flag');
     bmMom.root.querySelector('[data-member="beam:0:B17"]').click();
-    if (!bmMom.root.querySelector('[data-wb-open-member]')) bmMom.root.querySelector('[data-member="beam:0:B17"]').click();
-    var openBtn = bmMom.root.querySelector('[data-wb-open-member]');
-    check('stageF: B17 row offers its full calculation', !!openBtn);
+    check('stageF: B17 row opens its full calculation directly', openSheets().length === 1);
     var midApp = null;
-    if (openBtn) {
-      openBtn.click(); // sets pendingMemberModal + records the navigate
-      // The modal opens only when the target route renders (the
-      // design route consumes pendingMemberModal on first paint),
-      // so render it here — leaving the pending modal set would
-      // make a later section's Beams render open it unexpectedly.
-      renderNavF('app/project/:id/beams', 'p-stageF-flag');
-      var sheetM = sheetEl();
-      var sheetText = sheetM ? sheetM.innerHTML : '';
-      var mm = /Midspan M = ([\d.\-]+) kNm/.exec(sheetText);
-      midApp = mm ? mm[1] : null;
-      if (openSheets().length) closeTopSheet();
-    }
+    var sheetM = sheetEl();
+    var sheetText = sheetM ? sheetM.innerHTML : '';
+    var mm = /Midspan M = ([\d.\-]+) kNm/.exec(sheetText);
+    midApp = mm ? mm[1] : null;
+    if (openSheets().length) closeTopSheet();
     check('stageF: the full calculation shows B17’s real midspan moment', !!midApp, 'no Midspan M in modal');
     var erF = (function () {
       var pF = JSON.parse(JSON.stringify(A2S.store.getProject('p-stageF-flag')));
@@ -3091,22 +3139,27 @@ console.log('\n== Stage G coverage (page patterns: import steps + report, load-p
     closeSheetsG();
   }
 
-  // ---------- G4 BBS totals by bar size as chips ----------
+  // ---------- G4 BBS totals by bar size (the totals TABLE) ----------
+  // Removal Worker B (1 Jan 2027, §3.31) — the chips duplicated the
+  // totals table, so they are gone; the table is the one totals
+  // surface, cross-checked against the independent BBS run.
   var detG = renderNavG('app/project/:id/detailing', 'p-stageG-flag');
-  check('stageG: BBS chips row is present', !!detG.root.querySelector('[data-bbs-chips]'));
-  check('stageG: BBS table stays below the chips', detG.html.indexOf('Bar size') !== -1);
+  check('stageG: BBS chips row is gone', !detG.root.querySelector('[data-bbs-chips]'));
+  check('stageG: BBS table stays below the totals', detG.html.indexOf('Bar size') !== -1);
   var runG = runDesignG(flagG);
   var bbsG = A2S.bbs.buildBBS(runG.design, bbsContextG(runG));
-  var chipW = {}, chipTotalG = null;
-  (detG.html.match(/data-bbs-chip="([^"]+)"><strong>[^<]*<\/strong>\s*([\d.]+) kg/g) || []).forEach(function (m) {
-    var mm = /data-bbs-chip="([^"]+)"><strong>[^<]*<\/strong>\s*([\d.]+) kg/.exec(m);
-    if (mm[1] === 'total') chipTotalG = parseFloat(mm[2]); else chipW[mm[1]] = parseFloat(mm[2]);
+  var tabW = {}, tabTotalG = null;
+  (detG.html.match(/<td>(R\d+|Y\d+)<\/td><td>\d+<\/td><td>[\d.]+ m<\/td><td>([\d.]+) kg<\/td>/g) || []).forEach(function (m) {
+    var mm = /<td>(R\d+|Y\d+)<\/td><td>\d+<\/td><td>[\d.]+ m<\/td><td>([\d.]+) kg<\/td>/.exec(m);
+    tabW[mm[1]] = parseFloat(mm[2]);
   });
-  var chipSumG = Object.keys(chipW).reduce(function (a, k) { return a + chipW[k]; }, 0);
-  check('stageG: BBS chips exist for every bar size in the real BBS', bbsG.totalsBySize.length > 0 && bbsG.totalsBySize.every(function (t) { return chipW[t.label] !== undefined; }), 'chips ' + JSON.stringify(chipW));
-  check('stageG: BBS chip weights match the real BBS totals', bbsG.totalsBySize.every(function (t) { return Math.abs((chipW[t.label] || 0) - t.totalWeightKg) < 0.01; }), 'chips ' + JSON.stringify(chipW) + ' vs BBS ' + JSON.stringify(bbsG.totalsBySize.map(function (t) { return t.label + ':' + t.totalWeightKg; })));
-  check('stageG: BBS chips sum to the project total chip', chipTotalG !== null && Math.abs(chipSumG - chipTotalG) < 0.01, 'sum ' + chipSumG.toFixed(2) + ' vs total ' + chipTotalG);
-  check('stageG: BBS total chip matches the independent BBS total', chipTotalG !== null && Math.abs(chipTotalG - bbsG.totalWeightKg) < 0.01, 'chip ' + chipTotalG + ' vs BBS ' + bbsG.totalWeightKg);
+  var tmG = /<dt>Total steel<\/dt><dd>([\d.]+) kg<\/dd>/.exec(detG.html);
+  if (tmG) tabTotalG = parseFloat(tmG[1]);
+  var tabSumG = Object.keys(tabW).reduce(function (a, k) { return a + tabW[k]; }, 0);
+  check('stageG: BBS table has every bar size in the real BBS', bbsG.totalsBySize.length > 0 && bbsG.totalsBySize.every(function (t) { return tabW[t.label] !== undefined; }), 'table ' + JSON.stringify(tabW));
+  check('stageG: BBS table weights match the real BBS totals', bbsG.totalsBySize.every(function (t) { return Math.abs((tabW[t.label] || 0) - t.totalWeightKg) < 0.01; }), 'table ' + JSON.stringify(tabW) + ' vs BBS ' + JSON.stringify(bbsG.totalsBySize.map(function (t) { return t.label + ':' + t.totalWeightKg; })));
+  check('stageG: BBS table sums to the project total', tabTotalG !== null && Math.abs(tabSumG - tabTotalG) < 0.01, 'sum ' + tabSumG.toFixed(2) + ' vs total ' + tabTotalG);
+  check('stageG: BBS total matches the independent BBS total', tabTotalG !== null && Math.abs(tabTotalG - bbsG.totalWeightKg) < 0.01, 'table ' + tabTotalG + ' vs BBS ' + bbsG.totalWeightKg);
 
   // ---------- G5 slab thickness trial in the member modal ----------
   function openSlabTrialG(id) {
@@ -3116,16 +3169,11 @@ console.log('\n== Stage G coverage (page patterns: import steps + report, load-p
     if (!worstRow) return null;
     var key = worstRow.getAttribute('data-member');
     worstRow.click();
-    var openBtn = r.root.querySelector('[data-wb-open-member]');
-    // The row is a toggle: if a previous flow left this slab
-    // selected, the first click deselects it — click again.
-    if (!openBtn) { worstRow.click(); openBtn = r.root.querySelector('[data-wb-open-member]'); }
-    check('stageG: slab panel offers Open full calculation (' + id + ')', !!openBtn);
-    if (!openBtn) return null;
-    openBtn.click();
-    renderNavG('app/project/:id/slabs', id); // the modal opens on this render
-    // The trial select lives on the topmost sheet (the sample
-    // progress modal is still underneath in this synchronous pass).
+    // Removal Worker B (1 Jan 2027, §5.1 SURFACE) — the row tap
+    // opens the slab modal directly now (no panel step); the trial
+    // select lives on the topmost sheet (the sample progress modal
+    // is still underneath in this synchronous pass).
+    check('stageG: slab row opens the member modal directly (' + id + ')', openSheets().length >= 1);
     var sh = sheetEl();
     var sel = sh ? sh.querySelector('[data-trial-thickness]') : null;
     return { key: key, sel: sel, sheet: sh };
@@ -3181,25 +3229,28 @@ console.log('\n== Stage G coverage (page patterns: import steps + report, load-p
     }
   }
 
-  // ---------- G7 check dock: per-item status dropdown ----------
+  // ---------- G7 check dock: four decision buttons per item ----------
+  // Removal Worker B (1 Jan 2027, §5.1 SURFACE) — the status
+  // <select> that silently auto-saved is replaced by four visible
+  // labelled decision buttons per item; the same writer runs on
+  // the 60 ms timer, so the deferred checks below are unchanged.
   var chkT = mkFlagG('p-stageG-check-t');
   var issT = renderNavG('app/project/:id/issue', 'p-stageG-check-t');
   var tRowsG = issT.root.querySelectorAll('[data-check-row]');
   check('stageG: check dock lists the transfer items', tRowsG.length >= 19, 'got ' + tRowsG.length);
   var tRowG = null;
   tRowsG.forEach(function (r) { if (!tRowG && r.getAttribute('data-check-kind') === 'transfer') tRowG = r; });
-  check('stageG: check dock has a transfer row with a status dropdown', !!tRowG && !!tRowG.querySelector('[data-check-status]'));
+  check('stageG: check dock has a transfer row with four decision buttons', !!tRowG && tRowG.querySelectorAll('[data-check-decision]').length === 4);
   check('stageG: transfer row has a Respond & fix button', !!tRowG && !!tRowG.querySelector('[data-check-respond]'));
   var tIdG = tRowG ? tRowG.getAttribute('data-check-id') : null;
-  var tSelG = tRowG ? tRowG.querySelector('[data-check-status]') : null;
-  if (tSelG) {
-    check('stageG: check dropdown has the placeholder + four statuses', tSelG.children.length === 5, 'got ' + tSelG.children.length);
-    check('stageG: check dropdown keeps text labels (Accepted / Under review / Waitlisted / Rejected)', issT.root.innerHTML.indexOf('>Accepted<') !== -1 && issT.root.innerHTML.indexOf('>Under review<') !== -1 && issT.root.innerHTML.indexOf('>Waitlisted<') !== -1 && issT.root.innerHTML.indexOf('>Rejected<') !== -1);
-    fireChange(tSelG, 'waitlisted'); // writes on the 60 ms timer
+  var tWaitG = tRowG ? tRowG.querySelector('[data-check-decision="waitlisted"]') : null;
+  if (tWaitG) {
+    check('stageG: decision buttons keep text labels (Accepted / Under review / Waitlisted / Rejected)', issT.root.innerHTML.indexOf('>Accepted<') !== -1 && issT.root.innerHTML.indexOf('>Under review<') !== -1 && issT.root.innerHTML.indexOf('>Waitlisted<') !== -1 && issT.root.innerHTML.indexOf('>Rejected<') !== -1);
+    tWaitG.click(); // writes on the 60 ms timer
   }
   // Member rows: B17 accepted with an EMPTY comment (rejecting it
   // must be refused) and B3 accepted WITH a comment (rejecting it
-  // must write). Both dropdowns change here; both 60 ms timers land
+  // must write). Both decision clicks write here; both 60 ms timers land
   // after this pass, so no intermediate callback is needed.
   var chkM = mkFlagG('p-stageG-check-m');
   chkM.analysis.checkerReviews = {
@@ -3208,15 +3259,15 @@ console.log('\n== Stage G coverage (page patterns: import steps + report, load-p
   };
   A2S.store.saveProject(chkM);
   var issM = renderNavG('app/project/:id/issue', 'p-stageG-check-m');
-  var mSel17 = null, mSel3 = null;
+  var mBtn17 = null, mBtn3 = null;
   issM.root.querySelectorAll('[data-check-row]').forEach(function (r) {
     if (r.getAttribute('data-check-kind') !== 'member') return;
-    if (r.getAttribute('data-check-id') === 'beam:0:B17') mSel17 = r.querySelector('[data-check-status]');
-    if (r.getAttribute('data-check-id') === 'beam:0:B3') mSel3 = r.querySelector('[data-check-status]');
+    if (r.getAttribute('data-check-id') === 'beam:0:B17') mBtn17 = r.querySelector('[data-check-decision="rejected"]');
+    if (r.getAttribute('data-check-id') === 'beam:0:B3') mBtn3 = r.querySelector('[data-check-decision="rejected"]');
   });
-  check('stageG: check dock has member review rows for B17 and B3', !!mSel17 && !!mSel3);
-  if (mSel17) fireChange(mSel17, 'rejected'); // no comment — must be refused
-  if (mSel3) fireChange(mSel3, 'rejected'); // comment pre-filled — must write
+  check('stageG: check dock has member review rows for B17 and B3', !!mBtn17 && !!mBtn3);
+  if (mBtn17) mBtn17.click(); // no comment — must be refused
+  if (mBtn3) mBtn3.click(); // comment pre-filled — must write
 
   // ---------- G8 storey stack dock ----------
   var stoG = mkFlagG('p-stageG-storey');
@@ -3251,10 +3302,15 @@ console.log('\n== Stage G coverage (page patterns: import steps + report, load-p
   (headEl.children || []).forEach(function (c) { if (c.tagName === 'STYLE') styleTextG += c.textContent || ''; });
   check('stageG: import report boxes stack to one column at phone width', styleTextG.indexOf('@media(max-width:760px){.a2s-import-boxes{grid-template-columns:1fr}') !== -1);
   check('stageG: chain steps go full-width and the arrow turns down at phone width', styleTextG.indexOf('.a2s-chain-step{flex:1 1 100%}.a2s-chain-arrow{transform:rotate(90deg)}') !== -1);
-  check('stageG: trial selector and check dropdown are 44px targets', styleTextG.indexOf('.a2s-trial-select,.a2s-check-select{min-height:44px') !== -1);
+  // Removal Worker B (1 Jan 2027, §5.1 + §3.31) — the check
+  // <select> is gone with its shared 44px rule; the trial selector
+  // keeps its own 44px rule and the decision buttons are .a2s-btn
+  // (44px). The BBS chips are gone with their wrap rule; the totals
+  // table wraps in .a2s-table-wrap instead.
+  check('stageG: trial selector and decision buttons are 44px targets', styleTextG.indexOf('.a2s-trial-select{min-height:44px') !== -1 && styleTextG.indexOf('.a2s-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px') !== -1);
   check('stageG: storey height inputs are 44px targets', styleTextG.indexOf('.a2s-storey-row input[type="number"]{min-height:44px') !== -1);
   check('stageG: chain wraps instead of scrolling sideways', styleTextG.indexOf('.a2s-chain{display:flex;flex-wrap:wrap') !== -1);
-  check('stageG: BBS chips wrap', styleTextG.indexOf('.a2s-bbs-chips{display:flex;flex-wrap:wrap') !== -1);
+  check('stageG: BBS chips CSS is gone; the totals table wraps instead', styleTextG.indexOf('.a2s-bbs-chips') === -1 && styleTextG.indexOf('.a2s-table-wrap{overflow-x:auto}') !== -1);
 
   // ---------- Flagship + all six samples: Stage G surfaces render ----------
   A2S.data.EXAMPLES.forEach(function (sample, i) {
@@ -3278,7 +3334,9 @@ console.log('\n== Stage G coverage (page patterns: import steps + report, load-p
     // Full-scan §3.19 — the Storey stack lives in the ribbon
     // Model tab now, not the tree.
     se.root.querySelector('[data-wb-tab="Model"]').click();
-    check('stageG: sample ' + sample.name + ' renders the Stage G surfaces', !!se.root.querySelector('[data-wb-act="storey-stack"]') && sl.root.innerHTML.indexOf('Load path — slab') !== -1 && !!sd.root.querySelector('[data-bbs-chips]') && sx.html.indexOf('Stamp:') !== -1);
+    // Removal Worker B (1 Jan 2027, §3.31) — the Detailing surface
+    // is the BBS totals table now, not the chips row.
+    check('stageG: sample ' + sample.name + ' renders the Stage G surfaces', !!se.root.querySelector('[data-wb-act="storey-stack"]') && sl.root.innerHTML.indexOf('Load path — slab') !== -1 && sd.html.indexOf('Bar bending schedule') !== -1 && sx.html.indexOf('Stamp:') !== -1);
     A2S.store.deleteProject(c.id);
   });
 
@@ -4091,8 +4149,9 @@ console.log('\n== Stage 1 (Stitch shell: tokens, top bar, ribbon, pipeline, rail
   check('stage1: properties panel head reads PROPERTIES · CONDITIONS', ed1.html.indexOf('Properties · Conditions') !== -1);
   check('stage1: no sign-in in the workbench shell', ed1.html.indexOf('Sign in') === -1 && ed1.html.indexOf('password') === -1);
   // The shell is the same on every workbench page: Analysis,
-  // Detailing, Report, Export, Issue, Audit.
-  ['loads', 'beams', 'detailing', 'report', 'export', 'issue', 'audit'].forEach(function (r) {
+  // Detailing, Report, Export, Issue. (Removal Worker B, 1 Jan 2027,
+  // §3.30 — the Audit page is gone, merged into Issue History.)
+  ['loads', 'beams', 'detailing', 'report', 'export', 'issue'].forEach(function (r) {
     var rr = renderNav1('app/project/:id/' + r, 'p-stageF-flag');
     check('stage1: shell (top bar + pipeline + panel head) on ' + r, rr.html.indexOf('a2s-topbar') !== -1 && rr.html.indexOf('a2s-pipeline') !== -1 && rr.html.indexOf('Properties · Conditions') !== -1);
   });
@@ -5856,8 +5915,8 @@ console.log('\n== Stage 3 Item 4 (Push 3: mobile screens re-skin + finding 7) ==
     const out = renderNav4(r, null);
     check('item4: nav on app route "' + r + '" at 390px (5 stages)', out.root.querySelectorAll('.a2s-mnav-item').length === 5);
   });
-  const projectRoutes4 = ['editor', 'frame', 'loads', 'beams', 'columns', 'slabs', 'footings', 'lateral', 'stairs', 'roof', 'detailing', 'report', 'export', 'issue', 'audit'];
-  const reportRoutes4 = ['report', 'export', 'issue', 'audit'];
+  const projectRoutes4 = ['editor', 'frame', 'loads', 'beams', 'columns', 'slabs', 'footings', 'lateral', 'stairs', 'roof', 'detailing', 'report', 'export', 'issue'];
+  const reportRoutes4 = ['report', 'export', 'issue'];
   projectRoutes4.forEach(function (r) {
     const out = renderNav4('app/project/:id/' + r, 'p-item4-flag');
     const isReport = reportRoutes4.indexOf(r) !== -1;
@@ -5964,11 +6023,12 @@ console.log('\n== Stage 3 Item 4 (Push 3: mobile screens re-skin + finding 7) ==
   const exp4 = renderNav4('app/project/:id/export', 'p-item4-flag');
   check('item4: export route carries the banner + full-width download buttons', exp4.html.indexOf('a2s-m-banner') !== -1 && exp4.html.indexOf('a2s-m-export-card') !== -1);
 
-  // --- 8. Detailing: the mobile section card is a summary, and the
-  // sheet still lives in the modal (bar marks stay off the page).
+  // --- 8. Detailing: the mobile section card is gone (§3.31 — it
+  // duplicated the row); the sheet still lives in the modal (bar
+  // marks stay off the page).
   const det4 = renderNav4('app/project/:id/detailing', 'p-item4-flag');
-  check('item4: detailing mobile card (worst failing beam + Open full sheet)', det4.html.indexOf('a2s-m-detail-card') !== -1 && det4.html.indexOf('Open full sheet') !== -1);
-  check('item4: detailing mobile card draws no sheet inline (no bar marks on the page)', det4.html.indexOf('F0-') === -1);
+  check('item4: detailing mobile section card gone', det4.html.indexOf('a2s-m-detail-card') === -1 && det4.html.indexOf('Open full sheet') === -1);
+  check('item4: detailing draws no sheet inline (no bar marks on the page)', det4.html.indexOf('F0-') === -1);
 
   // --- 9. Landing preview card: real plan, real longest beam, real KPI.
   const land4 = renderPublic4('');
@@ -6026,11 +6086,12 @@ console.log('\n== Stage 3 Item 4 (Push 3: mobile screens re-skin + finding 7) ==
   check('item4: editor plan is full-width (no fixed pixel width on the sheet)', !/width:\s*[4-9]\d\dpx/.test(ed4.html));
 
   // --- 12. No horizontal overflow at 390px on any screen.
+  // Removal Worker B (1 Jan 2027, §3.30) — the audit route is gone.
   const allRoutes4 = ['', 'how', 'examples', 'faq', 'app', 'app/new', 'app/settings', 'app/import',
     'app/project/:id/editor', 'app/project/:id/frame', 'app/project/:id/loads', 'app/project/:id/beams',
     'app/project/:id/columns', 'app/project/:id/slabs', 'app/project/:id/footings', 'app/project/:id/lateral',
     'app/project/:id/stairs', 'app/project/:id/roof', 'app/project/:id/detailing', 'app/project/:id/report',
-    'app/project/:id/export', 'app/project/:id/issue', 'app/project/:id/audit'];
+    'app/project/:id/export', 'app/project/:id/issue'];
   allRoutes4.forEach(function (r) {
     const out = r.indexOf('project') !== -1 ? renderNav4(r, 'p-item4-flag') : renderPublic4(r);
     check('item4: no overflow widths at 390px on "' + (r || 'landing') + '"', !/(?:min-)?width:\s*[4-9]\d\dpx|minmax\([4-9]\d\dpx/.test(out.html));
