@@ -540,8 +540,8 @@ check(flagBBS.notes.some(function (n) { return n.indexOf('Ground-bearing ground-
   var unresNote = flagBBS.notes.filter(function (n) { return n.indexOf('Unresolved slab load') === 0; });
   eq(unresNote.length, 1, 'flagship: exactly one unresolved-slab note');
   check(unresNote[0].indexOf('[object Object]') === -1, 'flagship: unresolved-slab note has no [object Object]');
-  check(unresNote[0].indexOf('2 item(s)') !== -1 && unresNote[0].indexOf('room:Unlabelled') !== -1,
-    'flagship: unresolved-slab note names the count and the room (2 items, room:Unlabelled — was 11 before the ground-floor panel closure, 2026-12-31)');
+  check(unresNote[0].indexOf('14 item(s)') !== -1 && unresNote[0].indexOf('room:STAIRWELL') !== -1,
+    'flagship: unresolved-slab note names the count and the rooms (14 items — STAIRWELL ×2, KITCHEN ×4, DINING ×4, TERRACE ×4; was 2 items, room:Unlabelled before the 1 Jan 2027 plan-drawing fix added the south-band rooms)');
   check(bbs.bbsToCSV(flagBBS).indexOf('[object Object]') === -1, 'flagship: BBS CSV has no [object Object]');
 }
 // Determinism: a second fresh run gives the same BBS.

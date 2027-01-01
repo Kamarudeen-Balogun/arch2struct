@@ -326,8 +326,10 @@ eq(details.filter(function (d) { return d.kind === 'slab'; }).length, 19, 'flags
 // and no member is listed twice (the 31 Dec 2026 live check found
 // 221 sheets against 243 members — 6 ground-bearing slabs and 11
 // unresolved-room records were scheduled as members with 0 lines;
-// since the ground-floor panel closure the counts are 15
-// ground-bearing panels and 2 unresolved rooms, same rule).
+// since the ground-floor panel closure the counts are 16
+// ground-bearing panels and 14 unresolved rooms (1 Jan 2027,
+// plan-drawing fix: the PARKING bay adds a ground-bearing panel
+// and the south-band rooms add unresolved records), same rule).
 {
   var sheetKeys = {};
   var badS = [];

@@ -520,7 +520,7 @@ eq(flagRepF1.scope, 'floor', 'per-floor report: scope floor');
 eq(flagRepF1.members.beams.length, 32, 'per-floor report (first floor): 32 beams');
 eq(flagRepF1.members.columns.length, 26, 'per-floor report (first floor): 26 columns');
 eq(flagRepF1.members.slabs.length, 7, 'per-floor report (first floor): 7 slabs');
-eq(flagRep.unresolved.rooms.length, 2, 'flagship report: 2 unresolved rooms listed (the stairwell room on each upper floor — the ground floor now resolves as ground-bearing room areas, 2026-12-31), not counted as slab members');
+eq(flagRep.unresolved.rooms.length, 14, 'flagship report: 14 unresolved rooms listed (1 Jan 2027, plan-drawing fix — the stairwell room on each upper floor plus the six south-band rooms per upper floor: Kitchen, Dining, Terrace ×2 — no beam-closed slab panel covers them yet), not counted as slab members');
 check(flagRep.unresolved.rooms.every(function (r) { return r.floorIndex != null; }), 'flagship report: every unresolved room carries its floor');
 eq(reportMod.walkTraced(flagRepF1).length, 0, 'per-floor report: every number traced');
 // Bare-number form (the live call sites pass floorIdx straight

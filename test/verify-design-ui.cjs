@@ -474,8 +474,8 @@ console.log('\n== Slabs route (Phase C) ==');
   check('slabs: route renders without throwing', html.length > 1000);
   check('slabs: stepper shows Slabs live', html.indexOf('Slabs — live') !== -1);
   check('slabs: summary shows 8 of 19 slabs pass', html.indexOf('8 of 19 pass') !== -1);
-  check('slabs: summary shows 15 ground-bearing', html.indexOf('15 panels') !== -1 && html.indexOf('Ground-bearing') !== -1);
-  check('slabs: summary shows 2 undesigned', html.indexOf('Undesigned</dt><dd>2 (rooms') !== -1);
+  check('slabs: summary shows 16 ground-bearing', html.indexOf('16 panels') !== -1 && html.indexOf('Ground-bearing') !== -1);
+  check('slabs: summary shows 14 undesigned', html.indexOf('Undesigned</dt><dd>14 (rooms') !== -1);
   check('slabs: worst slab S2 listed', html.indexOf('S2') !== -1 && html.indexOf('deflect too much') !== -1);
   // Z=3 SLAB-LEVEL RULE (31 Dec 2026): the ground floor now HAS slabs to
   // design (the 5 z=3 ceiling panels, 4 of 5 pass), so the page opens on
@@ -501,7 +501,7 @@ console.log('\n== Slabs route (Phase C) ==');
   r.root.querySelector('[data-filter="all"]').click();
   check('slabs modal: All filter lists the ceiling slab CE1', r.root.innerHTML.indexOf('CE1') !== -1);
   r.root.querySelector('[data-filter="ground-bearing"]').click();
-  check('slabs modal: Ground-bearing filter lists the ground-bearing panels', r.root.querySelectorAll('[data-member]').length === 18);
+  check('slabs modal: Ground-bearing filter lists the ground-bearing panels', r.root.querySelectorAll('[data-member]').length === 19, 'got ' + r.root.querySelectorAll('[data-member]').length + ' (3 worst rows + 16 ground-bearing panels — the 16th is the PARKING bay, 1 Jan 2027 plan-drawing fix)');
   r.root.querySelector('[data-filter="failed"]').click();
   const worstRow = r.root.querySelector('.a2s-worst-row');
   const slabKey = worstRow.getAttribute('data-member');
@@ -1005,7 +1005,7 @@ console.log('\n== Loads route (Phase B updates) ==');
   r.root.querySelector('[data-loads-view="takedown"]').click();
   const td = r.root.innerHTML;
   check('loads: Takedown view shows the totals card', td.indexOf('Totals') !== -1);
-  check('loads: Takedown view lists column, beam and panel rows', r.root.querySelectorAll('[data-take]').length === 69, 'got ' + r.root.querySelectorAll('[data-take]').length);
+  check('loads: Takedown view lists column, beam and panel rows', r.root.querySelectorAll('[data-take]').length === 70, 'got ' + r.root.querySelectorAll('[data-take]').length + ' (was 69 — the ground floor now has 21 panels, not 20: the PARKING bay adds one panel row, 1 Jan 2027 plan-drawing fix)');
   check('loads: transfer beams card present', td.indexOf('Transfer beams — Phase B') !== -1);
   check('loads: transfer card shows 0 resolved', td.indexOf('0 of 19') !== -1);
   check('loads: transfer card shows unresolved service', td.indexOf('still unresolved') !== -1);
@@ -1294,9 +1294,13 @@ console.log('\n== Editor plan completeness (Issues 2/5: every floor, every examp
   const stSvg = makeEl('svg'); stSvg.clientWidth = 342;
   A2S.planview.renderPlan(stSvg, A2S.data.EXAMPLES[0].storeys[0], stLayouts[0], { interactive: false, controlsEl: stHost, height: 160 });
   const stHtml = stSvg.innerHTML;
-  check('plan stairs: east flight outline (x 19.2, w 1.5)', stHtml.indexOf('x="19.2" y="6.3" width="1.5"') !== -1);
-  check('plan stairs: west flight outline (x 17.5, w 1.5)', stHtml.indexOf('x="17.5" y="6.3" width="1.5"') !== -1);
-  check('plan stairs: landing between the flights (x 17.5, y 8.7, w 3.2)', stHtml.indexOf('x="17.5" y="8.7" width="3.2" height="1.5" fill="#DBEAFE"') !== -1);
+  // (1 Jan 2027, plan-drawing fix: the plan now renders model +y
+  // up-screen, so the stair rects carry negated model y — east
+  // flight model y 6.3–8.7 draws at y -8.7, west flight model y
+  // 6.3–7.98 at y -7.98, landing model y 8.7–10.2 at y -10.2.)
+  check('plan stairs: east flight outline (x 19.2, w 1.5)', stHtml.indexOf('x="19.2" y="-8.7" width="1.5"') !== -1);
+  check('plan stairs: west flight outline (x 17.5, w 1.5)', stHtml.indexOf('x="17.5" y="-7.98" width="1.5"') !== -1);
+  check('plan stairs: landing between the flights (x 17.5, y -10.2, w 3.2)', stHtml.indexOf('x="17.5" y="-10.2" width="3.2" height="1.5" fill="#DBEAFE"') !== -1);
   check('plan stairs: one UP label per flight', (stHtml.match(/>UP</g) || []).length === 2, 'got ' + (stHtml.match(/>UP</g) || []).length);
 }
 
@@ -2444,7 +2448,10 @@ console.log('\n== Stage E coverage (audit trail, Engineer/Checker role toggle) =
     }
     function screenXY(svg, mx, my) {
       var st = svg._a2sPlan;
-      return { x: st.tx + mx * st.k, y: st.ty + my * st.k };
+      // (1 Jan 2027, plan-drawing fix: the plan renders model +y
+      // up-screen, so a model point (mx, my) sits at screen y
+      // ty - my*k, not ty + my*k.)
+      return { x: st.tx + mx * st.k, y: st.ty - my * st.k };
     }
     function keyF(key, target) {
       var ev = { key: key, target: target || bodyEl };
@@ -4675,7 +4682,9 @@ console.log('\n== Stage 3 Item 1 (2D zoom/pan/origin + Fix 1 frame fit, Fix 2 ed
   var cxs1 = lay1.columns.map(function (c) { return c.x; }), cys1 = lay1.columns.map(function (c) { return c.y; });
   var minX1 = Math.min.apply(null, cxs1), maxX1 = Math.max.apply(null, cxs1), minY1 = Math.min.apply(null, cys1), maxY1 = Math.max.apply(null, cys1);
   var vF1 = viewOf1(planSvg1(ed1.root));
-  var left1 = minX1 * vF1.k + vF1.tx, right1 = maxX1 * vF1.k + vF1.tx, top1 = minY1 * vF1.k + vF1.ty, bot1 = maxY1 * vF1.k + vF1.ty;
+  // (1 Jan 2027, plan-drawing fix: model +y renders up-screen, so
+  // the top of the plan on screen is the LARGEST model y.)
+  var left1 = minX1 * vF1.k + vF1.tx, right1 = maxX1 * vF1.k + vF1.tx, top1 = -maxY1 * vF1.k + vF1.ty, bot1 = -minY1 * vF1.k + vF1.ty;
   check('item1: plan is fitted on load (columns inside the 800x520 svg)', left1 >= 0 && right1 <= 800 && top1 >= 0 && bot1 <= 520, 'corners ' + [left1, top1, right1, bot1].map(function (v) { return Math.round(v); }).join(','));
   check('item1: plan is centred on load (column centre near the svg centre)', Math.abs((left1 + right1) / 2 - 400) < 60 && Math.abs((top1 + bot1) / 2 - 260) < 60, 'centre ' + Math.round((left1 + right1) / 2) + ',' + Math.round((top1 + bot1) / 2));
 
@@ -4689,7 +4698,7 @@ console.log('\n== Stage 3 Item 1 (2D zoom/pan/origin + Fix 1 frame fit, Fix 2 ed
   // (10, 10) reads X 4450 mm · Y 5050 mm (origin 5.55, 4.95).
   var svgC1 = planSvg1(ed1.root);
   var vC0 = viewOf1(svgC1);
-  dispatch1(svgC1, 'pointermove', { pointerType: 'mouse', pointerId: 21, button: 0, clientX: vC0.tx + 10 * vC0.k, clientY: vC0.ty + 10 * vC0.k });
+  dispatch1(svgC1, 'pointermove', { pointerType: 'mouse', pointerId: 21, button: 0, clientX: vC0.tx + 10 * vC0.k, clientY: vC0.ty - 10 * vC0.k });
   check('item1: cursor X/Y are origin-relative (model 10,10 reads X 4450 · Y 5050 mm)', elText1(ed1.root, '[data-plan-cursor]') === 'X 4450 · Y 5050 mm', elText1(ed1.root, '[data-plan-cursor]'));
 
   // --- + / − / Fit buttons work (status bar + corner readout agree).
@@ -4950,7 +4959,7 @@ console.log('\n== Stage 3 Item 2 (member click pop-up + finding 5 ribbon/tabs + 
   // canvas still opens the pop-up.
   var vB = viewOfP(planSvgP(edR.root));
   var topBeam = null, topY = Infinity;
-  planHTMLP(edR.root).replace(/<g class="pv-beam" data-beam-id="([^"]+)"[^>]*>[\s\S]*?<line x1="([\d.]+)" y1="([\d.]+)" x2="([\d.]+)" y2="([\d.]+)"/g, function (m, id, x1, y1, x2, y2) {
+  planHTMLP(edR.root).replace(/<g class="pv-beam" data-beam-id="([^"]+)"[^>]*>[\s\S]*?<line x1="(-?[\d.]+)" y1="(-?[\d.]+)" x2="(-?[\d.]+)" y2="(-?[\d.]+)"/g, function (m, id, x1, y1, x2, y2) {
     var sy = Math.min(parseFloat(y1), parseFloat(y2)) * vB.k + vB.ty;
     if (sy < topY) { topY = sy; topBeam = { id: id, x: (parseFloat(x1) + parseFloat(x2)) / 2 * vB.k + vB.tx, y: sy }; }
     return m;
@@ -5684,8 +5693,15 @@ console.log('\n== Fix round, defects 2/3/4/10 (editor fit / X-Y readout / corner
       if (r.labelAt) nearPt(r.labelAt[0], r.labelAt[1]);
     });
     let padL = 0, padR = 0, padT = 0, padB = 0;
-    if (!layers || layers.dimensions !== false) { padL += 1.1; padB += 1.1; }
-    if (!layers || layers.gridlabels !== false) { padT += 0.95; if (padL < 0.95) padL = 0.95; }
+    // (1 Jan 2027, plan-drawing fix: pads mirror the production
+    // fit, mapped back to model coords — model +y renders
+    // up-screen, so the screen-top pad (letter bubbles, 1.15 m)
+    // sits at the model maxY side, the screen-bottom pad (width
+    // dimension, 1.1 m) at the model minY side, the left pad
+    // (number bubbles, 1.15 m) at model minX, and the right pad
+    // (depth dimension, 1.1 m) at model maxX.)
+    if (!layers || layers.dimensions !== false) { padB += 1.1; padR += 1.1; }
+    if (!layers || layers.gridlabels !== false) { padT += 1.15; if (padL < 1.15) padL = 1.15; }
     return {
       minX: minX - padL, maxX: maxX + padR, minY: minY - padT, maxY: maxY + padB,
       bw: Math.max((maxX + padR) - (minX - padL), 0.5), bh: Math.max((maxY + padB) - (minY - padT), 0.5)
@@ -5712,21 +5728,26 @@ console.log('\n== Fix round, defects 2/3/4/10 (editor fit / X-Y readout / corner
   }
   function planBboxFR(svg, floor) {
     const v = viewOfFR(svg), e = floorExtentsFR(floor);
-    return { x0: e.minX * v.k + v.tx, x1: e.maxX * v.k + v.tx, y0: e.minY * v.k + v.ty, y1: e.maxY * v.k + v.ty };
+    // (1 Jan 2027, plan-drawing fix: model +y renders up-screen,
+    // so the screen top of the plan is the largest model y.)
+    return { x0: e.minX * v.k + v.tx, x1: e.maxX * v.k + v.tx, y0: -e.maxY * v.k + v.ty, y1: -e.minY * v.k + v.ty };
   }
   var floorFR = A2S.data.EXAMPLES[0].storeys[0];
   var layFR = A2S.engine.generateLayout(A2S.data.EXAMPLES[0].storeys[0], A2S.data.defaultPrefs());
   // Clean reference: the real flagship ground floor at the harness
-  // default size (800x520). k = 26.67, origin (5.55, 4.95).
+  // default size (800x520). k = 25.62, origin (5.55, 4.95).
+  // (1 Jan 2027, plan-drawing fix: k was 26.67 — the corrected fit
+  // pads frame the grid bubbles clear of the column labels and the
+  // depth dimension on the right, so the plan fits slightly smaller.)
   var svgCleanFR = fakeSvgFR(800, 520);
   var hCleanFR = A2S.planview.renderPlan(svgCleanFR, floorFR, layFR, { interactive: false, controls: false });
   var cleanKFR = hCleanFR.getView().k;
   var cleanOFR = hCleanFR.getOrigin();
-  check('defect2: clean flagship reference is sane (k 26.67, origin 5.55/4.95)', Math.abs(cleanKFR - 26.67) < 0.05 && cleanOFR && Math.abs(cleanOFR.x - 5.55) < 0.01 && Math.abs(cleanOFR.y - 4.95) < 0.01, 'k ' + cleanKFR + ' origin ' + JSON.stringify(cleanOFR));
+  check('defect2: clean flagship reference is sane (k 25.62, origin 5.55/4.95)', Math.abs(cleanKFR - 25.62) < 0.05 && cleanOFR && Math.abs(cleanOFR.x - 5.55) < 0.01 && Math.abs(cleanOFR.y - 4.95) < 0.01, 'k ' + cleanKFR + ' origin ' + JSON.stringify(cleanOFR));
 
   // --- DEFECT 2: the plan must fill the worksheet. The fit is
   // width-limited for this 27.1 x 9.01 m plan, so the smoking gun
-  // is a SHORT svg: at 950x300 the correct fit is k 22.79, but the
+  // is a SHORT svg: at 950x300 the correct fit is k 22.38, but the
   // unfixed code fits against the fixed 520 px height (k 31.99)
   // and the plan overflows the svg bottom (405 > 300).
   check('defect2: the plan handle exposes setHeight (dynamic svg height)', typeof hCleanFR.setHeight === 'function', typeof hCleanFR.setHeight);
@@ -5735,7 +5756,7 @@ console.log('\n== Fix round, defects 2/3/4/10 (editor fit / X-Y readout / corner
     const h = A2S.planview.renderPlan(svg, floorFR, layFR, { interactive: false, controls: false });
     const v = h.getView();
     const bb = planBboxFR(svg, floorFR);
-    check('defect2: fit uses the svg real height (950x300 -> k 22.79, not the 520px k 31.99)', Math.abs(v.k - expectedKFR(950, 300, floorFR, layFR)) < 0.05, 'k ' + v.k.toFixed(2) + ' expected ' + expectedKFR(950, 300, floorFR, layFR).toFixed(2));
+    check('defect2: fit uses the svg real height (950x300 -> k 22.38, not the 520px k 31.99)', Math.abs(v.k - expectedKFR(950, 300, floorFR, layFR)) < 0.05, 'k ' + v.k.toFixed(2) + ' expected ' + expectedKFR(950, 300, floorFR, layFR).toFixed(2));
     check('defect2: the fitted plan stays inside a short svg (bottom <= 300)', bb.y0 >= -1 && bb.y1 <= 301 && bb.x0 >= -1 && bb.x1 <= 951, 'bbox ' + [bb.x0, bb.y0, bb.x1, bb.y1].map(function (n) { return Math.round(n); }).join(','));
     h.destroy();
   })();
@@ -5744,7 +5765,7 @@ console.log('\n== Fix round, defects 2/3/4/10 (editor fit / X-Y readout / corner
     const h = A2S.planview.renderPlan(svg, floorFR, layFR, { interactive: false, controls: false });
     const v = h.getView();
     const bb = planBboxFR(svg, floorFR);
-    check('defect2: fit at phone width fills the width (334x560 -> k 10.14, plan 82% of the svg width)', Math.abs(v.k - expectedKFR(334, 560, floorFR, layFR)) < 0.05 && (bb.x1 - bb.x0) / 334 > 0.8, 'k ' + v.k.toFixed(2) + ' planW ' + Math.round(bb.x1 - bb.x0));
+    check('defect2: fit at phone width fills the width (334x560 -> k 9.74, plan 79% of the svg width)', Math.abs(v.k - expectedKFR(334, 560, floorFR, layFR)) < 0.05 && (bb.x1 - bb.x0) / 334 > 0.77, 'k ' + v.k.toFixed(2) + ' planW ' + Math.round(bb.x1 - bb.x0));
     check('defect2: the fitted plan is centred at phone width', Math.abs((bb.x0 + bb.x1) / 2 - 167) < 30 && Math.abs((bb.y0 + bb.y1) / 2 - 280) < 30, 'centre ' + Math.round((bb.x0 + bb.x1) / 2) + ',' + Math.round((bb.y0 + bb.y1) / 2));
     h.destroy();
   })();
@@ -5765,7 +5786,7 @@ console.log('\n== Fix round, defects 2/3/4/10 (editor fit / X-Y readout / corner
       // at all, so the fit reads the height setHeight just set).
       svg.clientHeight = 300;
       h.fit();
-      check('defect2: setHeight(300) sizes the svg and re-fits (k 22.79)', svg.style.height === '300px' && Math.abs(h.getView().k - expectedKFR(950, 300, floorFR, layFR)) < 0.05, 'height ' + svg.style.height + ' k ' + h.getView().k.toFixed(2));
+      check('defect2: setHeight(300) sizes the svg and re-fits (k 22.38)', svg.style.height === '300px' && Math.abs(h.getView().k - expectedKFR(950, 300, floorFR, layFR)) < 0.05, 'height ' + svg.style.height + ' k ' + h.getView().k.toFixed(2));
       const kBefore = h.getView().k;
       h.setHeight(NaN); h.setHeight(50); h.setHeight('abc');
       check('defect2: setHeight ignores absurd heights (NaN / 50 / string)', svg.style.height === '300px' && Math.abs(h.getView().k - kBefore) < 0.001, 'height ' + svg.style.height + ' k ' + h.getView().k.toFixed(2));
@@ -5799,24 +5820,26 @@ console.log('\n== Fix round, defects 2/3/4/10 (editor fit / X-Y readout / corner
   var roFR = ROStubFR.seen[0];
   if (!roFR) {
     check('defect2: the plan svg fills the worksheet (body 560 -> svg 420px, not the fixed 520)', false, 'no ResizeObserver registered on the worksheet body');
-    check('defect2: the re-fit after the resize uses the real height (800x420 -> k 26.67)', false, 'no ResizeObserver registered on the worksheet body');
+    check('defect2: the re-fit after the resize uses the real height (800x420 -> k 25.62)', false, 'no ResizeObserver registered on the worksheet body');
   } else {
     roFR.el.clientHeight = 560;
     roFR.cb();
     check('defect2: the plan svg fills the worksheet (body 560 -> svg 420px, not the fixed 520)', svgFR.style.height === '420px', 'height ' + svgFR.style.height);
-    check('defect2: the re-fit after the resize uses the real height (800x420 -> k 26.67)', Math.abs(viewOfFR(svgFR).k - expectedKFR(800, 420, floorFR, layFR, (svgFR._a2sPlan || {}).layers)) < 0.05, 'k ' + viewOfFR(svgFR).k.toFixed(2));
+    check('defect2: the re-fit after the resize uses the real height (800x420 -> k 25.62)', Math.abs(viewOfFR(svgFR).k - expectedKFR(800, 420, floorFR, layFR, (svgFR._a2sPlan || {}).layers)) < 0.05, 'k ' + viewOfFR(svgFR).k.toFixed(2));
   }
   // Fit against a real (narrow + short) live size: the Fit button
   // must fit the 950x300 svg, not the 520px one.
   svgFR.clientWidth = 950; svgFR.clientHeight = 300;
   edFR.root.querySelector('[data-plan-fit]').click();
-  check('defect2: Fit on the live route fits the real svg size (950x300 -> k 22.79, 100%)', Math.abs(viewOfFR(svgFR).k - expectedKFR(950, 300, floorFR, layFR, (svgFR._a2sPlan || {}).layers)) < 0.05 && elTextFR(edFR.root, '[data-plan-zoom]') === '100%', 'k ' + viewOfFR(svgFR).k.toFixed(2) + ' zoom ' + elTextFR(edFR.root, '[data-plan-zoom]'));
+  check('defect2: Fit on the live route fits the real svg size (950x300 -> k 22.38, 100%)', Math.abs(viewOfFR(svgFR).k - expectedKFR(950, 300, floorFR, layFR, (svgFR._a2sPlan || {}).layers)) < 0.05 && elTextFR(edFR.root, '[data-plan-zoom]') === '100%', 'k ' + viewOfFR(svgFR).k.toFixed(2) + ' zoom ' + elTextFR(edFR.root, '[data-plan-zoom]'));
 
   // --- DEFECT 2, NaN guards (Worker 1's frame pattern, applied to
   // the plan fit path). Reproduced on the CURRENT code before the
   // fix: a NaN/missing/"abc" column x makes the origin NaN, draws
   // the column as a phantom at x=0, and — with a stray present —
-  // defeats the outlier prune so the fit collapses 26.67 -> 13.11.
+  // defeats the outlier prune so the fit collapses (26.67 -> 13.11
+  // in the pre-fix reproduction, before the 1 Jan 2027 plan flip
+  // and pad change; the clean k is now 25.62).
   // A bad member is skipped, never repositioned or invented.
   (function () {
     const variants = [
@@ -5878,7 +5901,7 @@ console.log('\n== Fix round, defects 2/3/4/10 (editor fit / X-Y readout / corner
     const bb = svg ? planBboxFR(svg, floorFR) : { x0: -1, x1: 9999, y0: -1, y1: 9999 };
     check('defect2: poisoned stored project (' + pair[0] + ') still fits the plan on the live route, origin real, no phantom at x=0',
       bb.x0 >= 0 && bb.x1 <= 800 && bb.y0 >= 0 && bb.y1 <= 520 &&
-      html.indexOf('x1="5.55" y1="4.95" x2="6.55"') !== -1 && html.indexOf('translate(0,') === -1,
+      html.indexOf('x1="5.55" y1="-4.95" x2="6.55"') !== -1 && html.indexOf('translate(0,') === -1,
       'bbox ' + [bb.x0, bb.y0, bb.x1, bb.y1].map(function (n) { return Math.round(n); }).join(','));
     A2S.store.deleteProject(pair[0]);
   });
@@ -5894,11 +5917,11 @@ console.log('\n== Fix round, defects 2/3/4/10 (editor fit / X-Y readout / corner
   var svg3FR = planSvgFR(ed3FR.root);
   check('defect3: at 390px the corner X/Y is present with real numbers on first load', /^X -?\d+ · Y -?\d+ mm$/.test(elTextFR(ed3FR.root, '[data-plan-cursor]')), elTextFR(ed3FR.root, '[data-plan-cursor]'));
   var v3FR = viewOfFR(svg3FR);
-  dispatchFR(svg3FR, 'pointermove', { pointerType: 'mouse', pointerId: 31, button: 0, clientX: v3FR.tx + 5.55 * v3FR.k, clientY: v3FR.ty + 4.95 * v3FR.k });
+  dispatchFR(svg3FR, 'pointermove', { pointerType: 'mouse', pointerId: 31, button: 0, clientX: v3FR.tx + 5.55 * v3FR.k, clientY: v3FR.ty - 4.95 * v3FR.k });
   check('defect3: at 390px the corner X/Y is origin-relative (A/1 reads X 0 · Y 0 mm)', elTextFR(ed3FR.root, '[data-plan-cursor]') === 'X 0 · Y 0 mm', elTextFR(ed3FR.root, '[data-plan-cursor]'));
-  dispatchFR(svg3FR, 'pointermove', { pointerType: 'mouse', pointerId: 31, button: 0, clientX: v3FR.tx + 10 * v3FR.k, clientY: v3FR.ty + 10 * v3FR.k });
+  dispatchFR(svg3FR, 'pointermove', { pointerType: 'mouse', pointerId: 31, button: 0, clientX: v3FR.tx + 10 * v3FR.k, clientY: v3FR.ty - 10 * v3FR.k });
   check('defect3: at 390px model (10,10) reads X 4450 · Y 5050 mm', elTextFR(ed3FR.root, '[data-plan-cursor]') === 'X 4450 · Y 5050 mm', elTextFR(ed3FR.root, '[data-plan-cursor]'));
-  dispatchFR(svg3FR, 'pointermove', { pointerType: 'touch', pointerId: 32, button: 0, clientX: v3FR.tx + 20 * v3FR.k, clientY: v3FR.ty + 8 * v3FR.k });
+  dispatchFR(svg3FR, 'pointermove', { pointerType: 'touch', pointerId: 32, button: 0, clientX: v3FR.tx + 20 * v3FR.k, clientY: v3FR.ty - 8 * v3FR.k });
   check('defect3: the corner X/Y updates on touch, not only on mouse (model 20,8)', elTextFR(ed3FR.root, '[data-plan-cursor]') === 'X 14450 · Y 3050 mm', elTextFR(ed3FR.root, '[data-plan-cursor]'));
   // The corner control sits bottom-left: 12px from the left on the
   // phone (the rail is hidden there), 60px on desktop (clear of

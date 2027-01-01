@@ -1,5 +1,20 @@
 /* Arch2Struct MVP — 2D plan renderer (SVG).
  *
+ * PLAN ORIENTATION (1 Jan 2027, plan-drawing fix): the model is
+ * CAD y-up (model +y runs UP the architectural drawing) and the
+ * render flips y at the entry (flipFloor / flipLayout), so model
+ * +y renders UP-screen — the drawing's high-y rooms (helpers,
+ * kitchen band) sit ABOVE the low-y rooms (parking, sitting
+ * rooms), grid numbers increase upward, and the origin is the
+ * A/1 corner at the BOTTOM-LEFT. All internal geometry runs in
+ * the flipped render coordinates; every value that leaves the
+ * renderer (onOrigin, getOrigin, onCursorMove, onColumnDragEnd,
+ * onDrawColumn, onDrawWall, onAddClick, onViewChange /
+ * initialView) is converted back to MODEL coordinates, and the
+ * caller's floor/layout are never mutated. getView() is the one
+ * exception: it returns the live viewport transform (k, tx, ty)
+ * in render coordinates, for the caller's zoom maths.
+ *
  * renderPlan(svgEl, floor, layout, opts)
  *   floor  : { walls: [{x1,y1,x2,y2}], rooms: [{name, type, polygon, labelAt}] } (metres)
  *   layout : { columns: [Col], beams: [Beam], warnings: [] } (engine output)
@@ -89,6 +104,11 @@
  *   getDrawTool, setGrid, getView, getOrigin, zoomIn, zoomOut,
  *   zoomAt, zoomPct, reset, fit, setHeight, destroy }.
  *     getOrigin() — the plan origin { x, y } (model metres).
+ *     snapPoint / snapDrawPoint — pure functions of the floor
+ *       and point passed in, coordinate-system-agnostic: a model
+ *       floor in gives model coordinates out; the renderer passes
+ *       its flipped floor internally and gets flipped coordinates
+ *       back. They never flip anything themselves.
  *     fit() — the user's Fit: a fresh fit that clears any saved
  *       view first, so Fit always re-centres. (The internal fit
  *       used by first paint and setHeight keeps the saved view.)
@@ -273,6 +293,92 @@
     return { minX: minX, minY: minY, maxX: maxX, maxY: maxY };
   }
 
+  /* ---------- plan orientation (1 Jan 2027, plan-drawing fix) ----------
+   * The architectural drawing is CAD y-up: model +y runs UP the
+   * drawing (grid numbers increase upward, the helpers sit above
+   * the parking). SVG y runs DOWN the screen. The old code drew
+   * model +y down-screen, so the plan rendered upside-down vs the
+   * drawing — the import preview (views-app.js cleanedPreviewSVG)
+   * flips with scale(1,-1) and shows it the right way up, the
+   * main plan did not. The flip lives HERE, at the renderer's
+   * entry: the floor/layout are deep-copied with every y negated,
+   * all internal geometry (fit, pan, clamp, snap, ghosts, rulers)
+   * runs in the flipped render coordinates, and every value that
+   * leaves the renderer — onOrigin, getOrigin, onCursorMove,
+   * onColumnDragEnd, onDrawColumn, onDrawWall, onAddClick,
+   * onViewChange / initialView — is converted back to MODEL
+   * coordinates (model +y up). The caller's floor/layout objects
+   * are NEVER mutated: a flip at import would mirror the DXF
+   * export against the original DWG, so the model stays y-up and
+   * only the render flips. The 3D frame (frame3d.js) is NOT
+   * flipped in this round — it keeps the old orientation and so
+   * disagrees with the corrected 2D plan until it is flipped too
+   * (known follow-up, see the build log). */
+  function flipFloor(floor) {
+    if (!floor) return { walls: [], rooms: [] };
+    var out = { walls: [], rooms: [], stairs: [] };
+    Object.keys(floor).forEach(function (k) {
+      if (k !== 'walls' && k !== 'rooms' && k !== 'stairs') out[k] = floor[k];
+    });
+    (floor.walls || []).forEach(function (w) {
+      out.walls.push({ x1: w.x1, y1: -w.y1, x2: w.x2, y2: -w.y2, handPlaced: w.handPlaced });
+    });
+    (floor.rooms || []).forEach(function (r) {
+      var nr = {};
+      Object.keys(r).forEach(function (k) { if (k !== 'polygon' && k !== 'labelAt') nr[k] = r[k]; });
+      nr.polygon = (r.polygon || []).map(function (p) { return [p[0], -p[1]]; });
+      if (r.labelAt) nr.labelAt = [r.labelAt[0], -r.labelAt[1]];
+      out.rooms.push(nr);
+    });
+    (floor.stairs || []).forEach(function (f) {
+      var nf = {};
+      Object.keys(f).forEach(function (k) { if (k !== 'lines' && k !== 'y0' && k !== 'y1' && k !== 'direction') nf[k] = f[k]; });
+      // The bbox flips (y0' = -y1, y1' = -y0, so y0' <= y1'
+      // still holds) and the direction of rise flips with it, so
+      // the landing and the UP arrow land on the same (model)
+      // high end they always did — only the screen side changes.
+      nf.y0 = -f.y1; nf.y1 = -f.y0;
+      nf.direction = f.direction === '+y' ? '-y' : f.direction === '-y' ? '+y' : f.direction;
+      nf.lines = (f.lines || []).map(function (l) { return { x1: l.x1, y1: -l.y1, x2: l.x2, y2: -l.y2 }; });
+      out.stairs.push(nf);
+    });
+    return out;
+  }
+  function flipLayout(layout) {
+    if (!layout) return { columns: [], beams: [], warnings: [] };
+    var out = {};
+    Object.keys(layout).forEach(function (k) { if (k !== 'columns' && k !== 'beams' && k !== 'ghosts') out[k] = layout[k]; });
+    out.columns = (layout.columns || []).map(function (c) {
+      var nc = {}; Object.keys(c).forEach(function (k) { if (k !== 'y') nc[k] = c[k]; }); nc.y = -c.y; return nc;
+    });
+    out.beams = (layout.beams || []).map(function (b) {
+      var nb = {}; Object.keys(b).forEach(function (k) { if (k !== 'y1' && k !== 'y2') nb[k] = b[k]; }); nb.y1 = -b.y1; nb.y2 = -b.y2; return nb;
+    });
+    out.ghosts = (layout.ghosts || []).map(function (g) {
+      var ng = {}; Object.keys(g).forEach(function (k) { if (k !== 'y') ng[k] = g[k]; }); ng.y = -g.y; return ng;
+    });
+    return out;
+  }
+  // Room-load labels and the moment curve arrive in model
+  // coordinates (the caller's numbers); the render flips them
+  // into its own coordinates. The curve's normal is computed
+  // from the flipped endpoints, so it mirrors with the plan.
+  function flipRoomLoads(loads) {
+    if (!loads) return null;
+    return loads.map(function (rl) {
+      if (rl == null) return rl;
+      return { x: rl.x, y: -rl.y, text: rl.text };
+    });
+  }
+  function flipMomentCurve(mc) {
+    if (!mc) return null;
+    return { x1: mc.x1, y1: -mc.y1, x2: mc.x2, y2: -mc.y2, left: mc.left, mid: mc.mid, right: mc.right };
+  }
+  // A render-coordinate point back to model coordinates (model
+  // +y up): the single conversion every callback uses, so no
+  // callback can leak a flipped y to the caller.
+  function toModelPt(p) { return { x: p.x, y: -p.y }; }
+
   // Wall endpoints + wall-line intersections = snap candidates.
   function snapCandidates(floor) {
     var pts = [];
@@ -449,8 +555,18 @@
     injectStyle();
 
     var state = {
-      floor: floor || { walls: [], rooms: [] },
-      layout: layout || { columns: [], beams: [], warnings: [] },
+      floor: flipFloor(floor || { walls: [], rooms: [] }),
+      layout: flipLayout(layout || { columns: [], beams: [], warnings: [] }),
+      // The caller's model floor/layout, unflipped: the callbacks
+      // (column/beam taps and drags) hand the caller its own
+      // objects back, never the flipped render copies.
+      modelFloor: floor || { walls: [], rooms: [] },
+      modelLayout: layout || { columns: [], beams: [], warnings: [] },
+      // Room loads and the moment curve arrive in model
+      // coordinates; the render flips them (see flipRoomLoads /
+      // flipMomentCurve) and reads only these copies.
+      roomLoads: flipRoomLoads(opts.roomLoads),
+      momentCurve: flipMomentCurve(opts.momentCurve),
       opts: opts,
       k: 40, fitK: 40, tx: 0, ty: 0,
       showGrid: opts.showGrid !== false,
@@ -517,12 +633,27 @@
       // The flagship's A/1 is at (5.55, 4.95) m, NOT at the model's
       // (0,0): the status-bar X/Y are measured from this point.
       // With no columns there is no grid, so the origin falls back
-      // to the floor-bounds corner (minX, minY).
+      // to the floor-bounds corner — bottom-left on screen, which
+      // is (minX, maxY) in the flipped render coordinates.
       var oCols = state.layout.columns || [];
       var oXs = uniqueSorted(oCols.map(function (c) { return c.x; }));
       var oYs = uniqueSorted(oCols.map(function (c) { return c.y; }));
-      var origin = (oXs.length && oYs.length) ? { x: oXs[0], y: oYs[0] } : { x: b.minX, y: b.minY };
+      // Internal (flipped) origin: the A/1 grid corner — the
+      // first x-centreline and the first y-centreline. The
+      // columns are flipped, so the first y-centreline (model
+      // smallest y, the BOTTOM of the drawing) is the LARGEST
+      // flipped y: oYs[oYs.length - 1]. With no columns the
+      // fallback is the floor-bounds corner, bottom-left on
+      // screen: (minX, maxY) in flipped coordinates.
+      var originI = (oXs.length && oYs.length) ? { x: oXs[0], y: oYs[oYs.length - 1] } : { x: b.minX, y: b.maxY };
+      // The MODEL origin is what leaves the renderer (onOrigin /
+      // getOrigin / the status bar): the A/1 corner in model
+      // metres — the flagship's A/1 is at (5.55, 4.95) m, NOT at
+      // the model's (0,0). The status-bar X/Y are measured from
+      // this point, right and UP.
+      var origin = { x: originI.x, y: -originI.y };
       state.origin = origin;
+      state.originI = originI;
       if (opts.onOrigin) { try { opts.onOrigin({ x: origin.x, y: origin.y }); } catch (e) { /* reporting only */ } }
       var hit = 44 / state.k; // 44px hit area in metres
       var s = '';
@@ -558,18 +689,34 @@
           s += '</g>';
           // Bubbles sit just outside the extents (the fit pads for
           // them): letters along the top for the x-lines, numbers
-          // along the left for the y-lines.
-          var gbY = b.minY - 0.55, gbX = b.minX - 0.55;
+          // along the left for the y-lines. The bubbles sit 0.85 m
+          // out (1 Jan 2027, plan-drawing fix) — the old 0.55 m
+          // put the bubble circle on top of the top-row column
+          // labels, whose glyphs reach 0.44 m above the plan edge:
+          // a bubble centre needs 0.74 m of clearance, 0.85 m
+          // leaves a 0.11 m gap. Numbers increase UPWARD, like the
+          // drawing: the y-gridlines are ascending in flipped
+          // coordinates (top to bottom on screen), so the number
+          // at index i is (count - i) — 1 at the bottom.
+          var gbY = b.minY - 0.85, gbX = b.minX - 0.85;
           gxs.forEach(function (x, i) {
             s += '<g class="pv-gridlabel"><circle cx="' + fmt(x, 2) + '" cy="' + fmt(gbY, 2) + '" r="0.3" fill="#fff" stroke="' + NAVY + '" stroke-width="0.03"/>' +
               '<text x="' + fmt(x, 2) + '" y="' + fmt(gbY + 0.1, 2) + '" font-size="0.3" font-weight="600" fill="' + NAVY + '" text-anchor="middle">' + gridLetter(i) + '</text></g>';
           });
           gys.forEach(function (y, i) {
             s += '<g class="pv-gridlabel"><circle cx="' + fmt(gbX, 2) + '" cy="' + fmt(y, 2) + '" r="0.3" fill="#fff" stroke="' + NAVY + '" stroke-width="0.03"/>' +
-              '<text x="' + fmt(gbX, 2) + '" y="' + fmt(y + 0.1, 2) + '" font-size="0.3" font-weight="600" fill="' + NAVY + '" text-anchor="middle">' + (i + 1) + '</text></g>';
+              '<text x="' + fmt(gbX, 2) + '" y="' + fmt(y + 0.1, 2) + '" font-size="0.3" font-weight="600" fill="' + NAVY + '" text-anchor="middle">' + (gys.length - i) + '</text></g>';
           });
         }
       }
+      // Rooms draw in TWO passes (1 Jan 2027, plan-drawing fix):
+      // pass 1 paints every room polygon, pass 2 paints every
+      // room label on top. The old single loop interleaved them
+      // (polygon, label, polygon, label…), so a later room's
+      // opaque fill painted over an earlier room's label — the
+      // "HELPER" of HELPER'S ROOM - 2 and the "H" of HELPER'S
+      // ROOM - 4 were hidden under the neighbouring TERRACE
+      // fills. A label can never sit under a fill now.
       if (state.layers.rooms) (state.floor.rooms || []).forEach(function (r, ri) {
         // A room whose polygon has a bad point is skipped whole —
         // dropping the point would invent a different room shape.
@@ -589,6 +736,8 @@
         var roomStroke = roomHi ? '#D97706' : '#C7D2FE';
         var roomWidth = roomHi ? '0.06' : '0.02';
         if (poly) s += '<polygon points="' + poly + '" fill="#EEF2FF" stroke="' + roomStroke + '" stroke-width="' + roomWidth + '"' + roomDash + roomAttrs + '/>';
+      });
+      if (state.layers.rooms) (state.floor.rooms || []).forEach(function (r) {
         if (r.labelAt && num2(r.labelAt[0]) && num2(r.labelAt[1])) {
           s += '<text x="' + fmt(r.labelAt[0], 2) + '" y="' + fmt(r.labelAt[1], 2) + '" font-size="0.34" font-weight="600" fill="#334155" text-anchor="middle" pointer-events="none">' + esc(r.name || r.type || '') + '</text>';
         }
@@ -614,7 +763,7 @@
       // text under the room name. The values arrive in
       // opts.roomLoads from the caller (real room uses); with none
       // supplied nothing is drawn — the plan never invents a load.
-      if (state.layers.roomloads && opts.roomLoads) (opts.roomLoads || []).forEach(function (rl) {
+      if (state.layers.roomloads && state.roomLoads) (state.roomLoads || []).forEach(function (rl) {
         if (rl == null || !isFinite(rl.x) || !isFinite(rl.y) || !rl.text) return;
         s += '<text class="pv-roomload" x="' + fmt(rl.x, 2) + '" y="' + fmt(rl.y + 0.5, 2) + '" font-size="0.28" font-weight="600" fill="#1E40AF" text-anchor="middle" pointer-events="none">' + esc(rl.text) + '</text>';
       });
@@ -724,8 +873,8 @@
       // curve between them is the parabolic shape for a uniformly
       // loaded span, stated in the legend. With no curve supplied
       // (no beam selected, or the beam undesigned) nothing is drawn.
-      if (state.layers.momentcurves && opts.momentCurve) {
-        var mc = opts.momentCurve;
+      if (state.layers.momentcurves && state.momentCurve) {
+        var mc = state.momentCurve;
         var mcL = Math.hypot(mc.x2 - mc.x1, mc.y2 - mc.y1);
         var mcMax = Math.max(Math.abs(mc.left || 0), Math.abs(mc.mid || 0), Math.abs(mc.right || 0));
         if (mcL > 0.01 && mcMax > 0 && isFinite(mc.left) && isFinite(mc.mid) && isFinite(mc.right)) {
@@ -776,7 +925,16 @@
         // amber ring so they can be pointed at on the plan.
         if (state.highlightNew && col.status === 'new') s += '<rect x="' + fmt(-box.w / 2 - 0.16, 3) + '" y="' + fmt(-box.h / 2 - 0.16, 3) + '" width="' + fmt(box.w + 0.32, 3) + '" height="' + fmt(box.h + 0.32, 3) + '" fill="none" stroke="#F59E0B" stroke-width="0.07"/>';
         s += '<rect x="' + fmt(-box.w / 2, 3) + '" y="' + fmt(-box.h / 2, 3) + '" width="' + fmt(box.w, 3) + '" height="' + fmt(box.h, 3) + '" fill="' + fill + '" stroke="' + stroke + '" stroke-width="0.03"' + dash + '/>';
-        s += '<text x="0" y="' + fmt(-box.h / 2 - 0.12, 3) + '" font-size="0.3" font-weight="600" fill="' + NAVY + '" text-anchor="middle">' + esc(col.id) + '</text>';
+        // The column ON the origin (the A/1 corner) has its label
+        // BELOW it (1 Jan 2027, plan-drawing fix): the label
+        // normally sits above the column, exactly where the
+        // origin's Y arrow now runs up-screen — the arrow would
+        // strike through "C1". Below, the glyphs (baseline
+        // box.h/2 + 0.42, i.e. 0.53 m below the centre) clear the
+        // width dimension line at 0.55 m below the plan edge.
+        var atOrigin = state.originI && Math.abs(col.x - state.originI.x) < 1e-9 && Math.abs(col.y - state.originI.y) < 1e-9;
+        var labY = atOrigin ? box.h / 2 + 0.42 : -box.h / 2 - 0.12;
+        s += '<text x="0" y="' + fmt(labY, 3) + '" font-size="0.3" font-weight="600" fill="' + NAVY + '" text-anchor="middle">' + esc(col.id) + '</text>';
         s += '</g>';
       });
       // Discontinued ghosts supplied separately (layout.ghosts) — upper floor.
@@ -792,10 +950,15 @@
       // Stage F — Dimensions layer: overall width and depth in
       // metres, read from the real model extents (never hardcoded).
       // The lines sit outside the extents (the fit pads for them).
+      // The width line sits BELOW the plan on screen (flipped
+      // coordinates: the largest y is the bottom). The depth line
+      // sits on the RIGHT (1 Jan 2027, plan-drawing fix) — the old
+      // left-side line ran through the left number bubbles and its
+      // rotated text overlapped them near C1.
       if (state.layers.dimensions) {
         var dOff = 0.55, dTick = 0.18;
         var dW = fmt(b.maxX - b.minX, 2), dD = fmt(b.maxY - b.minY, 2);
-        var dY = b.maxY + dOff, dX = b.minX - dOff;
+        var dY = b.maxY + dOff, dX = b.maxX + dOff;
         s += '<g class="pv-dimensions" stroke="' + NAVY + '" stroke-width="0.03" fill="' + NAVY + '">';
         s += '<line x1="' + fmt(b.minX, 2) + '" y1="' + fmt(dY, 2) + '" x2="' + fmt(b.maxX, 2) + '" y2="' + fmt(dY, 2) + '"/>';
         s += '<line x1="' + fmt(b.minX, 2) + '" y1="' + fmt(dY - dTick, 2) + '" x2="' + fmt(b.minX, 2) + '" y2="' + fmt(dY + dTick, 2) + '"/>';
@@ -804,7 +967,12 @@
         s += '<line x1="' + fmt(dX, 2) + '" y1="' + fmt(b.minY, 2) + '" x2="' + fmt(dX, 2) + '" y2="' + fmt(b.maxY, 2) + '"/>';
         s += '<line x1="' + fmt(dX - dTick, 2) + '" y1="' + fmt(b.minY, 2) + '" x2="' + fmt(dX + dTick, 2) + '" y2="' + fmt(b.minY, 2) + '"/>';
         s += '<line x1="' + fmt(dX - dTick, 2) + '" y1="' + fmt(b.maxY, 2) + '" x2="' + fmt(dX + dTick, 2) + '" y2="' + fmt(b.maxY, 2) + '"/>';
-        s += '<text x="' + fmt(dX - 0.12, 2) + '" y="' + fmt((b.minY + b.maxY) / 2, 2) + '" font-size="0.34" font-weight="600" text-anchor="middle" stroke="none" transform="rotate(-90 ' + fmt(dX - 0.12, 2) + ' ' + fmt((b.minY + b.maxY) / 2, 2) + ')">' + dD + ' m</text>';
+        // The rotated text reads bottom-to-top; rotate(-90) puts
+        // the glyphs between the line and the anchor, so the
+        // anchor sits 0.46 m right of the line (glyphs 0.22–0.46 m
+        // right of it, outer edge maxX + 1.01 m — inside the 1.1 m
+        // right fit pad).
+        s += '<text x="' + fmt(dX + 0.46, 2) + '" y="' + fmt((b.minY + b.maxY) / 2, 2) + '" font-size="0.34" font-weight="600" text-anchor="middle" stroke="none" transform="rotate(-90 ' + fmt(dX + 0.46, 2) + ' ' + fmt((b.minY + b.maxY) / 2, 2) + ')">' + dD + ' m</text>';
         s += '</g>';
       }
       // Stage 3 Item 1 — the origin marker (AutoCAD UCS / Prota
@@ -813,20 +981,24 @@
       // viewport group, so it pans and zooms with the drawing, and
       // is drawn LAST (on top of the grid and the members) with
       // pointer-events none, so it never steals a column tap.
-      // Model +y runs down the page (the grid numbers increase
-      // downward), so the Y arrow points down-screen — honest to
-      // the drawing, like the grid labels.
+      // Model +y runs UP the drawing (1 Jan 2027, plan-drawing
+      // fix), so the Y arrow points UP-screen from the bottom-left
+      // A/1 corner — the old code pointed it down-screen from a
+      // top-left corner, upside-down vs the drawing. The "Origin
+      // (0, 0)" text sits 0.9 m right of the corner so the Y arrow
+      // never crosses it, and the corner column's label moves
+      // below the column (see the column loop) for the same reason.
       (function () {
-        var ox = origin.x, oy = origin.y;
+        var ox = originI.x, oy = originI.y;
         var oS = '<g class="pv-origin" pointer-events="none">';
         oS += '<line x1="' + fmt(ox, 2) + '" y1="' + fmt(oy, 2) + '" x2="' + fmt(ox + 1.0, 2) + '" y2="' + fmt(oy, 2) + '" stroke="#93000B" stroke-width="0.06"/>';
         oS += '<polygon points="' + fmt(ox + 1.0, 2) + ',' + fmt(oy, 2) + ' ' + fmt(ox + 0.88, 2) + ',' + fmt(oy - 0.09, 2) + ' ' + fmt(ox + 0.88, 2) + ',' + fmt(oy + 0.09, 2) + '" fill="#93000B"/>';
         oS += '<text x="' + fmt(ox + 1.18, 2) + '" y="' + fmt(oy + 0.1, 2) + '" font-size="0.3" font-weight="700" fill="#93000B" text-anchor="middle">X</text>';
-        oS += '<line x1="' + fmt(ox, 2) + '" y1="' + fmt(oy, 2) + '" x2="' + fmt(ox, 2) + '" y2="' + fmt(oy + 1.0, 2) + '" stroke="#15803D" stroke-width="0.06"/>';
-        oS += '<polygon points="' + fmt(ox, 2) + ',' + fmt(oy + 1.0, 2) + ' ' + fmt(ox - 0.09, 2) + ',' + fmt(oy + 0.88, 2) + ' ' + fmt(ox + 0.09, 2) + ',' + fmt(oy + 0.88, 2) + '" fill="#15803D"/>';
-        oS += '<text x="' + fmt(ox + 0.14, 2) + '" y="' + fmt(oy + 1.28, 2) + '" font-size="0.3" font-weight="700" fill="#15803D" text-anchor="middle">Y</text>';
+        oS += '<line x1="' + fmt(ox, 2) + '" y1="' + fmt(oy, 2) + '" x2="' + fmt(ox, 2) + '" y2="' + fmt(oy - 1.0, 2) + '" stroke="#15803D" stroke-width="0.06"/>';
+        oS += '<polygon points="' + fmt(ox, 2) + ',' + fmt(oy - 1.0, 2) + ' ' + fmt(ox - 0.09, 2) + ',' + fmt(oy - 0.88, 2) + ' ' + fmt(ox + 0.09, 2) + ',' + fmt(oy - 0.88, 2) + '" fill="#15803D"/>';
+        oS += '<text x="' + fmt(ox + 0.14, 2) + '" y="' + fmt(oy - 1.28, 2) + '" font-size="0.3" font-weight="700" fill="#15803D" text-anchor="middle">Y</text>';
         oS += '<circle cx="' + fmt(ox, 2) + '" cy="' + fmt(oy, 2) + '" r="0.12" fill="#93000B" stroke="#FFFFFF" stroke-width="0.03"/>';
-        oS += '<text x="' + fmt(ox + 0.45, 2) + '" y="' + fmt(oy - 0.45, 2) + '" font-size="0.28" font-weight="600" fill="' + NAVY + '" stroke="#FFFFFF" stroke-width="0.06" paint-order="stroke">Origin (0, 0)</text>';
+        oS += '<text x="' + fmt(ox + 0.9, 2) + '" y="' + fmt(oy - 0.45, 2) + '" font-size="0.28" font-weight="600" fill="' + NAVY + '" stroke="#FFFFFF" stroke-width="0.06" paint-order="stroke">Origin (0, 0)</text>';
         oS += '</g>';
         s += oS;
       })();
@@ -851,8 +1023,14 @@
     // Stage F — rulers that track the view transform. The label
     // step is the smallest of 1/2/5/10/20/50 m that keeps labels
     // at least 48 px apart, so the ruler never crowds at 390 px
-    // and never goes sparse when zoomed in. Labels are absolute
-    // model metres — the same numbers the status bar cursor shows.
+    // and never goes sparse when zoomed in. The labels are
+    // ORIGIN-RELATIVE (1 Jan 2027, plan-drawing fix): 0 sits at
+    // the plan's A/1 corner, the horizontal ruler reads right
+    // from it and the vertical ruler reads UP from it — the same
+    // numbers the status-bar cursor shows, which already measures
+    // from the origin. The old absolute model metres put the
+    // plan's left edge at 5.55 m on the ruler and ran the ruler
+    // to 35 m for a 27.1 m building.
     function updateRulers() {
       if (!state.showRulers) return;
       var g = svgEl.querySelector ? svgEl.querySelector('.pv-rulers') : null;
@@ -870,20 +1048,33 @@
       var s = '';
       s += '<rect x="0" y="0" width="' + m.w + '" height="20" fill="' + bg + '"/>';
       s += '<rect x="0" y="20" width="20" height="' + Math.max(0, m.h - 20) + '" fill="' + bg + '"/>';
-      var i, t, sx, sy, major;
-      for (i = Math.ceil(x0 / tick); i * tick <= x1 + 1e-9; i++) {
-        t = i * tick;
-        sx = state.tx + t * state.k;
-        major = Math.abs(t / lab - Math.round(t / lab)) < 1e-9;
+      // Rulers are ORIGIN-RELATIVE (1 Jan 2027, plan-drawing
+      // fix): 0 sits at the plan's A/1 corner, the horizontal
+      // ruler reads right from it and the vertical ruler reads UP
+      // from it — the same numbers the status-bar cursor shows.
+      // The ticks are placed at origin-relative values: the
+      // horizontal tick at value v sits at flipped x = ox + v;
+      // the vertical tick at value v sits at flipped y = oy - v
+      // (model y increases upward, so the flipped y DEcreases as
+      // the value grows). The old absolute model metres put the
+      // plan's left edge at 5.55 m and ran the ruler to 35 m for
+      // a 27.1 m building.
+      var ox = state.originI ? state.originI.x : 0;
+      var oy = state.originI ? state.originI.y : 0;
+      var i, v, sx, sy, major;
+      for (i = Math.ceil((x0 - ox) / tick); i * tick <= (x1 - ox) + 1e-9; i++) {
+        v = i * tick;
+        sx = state.tx + (ox + v) * state.k;
+        major = Math.abs(v / lab - Math.round(v / lab)) < 1e-9;
         s += '<line x1="' + sx.toFixed(1) + '" y1="' + (major ? 8 : 13) + '" x2="' + sx.toFixed(1) + '" y2="20" stroke="#8F6F6C" stroke-width="1"/>';
-        if (major) s += '<text x="' + (sx + 2).toFixed(1) + '" y="13" font-size="9" fill="#8F6F6C">' + fmt(t, 0) + '</text>';
+        if (major) s += '<text x="' + (sx + 2).toFixed(1) + '" y="13" font-size="9" fill="#8F6F6C">' + fmt(v, 0) + '</text>';
       }
-      for (i = Math.ceil(y0 / tick); i * tick <= y1 + 1e-9; i++) {
-        t = i * tick;
-        sy = state.ty + t * state.k;
-        major = Math.abs(t / lab - Math.round(t / lab)) < 1e-9;
+      for (i = Math.ceil((oy - y1) / tick); i * tick <= (oy - y0) + 1e-9; i++) {
+        v = i * tick;
+        sy = state.ty + (oy - v) * state.k;
+        major = Math.abs(v / lab - Math.round(v / lab)) < 1e-9;
         s += '<line x1="' + (major ? 8 : 13) + '" y1="' + sy.toFixed(1) + '" x2="20" y2="' + sy.toFixed(1) + '" stroke="#8F6F6C" stroke-width="1"/>';
-        if (major) s += '<text x="13" y="' + (sy - 2).toFixed(1) + '" font-size="9" fill="#8F6F6C" text-anchor="middle" transform="rotate(-90 13 ' + sy.toFixed(1) + ')">' + fmt(t, 0) + '</text>';
+        if (major) s += '<text x="13" y="' + (sy - 2).toFixed(1) + '" font-size="9" fill="#8F6F6C" text-anchor="middle" transform="rotate(-90 13 ' + sy.toFixed(1) + ')">' + fmt(v, 0) + '</text>';
       }
       g.innerHTML = s;
     }
@@ -969,7 +1160,12 @@
     var restoreView = validSavedView(opts.initialView) ? opts.initialView : null;
     function viewNow() {
       var m = measure();
-      return { ratio: state.fitK ? state.k / state.fitK : 1, cx: (m.w / 2 - state.tx) / state.k, cy: (m.h / 2 - state.ty) / state.k };
+      // The view is reported in MODEL coordinates (model +y up):
+      // the internal render cy is negated, so a saved view
+      // restores the same model point after the flip — the
+      // host saves { ratio, cx, cy } and passes it back as
+      // initialView, and the round-trip must be exact.
+      return { ratio: state.fitK ? state.k / state.fitK : 1, cx: (m.w / 2 - state.tx) / state.k, cy: -((m.h / 2 - state.ty) / state.k) };
     }
     var lastReportedView = null;
     function reportView() {
@@ -985,7 +1181,9 @@
       var k = Math.max(state.fitK * 0.25, Math.min(state.fitK * 8, state.fitK * restoreView.ratio));
       state.k = k;
       state.tx = m.w / 2 - restoreView.cx * k;
-      state.ty = m.h / 2 - restoreView.cy * k;
+      // The saved cy is a MODEL y (model +y up); the internal
+      // render cy is its negation, so the restore adds it.
+      state.ty = m.h / 2 + restoreView.cy * k;
     }
     function clearRestore() { restoreView = null; }
 
@@ -1001,12 +1199,20 @@
       // the raw floor bounds: a stray wall must not drag the fit.
       var b = fitBounds(state.floor, state.layout);
       // Stage F — the dimensions and grid labels live OUTSIDE the
-      // extents, so the fit pads for them (dimensions: left +
-      // bottom; grid labels: top + left). Without the pad the fit
+      // extents, so the fit pads for them. The pads (1 Jan 2027,
+      // plan-drawing fix): the width dimension sits below the plan
+      // (bottom pad 1.1), the depth dimension sits on the RIGHT
+      // (right pad 1.1 — its rotated text reaches maxX + 1.01),
+      // the letter bubbles sit 0.85 m above the plan with a 0.3 m
+      // radius (top pad 1.15) and the number bubbles 0.85 m left
+      // of it (left pad 1.15). The old pads (dimensions left +
+      // bottom 1.1, gridlabels top 0.95) framed the old left-side
+      // depth dimension and the old 0.55 m bubbles, which
+      // overlapped the column labels. Without the pad the fit
       // would clip the very lines it was asked to show.
       var padL = 0, padR = 0, padT = 0, padB = 0;
-      if (state.layers.dimensions) { padL += 1.1; padB += 1.1; }
-      if (state.layers.gridlabels) { padT += 0.95; if (padL < 0.95) padL = 0.95; }
+      if (state.layers.dimensions) { padB += 1.1; padR += 1.1; }
+      if (state.layers.gridlabels) { padT += 1.15; if (padL < 1.15) padL = 1.15; }
       var minX = b.minX - padL, maxX = b.maxX + padR, minY = b.minY - padT, maxY = b.maxY + padB;
       var bw = Math.max(maxX - minX, 0.5), bh = Math.max(maxY - minY, 0.5);
       // Fix round (defect 2) — the fit bounds are finite by
@@ -1180,7 +1386,7 @@
         if (opts.onDrawInvalid) opts.onDrawInvalid('wall-too-short');
         return;
       }
-      if (opts.onDrawWall) opts.onDrawWall(x1, y1, x2, y2);
+      if (opts.onDrawWall) { var mw = toModelPt({ x: x1, y: y1 }); var mw2 = toModelPt({ x: x2, y: y2 }); opts.onDrawWall(mw.x, mw.y, mw2.x, mw2.y); }
     }
     function applyDrawTool(tool) {
       var t = (tool === 'pan' || tool === 'wall' || tool === 'column') ? tool : 'select';
@@ -1193,6 +1399,13 @@
     }
 
     /* ----- pointer handling: pan, column drag, add click ----- */
+    // toMetres returns INTERNAL (flipped render) coordinates —
+    // the snap, the drag and the ghosts all run in the render
+    // frame. Every value that LEAVES the renderer through a
+    // callback (onCursorMove, onColumnDragEnd, onDrawColumn,
+    // onDrawWall, onAddClick) is converted back to MODEL
+    // coordinates with toModelPt at the call site, so the caller
+    // never sees a flipped y.
     function toMetres(e) {
       var r = svgEl.getBoundingClientRect();
       // A corrupt scale falls back to 40 px/m, so the cursor and
@@ -1207,6 +1420,19 @@
 
     function findBeam(id) {
       return (state.layout.beams || []).find(function (b) { return b.id === id; }) || null;
+    }
+
+    // The caller's own (model, unflipped) column/beam for a tap
+    // or a drag: the callbacks hand the caller its own objects
+    // back, never the flipped render copies (same id, size and
+    // status — only the y differs, and the caller must see the
+    // model y).
+    function findModelCol(id) {
+      return (state.modelLayout.columns || []).find(function (c) { return c.id === id; }) || null;
+    }
+
+    function findModelBeam(id) {
+      return (state.modelLayout.beams || []).find(function (b) { return b.id === id; }) || null;
     }
 
     // Fix round (middle-mouse pan) — the pan update, absolute from
@@ -1269,8 +1495,9 @@
         if (state.drawTool === 'column') {
           var cm0 = toMetres(e);
           var cs0 = snapDrawPoint(state.floor, cm0.x, cm0.y);
-          if (opts.onDrawColumn) opts.onDrawColumn(cs0.x, cs0.y);
-          else if (opts.onAddClick) opts.onAddClick(cs0.x, cs0.y);
+          var cm0m = toModelPt(cs0);
+          if (opts.onDrawColumn) opts.onDrawColumn(cm0m.x, cm0m.y);
+          else if (opts.onAddClick) opts.onAddClick(cm0m.x, cm0m.y);
           e.preventDefault();
           return;
         }
@@ -1298,7 +1525,7 @@
           var col = findCol(colEl.getAttribute('data-col-id'));
           if (!col) return;
           var m = toMetres(e);
-          state.drag = { col: col, el: colEl, startX: m.x, startY: m.y, origX: col.x, origY: col.y, moved: false, snap: null };
+          state.drag = { col: col, modelCol: findModelCol(col.id) || col, el: colEl, startX: m.x, startY: m.y, origX: col.x, origY: col.y, moved: false, snap: null };
           try { svgEl.setPointerCapture(e.pointerId); } catch (err) { /* older browsers */ }
           e.preventDefault();
           return;
@@ -1353,7 +1580,7 @@
         // model metres so the cursor X/Y can go live. Read-only —
         // it never changes the pan/drag behaviour below.
         if (opts.onCursorMove) {
-          try { opts.onCursorMove(toMetres(e)); } catch (err) { /* reporting only */ }
+          try { opts.onCursorMove(toModelPt(toMetres(e))); } catch (err) { /* reporting only */ }
         }
         // Stage 3 Item 1 — pinch zoom: the scale follows the
         // finger distance from the pinch start, anchored on the
@@ -1418,12 +1645,16 @@
           if (d.moved && d.snap) {
             var nw = nearestWall(state.floor, d.snap.x, d.snap.y);
             var offWall = !nw || nw.d > 0.05;
-            if (opts.onColumnDragEnd) opts.onColumnDragEnd(d.col, d.snap.x, d.snap.y, offWall);
+            // The snapped point and the column go to the caller in
+            // MODEL coordinates — a flipped y here would write a
+            // mirrored column into the project overrides.
+            var dm = toModelPt(d.snap);
+            if (opts.onColumnDragEnd) opts.onColumnDragEnd(d.modelCol || d.col, dm.x, dm.y, offWall);
           } else if (opts.onColumnClick) {
             // Stage 3 Item 2 — the click point travels with the
             // tap, so the caller can anchor the member pop-up
             // beside the member that was clicked.
-            opts.onColumnClick(d.col, { x: e.clientX, y: e.clientY });
+            opts.onColumnClick(d.modelCol || d.col, { x: e.clientX, y: e.clientY });
           }
           return;
         }
@@ -1446,7 +1677,8 @@
             var m = toMetres(e);
             if (state.addMode && opts.onAddClick) {
               var snap = snapPoint(state.floor, m.x, m.y);
-              opts.onAddClick(snap.x, snap.y);
+              var sm = toModelPt(snap);
+              opts.onAddClick(sm.x, sm.y);
             } else if (state.beamTap && opts.onBeamClick) {
               // Beam wins over the room underneath it (a beam runs
               // along a wall / across a room); column already won
@@ -1456,7 +1688,7 @@
               state.roomTap = null;
               state.wallTap = null;
               state.stairTap = null;
-              opts.onBeamClick(bt.beam, { x: e.clientX, y: e.clientY });
+              opts.onBeamClick(findModelBeam(bt.beam.id) || bt.beam, { x: e.clientX, y: e.clientY });
             } else if (state.wallTap && opts.onWallClick) {
               // Stage 3 Item 2 — wall wins over the room / stair
               // underneath it (a wall runs along a room edge); a
@@ -1557,8 +1789,12 @@
 
     return {
       setLayout: function (lay, fl) {
-        if (fl) state.floor = fl;
-        if (lay) state.layout = lay;
+        // The new floor/layout arrive in MODEL coordinates and
+        // are flipped at the entry, like the initial render —
+        // the internal state is always the flipped render copy,
+        // and the model copies are kept for the callbacks.
+        if (fl) { state.floor = flipFloor(fl); state.modelFloor = fl; }
+        if (lay) { state.layout = flipLayout(lay); state.modelLayout = lay; }
         state.wallStart = null;
         state.wallDragged = false;
         state.wallEnd = null;

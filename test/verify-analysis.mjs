@@ -419,11 +419,16 @@ flagCont.forEach(function (lay, fi) {
 // (detectPanels opts.groundBearing) — 6 beam-closed + 9 room areas =
 // 15 panels, 0 unresolved rooms. The footing totals are unchanged:
 // the ground slab stays excluded from the frame.
+// (1 Jan 2027, plan-drawing fix: the drawing's PARKING bay is now
+// a room, so it adds a 10th room-area panel — 16 ground-bearing +
+// 5 ceiling = 21 panels, 141.53 m² of room areas — and the 1.79 m
+// south-wall stub at the open parking bay now bears on that panel,
+// so there are 0 unresolved walls left.)
 // Z=3 CEILING (31 Dec 2026): the ground floor ALSO carries 5 suspended
 // ceiling panels (CE1–CE5, the beam-closed faces S2–S6 minus the
 // stairwell S1) at z=3 — the first floor's floor. So the ground floor
-// has 20 panels: 15 ground-bearing (z=0) + 5 ceiling (z=3).
-eq(flag.perFloor[0].panels.length, 20, 'ground floor: 20 panels (15 ground-bearing + 5 z=3 ceiling panels CE1–CE5)');
+// has 21 panels: 16 ground-bearing (z=0) + 5 ceiling (z=3).
+eq(flag.perFloor[0].panels.length, 21, 'ground floor: 21 panels (16 ground-bearing + 5 z=3 ceiling panels CE1–CE5)');
 eq(flag.perFloor[1].panels.length, 7, 'first floor: 7 panels');
 eq(flag.perFloor[2].panels.length, 7, 'second floor: 7 panels');
 {
@@ -449,22 +454,22 @@ eq(flag.perFloor[2].panels.length, 7, 'second floor: 7 panels');
     'second floor: z=9 panels carry roof only (Qk 0.75, room Roof)');
 }
 eq(flag.perFloor[0].unresolvedRooms.length, 0, 'ground floor: 0 unresolved rooms (the north parking band now resolves as ground-bearing room areas)');
-eq(flag.perFloor[1].unresolvedRooms.length, 1, 'first floor: 1 unresolved room (central strip)');
-eq(flag.perFloor[2].unresolvedRooms.length, 1, 'second floor: 1 unresolved room (central strip)');
-// The 9 room-area panels are honest room faces, not invented beams:
-// ids continue S7–S15, areas are exactly the 9 room areas, every edge
+eq(flag.perFloor[1].unresolvedRooms.length, 7, 'first floor: 7 unresolved rooms (1 Jan 2027, plan-drawing fix — the stairwell + the six new south-band rooms: Kitchen, Dining, Terrace x2 — have no beam-closed slab panel, so they are unresolved until the beam layout closes their faces)');
+eq(flag.perFloor[2].unresolvedRooms.length, 7, 'second floor: 7 unresolved rooms (same south-band rooms as the first floor)');
+// The 10 room-area panels are honest room faces, not invented beams:
+// ids continue S7–S16, areas are exactly the 10 room areas, every edge
 // is wall-supported (beamId null), and the wall loads that stood on
 // those rooms now reach the ground slab instead of staying unresolved.
 {
   var roomFace = flag.perFloor[0].panels.filter(function (p) { return p.roomFace; });
-  eq(roomFace.length, 9, 'ground floor: 9 ground-bearing room-area panels');
-  eq(roomFace.map(function (p) { return p.id; }).join(','), 'S7,S8,S9,S10,S11,S12,S13,S14,S15', 'ground floor: room-area panels are S7–S15');
-  approx(roomFace.reduce(function (a, p) { return a + p.area; }, 0), 85.36, 0.01, 'ground floor: room-area panels cover 85.36 m² (the 9 room areas)');
+  eq(roomFace.length, 10, 'ground floor: 10 ground-bearing room-area panels');
+  eq(roomFace.map(function (p) { return p.id; }).join(','), 'S7,S8,S9,S10,S11,S12,S13,S14,S15,S16', 'ground floor: room-area panels are S7–S16');
+  approx(roomFace.reduce(function (a, p) { return a + p.area; }, 0), 141.53, 0.01, 'ground floor: room-area panels cover 141.53 m² (the 10 room areas, incl. the 56.17 m² PARKING bay)');
   check(roomFace.every(function (p) { return p.groundBearing && p.edges.every(function (e) { return e.beamId == null; }); }),
     'ground floor: every room-area panel is ground-bearing with wall-only edges (no beam invented)');
-  approx(flag.totals.unresolvedWall.value, 316.71, 0.01, 'flagship: unresolved wall load 316.71 kN (was 732.87 — the 416.16 kN of north-band partition walls now bears on the ground slab)');
-  eq(flag.perFloor[0].unresolvedWalls.length, 1, 'ground floor: 1 unresolved wall left — the 1.79 m south-wall stub at the open parking bay, which stands on no panel and no beam');
-  approx(flag.totals.groundSlabExcluded.value, 1645.383, 0.01, 'flagship: ground-slab excluded load 1,645.383 kN (was 623.167 — the 9 room areas + their wall loads, still excluded from the frame)');
+  approx(flag.totals.unresolvedWall.value, 300.60, 0.01, 'flagship: unresolved wall load 300.60 kN (was 316.71 — the parking-bay stub wall now bears on the PARKING ground-bearing panel)');
+  eq(flag.perFloor[0].unresolvedWalls.length, 0, 'ground floor: 0 unresolved walls left (1 Jan 2027 — the 1.79 m south-wall stub at the open parking bay now stands on the PARKING room-area panel)');
+  approx(flag.totals.groundSlabExcluded.value, 2060.30, 0.01, 'flagship: ground-slab excluded load 2,060.30 kN (was 1,645.383 — the 10 room areas + their wall loads, still excluded from the frame)');
 }
 // Wind blocks wind checks but NOT the gravity takedown.
 check(flag.wind.state === 'missing' && flag.wind.blocked, 'flagship wind missing -> wind checks blocked');
@@ -546,16 +551,25 @@ approx(flag.totals.balanceResidual.value, 0, 0.05, 'flagship load balance closes
 // (self +262, finishes −121, dwelling imposed −182, roof 0) = footing
 // +273.3 + transfer −314.5, balance residual 0. The old footing total
 // UNDERSTATED the footings; the new one is correct.
-approx(flag.totals.footing.serviceTotal.value, 3866.197, 1.0, 'flagship footing service total ~3866.197 kN (was 3592.881 before the z=3 slab-level fix — the first-floor load now reaches the footings through the ceiling; see the note below)');
-approx(flag.totals.footing.ultimateReducedTotal.value, 5442.18, 1.0, 'flagship footing ultimate (reduced) total ~5442.180 kN (was 5049.510 before the z=3 slab-level fix)');
+// STAIR-GEOMETRY CORRECTION (31 Dec 2026): the totals moved again —
+// service 3866.197 -> 3771.771 (−94.426 kN), ultimate (reduced)
+// 5442.180 -> 5316.620 (−125.560 kN), transfer excluded 3987.284 ->
+// 3892.859 (−94.425 kN), unresolved stair 144.119 -> 157.021 kN
+// (+12.902 kN). The flights were 3.0 m wide on the drawing and are
+// 1.5 m, so the stair load itself is smaller; the part that used to
+// resolve onto beams/transfer columns fell, and a little more of it
+// is now unresolved. The footing + transfer + stair deltas
+// (−94.426 −94.425 +12.902 = −175.949 kN) are the smaller stair load.
+approx(flag.totals.footing.serviceTotal.value, 3771.771, 1.0, 'flagship footing service total ~3771.771 kN (was 3866.197 before the 2026-12-31 stair-geometry correction — the 1.5 m flights carry less load; was 3592.881 before the z=3 slab-level fix — the first-floor load now reaches the footings through the ceiling; see the note below)');
+approx(flag.totals.footing.ultimateReducedTotal.value, 5316.62, 1.0, 'flagship footing ultimate (reduced) total ~5316.620 kN (was 5442.180 before the stair-geometry correction; was 5049.510 before the z=3 slab-level fix)');
 // EXAMPLE'S OWN SETTINGS (31 Dec 2026): the flagship example pins
 // the loads settings that are FACTS about the building — ground floor
 // parking-F, upper floors dwelling, shared stairs — so a fresh copy
 // opened from the Examples page computes with them, not with the
 // 'dwelling everywhere' defaults. The roof dead build-up is NOT
 // pinned (engineer input), so a fresh copy with no roof entered gives
-// 3,552.776 kN, not the test-settings 3,866.197 kN — the remaining
-// 313.421 kN is the resolved part of the unentered roof build-up
+// 3,458.351 kN, not the test-settings 3,771.771 kN — the remaining
+// 313.420 kN is the resolved part of the unentered roof build-up
 // (the rest of the build-up load is stuck on transfer columns).
 // Decomposition (fresh defaults -> test settings): footing +313.421 =
 // roof build-up (resolved part);
@@ -576,13 +590,17 @@ approx(flag.totals.footing.ultimateReducedTotal.value, 5442.18, 1.0, 'flagship f
   // same load-path correction as the test settings), and the roof
   // imposed (0.75) is now counted even when the build-up is not entered
   // (previously NO roof load was counted when the build-up was null).
+  // STAIR-GEOMETRY CORRECTION (31 Dec 2026): fresh copy footing
+  // 3552.776 -> 3458.351 (−94.425 kN), transfer 3987.284 -> 3892.859
+  // (−94.425 kN), unresolved stair 144.119 -> 157.021 kN — the 1.5 m
+  // flights carry less load (see the note above).
   var freshCopy = analysis.computeLoads(flagship, flagCont, exSettings, prefs);
-  approx(freshCopy.totals.footing.serviceTotal.value, 3552.776, 0.05,
-    'fresh copy of the flagship (pinned uses, no roof entered): footing service 3,552.776 kN (was 3,228.359 before the z=3 slab-level fix)');
-  approx(freshCopy.totals.unresolvedTransfer.value, 3987.284, 0.05,
-    'fresh copy: transfer excluded 3,987.284 kN (was 4,207.444 before the z=3 slab-level fix)');
-  approx(freshCopy.totals.unresolvedStair.value, 144.119, 0.05,
-    'fresh copy: stair excluded 144.119 kN (shared-stair, matches the test settings)');
+  approx(freshCopy.totals.footing.serviceTotal.value, 3458.351, 0.05,
+    'fresh copy of the flagship (pinned uses, no roof entered): footing service 3,458.351 kN (was 3,552.776 before the stair-geometry correction; was 3,228.359 before the z=3 slab-level fix)');
+  approx(freshCopy.totals.unresolvedTransfer.value, 3892.859, 0.05,
+    'fresh copy: transfer excluded 3,892.859 kN (was 3,987.284 before the stair-geometry correction; was 4,207.444 before the z=3 slab-level fix)');
+  approx(freshCopy.totals.unresolvedStair.value, 157.021, 0.05,
+    'fresh copy: stair excluded 157.021 kN (shared-stair, matches the test settings)');
 }
 // The reduced footing total is the sum of the ground-floor reduced
 // ultimate loads — checked independently, not by re-reading the total.
@@ -604,7 +622,7 @@ approx(flag.totals.footing.ultimateReducedTotal.value, 5442.18, 1.0, 'flagship f
 // used to charge the waist at h × 24 with no slope factor; with the
 // factor the stair dead load rises, and the RESOLVED part of it (the
 // stair ends that land on beams) flows down to the footings. The
-// UNRESOLVED part (144.119 kN) stays excluded — it has no load path.
+// UNRESOLVED part (157.021 kN) stays excluded — it has no load path.
 // So the task's "footing totals do not change" does NOT hold: the
 // resolved stair load was always in the totals, and it grew. The
 // numbers above are the corrected ones, asserted with the reason.
@@ -619,7 +637,7 @@ approx(flag.totals.footing.ultimateReducedTotal.value, 5442.18, 1.0, 'flagship f
   check(derivKeys.every(function (k) { return flag.stairDerivations[k].label && flag.stairDerivations[k].wDead; }), 'stair derivations: every key carries its label and traced dead load');
   approx(flag.stairDerivations['ST1-F1'].wDead.value, 7.597, 0.005, 'stair derivations ST1-F1: dead 7.597 kN/m² WITH the slope factor (waist 0.15 × 24 × 1.243 + steps 2.12 + finishes 1.0)');
   approx(flag.stairDerivations['ST1-F1'].slope, 1.243, 0.005, 'stair derivations ST1-F1: slope factor 1.243 (√(177²+240²)/240)');
-  approx(flag.totals.unresolvedStair.value, 144.119, 0.01, 'flagship unresolved stair load is 144.119 kN (was 132.732 before the slope-factor fix — the excluded load grew with the waist load, it is still excluded)');
+  approx(flag.totals.unresolvedStair.value, 157.021, 0.01, 'flagship unresolved stair load is 157.021 kN (was 144.119 before the 2026-12-31 stair-geometry correction; was 132.732 before the slope-factor fix — the excluded load grew with the waist load, it is still excluded)');
 }
 {
   var anyNonRed = 0;

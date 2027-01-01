@@ -249,15 +249,15 @@ eq(flagSum.slabsPass, 8, 'flagship: 8 of 19 slabs pass at 150 mm (floor 0 ceilin
 eq(flagSum.slabsFail, 11, 'flagship: 11 of 19 slabs fail at 150 mm (was 8 of 14 before the z=3 slab-level fix)');
 eq(flagRun.design.summary.worstSlabs[0].id, 'S2', 'flagship: worst slab is S2 (floor 2 roof, ratio 1.813 — deflection; was floor 1 S2 at 1.691 before the z=3 slab-level fix, when the roof slabs carried dwelling loads)');
 near(flagRun.design.summary.worstSlabs[0].ratio, 1.813, 0.01, 'flagship: worst slab ratio 1.813 (was 1.691 before the z=3 slab-level fix — the roof slab now carries the 4.6 build-up)');
-eq(flagSum.slabsGroundBearing, 15, 'flagship: 15 ground-floor panels are ground-bearing, not designed (6 beam-closed + 9 ground-bearing room areas — panel closure, 2026-12-31)');
-eq(flagSum.slabsUndesigned, 2, 'flagship: 2 undesigned (the stairwell room on each upper floor — the ground floor now resolves)');
+eq(flagSum.slabsGroundBearing, 16, 'flagship: 16 ground-floor panels are ground-bearing, not designed (6 beam-closed + 10 ground-bearing room areas — panel closure, 2026-12-31; the 10th room area is the PARKING bay, 1 Jan 2027 plan-drawing fix)');
+eq(flagSum.slabsUndesigned, 14, 'flagship: 14 undesigned (1 Jan 2027, plan-drawing fix — the stairwell room on each upper floor plus the six new south-band rooms per upper floor: Kitchen, Dining, Terrace x2 — no beam-closed slab panel covers them yet, so their slabs are undesigned until the beam layout closes their faces)');
 eq(flagRun.design.summary.perFloor[0].slabs || 0, 5, 'flagship floor 0: 5 suspended slabs (the z=3 ceiling panels; was 0 before the z=3 slab-level fix — the ground floor had no suspended slabs)');
 eq(flagRun.design.summary.perFloor[1].slabs, 7, 'flagship floor 1: 7 slabs');
 eq(flagRun.design.summary.perFloor[2].slabs, 7, 'flagship floor 2: 7 slabs');
 var flagGround = flagRun.design.slabs.filter(function (s) { return s.groundBearing; });
-check(flagGround.length === 15 && flagGround.every(function (s) { return s.design === null && s.reason.indexOf('Ground-bearing') === 0; }), 'flagship: ground-bearing slabs are listed, not designed, with the reason');
+check(flagGround.length === 16 && flagGround.every(function (s) { return s.design === null && s.reason.indexOf('Ground-bearing') === 0; }), 'flagship: ground-bearing slabs are listed, not designed, with the reason');
 var flagUnd = flagRun.design.unresolvedSlabs;
-eq(flagUnd.length, 2, 'flagship: 2 unresolved slab records');
+eq(flagUnd.length, 14, 'flagship: 14 unresolved slab records');
 check(flagUnd.every(function (s) { return s.reason && s.reason.length > 0; }), 'flagship: every undesigned slab names its reason');
 walkSlabsTraced(flagRun, 'flagship');
 

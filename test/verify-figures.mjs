@@ -166,10 +166,16 @@ function runProject(project) {
     'flagship: never called 3-storey (storeys count floors above the ground only)');
   check(/2-storey/i.test(p.name), 'flagship: named as a 2-storey apartment block');
   check(/parking/i.test(p.name) || /parking/i.test(p.blurb), 'flagship: ground-floor parking named');
+  // Rooms (1 Jan 2027, plan-drawing fix): Ground 15 -> 16 (the
+  // drawing's PARKING bay is now a room — it was open at the front
+  // so cleanup never closed it); First/Second 16 -> 22 (the
+  // Kitchen/Dining/Terrace south band, six rooms per upper floor,
+  // whose loops cleanup left open). Columns, beams, spans and
+  // treads are unchanged — the rooms add no members.
   const expected = [
-    { name: 'Ground floor', walls: 27, rooms: 15, columns: 22, beams: 27, longest: 6, shortest: 1.4, treads: 17 },
-    { name: 'First floor', walls: 37, rooms: 16, columns: 26, beams: 32, longest: 6.7, shortest: 0.6, treads: 16 },
-    { name: 'Second floor', walls: 37, rooms: 16, columns: 26, beams: 32, longest: 6.7, shortest: 0.6, treads: 16 },
+    { name: 'Ground floor', walls: 27, rooms: 16, columns: 22, beams: 27, longest: 6, shortest: 1.4, treads: 17 },
+    { name: 'First floor', walls: 37, rooms: 22, columns: 26, beams: 32, longest: 6.7, shortest: 0.6, treads: 16 },
+    { name: 'Second floor', walls: 37, rooms: 22, columns: 26, beams: 32, longest: 6.7, shortest: 0.6, treads: 16 },
   ];
   eq(p.storeys.length, 3, 'flagship: 3 floors (ground + first + second = 2 storeys)');
   const layouts = p.storeys.map((f) => engine.generateLayout(f, prefs));
