@@ -1968,6 +1968,32 @@
         }
       } catch (e) { /* the mid-room check is advisory only */ }
     }
+    // F4 (1 Jan 2027) — out-of-footprint check on the FINAL columns,
+    // recomputed here on EVERY layout, not only when overrides changed:
+    // a generated column can already stand outside the footprint when
+    // the drawing carries a detached wall (the engine flags it at
+    // generate time), and a move can bring a stray column back inside
+    // — so any OUT_OF_FOOTPRINT warning already on the layout is
+    // dropped and re-derived from the final columns against the
+    // effective floor (stored walls + hand walls, stored rooms), with
+    // the engine's columnOutsideFootprint — one definition, two call
+    // sites. The warning lands in lay.warnings, the array the editor
+    // Warnings button and the Issue gate already read; no new surface.
+    // Moved columns already get OFF_WALL above; this check additionally
+    // covers hand-ADDED columns (which OFF_WALL never saw — it only
+    // runs for c.moved) and generated columns on detached walls.
+    try {
+      if (A2S.engine && A2S.engine.columnOutsideFootprint) {
+        lay.warnings = (lay.warnings || []).filter(function (w) { return w.code !== 'OUT_OF_FOOTPRINT'; });
+        var effFloor = wbEffectiveFloor(project, floorIdx);
+        cols.forEach(function (c) {
+          var chk = A2S.engine.columnOutsideFootprint(c, effFloor.walls || [], effFloor.rooms || []);
+          if (chk.outside && !lay.warnings.some(function (w) { return w.code === 'OUT_OF_FOOTPRINT' && w.message.indexOf(c.id) !== -1; })) {
+            lay.warnings.push({ level: 'warn', code: 'OUT_OF_FOOTPRINT', message: chk.message });
+          }
+        });
+      }
+    } catch (e) { /* the footprint check is advisory only */ }
     return lay;
   }
 

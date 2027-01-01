@@ -12,6 +12,8 @@
  *   midRoomViolation(col, rooms, prefs) -> the High-weight room a
  *     column sits strictly inside, or null (editor moved/added
  *     columns only — generateLayout never proposes a mid-room column).
+ *   columnOutsideFootprint(col, walls, rooms) -> { outside, reason,
+ *     distM, message } (F4 footprint test — see the function).
  *   buildRooms(walls, texts) -> rooms from closed wall loops + labels.
  * UMD-style: window.A2S.engine in the browser, module.exports in Node.
  */
@@ -93,6 +95,118 @@
       }
     }
     return null;
+  }
+
+  // Footprint test (F4, 1 Jan 2027).
+  // A column is OUTSIDE the floor footprint when it lies outside every
+  // room polygon AND farther than FOOTPRINT_TOL (0.05 m — the same
+  // tolerance the editor's OFF_WALL check uses) from every wall of the
+  // MAIN wall fabric. The main fabric is the proximity component —
+  // walls joined when their minimum segment distance is at most
+  // FOOTPRINT_GAP (2.0 m, cleanup's own maxBridge: gaps up to 2 m are
+  // bridged into one wall line, so walls within 2 m are one fabric; a
+  // wall group farther than 2 m from every other wall is detached) —
+  // that touches a room; when no component touches a room, the largest
+  // component by wall length is the fabric.
+  //
+  // Why this shape, not rooms alone or walls alone (measured 1 Jan 2027):
+  //  - Rooms alone false-positives when room formation fails: on the
+  //    Crescent Court bypass (single-centreline walls) rooms collapse
+  //    to 1 per floor (the lift shaft) while 24-29 real columns per
+  //    floor stand on walls outside it — a room-only check would flag
+  //    the whole structure.
+  //  - Walls alone never flags a column standing on a detached wall
+  //    the drawing should not have turned into structure: a stray
+  //    face-pair wall 5 m from a 12x8 m building yields 2 generated
+  //    columns at its ends that are on a wall but outside the plan —
+  //    the extraction CAN produce those, and only the proximity test
+  //    catches them.
+  //  - Per-floor: the test reads only the floor's own walls and rooms,
+  //    so a P6 datum shift (a whole floor translated 0.5 m by a
+  //    different view origin) cannot false-positive — the column moves
+  //    with its own floor's walls.
+  // Returns { outside: false } or { outside: true,
+  //   reason: 'detached' | 'remote', distM, message } where distM is the
+  // distance to the nearest main-fabric wall (null when the floor has
+  // no walls). 'remote' = off every wall; 'detached' = on a wall, but
+  // only a detached-group wall. Deterministic: no randomness, no Date.
+  var FOOTPRINT_TOL = 0.05;
+  var FOOTPRINT_GAP = 2.0;
+  function segSegDist(a, b) {
+    var pa = { x: a.x1, y: a.y1 }, pb = { x: a.x2, y: a.y2 };
+    var qa = { x: b.x1, y: b.y1 }, qb = { x: b.x2, y: b.y2 };
+    if (geometry.segIntersectionPoints(pa, pb, qa, qb).length) return 0;
+    return Math.min(
+      geometry.distPointToSegment(pa, qa, qb),
+      geometry.distPointToSegment(pb, qa, qb),
+      geometry.distPointToSegment(qa, pa, pb),
+      geometry.distPointToSegment(qb, pa, pb));
+  }
+  function columnOutsideFootprint(col, walls, rooms) {
+    var ws = walls || [], rs = rooms || [];
+    var p = { x: col.x, y: col.y };
+    var inRoom = rs.some(function (r) {
+      if (!r || !r.polygon || r.polygon.length < 3) return false;
+      var s = geometry.pointInPolygon(p, r.polygon);
+      return s === 'inside' || s === 'boundary';
+    });
+    if (inRoom) return { outside: false };
+    // Proximity components at FOOTPRINT_GAP (union-find over walls).
+    var n = ws.length, parent = [];
+    var i, j;
+    for (i = 0; i < n; i++) parent.push(i);
+    function find(a) { while (parent[a] !== a) { parent[a] = parent[parent[a]]; a = parent[a]; } return a; }
+    for (i = 0; i < n; i++) {
+      for (j = i + 1; j < n; j++) {
+        if (segSegDist(ws[i], ws[j]) <= FOOTPRINT_GAP) {
+          var fa = find(i), fb = find(j);
+          if (fa !== fb) parent[fa] = fb;
+        }
+      }
+    }
+    var comps = {};
+    ws.forEach(function (w, idx) {
+      var r = find(idx);
+      (comps[r] = comps[r] || { walls: [], len: 0 }).walls.push(w);
+      comps[r].len += Math.hypot(w.x2 - w.x1, w.y2 - w.y1);
+    });
+    var list = Object.keys(comps).map(function (k) { return comps[k]; });
+    function touchesRoom(comp) {
+      return comp.walls.some(function (w) {
+        return [{ x: w.x1, y: w.y1 }, { x: w.x2, y: w.y2 }].some(function (ep) {
+          return rs.some(function (r) {
+            if (!r || !r.polygon || r.polygon.length < 3) return false;
+            var s = geometry.pointInPolygon(ep, r.polygon);
+            return s === 'inside' || s === 'boundary';
+          });
+        });
+      });
+    }
+    var main = list.filter(touchesRoom);
+    if (!main.length && list.length) {
+      main = [list.slice().sort(function (a, b) { return b.len - a.len; })[0]];
+    }
+    function nearestDist(compList) {
+      var d = Infinity;
+      compList.forEach(function (comp) {
+        comp.walls.forEach(function (w) {
+          d = Math.min(d, geometry.distPointToSegment(p, { x: w.x1, y: w.y1 }, { x: w.x2, y: w.y2 }));
+        });
+      });
+      return d;
+    }
+    var dMain = nearestDist(main);
+    if (dMain <= FOOTPRINT_TOL) return { outside: false };
+    var dAny = nearestDist(list);
+    var distM = isFinite(dMain) ? geometry.round2(dMain) : null;
+    if (dAny <= FOOTPRINT_TOL) {
+      return { outside: true, reason: 'detached', distM: distM,
+        message: 'Column ' + col.id + ' sits outside the plan footprint — it stands on a wall group detached from the main plan (nearest main wall ' + (distM == null ? '—' : distM + ' m') + ' away). Check whether that wall belongs to this floor.' };
+    }
+    return { outside: true, reason: 'remote', distM: isFinite(dAny) ? geometry.round2(dAny) : null,
+      message: 'Column ' + col.id + ' sits outside the plan footprint' +
+        (isFinite(dAny) ? ' — ' + geometry.round2(dAny) + ' m from the nearest wall' : ' — no wall on this floor') +
+        '. Move it back onto the plan or an intersection.' };
   }
 
   /** Room type from a label's words (DXF TEXT or a typed name). */
@@ -838,6 +952,23 @@
       };
     });
 
+    // --- Footprint check (F4): flag any generated column outside the
+    // floor footprint. The engine never invents a position off a wall
+    // line, but a stray wall in the drawing (a detached face pair)
+    // yields real generated columns outside the plan — those must be
+    // flagged where the engineer sees them, not silently built. Warn,
+    // never block: deviations are always allowed. (The final
+    // out-of-footprint state for the app is re-derived in
+    // views-app.js applyOverrides, which also covers moved/added
+    // columns and drops a stale warning when a move brings a column
+    // back inside.)
+    columns.forEach(function (c) {
+      var chk = columnOutsideFootprint(c, walls, rooms);
+      if (chk.outside) {
+        warnings.push({ level: 'warn', code: 'OUT_OF_FOOTPRINT', message: chk.message });
+      }
+    });
+
     // --- Beams: adjacent columns along wall lines, no wall gap ------------
     var beams = buildBeams(walls, columns, prefs);
     beams.sort(function (a, b) {
@@ -1092,6 +1223,7 @@
     roomTypeFromLabel: roomTypeFromLabel,
     roomWeight: roomWeight,
     midRoomViolation: midRoomViolation,
+    columnOutsideFootprint: columnOutsideFootprint,
     buildRooms: buildRooms,
     findFaces: findFaces,
     findCandidates: findCandidates,
