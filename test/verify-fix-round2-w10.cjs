@@ -8,7 +8,25 @@
  * card counts come from computeLayouts(p) run on EACH project's own
  * storeys (views-app.js projectCardHTML): the owner card runs the live
  * engine on the STORED copy p-mybfeh5v-eguj01, the example card runs it
- * on the live EXAMPLES[0]. The stored copy genuinely has 87 beams.
+ * on the live EXAMPLES[0]. The stored copy genuinely has 87 beams
+ * UNTIL the full migration runs (see below).
+ *
+ * UPDATE (Worker 2, full migration, 1 Jan 2027 — owner decision
+ * ~21:55 WAT): the full migration (js/migrate-flagship-full.js,
+ * wired into the dashboard load) now migrates the stored copy on
+ * load — rooms + walls + the moved-C40 override — so the dashboard
+ * render in section B now reads 91 for the owner card, and the
+ * pre-migration 87 copy is preserved under the backup key
+ * arch2struct.v1.projects.backup-p-mybfeh5v-eguj01. Sections A and
+ * C still prove the 87 on the UN-migrated fixture through
+ * computeLayouts directly (no dashboard load), so the diagnosis
+ * stands: the card follows its project; the project used to have
+ * 87 because of the moved C40, and now has 91 because the
+ * migration cleared the move. Section B's expectations changed
+ * 87 → 91 for exactly that reason — the owner-approved migration
+ * changed the correct output — not because any check was weakened:
+ * the card still has to read its own project's live counts, and
+ * the backup check proves the 87 was real, not invented.
  *
  * WHY 87, exactly (section C): the stored copy carries
  * overrides.movedColumns { C40: { x: 23.15, y: -3.5 } } — the same
@@ -38,10 +56,14 @@
  * migrating the stored fixture replaces the rooms (16/22/22) and
  * leaves movedColumns untouched, so the card would still read 87.
  * A fix needs a migration refresh of walls/columns/grid PLUS the
- * moved-C40 override — BLOCKED on the owner's migration decision.
- * Do NOT migrate or delete the stored copy; do NOT show 91 on the
- * owner card (that would misreport the owner's own model, which
- * genuinely has 87 beams and two over-long merged beams).
+ * moved-C40 override — that fix is now the FULL migration
+ * (js/migrate-flagship-full.js, Worker 2, 1 Jan 2027; proved by
+ * test/verify-fix-round2-w2-full.cjs). Section E below still pins
+ * the rooms-only module's behaviour exactly as before.
+ * Do NOT show 91 on the owner card (that would misreport the owner's
+ * own model, which genuinely has 87 beams and two over-long merged
+ * beams) — unless the migration has run, in which case the model
+ * genuinely has 91 (section B).
  *
  * FAIL-BEFORE: no product code or data was changed in this round
  * (nothing CAN be fixed in code without falsifying the owner's
@@ -158,6 +180,7 @@ require(path.join(ROOT, 'js', 'store.js'));
 require(path.join(ROOT, 'js', 'views-app.js'));
 require(path.join(ROOT, 'js', 'frame3d.js'));
 const migrate = require(path.join(ROOT, 'js', 'migrate-flagship-rooms.js'));
+const migrateFull = require(path.join(ROOT, 'js', 'migrate-flagship-full.js'));
 
 const A2S = globalThis.A2S;
 const data = A2S.data, engine = A2S.engine, va = A2S.viewsApp, frame3d = A2S.frame3d;
@@ -266,17 +289,28 @@ check('code path: the 91 the owner saw elsewhere is example-sourced too — land
   /function computeFigures\(project\)[\s\S]{0,200}?A2S\.engine\.generateLayout/.test(src('js/views-public.js')) &&
   /var fig = flagship \? computeFigures\(flagship\) : null/.test(src('js/views-public.js')));
 (function () {
+  /* Full migration landed (Worker 2, 1 Jan 2027): rendering the
+   * dashboard now migrates the seeded stored copy on load, so the
+   * owner card reads 91 — the card still follows its project, and
+   * the project now genuinely has 91. The 87 the copy HAD is
+   * preserved in the backup key, and sections A/C still prove it
+   * on the un-migrated fixture through computeLayouts directly. */
   seedProjects([storedFixture()]);
   var html = renderDashboard();
-  eq('dashboard render (stored copy seeded): owner card reads "74 cols · 87 beams" exactly once', countOcc(html, '74 cols · 87 beams'), 1);
-  eq('dashboard render (stored copy seeded): example card reads "74 cols · 91 beams" exactly once', countOcc(html, '74 cols · 91 beams'), 1);
-  check('dashboard render: the 87 owner card comes BEFORE the 91 example card (user section first)',
-    html.indexOf('74 cols · 87 beams') !== -1 && html.indexOf('74 cols · 87 beams') < html.indexOf('74 cols · 91 beams'));
-  check('dashboard render: the 87 card is the stored copy (data-project="p-mybfeh5v-eguj01" precedes it)',
+  eq('dashboard render (stored copy seeded): "74 cols · 91 beams" appears twice (migrated owner card + example card)', countOcc(html, '74 cols · 91 beams'), 2);
+  eq('dashboard render (stored copy seeded): "87 beams" appears nowhere after the migration', countOcc(html, '87 beams'), 0);
+  check('dashboard render: the 91 owner card is the stored copy (data-project="p-mybfeh5v-eguj01" precedes the first 91)',
     html.indexOf('data-project="p-mybfeh5v-eguj01"') !== -1 &&
-    html.indexOf('data-project="p-mybfeh5v-eguj01"') < html.indexOf('74 cols · 87 beams'));
+    html.indexOf('data-project="p-mybfeh5v-eguj01"') < html.indexOf('74 cols · 91 beams'));
   check('dashboard render: the owner card shows the ground extents, not invented figures',
-    html.indexOf('74 cols · 87 beams · 27.1 × 9.01 m') !== -1);
+    html.indexOf('74 cols · 91 beams · 27.1 × 9.01 m') !== -1);
+  var backup = null;
+  try { backup = JSON.parse(_mem['arch2struct.v1.projects.backup-p-mybfeh5v-eguj01'] || 'null'); } catch (e) { backup = null; }
+  check('dashboard render: the backup key holds the PRE-migration copy (the 87 was real, not invented)',
+    !!backup && backup.id === 'p-mybfeh5v-eguj01' && backup.overrides && backup.overrides.movedColumns &&
+    backup.overrides.movedColumns.C40 && backup.overrides.movedColumns.C40.x === 23.15);
+  eq('dashboard render: the backup copy still computes 87 beams (the pre-migration model, preserved)',
+    backup ? va.computeLayouts(backup).reduce(function (s, l) { return s + l.beams.length; }, 0) : -1, 87);
 })();
 /* Control: the SAME card, fed a clean copy, reads 91 — the card
  * follows its project, it is not hardcoded to 87. */

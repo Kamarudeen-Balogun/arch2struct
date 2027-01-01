@@ -218,6 +218,26 @@
       return;
     }
 
+    // Worker 2b (deep-link fix, 1 Jan 2027): run the flagship
+    // migration on ANY app route, before the matched handler
+    // renders — a direct deep-link into the Editor, Frame or
+    // Report bypasses the dashboard route, so the dashboard-only
+    // wiring never ran and the Editor showed the un-migrated copy
+    // (rooms 'Unlabelled', stray C40, 87 beams). Guarded: app
+    // routes only, only when the runner is exposed (index.html
+    // loads views-app.js before app.js, so it is set by the time
+    // route() first runs), and never throws — a migration failure
+    // must never break a route, same rule as the dashboard call.
+    // The migration is idempotent (alreadyCurrent guard), so
+    // running it here AND on the dashboard load is safe: the
+    // second run is a no-op and writes nothing.
+    try {
+      if ((path === 'app' || path.indexOf('app/') === 0) &&
+          A2S.runFlagshipMigration && typeof A2S.runFlagshipMigration === 'function') {
+        A2S.runFlagshipMigration();
+      }
+    } catch (e) { /* migration failure never breaks a route */ }
+
     try {
       viewEl.innerHTML = '';
       match.handler(viewEl, makeCtx(match.params));

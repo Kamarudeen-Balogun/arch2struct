@@ -7464,6 +7464,62 @@
     return fixed;
   }
 
+  // Full flagship migration (1 Jan 2027, owner decision ~21:55
+  // WAT — "do the migration"): a one-time, idempotent pass over
+  // the stored flagship copy (p-mybfeh5v-eguj01) that refreshes
+  // rooms + roomLabels + walls from the live example and clears
+  // ONLY the moved-column override for C40 (restoring it to
+  // (20.7, 11.05)). C40 itself is never deleted. Runs on the
+  // dashboard load, next to migrateStaleExampleNames. It never
+  // throws: any failure leaves the stored copy untouched and the
+  // dashboard still loads. Before writing, the pre-migration copy
+  // is backed up under arch2struct.v1.projects.backup-<id> — once;
+  // an existing backup is never overwritten, so the migration can
+  // be undone by hand. Refusals (hand labels, per-room load
+  // overrides, a non-flagship copy) are reports, not crashes: the
+  // copy is left exactly as it was. The module itself
+  // (js/migrate-flagship-full.js) is pure — no storage, no DOM.
+  function migrateFlagshipStoredCopy() {
+    try {
+      var store = storeAPI();
+      var mig = (typeof window !== 'undefined' && window.A2S && window.A2S.migrateFlagship) || null;
+      if (!mig || !store.getProject || !store.saveProject) return null;
+      var ex = findSample('apartment-3storey');
+      if (!ex) return null;
+      var stored = null;
+      try { stored = store.getProject(mig.STORED_FLAGSHIP_ID); } catch (e) { return null; }
+      if (!stored || stored.builtin) return null;
+      var dry = null;
+      try { dry = mig.dryRun(stored, ex); } catch (e) { return null; }
+      if (!dry || (dry.blocked && dry.blocked.length) || dry.alreadyCurrent) return dry || null;
+      // Backup FIRST, once: the pre-migration copy under its own
+      // key. An existing backup is never overwritten — it is the
+      // original. If the backup cannot be written, do NOT migrate.
+      try {
+        var bkey = mig.backupKeyFor(mig.STORED_FLAGSHIP_ID);
+        if (!window.localStorage || window.localStorage.getItem(bkey) === null) {
+          window.localStorage.setItem(bkey, JSON.stringify(stored));
+        }
+      } catch (e) { return dry; }
+      var res = null;
+      try { res = mig.migrate(stored, ex, {}); } catch (e) { return dry; }
+      if (!res || !res.changed || !res.project) return dry;
+      try { store.saveProject(res.project); } catch (e) { return dry; }
+      return res.report || dry;
+    } catch (e) { return null; }
+  }
+
+  // Worker 2b (deep-link fix, 1 Jan 2027): expose the runner on
+  // A2S so the central route dispatcher (js/app.js route()) can
+  // run the migration on ANY app route. The dashboard-only wiring
+  // never ran on a direct deep-link into the Editor, Frame or
+  // Report — those routes bypass the dashboard — so the Editor
+  // showed the un-migrated copy (rooms 'Unlabelled', stray C40,
+  // 87 beams). Plain function reference: no storage or DOM access
+  // at assignment time. The dashboard call stays (the second run
+  // is a no-op via the migration's alreadyCurrent guard).
+  A2S.runFlagshipMigration = migrateFlagshipStoredCopy;
+
   /* ---------- Dashboard ---------- */
   A2S.routes['app'] = function (rootEl, ctx) {
     injectStyle();
@@ -7474,8 +7530,12 @@
     // Stale-name migration (31 Dec 2026): a stored copy cloned
     // before the 30 Dec flagship rename still carries "3-Storey…"
     // in storage — rename it to the example's current name now.
-    // Nothing is deleted; the pass is idempotent.
-    try { migrateStaleExampleNames(); projects = storeAPI().listProjects() || []; } catch (e) { /* keep the first read */ }
+    // Nothing is deleted; the pass is idempotent. The full
+    // flagship migration (1 Jan 2027) runs right after it, once:
+    // rooms + walls + the moved-C40 override on the stored
+    // flagship copy only, with a backup first. Either pass
+    // failing leaves the first project read in place.
+    try { migrateStaleExampleNames(); migrateFlagshipStoredCopy(); projects = storeAPI().listProjects() || []; } catch (e) { /* keep the first read */ }
     // Dashboard sections (31 Dec 2026): user projects and built-in
     // examples are SEPARATE lists. The old single grid rendered the
     // built-in flagship beside the owner's own copy of it, so the
