@@ -596,10 +596,14 @@ planSvg = r.root.querySelector('[data-plan]');
 check(!!planSvg && !planSvg.innerHTML.includes('pv-overlay'), 'editor: overlay off — the plan is the single-storey plan again');
 check(!!planSvg && countRe(planSvg.innerHTML, /data-col-id=/g) === 26, 'editor: overlay off (First) — the 26 current columns still draw');
 
-// 390px: the View toolbar is flex + wrap, and nothing hides the toggle.
+// 390px: the View toolbar is flex + nowrap, and nothing hides the toggle.
+// (Worker 11, 1 Jan 2027, M4/C2 + C9: the toolbar no longer wraps — a
+// wrapped toolbar cost the worksheet a second 40 px row at 629/390 px;
+// it scrolls sideways instead, same pattern as the ribbon tabs row,
+// and the Overlay toggle stays reachable by scrolling the toolbar.)
 const css = styleText();
 check(cascadeProp(css, '.a2s-plan-zoom', 390, 'display') === 'flex', 'editor: the View toolbar is flex at 390px');
-check(cascadeProp(css, '.a2s-plan-zoom', 390, 'flex-wrap') === 'wrap', 'editor: the View toolbar wraps at 390px (the toggle fits instead of overflowing)');
+check(cascadeProp(css, '.a2s-plan-zoom', 390, 'flex-wrap') === 'nowrap', 'editor: the View toolbar is one nowrap row at 390px (Worker 11, 1 Jan 2027 — it scrolls sideways instead of wrapping to a second row)');
 check(css.indexOf('data-plan-overlay') === -1 && mainCss.indexOf('data-plan-overlay') === -1, 'editor: no stylesheet rule targets the toggle (nothing hides it at any width)');
 
 // Moved-column consistency (the known movedColumns quirk, NOT fixed

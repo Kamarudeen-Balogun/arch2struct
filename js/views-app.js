@@ -1002,7 +1002,7 @@
       '.a2s-wb-tree-name{display:flex;align-items:center;gap:8px;flex:1;min-width:0;min-height:32px;padding:6px 8px;font-size:12px;white-space:nowrap}' +
       '.a2s-wb-tree-btn:hover{background:#FAF2EE}' +
       '.a2s-wb-tree-btn[aria-current="page"]{background:#93000B;color:#fff;font-weight:700}' +
-      '.a2s-wb-tree-ico{flex:0 0 40px;width:40px;height:32px;display:inline-flex;align-items:center;justify-content:center;font-size:16px;color:#5B403D}' +
+      '.a2s-wb-tree-ico{flex:0 0 28px;width:28px;height:32px;display:inline-flex;align-items:center;justify-content:center;font-size:16px;color:#5B403D}' +
       '.a2s-wb-tree-ico .material-symbols-outlined{font-size:16px}' +
       '.a2s-wb-tree-group{border-top:1px solid #E4BEB9}' +
       '.a2s-wb-tree-group-head{display:flex;align-items:center;gap:4px}' +
@@ -1029,7 +1029,7 @@
       '.a2s-wb-panel-head .a2s-btn{min-height:32px;padding:4px 10px;font-size:12px}' +
       '.a2s-wb-panel-drag{display:none;width:48px;height:6px;border-radius:3px;background:#E4BEB9;margin:0 auto 8px}' +
       '.a2s-wb-panel .a2s-card{margin-bottom:12px}' +
-      '.a2s-wb-cmd{flex:none;background:#fff;border-top:1px solid #E4BEB9;padding:6px 12px}' +
+      '.a2s-wb-cmd{flex:none;background:#fff;border-top:1px solid #E4BEB9;padding:4px 12px}' +
       '.a2s-wb-cmd-row{display:flex;gap:8px;align-items:center}' +
       '.a2s-wb-cmd-row label{font-weight:700;color:#1E1B19;flex:none}' +
       '.a2s-wb-cmd-row input{flex:1;min-width:0;min-height:32px;padding:6px 10px;border:1px solid #E4BEB9;border-radius:4px;font:inherit;font-size:12px;box-sizing:border-box}' +
@@ -1053,6 +1053,26 @@
       '.a2s-wb-status .a2s-btn{min-height:28px;padding:2px 10px;font-size:12px}' +
       '.a2s-wb-status .a2s-btn .material-symbols-outlined{font-size:16px}' +
       '.a2s-wb-status .a2s-wb-status-next{margin-left:auto}' +
+      // Worker 11 (M3/C2, 1 Jan 2027) — the status bar is ONE
+      // line at 629 px and 390 px: the verdict / counts /
+      // unresolved each carry a short form (shown at <=899 px
+      // while the long form hides), the Keys hint hides at
+      // <=899 px (keyboard hints are meaningless on touch), and
+      // Continue hides at <=480 px (the mobile bottom nav
+      // already carries the stages). The long forms stay in the
+      // DOM, so the Stitch-5-items pins still read them; the
+      // base flex-wrap:wrap stays (an oversized item wraps
+      // rather than truncating — the short forms are measured
+      // to fit one line instead).
+      '.a2s-wb-status-verdict-short{display:none}' +
+      '.a2s-wb-status-counts-short{display:none}' +
+      '.a2s-wb-status-unres-short{display:none}' +
+      '@media(max-width:899px){.a2s-wb-status{padding:4px 12px;min-height:28px;gap:4px 12px}' +
+      '.a2s-wb-status-verdict{display:none}.a2s-wb-status-verdict-short{display:inline}' +
+      '.a2s-wb-status-counts{display:none}.a2s-wb-status-counts-short{display:inline}' +
+      '.a2s-wb-status-unres{display:none}.a2s-wb-status-unres-short{display:inline}' +
+      '.a2s-wb-status-keys{display:none}}' +
+      '@media(max-width:480px){.a2s-wb-status{font-size:11px;padding:4px 8px;min-height:26px;gap:4px 8px}.a2s-wb-status-next{display:none}}' +
       // Stage D — viewport tabs (one workspace: 2D Plan / 3D Frame /
       // Footings / Roof Truss). The row scrolls horizontally on a
       // phone; every tab is a 44px target with a text label.
@@ -1260,9 +1280,22 @@
       // logo, role toggle, tree, Properties and Export stay in
       // fixed chrome, scrolling horizontally if they must.
       '@media(max-width:900px){.a2s-topbar{flex-wrap:nowrap;gap:8px;padding:0 16px;overflow-x:auto;scrollbar-width:none}.a2s-topbar-crumb{display:none}.a2s-topbar-nav{display:none}.a2s-topbar .a2s-role-label{display:none}}' +
+      // Worker 11 (A5/C2/C3/C7 + C9, 1 Jan 2027) — the pipeline
+      // strip is COLLAPSED by default behind the Steps toggle in
+      // the ribbon tabs row (wbState.stepsOpen, off): the strip
+      // was a second horizontally scrolling row (~1400-1600 px of
+      // steps in a ~600 px container at 629 px), cut off at the
+      // right edge. When open the steps WRAP (never scroll) in
+      // compact 28 px pills, so every step is reachable without
+      // scrolling at desktop, 629 px and 390 px.
+      '.a2s-ribbon.a2s-steps-collapsed .a2s-pipeline{display:none}' +
+      '.a2s-ribbon-steps-toggle{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:6px 12px;margin-left:auto;border:1px solid transparent;border-radius:4px 4px 0 0;background:#FAF2EE;color:#5B403D;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap;position:sticky;right:0}' +
+      '.a2s-ribbon-steps-toggle .material-symbols-outlined{font-size:16px}' +
+      '.a2s-ribbon-steps-toggle[aria-expanded="true"]{background:#93000B;color:#fff;font-weight:700}' +
       // The 10-step pipeline strip with live pass counts.
-      '.a2s-pipeline{overflow-x:auto;background:#FAF2EE;border-top:1px solid #E4BEB9;padding:4px 12px}' +
-      '.a2s-pipeline .a2s-stepper{margin:0;flex-wrap:nowrap}' +
+      '.a2s-pipeline{overflow-x:visible;background:#FAF2EE;border-top:1px solid #E4BEB9;padding:4px 12px}' +
+      '.a2s-pipeline .a2s-stepper{margin:0;flex-wrap:wrap;overflow-x:visible}' +
+      '.a2s-pipeline .a2s-stepper .a2s-step{min-height:28px;padding:4px 8px;font-size:11px}' +
       // Drawing-tool rail (Stitch left rail, 48px): 32px icon
       // buttons, pressed = solid primary. The five Stitch tools come
       // first; Wall + Pan are the workbench's extra real tools.
@@ -1294,7 +1327,7 @@
       '.a2s-ws-standalone{flex:none;height:560px}' +
       '.a2s-ws-head{flex:none;padding:8px 16px 0}' +
       '.a2s-ws-head .a2s-card{margin:0 0 12px}' +
-      '.a2s-ws-top{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 12px}' +
+      '.a2s-ws-top{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 12px}' +
       '.a2s-ws-top .a2s-vp-tabs{margin:0;padding:0}' +
       '.a2s-ws-top .a2s-vp-tab{min-height:32px;padding:4px 10px;font-size:12px}' +
       '.a2s-ws-top .a2s-vp-tab .material-symbols-outlined{font-size:16px}' +
@@ -1315,8 +1348,8 @@
       // block and left the drawing tabs with no label at 390px.)
       '.a2s-ws-rail-expand{display:none}' +
       '.a2s-ws-body{flex:1;min-height:0;display:flex;align-items:stretch;position:relative}' +
-      '.a2s-ws-sheet{flex:1;min-width:0;display:flex;flex-direction:column;padding:16px;overflow:auto}' +
-      '.a2s-ws-sheet-card{margin:auto;width:100%;max-width:768px;background:#FFFFFF;border:1px solid #E4BEB9;border-radius:4px;padding:12px}' +
+      '.a2s-ws-sheet{flex:1;min-width:0;display:flex;flex-direction:column;padding:8px;overflow:auto}' +
+      '.a2s-ws-sheet-card{margin:auto;width:100%;max-width:768px;background:#FFFFFF;border:1px solid #E4BEB9;border-radius:4px;padding:8px}' +
       // Follow-up round Worker 4 (A1/F2): the FRAME sheet card is
       // top-aligned (margin:0 auto), not vertically centred.
       // margin:auto in the column flex sheet centres the card —
@@ -1445,6 +1478,13 @@
       '.a2s-plan-zoom .a2s-btn{min-height:32px;padding:4px 8px;font-size:12px}' +
       '.a2s-plan-zoom .a2s-btn .material-symbols-outlined{font-size:16px}' +
       '.a2s-plan-zoom-pct{font-family:"Space Mono",ui-monospace,monospace;font-size:12px;min-width:44px;text-align:center}' +
+      // Worker 11 (M4/C2 + C9, 1 Jan 2027) — the View toolbar is
+      // ONE row at narrow widths: it never wraps (a wrapped
+      // toolbar cost the worksheet a second 40 px row), it
+      // scrolls sideways instead, and the "View" section label
+      // hides (the row is the View tool set already). Same
+      // pattern as the ribbon tabs row.
+      '@media(max-width:899px){.a2s-plan-zoom{flex-wrap:nowrap;overflow-x:auto}.a2s-plan-zoom .a2s-section-label{display:none}}' +
       // Clean pass (1 Jan 2027) — the View set's X/Y readout:
       // same mono 12px as the %, muted, separated from the zoom
       // cluster. The compact "X n · Y n mm" form keeps the whole
@@ -2133,6 +2173,11 @@
     ribbonOpen: false, // Stage 3 — the ribbon is COLLAPSED by
     // default (category tabs only); a tab click or the toggle
     // opens it, so the worksheet is visible on first load.
+    stepsOpen: false, // Worker 11 (A5/C2/C3/C7 + C9, 1 Jan 2027)
+    // — the 10-step pipeline strip is COLLAPSED by default (0
+    // px); the Steps toggle in the ribbon tabs row opens it, so
+    // the worksheet dominates on first load. Per-session, never
+    // reset by navigation (unlike ribbonOpen).
     ribbonDetails: false, // Frame audit #2 — the materials line +
     // the pipeline strip live behind a Details toggle (off by
     // default), so the expanded ribbon is tabs + tools only.
@@ -2894,6 +2939,22 @@
       '<a class="a2s-btn a2s-btn-primary" href="' + P + 'export"><span class="material-symbols-outlined" aria-hidden="true">file_export</span>Export</a>' +
       '</header>';
   }
+  // Worker 11 (A5/C2/C3/C7, 1 Jan 2027) — the Steps toggle's
+  // live aggregate: pass/total across every counted stage of the
+  // same design run the pipeline strip shows per stage. Null
+  // when no design run exists yet (the toggle then reads "Steps").
+  function wbStepsSummary(project) {
+    try {
+      var cached = wbDesignRun(project);
+      var sum = cached.run ? cached.run.design.summary : null;
+      if (!sum) return null;
+      var pass = (sum.beamsPass || 0) + (sum.columnsPass || 0) + (sum.slabsPass || 0) + (sum.footingsPass || 0);
+      var total = (sum.beams || 0) + (sum.columns || 0) + (sum.slabs || 0) + (sum.footings || 0);
+      if (sum.stairs > 0) { pass += sum.stairsPass || 0; total += sum.stairs || 0; }
+      if (sum.roofMembers > 0) { pass += sum.roofPass || 0; total += sum.roofMembers || 0; }
+      return { pass: pass, total: total };
+    } catch (e) { return null; }
+  }
   function wbRibbonHTML(project, active) {
     // Full-scan §3.17 — the whole Export tab is removed: its ten
     // tools all link to pages already reached elsewhere (the
@@ -2913,6 +2974,17 @@
       tabs.map(function (t) {
         return '<button type="button" class="a2s-ribbon-tab" role="tab" data-wb-tab="' + t + '" aria-selected="' + (t === wbState.ribbonTab) + '"><span class="material-symbols-outlined" aria-hidden="true">' + tabIcons[t] + '</span>' + t + '</button>';
       }).join('') +
+      // Worker 11 (A5/C2/C3/C7 + C9, 1 Jan 2027) — the Steps
+      // toggle: the pipeline strip lives collapsed behind it
+      // (0 px on first load), one tap away, with the live
+      // aggregate pass/total always visible. Sticky-right in the
+      // scrolling tabs row, so it is never scrolled out of reach.
+      (function () {
+        var sum = wbStepsSummary(project);
+        var label = 'Steps' + (sum ? ' · ' + sum.pass + '/' + sum.total : '');
+        var full = 'Analysis steps' + (sum ? ' — ' + sum.pass + ' of ' + sum.total + ' members pass' : '') + ' — show or hide the 10 analysis steps';
+        return '<button type="button" class="a2s-ribbon-steps-toggle" data-wb-steps-toggle aria-expanded="' + (!!wbState.stepsOpen) + '" title="' + esc(full) + '" aria-label="' + esc(full) + '"><span class="material-symbols-outlined" aria-hidden="true">list</span><span>' + esc(label) + '</span><span aria-hidden="true">' + (wbState.stepsOpen ? '▾' : '▸') + '</span></button>';
+      })() +
       // Clean pass (1 Jan 2027) + full-scan §3.11 — the Tools and
       // Details toggles are removed (a tab click opens the tools).
       // Removal Worker A (1 Jan 2027, §3.11) — the settings
@@ -3019,7 +3091,13 @@
         // it used to open the floor's tab, duplicating the storey
         // switcher buttons. The storey name stays visible; the tab
         // opens from the switcher.
-        '<span class="a2s-wb-tree-name"><span class="a2s-wb-tree-ico" aria-hidden="true"><span class="material-symbols-outlined">layers</span></span><span class="a2s-wb-tree-label">' + esc(floorName(i)) + ' (Storey ' + (i + 1) + ')</span></span>' +
+        // Worker 11 (C7/A5, 1 Jan 2027) — the visible label is
+        // the bare floor name: "Ground floor (Storey 1)" is
+        // ~130 px of text in a 252 px panel (with the 40 px icon,
+        // count and toggle the row needed ~306 px), so it
+        // ellipsised. The full name stays in the title (hover)
+        // and in the toggle's aria-label, so nothing is lost.
+        '<span class="a2s-wb-tree-name"><span class="a2s-wb-tree-ico" aria-hidden="true"><span class="material-symbols-outlined">layers</span></span><span class="a2s-wb-tree-label" title="' + esc(floorName(i)) + ' (Storey ' + (i + 1) + ')">' + esc(floorName(i)) + '</span></span>' +
         '<span class="a2s-wb-tree-count">' + esc(floorCount(i)) + '</span>' +
         toggleBtn(floorKey, floorOpen, floorName(i), floorFailing) +
         '</div>' +
@@ -4068,13 +4146,22 @@
     var verdict = '— Design not run yet';
     var counts = 'Beams —/— · Columns —/— · Footings —/—';
     var unres = '';
+    // Worker 11 (M3/C2, 1 Jan 2027) — the short forms the status
+    // bar shows at <=899 px, where the long forms cannot fit on
+    // one line. Same numbers, never a second source.
+    var verdictShort = '—';
+    var countsShort = 'B —/— · C —/— · F —/—';
+    var unresShort = '';
     if (sum) {
       var fails = (sum.beamsFail || 0) + (sum.columnsFail || 0) + (sum.slabsFail || 0) + (sum.footingsFail || 0);
       verdict = fails === 0 ? '✓ PASS — every member passes' : '✗ FAIL — ' + fails + ' member' + (fails === 1 ? '' : 's') + ' fail';
       counts = 'Beams ' + sum.beamsPass + '/' + sum.beams + ' · Columns ' + sum.columnsPass + '/' + sum.columns + ' · Footings ' + sum.footingsPass + '/' + sum.footings;
+      verdictShort = fails === 0 ? '✓ PASS' : '✗ FAIL ' + fails;
+      countsShort = 'B ' + sum.beamsPass + '/' + sum.beams + ' · C ' + sum.columnsPass + '/' + sum.columns + ' · F ' + sum.footingsPass + '/' + sum.footings;
       var un = 0;
       try { un = run.loads.totals.unresolvedTransfer.value + run.loads.totals.unresolvedStair.value; } catch (e) { un = 0; }
       if (un > 0) unres = 'Unresolved ' + fmtNum(un, 1) + ' kN';
+      if (un > 0) unresShort = 'Unres ' + fmtNum(un, 1) + ' kN';
     }
     // Stage B: the approach in force is always visible (slash form,
     // like the other status-bar counts — never "X of Y" here).
@@ -4096,7 +4183,7 @@
         if (!isNaN(sd.getTime())) saved = 'Saved · ' + sd.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
       }
     } catch (e) { saved = 'Not saved yet'; }
-    return { storey: storeyLabel(project), saved: saved, xy: xy, zoom: zoom, verdict: verdict, counts: counts, unres: unres, approach: approach, extra: statusExtra || '' };
+    return { storey: storeyLabel(project), saved: saved, xy: xy, zoom: zoom, verdict: verdict, counts: counts, unres: unres, verdictShort: verdictShort, countsShort: countsShort, unresShort: unresShort, approach: approach, extra: statusExtra || '' };
   }
   // Removal Worker A (1 Jan 2027, §3.24) — the status details
   // sheet is gone: wbStatusMetricsHTML (its content builder) is
@@ -4116,14 +4203,16 @@
     var d = wbStatusData(project, statusExtra);
     var next = wbNextStep(active);
     return '<div class="a2s-wb-status" data-wb-status role="status">' +
-      '<span>' + esc(d.verdict) + '</span>' +
-      '<span>' + esc(d.counts) + '</span>' +
-      (d.unres ? '<span>' + esc(d.unres) + '</span>' : '') +
+      '<span class="a2s-wb-status-verdict">' + esc(d.verdict) + '</span>' +
+      '<span class="a2s-wb-status-verdict-short">' + esc(d.verdictShort) + '</span>' +
+      '<span class="a2s-wb-status-counts">' + esc(d.counts) + '</span>' +
+      '<span class="a2s-wb-status-counts-short">' + esc(d.countsShort) + '</span>' +
+      (d.unres ? '<span class="a2s-wb-status-unres">' + esc(d.unres) + '</span>' + '<span class="a2s-wb-status-unres-short">' + esc(d.unresShort) + '</span>' : '') +
       // The Keys hint is text, never a button: V select, H pan, W
       // wall, C column, B beams page, G grid — verified in
       // wbHandleKey. (Stitch says "B beam" but live B opens the
       // Beams page, so the hint says "B beams", never invented.)
-      '<span>Keys: V select · H pan · W wall · C col · B beams · G grid</span>' +
+      '<span class="a2s-wb-status-keys">Keys: V select · H pan · W wall · C col · B beams · G grid</span>' +
       (next ? '<span class="a2s-wb-status-next"><a href="#/app/project/' + project.id + '/' + next.route + '">Continue to ' + esc(next.label) + ' →</a></span>' : '') +
       '</div>';
   }
@@ -5656,7 +5745,7 @@
       // the mode banner is gone (it was a caption, not a control),
       // so the worksheet is the dominant area on first load.
       wbTopBarHTML(project, active) +
-      '<div class="a2s-ribbon' + (wbState.ribbonOpen ? '' : ' a2s-ribbon-collapsed') + '">' + wbRibbonHTML(project, active) + '<div class="a2s-pipeline">' + stepper + '</div></div>' +
+      '<div class="a2s-ribbon' + (wbState.ribbonOpen ? '' : ' a2s-ribbon-collapsed') + (wbState.stepsOpen ? '' : ' a2s-steps-collapsed') + '">' + wbRibbonHTML(project, active) + '<div class="a2s-pipeline">' + stepper + '</div></div>' +
       // Navigation (31 Dec) + Fix 3 (1 Jan, live browser): every
       // non-workspace view carries a visible way back to the
       // Editor — the workspace is home. The editor is the
@@ -6758,6 +6847,21 @@
       var rib = rootEl.querySelector('.a2s-ribbon');
       if (rib) { if (open) wbRemoveClass(rib, 'a2s-ribbon-collapsed'); else wbAddClass(rib, 'a2s-ribbon-collapsed'); }
     }
+    // Worker 11 (A5/C2/C3/C7 + C9, 1 Jan 2027) — the Steps
+    // toggle flips the pipeline strip in place (no re-render):
+    // the collapsed class, aria-expanded, and the chevron all
+    // follow the same state the shell renders from.
+    function setStepsOpen(open) {
+      wbState.stepsOpen = !!open;
+      var rib = rootEl.querySelector('.a2s-ribbon');
+      if (rib) { if (open) wbRemoveClass(rib, 'a2s-steps-collapsed'); else wbAddClass(rib, 'a2s-steps-collapsed'); }
+      rootEl.querySelectorAll('[data-wb-steps-toggle]').forEach(function (b) {
+        b.setAttribute('aria-expanded', String(!!open));
+        var parts = b.children || [];
+        var chev = parts[parts.length - 1];
+        if (chev) chev.textContent = open ? '▾' : '▸';
+      });
+    }
     // Frame audit #5 — the status details popover: the metrics
     // the bar no longer crams in, recomputed at click time.
     // Full-scan §3.21/§3.24 — the status-bar Details button is
@@ -6793,6 +6897,11 @@
           wbBindRibbonActions(tools, project, active, ctx);
         }
         setRibbonOpen(true);
+      });
+    });
+    rootEl.querySelectorAll('[data-wb-steps-toggle]').forEach(function (togBtn) {
+      togBtn.addEventListener('click', function () {
+        setStepsOpen(!wbState.stepsOpen);
       });
     });
     wbBindRibbonActions(rootEl, project, active, ctx);

@@ -4763,8 +4763,14 @@ console.log('\n== Stage 3c (Frame audit + navigation: cube drag, Details, back b
   // visible — there is no toggle and no details class. (The
   // materials line is gone too, 1 Jan 2027 §3.11 — the grades
   // live in the panel Conditions glance.)
+  // Worker 11, 1 Jan 2027 (A5/C2/C3/C7 + C9): the pipeline is
+  // now collapsed by default behind the Steps toggle (0 px on
+  // first load — the strip was cut off at the right edge at
+  // 629 px and ate 44 px of worksheet); the strip stays in the
+  // DOM with all 10 steps and the toggle carries the live
+  // aggregate pass/total. The materials line is still gone.
   check('stage3c: no Details toggle button', !edCat3c.root.querySelector('[data-wb-ribbon-details]'));
-  check('stage3c: pipeline visible without a toggle, materials line gone', !edCat3c.root.querySelector('.a2s-ribbon-materials') && !!edCat3c.root.querySelector('.a2s-pipeline'));
+  check('stage3c: pipeline collapsed behind the Steps toggle by default (Worker 11, 1 Jan 2027), materials line gone', !edCat3c.root.querySelector('.a2s-ribbon-materials') && !!edCat3c.root.querySelector('.a2s-pipeline') && !!edCat3c.root.querySelector('[data-wb-steps-toggle]') && (edCat3c.root.querySelector('.a2s-ribbon') || { className: '' }).className.indexOf('a2s-steps-collapsed') !== -1);
 
   // --- Status bar is condensed to the Stitch items; the Details
   // button and its popover are removed (§3.21) — the counts live
@@ -6023,8 +6029,11 @@ console.log('\n== Stage 3 Item 4 (Push 3: mobile screens re-skin + finding 7) ==
     return !blocks.some(function (b) { return /max-height:(88|92|62|50)vh/.test(b); });
   })());
 
-  // --- 3. Bottom nav on EVERY route at 390px (five stages, icons,
-  // Report swaps in for Detail on report routes).
+  // --- 3. Bottom nav on every APP route at 390px (five stages,
+  // icons, Report swaps in for Detail on report routes) — and NO
+  // bottom nav on any PUBLIC route (Worker D3, 1 Jan 2027, D3:
+  // the nav belongs to the app only; the old pins asserted the
+  // 5-stage nav on the public routes too, now flipped).
   // p-flag was deleted by the Dashboard block — build a fresh
   // flagship clone for this block (same test settings as the earlier
   // member blocks), and delete it at the end of the block.
@@ -6042,9 +6051,7 @@ console.log('\n== Stage 3 Item 4 (Push 3: mobile screens re-skin + finding 7) ==
   publicRoutes4.forEach(function (r) {
     const out = renderPublic4(r);
     const items4 = out.root.querySelectorAll('.a2s-mnav-item');
-    check('item4: nav on public route "' + (r || 'landing') + '" at 390px (5 stages, icons)', items4.length === 5 && items4.every(function (it) { return it.querySelectorAll('.material-symbols-outlined').length === 1; }));
-    check('item4: nav on public route "' + (r || 'landing') + '" links Editor at the bare stage route (never a project)', (out.root.querySelector('[data-wb-mnav="editor"]') || { getAttribute: function () { return ''; } }).getAttribute('href') === '#/app/editor');
-    check('item4: nav on public route "' + (r || 'landing') + '" links Checks / Detail / Settings at bare stage routes (never a project)', (out.root.querySelector('[data-wb-mnav="checks"]') || { getAttribute: function () { return ''; } }).getAttribute('href') === '#/app/checks' && (out.root.querySelector('[data-wb-mnav="detail"]') || { getAttribute: function () { return ''; } }).getAttribute('href') === '#/app/detail' && (out.root.querySelector('[data-wb-mnav="settings"]') || { getAttribute: function () { return ''; } }).getAttribute('href') === '#/app/project-settings');
+    check('item4: NO nav on public route "' + (r || 'landing') + '" at 390px (D3 — nav belongs to the app only)', items4.length === 0 && out.root.querySelectorAll('[data-wb-mnav]').length === 0 && out.html.indexOf('a2s-mnav') === -1, 'items=' + items4.length);
   });
   const appRoutes4 = ['app', 'app/new', 'app/settings', 'app/import'];
   appRoutes4.forEach(function (r) {
@@ -6210,11 +6217,12 @@ console.log('\n== Stage 3 Item 4 (Push 3: mobile screens re-skin + finding 7) ==
     check('item4: trace modal closes', (bodyEl.children || []).filter(function (c) { return c.className && c.className.indexOf('modal-overlay') !== -1; }).length === 0);
   }
 
-  // --- 10. How / FAQ: nav present, single column, no fakes.
+  // --- 10. How / FAQ: NO nav (Worker D3, 1 Jan 2027, D3),
+  // single column, no fakes.
   // (Worker 7, 1 Jan 2027: 'examples' is gone with the route.)
   ['how', 'faq'].forEach(function (r) {
     const out = renderPublic4(r);
-    check('item4: nav on public route "' + r + '" (5 stages)', out.root.querySelectorAll('.a2s-mnav-item').length === 5);
+    check('item4: NO nav on public route "' + r + '" (D3)', out.root.querySelectorAll('.a2s-mnav-item').length === 0 && out.html.indexOf('a2s-mnav') === -1);
     check('item4: no horizontal-overflow widths on "' + r + '" at 390px', !/(?:min-)?width:\s*[4-9]\d\dpx|minmax\([4-9]\d\dpx/.test(out.html));
   });
 
