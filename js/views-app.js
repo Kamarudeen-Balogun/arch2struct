@@ -795,13 +795,19 @@
       // radius, dark scrim. A drawer sheet docks to the right edge
       // on desktop and stays a bottom sheet on the phone.
       '.a2s-sheet{background:#FFFFFF;border:1px solid #E4BEB9;border-radius:6px 6px 0 0;padding:20px;width:100%;max-width:560px;max-height:88vh;overflow:auto}' +
+      // Stage 3 Item 4 — finding 7: sheets open as COMPACT bottom
+      // sheets on the phone (the 88vh sheets were the "very large"
+      // sheets the live check saw). 42vh is the Item 2 member
+      // pop-up's size — the reference for every sheet/modal at
+      // 390px; a sheet's content scrolls inside itself.
+      '@media(max-width:899px){.a2s-sheet{max-height:42vh}}' +
       // Compact density (31 Dec, owner): a dialog's buttons are
       // compact, not large — 32px, like every other chrome control.
       '.a2s-sheet .a2s-btn,.a2s-sheet-drawer .a2s-btn{min-height:32px;padding:6px 14px;font-size:12px}' +
       '@media(min-width:900px){.a2s-sheet{border-radius:6px}}' +
       '@media(min-width:900px){.a2s-sheet-overlay.a2s-overlay-drawer{align-items:stretch;justify-content:flex-end;padding:0}}' +
       '.a2s-sheet-drawer{border-radius:6px 0 0 6px;max-width:440px;max-height:100vh;height:100%}' +
-      '@media(max-width:899px){.a2s-sheet-drawer{border-radius:6px 6px 0 0;max-width:560px;height:auto;max-height:88vh}}' +
+      '@media(max-width:899px){.a2s-sheet-drawer{border-radius:6px 6px 0 0;max-width:560px;height:auto;max-height:42vh}}' +
       '.a2s-stage2-row{border:1px solid #E4BEB9;border-radius:4px;padding:12px;margin-bottom:12px;background:#FFFFFF}' +
       '.a2s-stage2-row h3{margin:0 0 4px}' +
       '.a2s-label-type{display:block;width:100%;min-height:48px;text-align:left;padding:10px 12px;border:1px solid #E4BEB9;border-radius:4px;background:#fff;font:inherit;cursor:pointer;margin-bottom:8px}' +
@@ -873,7 +879,7 @@
       '.a2s-overflow-menu .a2s-btn{width:100%;justify-content:flex-start}' +
       '.a2s-panel-close{display:none}' +
       '.a2s-panel-fab{display:none}' +
-      '@media(max-width:899px){.a2s-editor-panel{position:fixed;left:0;right:0;bottom:0;max-height:62vh;overflow:auto;background:#fff;border-top:1px solid #E4BEB9;border-radius:6px 6px 0 0;z-index:9990;padding:16px}.a2s-editor-panel-collapsed{display:none}.a2s-panel-close{display:inline-flex}.a2s-panel-fab{display:inline-flex;position:fixed;right:16px;bottom:16px;z-index:9990}}' +
+      '@media(max-width:899px){.a2s-editor-panel{position:fixed;left:0;right:0;bottom:0;max-height:42vh;overflow:auto;background:#fff;border-top:1px solid #E4BEB9;border-radius:6px 6px 0 0;z-index:9990;padding:16px}.a2s-editor-panel-collapsed{display:none}.a2s-panel-close{display:inline-flex}.a2s-panel-fab{display:inline-flex;position:fixed;right:16px;bottom:16px;z-index:9990}}' +
       '@media print{.a2s-tabs,.a2s-btn,.a2s-stepper,.a2s-toast-fallback,.a2s-confirm-overlay,.a2s-editor-toolbar,.a2s-editor-panel,.a2s-panel-fab{display:none!important}.a2s-wrap{max-width:none;padding:0}.a2s-card{border:1px solid #999;break-inside:avoid;margin-bottom:12px}.a2s-wrap h1{font-size:20px}}' +
       // Stage C print area: a single sheet (or the filtered
       // selection of sheets) is printed from here, not from the
@@ -1104,9 +1110,9 @@
       '.a2s-wb-tree{display:block;position:fixed;left:0;top:0;bottom:0;width:280px;max-width:85vw;max-height:none;z-index:9991;border-right:1px solid #E4BEB9;border-top:none;border-radius:0;overflow-y:auto;transform:translateX(-102%);transition:transform 200ms cubic-bezier(0.2,0,0,1)}' +
       '.a2s-wb-tree.a2s-wb-tree-sheet-open{transform:none}' +
       '.a2s-wb-tree-rail .a2s-wb-tree-label{display:inline}' +
-      '.a2s-wb-panel{display:none;position:fixed;left:0;right:0;bottom:0;top:auto;width:auto;max-height:50vh;z-index:9990;border-top:1px solid #E4BEB9;border-radius:6px 6px 0 0;overflow-y:auto}' +
+      '.a2s-wb-panel{display:none;position:fixed;left:0;right:0;bottom:0;top:auto;width:auto;max-height:42vh;z-index:9990;border-top:1px solid #E4BEB9;border-radius:6px 6px 0 0;overflow-y:auto}' +
       '.a2s-wb-panel.a2s-wb-panel-open{display:block}' +
-      '.a2s-wb-panel.a2s-wb-panel-tall{max-height:92vh}' +
+      '.a2s-wb-panel.a2s-wb-panel-tall{max-height:42vh}' +
       '.a2s-wb-panel-drag{display:block;touch-action:none;cursor:grab}' +
       '.a2s-wb .a2s-legend{display:none}' +
       // Stage 3 — the tree pill and the Properties FAB live in
@@ -1214,11 +1220,15 @@
       // Stage 3 — the mobile-only chrome: the back-link top bar,
       // the compact role control and the bottom nav are hidden on
       // desktop (their phone rules live in the max-width:899px
-      // block below).
-      '.a2s-topbar-back{display:none}' +
-      '.a2s-role-toggle-m{display:none}' +
-      '.a2s-wb-mnav{display:none}' +
-      '.a2s-topbar .a2s-logo{display:inline-flex;align-items:center;gap:8px;font-family:"Space Grotesk","Geist",sans-serif;font-weight:700;font-size:18px;color:#1E1B19;text-decoration:none;white-space:nowrap;min-height:32px}' +
+      // block ABOVE — so the desktop hide MUST be scoped to
+      // min-width:900px. A bare display:none here sits later in the
+      // stylesheet than the phone rules and wins the cascade at
+      // every width: that is exactly finding 7 (1 Jan 2027) — the
+      // bottom nav and the back-link top bar were in the DOM but
+      // display:none at 390px. Same for the desktop logo, which
+      // the phone block hides: its display lives here too.)
+      '@media(min-width:900px){.a2s-topbar-back{display:none}.a2s-role-toggle-m{display:none}.a2s-wb-mnav{display:none}.a2s-topbar .a2s-logo{display:inline-flex}.a2s-tab-short{display:none}.a2s-ws-fail{display:none}}' +
+      '.a2s-topbar .a2s-logo{align-items:center;gap:8px;font-family:"Space Grotesk","Geist",sans-serif;font-weight:700;font-size:18px;color:#1E1B19;text-decoration:none;white-space:nowrap;min-height:32px}' +
       '.a2s-topbar .a2s-logo .material-symbols-outlined{color:#93000B}' +
       '.a2s-topbar-crumb{font-family:"Space Mono",ui-monospace,monospace;font-size:12px;color:#5B403D;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}' +
       '.a2s-topbar-nav{display:flex;align-items:center;gap:4px;margin-left:auto}' +
@@ -1301,8 +1311,11 @@
       '.a2s-ws-storeys{display:flex;gap:4px;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}' +
       '.a2s-ws-storeys .a2s-tab{flex:0 0 auto;min-height:32px;padding:4px 10px;font-family:"Space Mono",ui-monospace,monospace;font-size:12px}' +
       '.a2s-ws-storeys .a2s-tab[aria-selected="true"]{background:#93000B;color:#fff;border-color:#93000B;font-weight:700}' +
-      '.a2s-tab-short{display:none}' +
-      '.a2s-ws-fail{display:none}' +
+      // (Stage 3 Item 4 — finding 7: .a2s-tab-short / .a2s-ws-fail
+      // hide on DESKTOP only, so the rule lives in the
+      // min-width:900px block with the other desktop hides above;
+      // the bare rules that used to sit here overrode the phone
+      // block and left the drawing tabs with no label at 390px.)
       '.a2s-ws-rail-expand{display:none}' +
       '.a2s-ws-body{flex:1;min-height:0;display:flex;align-items:stretch;position:relative}' +
       '.a2s-ws-sheet{flex:1;min-width:0;display:flex;flex-direction:column;padding:16px;overflow:auto}' +
@@ -1425,7 +1438,39 @@
       // Stage 3 Item 2 (finding 5) — the command line's Run button
       // is icon-only at laptop / phone widths, so the input gets
       // the room its placeholder needs.
-      '@media(max-width:899px){.a2s-wb-cmd-row .a2s-btn-label{display:none}}';
+      '@media(max-width:899px){.a2s-wb-cmd-row .a2s-btn-label{display:none}}' +
+      // ---- Stage 3 Item 4 — the mobile screens re-skin ----
+      // The mobile-only chrome below is display:none on desktop and
+      // switches on at max-width:899px. Desktop layouts are
+      // untouched: nothing here applies at 900px or wider.
+      '.a2s-m-head{display:none}' +
+      '.a2s-m-search{display:none}' +
+      '.a2s-m-checks{display:none}' +
+      '.a2s-m-banner{display:none}' +
+      '.a2s-m-detail-card{display:none}' +
+      '@media(max-width:899px){' +
+      '.a2s-m-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:56px;padding:0 4px;margin-bottom:12px;border-bottom:1px solid #E4BEB9}' +
+      '.a2s-m-head-logo{display:inline-flex;align-items:center;gap:8px;font-family:"Space Grotesk","Geist",sans-serif;font-weight:700;font-size:18px;color:#1E1B19;text-decoration:none;min-height:32px}' +
+      '.a2s-m-head-logo .material-symbols-outlined{color:#93000B}' +
+      '.a2s-m-head-actions{display:flex;align-items:center;gap:8px}' +
+      '.a2s-m-search{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 10px;margin-bottom:12px;border:1px solid #E4BEB9;border-radius:4px;background:#FFFFFF}' +
+      '.a2s-m-search .material-symbols-outlined{color:#5B403D;font-size:20px}' +
+      '.a2s-m-search input{flex:1;min-width:0;border:none;outline:none;font:inherit;font-size:14px;background:none}' +
+      '.a2s-m-dash-top{display:none}' +
+      '.a2s-m-wiz-h1{display:none}' +
+      '.a2s-m-set-h1{display:none}' +
+      '.a2s-m-card-counts{font-family:"Space Mono",ui-monospace,monospace;font-size:12px;color:#5B403D}' +
+      '.a2s-m-set-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}' +
+      '.a2s-m-checks{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}' +
+      '.a2s-m-chip{display:inline-flex;align-items:center;min-height:32px;padding:4px 10px;border:1px solid #E4BEB9;border-radius:4px;background:#FAF2EE;font-family:"Space Mono",ui-monospace,monospace;font-size:12px;color:#1E1B19}' +
+      'button.a2s-m-chip{cursor:pointer;font:inherit;font-family:"Space Mono",ui-monospace,monospace;font-size:12px}' +
+      '.a2s-m-chip-warn{background:#FEF3C7;border-color:#F59E0B;color:#92400E}' +
+      '.a2s-m-chip-fail{background:#FFDAD6;border-color:#BA1A1A;color:#BA1A1A}' +
+      '.a2s-m-chip-pass{background:#DCFCE7;border-color:#15803D;color:#15803D}' +
+      '.a2s-m-banner{display:block;padding:10px 12px;margin-bottom:12px;border:1px solid #BA1A1A;border-radius:4px;background:#FFDAD6;font-family:"Space Mono",ui-monospace,monospace;font-size:12px;color:#BA1A1A;text-align:center}' +
+      '.a2s-m-detail-card{display:block}' +
+      '.a2s-m-export-card .a2s-btn-primary{flex:1;justify-content:center}' +
+      '}';
     document.head.appendChild(s);
   }
 
@@ -5527,6 +5572,105 @@
       '<button type="button" class="a2s-wb-mnav-item" data-wb-mnav="settings" title="Project settings"><span class="material-symbols-outlined" aria-hidden="true">settings</span>Settings</button>' +
       '</nav>';
   }
+  // Stage 3 Item 4 — the shared mobile bottom nav for every
+  // NON-project page (dashboard, wizard, settings, import, and the
+  // public pages). Same five stages, same 56px, same icons as the
+  // project shell's .a2s-wb-mnav — but fixed to the viewport bottom
+  // (.a2s-mnav, css/main.css), because these pages scroll. Finding 7
+  // (1 Jan 2027): the nav must be present AND visible at 390px on
+  // every page, without scrolling — the project shell's nav was
+  // display:none (cascade bug, fixed above) and these pages had no
+  // workspace nav at all (only the retired three-link .bottombar).
+  function wbNavProjectId() {
+    // The project the stage links point at: the most recently
+    // updated user project, else null (the nav then opens the
+    // flagship example on tap instead of linking nowhere).
+    try {
+      var list = (storeAPI().listProjects() || []).filter(function (p) { return !p.builtin; });
+      if (!list.length) return null;
+      list.sort(function (a, b) {
+        var ka = String(a.updatedAt || a.createdAt || ''), kb = String(b.updatedAt || b.createdAt || '');
+        return kb < ka ? -1 : (kb > ka ? 1 : 0);
+      });
+      return list[0].id;
+    } catch (e) { return null; }
+  }
+  function wbPublicMnavHTML(active) {
+    var pid = wbNavProjectId();
+    var P = pid ? '#/app/project/' + pid + '/' : null;
+    function item(key, icon, label, href) {
+      var on = active === key;
+      return '<a class="a2s-mnav-item" href="' + href + '" data-wb-mnav="' + key + '"' + (on ? ' aria-current="page"' : '') + '><span class="material-symbols-outlined" aria-hidden="true">' + icon + '</span>' + label + '</a>';
+    }
+    function exItem(key, icon, label, route) {
+      // No project yet: tapping opens the flagship example once and
+      // navigates to that stage — the same "Open it" path as the
+      // landing page, never a dead link.
+      return '<button type="button" class="a2s-mnav-item" data-wb-mnav="' + key + '" data-mnav-example="' + route + '"><span class="material-symbols-outlined" aria-hidden="true">' + icon + '</span>' + label + '</button>';
+    }
+    return '<nav class="a2s-mnav" aria-label="Workspace stages">' +
+      item('projects', 'folder', 'Projects', '#/app') +
+      (P ? item('editor', 'architecture', 'Editor', P + 'editor') : exItem('editor', 'architecture', 'Editor', 'editor')) +
+      (P ? item('checks', 'analytics', 'Checks', P + 'beams') : exItem('checks', 'analytics', 'Checks', 'beams')) +
+      (P ? item('detail', 'view_in_ar', 'Detail', P + 'detailing') : exItem('detail', 'view_in_ar', 'Detail', 'detailing')) +
+      item('settings', 'settings', 'Settings', '#/app/settings') +
+      '</nav>';
+  }
+  function wbBindPublicMnav(rootEl, ctx) {
+    // Binds the no-project example buttons (the href items need no
+    // binding — they are plain links). Safe to call on any route;
+    // the public routes call it through A2S.viewsApp (below).
+    if (!rootEl || !rootEl.querySelectorAll) return;
+    rootEl.querySelectorAll('[data-mnav-example]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var route = btn.getAttribute('data-mnav-example') || 'editor';
+        var opened = null;
+        try { opened = openExampleOnce('apartment-3storey'); } catch (e) { opened = null; }
+        if (!opened) { if (ctx && ctx.toast) ctx.toast('Could not open the example project.', 'error'); return; }
+        if (ctx && ctx.navigate) ctx.navigate('#/app/project/' + opened.id + '/' + route);
+      });
+    });
+  }
+  // Stage 3 Item 4 — the mobile-only KPI chip strip for the checks
+  // routes (Beams / Columns / Slabs / Footings / Lateral / Stairs /
+  // Roof / Loads). Stitch's analysis mobile screen leads with the
+  // same strip; every figure here is live from wbDesignRun — the
+  // beams/columns pass counts, the unresolved transfer load, and the
+  // total fail count (which opens the Failures sheet, the same action
+  // as the ribbon's Failures tool). Hidden on desktop (CSS).
+  function wbMobileChecksStripHTML(project) {
+    var cached = wbDesignRun(project);
+    var run = cached && cached.run, sum = run ? run.design.summary : null;
+    if (!run || !sum) return '<div class="a2s-m-checks" role="group" aria-label="Design check summary"><span class="a2s-m-chip">Design run unavailable</span></div>';
+    var unTrans = 0;
+    try { unTrans = run.loads.totals.unresolvedTransfer.value; } catch (e) { unTrans = 0; }
+    var fails = (sum.beamsFail || 0) + (sum.columnsFail || 0) + (sum.slabsFail || 0) + (sum.footingsFail || 0);
+    var html = '<div class="a2s-m-checks" role="group" aria-label="Design check summary">' +
+      '<span class="a2s-m-chip">Beams ' + (sum.beamsPass || 0) + '/' + (sum.beams || 0) + '</span>' +
+      '<span class="a2s-m-chip">Cols ' + (sum.columnsPass || 0) + '/' + (sum.columns || 0) + '</span>';
+    if (unTrans > 0) html += '<span class="a2s-m-chip a2s-m-chip-warn">Transfer ' + fmtNum(unTrans, 1) + ' kN</span>';
+    if (fails > 0) html += '<button type="button" class="a2s-m-chip a2s-m-chip-fail" data-wb-act="failures-sheet">✗ ' + fails + ' FAIL</button>';
+    else html += '<span class="a2s-m-chip a2s-m-chip-pass">✓ All pass</span>';
+    return html + '</div>';
+  }
+  // Stage 3 Item 4 — the mobile-only report banner (Stitch's
+  // report mobile screen leads with it): the proposal status, the
+  // fail count and the unresolved transfer load, all live from
+  // wbDesignRun. Rendered on Report / Issue / Audit / Export;
+  // hidden on desktop (CSS).
+  function wbMobileReportBannerHTML(project) {
+    var cached = wbDesignRun(project);
+    var run = cached && cached.run, sum = run ? run.design.summary : null;
+    if (!run || !sum) return '';
+    var un = 0;
+    try { un = run.loads.totals.unresolvedTransfer.value + run.loads.totals.unresolvedStair.value; } catch (e) { un = 0; }
+    var fails = (sum.beamsFail || 0) + (sum.columnsFail || 0) + (sum.slabsFail || 0) + (sum.footingsFail || 0);
+    var parts = ['PROPOSAL ONLY'];
+    if (fails > 0) parts.push('✗ ' + fails + ' FAIL');
+    else parts.push('✓ ALL PASS');
+    if (un > 0) parts.push(fmtNum(un, 1) + ' kN UNRESOLVED');
+    return '<div class="a2s-m-banner" role="status">' + parts.join(' · ') + '</div>';
+  }
   function wbShellClose(project, active, ctx, opts) {
     opts = opts || {};
     // Frame audit #5 — the status details sheet reads the same
@@ -7979,6 +8123,26 @@
         '<svg class="a2s-thumb" data-thumb="' + esc(p.id) + '" height="160" aria-label="Plan thumbnail for ' + esc(p.name) + '"></svg>' +
         '<h2 style="margin:12px 0 4px;font-size:18px">' + esc(p.name) + '</h2>' +
         '<p class="a2s-muted" style="margin:0 0 8px">' + esc(date) + ' · ' + esc(storeyLabel(p)) + (isBuiltin ? ' · Example template' : '') + '</p>' +
+        // Stage 3 Item 4 — the mobile dashboard card's figures line:
+        // real layout counts (columns · beams, summed over all
+        // floors) and the ground-floor extents. Computed live;
+        // omitted when the layout cannot be generated — never
+        // typed, never Stitch's static numbers.
+        (function () {
+          try {
+            var lays = computeLayouts(p);
+            var cols = 0, beams = 0;
+            (lays || []).forEach(function (lay) {
+              cols += (lay && lay.columns ? lay.columns.length : 0);
+              beams += (lay && lay.beams ? lay.beams.length : 0);
+            });
+            var ext = wbProjectExtents(p);
+            var t = '';
+            if (cols || beams) t = cols + ' cols · ' + beams + ' beams';
+            if (ext) t += (t ? ' · ' : '') + ext.w + ' × ' + ext.d + ' m';
+            return t ? '<p class="a2s-m-card-counts" style="margin:0 0 8px">' + esc(t) + '</p>' : '';
+          } catch (e) { return ''; }
+        })() +
         '<p style="margin:0 0 12px"><span class="a2s-badge a2s-badge-' + esc(p.status || 'Draft') + '">' + esc(p.status || 'Draft') + '</span></p>' +
         '<div style="display:flex;flex-wrap:wrap;gap:8px">';
       if (isBuiltin) {
@@ -7993,7 +8157,14 @@
     }
 
     var html = '<div class="a2s-wrap">' +
-      '<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between">' +
+      // Stage 3 Item 4 — the Stitch mobile dashboard header (logo +
+      // "Projects" + Import + "+ New") and the project search. The
+      // desktop top row below is hidden at phone width (CSS); the
+      // search filters the cards by name in the DOM, live.
+      '<div class="a2s-m-head"><a class="a2s-m-head-logo" href="#/"><span class="material-symbols-outlined" aria-hidden="true">architecture</span><span>Projects</span></a>' +
+      '<span class="a2s-m-head-actions"><a class="a2s-btn" href="#/app/import">Import</a><a class="a2s-btn a2s-btn-primary" href="#/app/new">+ New</a></span></div>' +
+      '<label class="a2s-m-search"><span class="material-symbols-outlined" aria-hidden="true">search</span><input type="search" data-m-dash-search placeholder="Search projects" aria-label="Search projects"></label>' +
+      '<div class="a2s-m-dash-top" style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between">' +
       '<h1 style="margin:0">My projects</h1>' +
       '<div style="display:flex;flex-wrap:wrap;gap:8px"><a class="a2s-btn" href="#/app/import">Import from ProtaStructure</a><a class="a2s-btn" href="#/app/settings">Settings</a><a class="a2s-btn a2s-btn-primary" href="#/app/new">+ New project</a></div></div>';
     if (loadError) html += '<div class="a2s-error">' + esc(loadError) + '</div>';
@@ -8016,7 +8187,23 @@
       '<div class="a2s-project-grid" style="margin-top:16px">';
     exampleProjects.forEach(function (p) { html += projectCardHTML(p); });
     html += '</div></div>';
+    // Stage 3 Item 4 — the mobile bottom nav (Projects active).
+    html += wbPublicMnavHTML('projects');
     rootEl.innerHTML = html;
+    wbBindPublicMnav(rootEl, ctx);
+    // The mobile search filters the rendered cards by name, live.
+    var mSearch = rootEl.querySelector('[data-m-dash-search]');
+    if (mSearch) {
+      mSearch.addEventListener('input', function () {
+        var q = String(mSearch.value || '').trim().toLowerCase();
+        rootEl.querySelectorAll('[data-project]').forEach(function (card) {
+          var name = '';
+          var h = card.querySelector('h2');
+          if (h) name = String(h.textContent || '').toLowerCase();
+          card.style.display = (!q || name.indexOf(q) !== -1) ? '' : 'none';
+        });
+      });
+    }
 
     // Thumbnails via the real plan renderer (engine figures, never hand-typed).
     projects.forEach(function (p) {
@@ -8537,7 +8724,14 @@
 
     function render() {
       ensureFloorSlots(state);
-      var html = '<div class="a2s-wrap"><h1>New project</h1>' +
+      // Stage 3 Item 4 — the Stitch mobile wizard header (back to
+      // Projects + "New Project" + "Try sample"). The desktop h1
+      // below is hidden at phone width (CSS class a2s-m-wiz-h1);
+      // the header carries the title on the phone instead.
+      var html = '<div class="a2s-wrap">' +
+        '<div class="a2s-m-head"><a class="a2s-m-head-logo" href="#/app"><span class="material-symbols-outlined" aria-hidden="true">arrow_back</span><span>New Project</span></a>' +
+        '<span class="a2s-m-head-actions"><button type="button" class="a2s-btn" data-act="sample">Try sample</button></span></div>' +
+        '<h1 class="a2s-m-wiz-h1">New project</h1>' +
         '<div class="a2s-card">' +
         '<div class="a2s-field"><label for="np-name">Project name</label>' +
         '<input id="np-name" type="text" value="' + esc(state.name) + '" placeholder="e.g. 3-bedroom bungalow, Akure">' +
@@ -8612,7 +8806,10 @@
         '<a class="a2s-btn" href="#/app">Cancel</a></div>' +
         (unconfirmed.length ? '<p class="a2s-std">Confirm the cleaned plan for ' + esc(unconfirmed.join(', ')) + ' before generating — press “Go ahead” under each preview.</p>' : '') +
         '</div></div>';
+      // Stage 3 Item 4 — the mobile bottom nav.
+      html += wbPublicMnavHTML(null);
       rootEl.innerHTML = html;
+      wbBindPublicMnav(rootEl, ctx);
 
       var nameInput = rootEl.querySelector('#np-name');
       nameInput.addEventListener('input', function () { state.name = nameInput.value; });
@@ -8632,12 +8829,14 @@
       if (plusBtn) plusBtn.addEventListener('click', function () { setStoreys(state.storeys + 1); });
       var storeysInput = rootEl.querySelector('[data-storeys-input]');
       if (storeysInput) storeysInput.addEventListener('change', function () { setStoreys(storeysInput.value); });
-      var sampleBtn = rootEl.querySelector('[data-act="sample"]');
-      if (sampleBtn) sampleBtn.addEventListener('click', function () {
+      // Stage 3 Item 4 — two sample buttons now exist (the mobile
+      // header's "Try sample" and the card's "Try a sample
+      // bungalow"); bind both, not just the first.
+      rootEl.querySelectorAll('[data-act="sample"]').forEach(function (sampleBtn) { sampleBtn.addEventListener('click', function () {
         state.sampleId = bungalow.id;
         render();
         toast(ctx, 'Sample bungalow selected. Press Generate layout.');
-      });
+      }); });
       rootEl.querySelectorAll('[data-act="reuse"]').forEach(function (cb) {
         cb.addEventListener('change', function () { state.reuse[Number(cb.getAttribute('data-i'))] = cb.checked; render(); });
       });
@@ -10648,6 +10847,7 @@
 
     function render() {
     var html = wbShellOpen(project, 'report', ctx, { layouts: layouts }) +
+      wbMobileReportBannerHTML(project) +
       '<h1>' + esc(project.name) + ' — Review &amp; report</h1>' +
       warningsBanner(prefs) +
       (loadError ? '<div class="a2s-error">' + esc(loadError) + '</div>' : '') +
@@ -10835,6 +11035,7 @@
     var run = cached.run, runError = cached.error || '';
     var gate = wbIssueGate(project, run, layouts);
     var html = wbShellOpen(project, 'issue', ctx, { layouts: layouts }) +
+      wbMobileReportBannerHTML(project) +
       '<h1>' + esc(project.name) + ' — Issue report</h1>' +
       '<p class="a2s-muted" style="font-size:13px">The pre-submission gate: every critical issue and every open checker item must be cleared before anything is stamped issued. Nothing here is typed by hand — every count, every issue and every status is read off the live engine run.</p>' +
       (loadError ? '<div class="a2s-error">' + esc(loadError) + '</div>' : '') +
@@ -11009,6 +11210,7 @@
     if (!project) return;
     var entries = wbAuditOf(project).slice().reverse();
     var html = wbShellOpen(project, 'audit', ctx) +
+      wbMobileReportBannerHTML(project) +
       '<h1>' + esc(project.name) + ' — Audit trail</h1>' +
       '<p class="a2s-muted" style="font-size:13px">Every entry below is a real event on this project — who did what, and when. Nothing here is typed by hand: imports, frame generations, loads confirmations, settings, fixes, transfer and checker decisions, exports and the issue stamp are recorded when they happen.</p>' +
       '<div class="a2s-card"><h2 style="margin-top:0">History (' + entries.length + ')</h2>';
@@ -11466,6 +11668,7 @@
       var confState = conf && result ? AN.isConfirmationStale(result, conf) : { confirmed: false, stale: false };
 
       var html = wbShellOpen(project, 'loads', ctx, { layouts: layouts }) +
+        wbMobileChecksStripHTML(project) +
         '<h1>' + esc(project.name) + ' — Loads &amp; takedown</h1>' +
         '<p class="a2s-muted" style="font-size:13px">Phase A: loads and the load path down to the footings. No member is designed here — the engineer confirms the loads first, and member design (Phase B) comes after.</p>' +
         (loadError ? '<div class="a2s-error">' + esc(loadError) + '</div>' : '') +
@@ -12765,6 +12968,7 @@
       var s = designSettingsFor(project);
       var title = isBeams ? 'Beams' : 'Columns';
       var html = wbShellOpen(project, kind, ctx, { layouts: run ? run.layouts : null }) +
+        wbMobileChecksStripHTML(project) +
         '<div class="a2s-page-head"><h1>' + esc(project.name) + ' — ' + title + '</h1>' +
         '<button type="button" class="a2s-btn" data-design-settings>Design settings</button></div>' +
         '<p class="a2s-muted" style="font-size:13px">Phase B: ' + (isBeams ? 'every beam span designed to BS 8110 — ' + (s.analysisMethod === 'solver' ? 'frame solver (matrix stiffness, Phase H1) — the solver is validated against hand calculations, but a live ProtaStructure cross-check is still owed.' : 'Table 3.5 coefficients where the conditions hold, else the substitute frame (cl. 3.2.1.2).') : 'every column segment designed to BS 8110 — moments from the ' + (s.analysisMethod === 'solver' ? 'frame solver (matrix stiffness, Phase H1) — the solver is validated against hand calculations, but a live ProtaStructure cross-check is still owed.' : 'substitute frame') + ', short/slender per axis, axial + moment by stress-block interaction.') + ' Design stress 0.95·fy = ' + (0.95 * (run && run.loads.settings.fy || 460)) + ' N/mm² (1997 edition).</p>' +
@@ -13173,6 +13377,7 @@
       }
       var s = designSettingsFor(project);
       var html = wbShellOpen(project, 'slabs', ctx, { layouts: run ? run.layouts : null }) +
+        wbMobileChecksStripHTML(project) +
         '<div class="a2s-page-head"><h1>' + esc(project.name) + ' — Slabs</h1>' +
         '<button type="button" class="a2s-btn" data-design-settings>Design settings</button></div>' +
         '<p class="a2s-muted" style="font-size:13px">Phase C: every slab panel designed to BS 8110 — two-way panels by Tables 3.13/3.14, one-way panels (ly/lx ≥ 2) as 1 m strips by Table 3.12, shear by Table 3.15, torsion steel at discontinuous corners (cl. 3.5.3.6). Slab thickness ' + (run ? run.design.slabThicknessMm : 150) + ' mm — one thickness for the whole project, change it on the Loads page. Design stress 0.95·fy = ' + (0.95 * (run && run.loads.settings.fy || 460)) + ' N/mm² (1997 edition).</p>' +
@@ -13887,6 +14092,7 @@
       // activates) its tab — the route is the single sync point.
       wbOpenWsTab('footings');
       var html = wbShellOpen(project, 'footings', ctx, { layouts: run ? run.layouts : null }) +
+        wbMobileChecksStripHTML(project) +
         '<h1>' + esc(project.name) + ' — Footings</h1>' +
         '<p class="a2s-muted" style="font-size:13px">Phase D: pad footings to BS 8110 §3.11 — plan area from service loads (1.0Gk + 1.0Qk) over the allowable bearing pressure, thickness, bending and shear from ultimate loads (1.4Gk + 1.6Qk). Punching at 1.5d, then 0.75d steps (cl. 3.7.7); column-face shear min(0.8·√fcu, 5) N/mm² (cl. 3.7.7.2); line shear at 1.0d (cl. 3.11.3.3/3.11.3.4); two-thirds of the steel inside the central band (cl. 3.11.3.2). Design stress 0.95·fy = ' + (0.95 * (run && run.loads.settings.fy || 460)) + ' N/mm² (1997 edition).</p>' +
         (runError ? '<div class="a2s-error">Could not run the design: ' + esc(runError) + '</div>' : '');
@@ -14482,6 +14688,7 @@
       var pre = storeyHeightPrefill();
       var stairsHeightShown = pre.shown;
       var html = wbShellOpen(project, 'stairs', ctx, { layouts: run ? run.layouts : null }) +
+        wbMobileChecksStripHTML(project) +
         '<div class="a2s-page-head"><h1>' + esc(project.name) + ' — Stairs</h1>' +
         '<button type="button" class="a2s-btn" data-design-settings>Design settings</button></div>' +
         '<p class="a2s-muted" style="font-size:13px">Phase E: every stair flight designed to BS 8110 §3.10 as a simply supported one-way slab strip, 1 m wide — effective span = flight run + landing(s) + support breadth/2 at each beam end; waist trial from span/d = 20 (Table 3.9); loads per m² of horizontal area (waist × √(R²+T²)/T + steps 0.5·R·24 + finishes + imposed ' + (run ? run.loads.settings.stairUse === 'shared-stair' ? '3.0' : '1.5' : '3.0') + ' kN/m², BS 6399-1 Table 1); M = wl²/8, V = wl/2; flexure K/z/As, shear Table 3.8, deflection Table 3.9/3.10. Design stress 0.95·fy = ' + (0.95 * (run && run.loads.settings.fy || 460)) + ' N/mm² (1997 edition).</p>' +
@@ -15117,6 +15324,7 @@
       // activates) its tab — the route is the single sync point.
       wbOpenWsTab('roof');
       var html = wbShellOpen(project, 'roof', ctx, { layouts: run ? run.layouts : null }) +
+        wbMobileChecksStripHTML(project) +
         '<div class="a2s-page-head"><h1>' + esc(project.name) + ' — Roof</h1>' +
         '<button type="button" class="a2s-btn" data-roof-settings>Roof settings</button></div>' +
         '<div class="a2s-warn"><strong>BS 5268-2:2002 and BS 5268-3:2006 were WITHDRAWN in 2009/2010 and replaced by BS EN 1995-1-1 (Eurocode 5).</strong> This roof is designed to BS 5268-2 because Nigerian practice still uses it — it is NOT the current code. Truss joints (punched metal plates, nail plates, gussets) are NOT designed here: they are fabricator-designed per BS 5268-3. The site sizes members only; the truss designer details the joints, the bracing diagram and the fixings.</div>' +
@@ -15534,6 +15742,7 @@
       if (pendingKey && run) { pendingOpenKey = pendingKey; pendingKey = null; }
       var st = designSettingsFor(project);
       var html = wbShellOpen(project, 'lateral', ctx, { layouts: run ? run.layouts : null }) +
+        wbMobileChecksStripHTML(project) +
         '<h1>' + esc(project.name) + ' — Lateral (wind + shear walls)</h1>' +
         '<p class="a2s-muted" style="font-size:13px">Phase H3: wind loads to BS 6399-2 (basic wind speed from the Loads page, site factor Sb entered below), distributed to the shear walls you designate by stiffness; whole-building overturning; storey shear per floor. Where no shear walls are designated the check says so plainly — the frame-only demand is shown, but the frame\u2019s lateral resistance is NOT checked here. Seismic is a note, not a design.</p>' +
         (runError ? '<div class="a2s-error">Could not run the design: ' + esc(runError) + '</div>' : '');
@@ -15777,6 +15986,24 @@
           }).join('') +
           '<span class="a2s-chip a2s-chip-total" data-bbs-chip="total"><strong>Total</strong> ' + scoped.totalWeightKg + ' kg</span></div>' +
           '<p style="margin:8px 0 0"><a class="a2s-btn" href="#/app/project/' + project.id + '/export">Download the BBS as CSV (whole project or one floor) →</a></p></div>';
+        // ---- mobile section card (Stage 3 Item 4) ----
+        // Stitch's detailing mobile screen leads with an RC section
+        // card for the worst failing beam. Here it is a compact
+        // summary card for the first failing beam (or the first
+        // beam when all pass) — title, verdict, bar lines, weight,
+        // fail reason — and the full sheet opens from it. The sheet
+        // drawing itself stays in the modal (pinned rule: bar marks
+        // live in the sheet modal, never inline on the list page);
+        // on the phone that modal is a compact 42vh bottom sheet.
+        html += (function () {
+          var bm = null;
+          scoped.members.forEach(function (m) { if (m.kind === 'beam' && !m.pass && !bm) bm = m; });
+          if (!bm) scoped.members.forEach(function (m) { if (m.kind === 'beam' && !bm) bm = m; });
+          if (!bm) return '';
+          return '<div class="a2s-card a2s-m-detail-card"><h2 style="margin-top:0">' + esc(bm.title) + ' — ' + (bm.pass ? '✓ PASS' : '✗ FAILED') + '</h2>' +
+            '<p class="a2s-muted" style="font-size:13px;margin:0 0 8px">' + bm.lines.length + ' bar line(s)' + (bm.lines.length ? ' · ' + memberWeight(bm) + ' kg' : '') + (bm.pass ? '' : ' — ' + esc(bm.failReasons[0] || '')) + '</p>' +
+            '<p style="margin:8px 0 0"><button type="button" class="a2s-btn" data-detail-sheet="' + esc(bm.kind + '|' + bm.id + '|' + bm.floorIndex) + '">Open full sheet</button></p></div>';
+        })();
         // ---- notes ----
         html += '<div class="a2s-card"><h2 style="margin-top:0">Notes — read before cutting steel</h2><ul>' +
           scoped.notes.map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') +
@@ -15867,7 +16094,7 @@
     // is chosen on the target page, and no HTML is ever served
     // with a .pdf name).
     function exportCard(kind, title, desc, filesLine) {
-      return '<article class="a2s-card"><h2 style="margin-top:0">' + esc(title) + '</h2>' +
+      return '<article class="a2s-card a2s-m-export-card"><h2 style="margin-top:0">' + esc(title) + '</h2>' +
         '<p>' + esc(desc) + '</p>' +
         '<p class="a2s-muted">Files: ' + filesLine + '</p>' +
         '<div class="a2s-fix-row"><button type="button" class="a2s-btn a2s-btn-primary" data-export-open="' + kind + '">Download…</button> <button type="button" class="a2s-btn" data-export-info="' + kind + '" aria-label="About the ' + esc(title) + ' export">ⓘ</button></div>' +
@@ -16016,6 +16243,7 @@
     }
 
     var html = wbShellOpen(project, 'export', ctx, { layouts: layouts }) +
+      wbMobileReportBannerHTML(project) +
       '<h1>' + esc(project.name) + ' — Export</h1>' +
       warningsBanner(prefs) +
       (loadError ? '<div class="a2s-error">' + esc(loadError) + '</div>' : '') +
@@ -16124,7 +16352,10 @@
           '<div class="a2s-fix-row"><button type="button" class="a2s-btn a2s-btn-primary" data-create-project="1">Create project from this model</button></div></div>';
       }
       html += '</div>';
+      // Stage 3 Item 4 — the mobile bottom nav.
+      html += wbPublicMnavHTML(null);
       rootEl.innerHTML = html;
+      wbBindPublicMnav(rootEl, ctx);
 
       var fileInput = rootEl.querySelector('#a2s-import-file');
       if (fileInput) {
@@ -16223,8 +16454,15 @@
     }
 
     function render() {
-      var html = '<div class="a2s-wrap"><h1>Settings</h1>' +
+      // Stage 3 Item 4 — the Stitch mobile settings header
+      // ("Settings" + Reset) and the note that no account exists.
+      // The desktop h1 is hidden at phone width (a2s-m-set-h1).
+      var html = '<div class="a2s-wrap">' +
+        '<div class="a2s-m-head"><a class="a2s-m-head-logo" href="#/app"><span class="material-symbols-outlined" aria-hidden="true">settings</span><span>Settings</span></a>' +
+        '<span class="a2s-m-head-actions"><button type="button" class="a2s-btn" data-act="reset">Reset</button></span></div>' +
+        '<h1 class="a2s-m-set-h1">Settings</h1>' +
         '<div class="a2s-card"><h2 style="margin-top:0">Profile</h2>' +
+        '<p class="a2s-muted" style="margin-top:-4px">Engineer profile — stored in this browser only. No account or sign-in required.</p>' +
         '<div class="a2s-field"><label for="st-name">Name</label>' +
         '<input id="st-name" type="text" value="' + esc(profile.name) + '">' +
         '<p class="a2s-std">No standard set for the profile name.</p></div>' +
@@ -16233,6 +16471,8 @@
         '<p class="a2s-std">No standard set for the profile email.</p></div></div>' +
         '<div class="a2s-card"><h2 style="margin-top:0">Saved defaults</h2>' +
         '<p class="a2s-muted">These pre-fill New Project and the editor. Beyond-standard values warn by name but are always allowed.</p>' +
+        // The 2-col compact grid at phone width (a2s-m-set-grid).
+        '<div class="a2s-m-set-grid">' +
         '<div class="a2s-field"><label for="st-maxspan">Max span (m)</label>' +
         '<input id="st-maxspan" type="number" step="0.1" min="0" value="' + fmtNum(prefs.maxSpan, 1) + '" data-pref="maxSpan">' +
         '<p class="a2s-std">Standard: 6.0 m (BS 8110).</p>' +
@@ -16258,7 +16498,7 @@
         }).join('') + '</select>' +
         '<p class="a2s-std">Standard: BS 8110 (Nigeria).</p>' +
         fieldWarn(prefs.code !== STANDARDS.code, 'Differs from the standard BS 8110 — still allowed.') + '</div>' +
-        '<h3>Room weights</h3>';
+        '</div><h3>Room weights</h3><div class="a2s-m-set-grid">';
       ROOM_TYPES.forEach(function (rt) {
         var std = STANDARDS.roomWeights[rt];
         var cur = (prefs.roomWeights && prefs.roomWeights[rt] != null) ? prefs.roomWeights[rt] : std;
@@ -16270,9 +16510,25 @@
           '<p class="a2s-std">Standard: ' + WEIGHT_LABEL[std] + ' (' + std + ').</p>' +
           fieldWarn(cur < std, rt + ' weight ' + WEIGHT_LABEL[cur] + ' (' + cur + ') is below the standard ' + WEIGHT_LABEL[std] + ' (' + std + ') — still allowed.') + '</div>';
       });
-      html += '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="a2s-btn a2s-btn-primary" data-act="save">Save settings</button>' +
+      html += '</div><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="a2s-btn a2s-btn-primary" data-act="save">Save settings</button>' +
         '<a class="a2s-btn" href="#/app">Back to My projects</a></div></div></div>';
+      // Stage 3 Item 4 — the mobile bottom nav (Settings active).
+      html += wbPublicMnavHTML('settings');
       rootEl.innerHTML = html;
+      wbBindPublicMnav(rootEl, ctx);
+
+      // Reset: back to the BS 8110 standards, saved immediately.
+      rootEl.querySelectorAll('[data-act="reset"]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          confirmDlg(ctx, 'Reset all saved defaults to the BS 8110 standards?', 'Reset').then(function (ok) {
+            if (!ok) return;
+            prefs = clone(STANDARDS);
+            try { storeAPI().savePrefs(prefs); } catch (e) { toast(ctx, 'Could not reset settings: ' + e.message); return; }
+            render();
+            toast(ctx, 'Settings reset to the BS 8110 standards.');
+          });
+        });
+      });
 
       rootEl.querySelector('#st-name').addEventListener('input', function (e) { profile.name = e.target.value; });
       rootEl.querySelector('#st-email').addEventListener('input', function (e) { profile.email = e.target.value; });
@@ -16316,7 +16572,30 @@
     roomTypeFromText: roomTypeFromText,
     floorCountForStoreys: floorCountForStoreys,
     storeyCountOf: storeyCountOf,
-    storeyLabel: storeyLabel
+    storeyLabel: storeyLabel,
+    // Stage 3 Item 4 — shared by the public routes (views-public.js):
+    // the mobile bottom nav (HTML + binding) and the real design run
+    // for the landing preview card's longest-span trace. The trace
+    // lookup returns the design entry for the longest-span beam in
+    // the project (the real beam — B30 · 6.7 m on the flagship, not
+    // Stitch's invented "B14 · 6.7 m"), or null when the run fails.
+    publicMnavHTML: wbPublicMnavHTML,
+    bindPublicMnav: wbBindPublicMnav,
+    designFor: computeDesignFor,
+    longestBeamTrace: function (project) {
+      try {
+        var cached = wbDesignRun(project);
+        var run = cached && cached.run;
+        if (!run || !run.design || !run.design.beams) return null;
+        var best = null;
+        run.design.beams.forEach(function (b) {
+          if (typeof b.L !== 'number') return;
+          if (!best || b.L > best.L) best = b;
+        });
+        if (!best || !best.design) return null;
+        return { id: best.id, floorIndex: best.floorIndex, L: best.L, b: best.b, h: best.h, pass: !!best.pass, design: best.design };
+      } catch (e) { return null; }
+    }
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = A2S.viewsApp;

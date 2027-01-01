@@ -4199,7 +4199,8 @@ console.log('\n== Stage 3b (mobile workspace: bottom nav, back-link top bar, pho
   check('stage3b: compact role control shows on the phone', styleText3b.indexOf('.a2s-role-toggle-m{display:inline-flex') !== -1);
   check('stage3b: phone hides the desktop logo, role toggle and header-collapse', styleText3b.indexOf('.a2s-topbar .a2s-logo{display:none') !== -1 && styleText3b.indexOf('.a2s-topbar .a2s-role-toggle{display:none') !== -1 && styleText3b.indexOf('.a2s-topbar [data-wb-topbar-collapse]{display:none') !== -1);
   check('stage3b: phone panel is a fixed bottom sheet', styleText3b.indexOf('.a2s-wb-panel{display:none;position:fixed;left:0;right:0;bottom:0') !== -1);
-  check('stage3b: phone modals are bottom sheets (88vh max)', styleText3b.indexOf('max-height:88vh') !== -1);
+  check('stage3b: phone sheets are compact bottom sheets (42vh max, finding 7 / Item 4)', styleText3b.indexOf('@media(max-width:899px){.a2s-sheet{max-height:42vh}}') !== -1 && styleText3b.indexOf('.a2s-wb-panel.a2s-wb-panel-tall{max-height:42vh}') !== -1 && styleText3b.indexOf('max-height:88vh}}') === -1);
+  check('stage3b: desktop sheet keeps its 88vh centred size', styleText3b.indexOf('.a2s-sheet{background:#FFFFFF;border:1px solid #E4BEB9;border-radius:6px 6px 0 0;padding:20px;width:100%;max-width:560px;max-height:88vh;overflow:auto}') !== -1);
   check('stage3b: drawing tabs scroll horizontally', styleText3b.indexOf('.a2s-ws-tabs{flex:none;display:flex;gap:4px;overflow-x:auto') !== -1);
   check('stage3b: 3D nav widget is small on the phone, not hidden (the print rule hides it for print only)', styleText3b.indexOf('.a2s-navcube{display:none}') === -1 && styleText3b.indexOf('.a2s-navcube-scene{width:32px;height:32px') !== -1);
   check('stage3b: worksheet is the fixed 100dvh flex column', styleText3b.indexOf('.a2s-wb{display:flex;flex-direction:column;height:100vh;height:100dvh') !== -1 && styleText3b.indexOf('.a2s-wb-body{flex:1;') !== -1);
@@ -4217,7 +4218,7 @@ console.log('\n== Stage 3b (mobile workspace: bottom nav, back-link top bar, pho
   var bm3b = firstLoad3b('app/project/:id/beams', 'p-stageF-flag');
   check('stage3b: Checks is the active stage on the beams route', (mnav3b(bm3b.root, 'checks') || { getAttribute: function () { return ''; } }).getAttribute('aria-current') === 'page');
   var dash3b = renderNav3b('app', 'x');
-  check('stage3b: the dashboard keeps the site shell (no workspace nav there)', dash3b.html.indexOf('a2s-wb-mnav') === -1);
+  check('stage3b: the dashboard now carries the mobile bottom nav (Item 4, finding 7)', dash3b.html.indexOf('a2s-mnav') !== -1 && dash3b.root.querySelectorAll('.a2s-mnav-item').length === 5 && (dash3b.root.querySelector('[data-wb-mnav="projects"]') || { getAttribute: function () { return ''; } }).getAttribute('aria-current') === 'page');
   // --- Back link + compact role control (desktop render).
   check('stage3b: back link shows the short project name (no invented label)', ed3b.html.indexOf('data-wb-back') !== -1 && ed3b.html.indexOf('2-Storey Apartment Block</span>') !== -1 && ed3b.html.indexOf('Ground-Floor Parking</span>') === -1);
   check('stage3b: back link has the arrow icon and points at Projects', descIcons3b(mnav3b(ed3b.root, 'editor') ? ed3b.root.querySelector('[data-wb-back]') : null) >= 1 && (ed3b.root.querySelector('[data-wb-back]') || { getAttribute: function () { return ''; } }).getAttribute('href') === '#/app');
@@ -5146,6 +5147,313 @@ console.log('\n== Stage 3 Item 3 (React Bits landing effects) ==');
   check('item3: views-app.js carries no landing-effect code', vaSrcP3.indexOf('a2s-split') === -1 && vaSrcP3.indexOf('a2s-reveal') === -1 && vaSrcP3.indexOf('publicEffects') === -1);
 }
 
+console.log('\n== Stage 3 Item 4 (Push 3: mobile screens re-skin + finding 7) ==');
+{
+  function renderNav4(route, id) {
+    const root = fakeRoot();
+    const navs = [];
+    const toasts = [];
+    const ctx = { params: { id: id }, navigate: (r) => { navs.push(r); }, toast: (m) => { toasts.push(m); }, store: A2S.store };
+    A2S.routes[route](root, ctx);
+    return { root: root, html: root.innerHTML, ctx: ctx, navs: navs, toasts: toasts };
+  }
+  function renderPublic4(route) {
+    return renderNav4(route, null);
+  }
+  // --- The CSS cascade resolver: the check Stage 3b lacked, which
+  // is exactly how finding 7 slipped through (the Push 2 harness
+  // asserted the nav markup + the CSS string existed, never which
+  // rule wins the cascade at 390px). It parses a stylesheet into
+  // ordered rules (media condition + selector + declarations) and
+  // returns the last value of a property that applies at the given
+  // width for an exact selector (equal-specificity pairs only —
+  // which is what every finding-7 pair is).
+  function cascadeProp4(css, selector, width, prop) {
+    // A real stylesheet has comments — strip them first (the Item 3
+    // comment in main.css carries {opacity: 0, y: 40} in its text,
+    // which would otherwise unbalance the brace counting below).
+    css = String(css).replace(/\/\*[\s\S]*?\*\//g, '');
+    const rules = [];
+    function parseRules(text, media) {
+      let j = 0;
+      while (j < text.length) {
+        while (j < text.length && /[\s;]/.test(text[j])) j++;
+        if (j >= text.length) break;
+        if (text.indexOf('@media', j) === j) {
+          const paren = text.indexOf('(', j);
+          let cond, brace;
+          if (paren === -1) { cond = 'print'; brace = text.indexOf('{', j); }
+          else { const pe = text.indexOf(')', paren); cond = text.slice(paren, pe + 1); brace = text.indexOf('{', pe); }
+          if (brace === -1) break;
+          let depth = 1, k = brace + 1;
+          while (k < text.length && depth > 0) { if (text[k] === '{') depth++; else if (text[k] === '}') depth--; k++; }
+          parseRules(text.slice(brace + 1, k - 1), cond);
+          j = k;
+          continue;
+        }
+        const brace2 = text.indexOf('{', j);
+        if (brace2 === -1) break;
+        const sel = text.slice(j, brace2).trim();
+        let depth2 = 1, k2 = brace2 + 1;
+        while (k2 < text.length && depth2 > 0) { if (text[k2] === '{') depth2++; else if (text[k2] === '}') depth2--; k2++; }
+        rules.push({ media: media, sel: sel, decls: text.slice(brace2 + 1, k2 - 1) });
+        j = k2;
+      }
+    }
+    parseRules(css, null);
+    function applies(cond, w) {
+      if (!cond) return true;
+      if (cond.indexOf('print') !== -1) return false;
+      const max = /max-width:\s*(\d+)px/.exec(cond);
+      const min = /min-width:\s*(\d+)px/.exec(cond);
+      if (max && w > parseInt(max[1], 10)) return false;
+      if (min && w < parseInt(min[1], 10)) return false;
+      return true;
+    }
+    let win = null;
+    const re = new RegExp(prop.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*:\\s*([^;}\\s]+)');
+    rules.forEach(function (r) {
+      if (r.sel !== selector) return;
+      if (!applies(r.media, width)) return;
+      const m = re.exec(r.decls);
+      if (m) win = m[1];
+    });
+    return win;
+  }
+
+  const fs4 = require('fs');
+  const mainCss4 = fs4.readFileSync('/home/hatch/workspace/arch2struct/mvp/css/main.css', 'utf8');
+  let styleText4 = '';
+  (headEl.children || []).forEach(function (c) { if (c.tagName === 'STYLE') styleText4 += c.textContent || ''; });
+
+  // --- 1. Finding 7 root cause: the cascade at 390px vs 1280px.
+  // Every pair that was broken by the later bare display:none now
+  // resolves the right way at both widths.
+  eq('item4: cascade at 390px — bottom nav shows (grid)', cascadeProp4(styleText4, '.a2s-wb-mnav', 390, 'display'), 'grid');
+  eq('item4: cascade at 1280px — bottom nav hides (none)', cascadeProp4(styleText4, '.a2s-wb-mnav', 1280, 'display'), 'none');
+  eq('item4: cascade at 390px — back-link top bar shows', cascadeProp4(styleText4, '.a2s-topbar-back', 390, 'display'), 'inline-flex');
+  eq('item4: cascade at 1280px — back-link top bar hides', cascadeProp4(styleText4, '.a2s-topbar-back', 1280, 'display'), 'none');
+  eq('item4: cascade at 390px — compact role control shows', cascadeProp4(styleText4, '.a2s-role-toggle-m', 390, 'display'), 'inline-flex');
+  eq('item4: cascade at 1280px — compact role control hides', cascadeProp4(styleText4, '.a2s-role-toggle-m', 1280, 'display'), 'none');
+  eq('item4: cascade at 390px — desktop logo hides', cascadeProp4(styleText4, '.a2s-topbar .a2s-logo', 390, 'display'), 'none');
+  eq('item4: cascade at 1280px — desktop logo shows', cascadeProp4(styleText4, '.a2s-topbar .a2s-logo', 1280, 'display'), 'inline-flex');
+  eq('item4: cascade at 390px — drawing tabs carry their short labels', cascadeProp4(styleText4, '.a2s-tab-short', 390, 'display'), 'inline');
+  eq('item4: cascade at 1280px — drawing tabs hide their short labels', cascadeProp4(styleText4, '.a2s-tab-short', 1280, 'display'), 'none');
+  eq('item4: cascade at 390px — worksheet FAIL badge shows', cascadeProp4(styleText4, '.a2s-ws-fail', 390, 'display'), 'inline');
+  eq('item4: cascade at 1280px — worksheet FAIL badge hides', cascadeProp4(styleText4, '.a2s-ws-fail', 1280, 'display'), 'none');
+  // The shared (non-project) nav in main.css resolves the same way.
+  eq('item4: cascade at 390px — shared mobile nav shows (grid)', cascadeProp4(mainCss4, '.a2s-mnav', 390, 'display'), 'grid');
+  eq('item4: cascade at 1280px — shared mobile nav hides (none)', cascadeProp4(mainCss4, '.a2s-mnav', 1280, 'display'), 'none');
+  eq('item4: cascade at 390px — retired .bottombar never shows', cascadeProp4(mainCss4, '.bottombar', 390, 'display'), 'none');
+  eq('item4: cascade at 390px — mobile header Dashboard button shows', cascadeProp4(mainCss4, '.topbar-dash', 390, 'display'), 'inline-flex');
+  eq('item4: cascade at 1280px — mobile header Dashboard button hides', cascadeProp4(mainCss4, '.topbar-dash', 1280, 'display'), 'none');
+
+  // --- 2. Sheets/modals are compact (42vh) at 390px — the Item 2
+  // member pop-up is the size reference for every sheet.
+  ['.a2s-sheet', '.a2s-sheet-drawer', '.a2s-editor-panel', '.a2s-wb-panel', '.a2s-wb-panel.a2s-wb-panel-tall', '.a2s-member-pop'].forEach(function (sel) {
+    eq('item4: sheet cap at 390px — ' + sel + ' is 42vh', cascadeProp4(styleText4, sel, 390, 'max-height'), '42vh');
+  });
+  eq('item4: sheet cap at 390px — site modal is a 42vh bottom sheet', cascadeProp4(mainCss4, '.modal', 390, 'max-height'), '42vh');
+  check('item4: no phone rule still caps a sheet at 88/92/62/50vh', (function () {
+    // Scan only the max-width:899px blocks for the old tall caps.
+    const blocks = styleText4.match(/@media\(max-width:899px\)\{[\s\S]*?\}\}/g) || [];
+    return !blocks.some(function (b) { return /max-height:(88|92|62|50)vh/.test(b); });
+  })());
+
+  // --- 3. Bottom nav on EVERY route at 390px (five stages, icons,
+  // Report swaps in for Detail on report routes).
+  // p-flag was deleted by the Dashboard block — build a fresh
+  // flagship clone for this block (same test settings as the earlier
+  // member blocks), and delete it at the end of the block.
+  const flag4 = JSON.parse(JSON.stringify(A2S.data.EXAMPLES[0]));
+  flag4.id = 'p-item4-flag'; delete flag4.builtin;
+  const st4 = A2S.analysis.defaultSettings(3);
+  st4.floorUses = ['parking-F', 'dwelling', 'dwelling'];
+  st4.stairUse = 'shared-stair';
+  st4.roof = { deadBuildUp: 4.6, access: false };
+  flag4.analysis = { settings: st4 };
+  A2S.store.saveProject(flag4);
+  globalThis.innerWidth = 390;
+  const publicRoutes4 = ['', 'how', 'examples', 'faq'];
+  publicRoutes4.forEach(function (r) {
+    const out = renderPublic4(r);
+    const items4 = out.root.querySelectorAll('.a2s-mnav-item');
+    check('item4: nav on public route "' + (r || 'landing') + '" at 390px (5 stages, icons)', items4.length === 5 && items4.every(function (it) { return it.querySelectorAll('.material-symbols-outlined').length === 1; }));
+    check('item4: nav on public route "' + (r || 'landing') + '" links Editor at the (most recent) project', /^#\/app\/project\/[^/]+\/editor$/.test((out.root.querySelector('[data-wb-mnav="editor"]') || { getAttribute: function () { return ''; } }).getAttribute('href') || ''));
+  });
+  const appRoutes4 = ['app', 'app/new', 'app/settings', 'app/import'];
+  appRoutes4.forEach(function (r) {
+    const out = renderNav4(r, null);
+    check('item4: nav on app route "' + r + '" at 390px (5 stages)', out.root.querySelectorAll('.a2s-mnav-item').length === 5);
+  });
+  const projectRoutes4 = ['editor', 'frame', 'loads', 'beams', 'columns', 'slabs', 'footings', 'lateral', 'stairs', 'roof', 'detailing', 'report', 'export', 'issue', 'audit'];
+  const reportRoutes4 = ['report', 'export', 'issue', 'audit'];
+  projectRoutes4.forEach(function (r) {
+    const out = renderNav4('app/project/:id/' + r, 'p-item4-flag');
+    const isReport = reportRoutes4.indexOf(r) !== -1;
+    check('item4: nav on project route "' + r + '" at 390px (5 stages' + (isReport ? ', Report swaps in for Detail' : '') + ')',
+      out.root.querySelectorAll('.a2s-wb-mnav-item').length === 5 &&
+      (!!out.root.querySelector('[data-wb-mnav="report"]')) === isReport &&
+      (!!out.root.querySelector('[data-wb-mnav="detail"]')) === !isReport);
+  });
+  // The no-project fallback: the nav's Editor/Checks/Detail buttons
+  // open the flagship example once and navigate to that stage.
+  {
+    const root4 = fakeRoot();
+    root4.innerHTML = '<button type="button" class="a2s-mnav-item" data-mnav-example="beams">Checks</button>';
+    const navs4 = [];
+    A2S.viewsApp.bindPublicMnav(root4, { navigate: (r) => { navs4.push(r); }, toast: () => {} });
+    root4.querySelector('[data-mnav-example="beams"]').click();
+    check('item4: nav with no project opens the flagship example into Checks', navs4.some(function (r) { return r.indexOf('#/app/project/') === 0 && r.indexOf('/beams') === r.length - 6; }), navs4.join(' | '));
+  }
+
+  // --- 4. Dashboard mobile re-skin: header, live search, real counts.
+  const dash4 = renderNav4('app', null);
+  check('item4: dashboard mobile header (Projects + Import + + New)', dash4.html.indexOf('a2s-m-head') !== -1 && dash4.html.indexOf('>Projects<') !== -1 && dash4.html.indexOf('href="#/app/import">Import</a>') !== -1 && dash4.html.indexOf('href="#/app/new">+ New</a>') !== -1);
+  check('item4: dashboard mobile search input', !!dash4.root.querySelector('[data-m-dash-search]'));
+  check('item4: dashboard card counts are real layout figures (74 cols · 91 beams · 27.1 × 9.01 m)', dash4.html.indexOf('74 cols · 91 beams · 27.1 × 9.01 m') !== -1);
+  check('item4: dashboard shows no Stitch fake figures', dash4.html.indexOf('48/48 Pass') === -1 && dash4.html.indexOf('91 spans') === -1);
+  {
+    const search4 = dash4.root.querySelector('[data-m-dash-search]');
+    search4.value = 'zzzz-no-such-project';
+    (search4._listeners.input || []).forEach(function (fn) { fn({ target: search4 }); });
+    const cards4 = dash4.root.querySelectorAll('[data-project]');
+    check('item4: dashboard search hides non-matching cards', cards4.length > 0 && cards4.every(function (c) { return c.style.display === 'none'; }));
+    search4.value = '';
+    (search4._listeners.input || []).forEach(function (fn) { fn({ target: search4 }); });
+    check('item4: dashboard search restores the cards on clear', dash4.root.querySelectorAll('[data-project]').every(function (c) { return c.style.display !== 'none'; }));
+  }
+  check('item4: dashboard Projects stage is active', (dash4.root.querySelector('[data-wb-mnav="projects"]') || { getAttribute: function () { return ''; } }).getAttribute('aria-current') === 'page');
+
+  // --- 5. Wizard + settings + import mobile re-skins.
+  const wiz4 = renderNav4('app/new', null);
+  check('item4: wizard mobile header (back + New Project + Try sample)', wiz4.html.indexOf('a2s-m-head') !== -1 && wiz4.html.indexOf('>New Project<') !== -1 && wiz4.html.indexOf('Try sample') !== -1);
+  const set4 = renderNav4('app/settings', null);
+  check('item4: settings mobile header (Settings + Reset) + no-account note', set4.html.indexOf('a2s-m-head') !== -1 && set4.html.indexOf('data-act="reset"') !== -1 && set4.html.indexOf('No account or sign-in required') !== -1);
+  check('item4: settings defaults + room weights use the 2-col compact grids', (set4.html.match(/a2s-m-set-grid/g) || []).length === 2);
+  check('item4: settings Settings stage is active', (set4.root.querySelector('[data-wb-mnav="settings"]') || { getAttribute: function () { return ''; } }).getAttribute('aria-current') === 'page');
+  // Reset flow (async confirm): change a default off-standard, Reset,
+  // confirm, then the deferred check reads the saved value back.
+  // The change lives in the route's local prefs until Save, so the
+  // held value is read off the SAME root after the change dispatch
+  // (a fresh render would read the store's still-old value).
+  const maxSpan4 = set4.root.querySelector('[data-pref="maxSpan"]');
+  maxSpan4.value = '7';
+  (maxSpan4._listeners.change || []).forEach(function (fn) { fn(); });
+  check('item4: settings change to 7.0 m is held before the reset', (set4.root.querySelector('[data-pref="maxSpan"]') || { value: '' }).value === '7');
+  set4.root.querySelector('[data-act="reset"]').click();
+  const confirm4 = (bodyEl.children || []).filter(function (c) { return c.className && c.className.indexOf('a2s-confirm-overlay') !== -1; });
+  check('item4: Reset asks for confirmation', confirm4.length === 1);
+  const setToasts4 = set4.toasts;
+  if (confirm4.length) confirm4[confirm4.length - 1].querySelector('[data-act="ok"]').click();
+  globalThis.__item4Check = function () {
+    const set4c = renderNav4('app/settings', null);
+    check('item4: Reset restores the BS 8110 standard (max span 6.0 m)', (set4c.root.querySelector('[data-pref="maxSpan"]') || { value: '' }).value === '6');
+    check('item4: Reset toasts the standard', setToasts4.some(function (t) { return t.indexOf('Settings reset to the BS 8110 standards') !== -1; }));
+  };
+
+  // --- 6. Checks routes: the mobile KPI strip is real, never Stitch.
+  const beams4 = renderNav4('app/project/:id/beams', 'p-item4-flag');
+  check('item4: beams strip shows real pass counts (Beams N/91 · Cols N/74)', /Beams \d+\/91/.test(beams4.html) && /Cols \d+\/74/.test(beams4.html));
+  check('item4: beams strip shows the real unresolved transfer load', /Transfer [\d.]+ kN/.test(beams4.html));
+  check('item4: beams strip shows the real fail count as a Failures-sheet button', /✗ \d+ FAIL/.test(beams4.html) && !!beams4.root.querySelector('[data-wb-act="failures-sheet"]'));
+  check('item4: beams strip carries no Stitch fake (no 4049.9, no 0.95·fy = 437 in the strip itself)', (function () {
+    // The 0.95·fy = 437 string also appears in the app's own
+    // pre-existing 1997-edition design-stress note on this route
+    // (the open 30 Dec question — not a Stitch trace label, and
+    // not something this push changes), so the scan is scoped to
+    // the strip itself, not the whole page.
+    const i = beams4.html.indexOf('a2s-m-checks');
+    const strip = i === -1 ? '' : beams4.html.slice(i, i + 500);
+    return strip.indexOf('4049.9') === -1 && strip.indexOf('0.95·fy = 437') === -1;
+  })());
+  const loads4 = renderNav4('app/project/:id/loads', 'p-item4-flag');
+  check('item4: loads route carries the same mobile strip', loads4.html.indexOf('a2s-m-checks') !== -1);
+  const slabs4 = renderNav4('app/project/:id/slabs', 'p-item4-flag');
+  check('item4: slabs route carries the same mobile strip', slabs4.html.indexOf('a2s-m-checks') !== -1);
+
+  // --- 7. Report / export: the mobile proposal banner is real.
+  const rep4 = renderNav4('app/project/:id/report', 'p-item4-flag');
+  check('item4: report banner (PROPOSAL ONLY · N FAIL · N kN UNRESOLVED, real)', /PROPOSAL ONLY · ✗ \d+ FAIL · [\d.]+ kN UNRESOLVED/.test(rep4.html));
+  check('item4: report banner carries no Stitch fake (no 4049.9, no 3892.86, no 8633.13)', rep4.html.indexOf('4049.9') === -1 && rep4.html.indexOf('3892.86') === -1 && rep4.html.indexOf('8633.13') === -1);
+  const exp4 = renderNav4('app/project/:id/export', 'p-item4-flag');
+  check('item4: export route carries the banner + full-width download buttons', exp4.html.indexOf('a2s-m-banner') !== -1 && exp4.html.indexOf('a2s-m-export-card') !== -1);
+
+  // --- 8. Detailing: the mobile section card is a summary, and the
+  // sheet still lives in the modal (bar marks stay off the page).
+  const det4 = renderNav4('app/project/:id/detailing', 'p-item4-flag');
+  check('item4: detailing mobile card (worst failing beam + Open full sheet)', det4.html.indexOf('a2s-m-detail-card') !== -1 && det4.html.indexOf('Open full sheet') !== -1);
+  check('item4: detailing mobile card draws no sheet inline (no bar marks on the page)', det4.html.indexOf('F0-') === -1);
+
+  // --- 9. Landing preview card: real plan, real longest beam, real KPI.
+  const land4 = renderPublic4('');
+  check('item4: landing preview card (plan + 2D/3D toggle + callout + KPI)', land4.html.indexOf('a2s-m-preview') !== -1 && !!land4.root.querySelector('[data-m-preview-2d]') && !!land4.root.querySelector('[data-m-preview-3d]') && !!land4.root.querySelector('[data-m-preview-trace]'));
+  check('item4: landing preview KPI is real (74 cols · 91 beams · 6.7 m max · 3 floors)', land4.html.indexOf('74 cols · 91 beams · 6.7 m max · 3 floors') !== -1);
+  check('item4: landing longest-span callout is the real beam (B30 · 6.7 m, not Stitch B14)', land4.html.indexOf('B30 · 6.7 m') !== -1 && land4.html.indexOf('B14 · 6.7') === -1);
+  check('item4: landing preview plan draws the flagship ground floor', (function () {
+    const svg = land4.root.querySelector('[data-m-preview-plan]');
+    // renderPlan draws INTO the svg (columns carry data-col-id);
+    // there is no nested <svg> to look for.
+    return !!svg && (svg.innerHTML || '').indexOf('data-col-id') !== -1;
+  })());
+  // 2D/3D toggle: 3D renders the frame; 2D brings the plan back.
+  land4.root.querySelector('[data-m-preview-3d]').click();
+  // The frameBox is a parsed element (its innerHTML reads back
+  // empty), so the frame is found as a child svg, not via innerHTML.
+  check('item4: landing 3D toggle renders the isometric frame', !!(land4.root.querySelector('[data-m-preview-frame]') || { querySelector: function () { return null; } }).querySelector('svg'));
+  land4.root.querySelector('[data-m-preview-2d]').click();
+  check('item4: landing 2D toggle brings the plan back', (land4.root.querySelector('[data-m-preview-plan]') || { getAttribute: function () { return 'hidden'; } }).getAttribute('hidden') === null);
+  // Longest-span trace modal: real design, verified formula, no fake.
+  land4.root.querySelector('[data-m-preview-trace]').click();
+  const traceOverlays4 = (bodyEl.children || []).filter(function (c) { return c.className && c.className.indexOf('modal-overlay') !== -1; });
+  check('item4: trace opens a modal', traceOverlays4.length >= 1);
+  if (traceOverlays4.length) {
+    // The overlay is a created element (its innerHTML reads back
+    // empty) — the modal is its first child, as in sheetHTML().
+    const traceModal4 = traceOverlays4[traceOverlays4.length - 1].children[0];
+    const traceHtml4 = traceModal4 ? traceModal4.innerHTML : '';
+    check('item4: trace is the real beam (B30, 6.7 m, First floor, PASS)', traceHtml4.indexOf('Beam B30') !== -1 && traceHtml4.indexOf('6.7 m span') !== -1 && traceHtml4.indexOf('First floor') !== -1 && traceHtml4.indexOf('✓ PASS') !== -1);
+    check('item4: trace shows the real midspan moment (55.7 kNm) and K (0.049)', traceHtml4.indexOf('55.7 kNm') !== -1 && traceHtml4.indexOf('0.049') !== -1);
+    check('item4: trace uses the verified formula As = M/(0.87·fy·z) = 328.8 mm²', traceHtml4.indexOf('As = M/(0.87·fy·z) = 328.8 mm²') !== -1);
+    check('item4: trace carries no Stitch fake (no 0.95·fy = 437)', traceHtml4.indexOf('0.95·fy = 437') === -1);
+    const traceClose4 = traceOverlays4[traceOverlays4.length - 1].querySelector('[data-m-trace-close]');
+    if (traceClose4) traceClose4.click();
+    check('item4: trace modal closes', (bodyEl.children || []).filter(function (c) { return c.className && c.className.indexOf('modal-overlay') !== -1; }).length === 0);
+  }
+
+  // --- 10. How / examples / FAQ: nav present, single column, no fakes.
+  ['how', 'examples', 'faq'].forEach(function (r) {
+    const out = renderPublic4(r);
+    check('item4: nav on public route "' + r + '" (5 stages)', out.root.querySelectorAll('.a2s-mnav-item').length === 5);
+    check('item4: no horizontal-overflow widths on "' + r + '" at 390px', !/(?:min-)?width:\s*[4-9]\d\dpx|minmax\([4-9]\d\dpx/.test(out.html));
+  });
+  check('item4: examples cards keep real figures (no Stitch fakes)', (function () {
+    const out = renderPublic4('examples');
+    return out.html.indexOf('4049.9') === -1 && out.html.indexOf('0.95·fy = 437') === -1 && out.html.indexOf('B14 · 6.7') === -1;
+  })());
+
+  // --- 11. Editor at 390px: storey pills + FAIL, plan full-width,
+  // first-load drawing visible, member pop-up sheet compact.
+  const ed4 = renderNav4('app/project/:id/editor', 'p-item4-flag');
+  check('item4: editor storey pills carry short labels at 390px (F1 (22))', ed4.html.indexOf('F1 (22)') !== -1 && ed4.html.indexOf('F2 (26)') !== -1);
+  check('item4: editor FAIL badge shows at 390px', /✗ \d+ FAIL/.test(ed4.html));
+  check('item4: editor first-load drawing is visible at 390px (plan svg in the worksheet)', !!ed4.root.querySelector('[data-plan] svg') || !!(ed4.root.querySelector('[data-plan]') || { innerHTML: '' }).innerHTML);
+  check('item4: editor plan is full-width (no fixed pixel width on the sheet)', !/width:\s*[4-9]\d\dpx/.test(ed4.html));
+
+  // --- 12. No horizontal overflow at 390px on any screen.
+  const allRoutes4 = ['', 'how', 'examples', 'faq', 'app', 'app/new', 'app/settings', 'app/import',
+    'app/project/:id/editor', 'app/project/:id/frame', 'app/project/:id/loads', 'app/project/:id/beams',
+    'app/project/:id/columns', 'app/project/:id/slabs', 'app/project/:id/footings', 'app/project/:id/lateral',
+    'app/project/:id/stairs', 'app/project/:id/roof', 'app/project/:id/detailing', 'app/project/:id/report',
+    'app/project/:id/export', 'app/project/:id/issue', 'app/project/:id/audit'];
+  allRoutes4.forEach(function (r) {
+    const out = r.indexOf('project') !== -1 ? renderNav4(r, 'p-item4-flag') : renderPublic4(r);
+    check('item4: no overflow widths at 390px on "' + (r || 'landing') + '"', !/(?:min-)?width:\s*[4-9]\d\dpx|minmax\([4-9]\d\dpx/.test(out.html));
+  });
+  delete globalThis.innerWidth;
+  A2S.store.deleteProject('p-item4-flag');
+}
+
 // The export download above runs on a timer — wait for it before
 // the final tally, or the anchor check would run after the summary.
 setTimeout(function () {
@@ -5160,6 +5468,7 @@ setTimeout(function () {
   if (globalThis.__stageFCheck) globalThis.__stageFCheck();
   if (globalThis.__stageCAnchorCheck) globalThis.__stageCAnchorCheck();
   if (globalThis.__stagePopCheck) globalThis.__stagePopCheck();
+  if (globalThis.__item4Check) globalThis.__item4Check();
   console.log('\n' + passes + ' passed, ' + failures + ' failed.');
   if (failures) { console.log('UI SMOKE TEST FAILED'); process.exit(1); }
   console.log('ALL UI SMOKE CHECKS PASSED');

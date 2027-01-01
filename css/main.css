@@ -144,6 +144,10 @@ img, svg, canvas { max-width: 100%; height: auto; }
 .logo .material-symbols-outlined { color: var(--primary); }
 .logo:hover { color: var(--on-surface); }
 
+/* The mobile header's Dashboard button — hidden on desktop, shown at
+   phone width by the 767px rule below (Stage 3 Item 4). */
+.topbar-dash { display: none; }
+
 .topnav {
   margin-left: auto;
   display: flex;
@@ -234,6 +238,66 @@ body.project-page.signed-in.internal .bottombar { display: none; }
   justify-content: space-around;
   padding-bottom: env(safe-area-inset-bottom);
 }
+/* Stage 3 Item 4 (finding 7, 1 Jan 2027): the old three-link site
+   bottom bar is RETIRED — the five-stage workspace nav (.a2s-mnav
+   below) replaces it on every page at phone width, so the two never
+   stack. The .bottombar markup stays in index.html (harmless,
+   display:none) until a later cleanup removes it. */
+@media (max-width: 899px) {
+  .bottombar { display: none !important; }
+}
+
+/* ---------- Stage 3 Item 4 — the shared mobile bottom nav ----------
+   The five workspace stages (Projects / Editor / Checks / Detail or
+   Report / Settings), 56px, icons + labels, active stage vermilion.
+   On project pages the same nav is .a2s-wb-mnav, the last flex child
+   of the fixed 100dvh shell (its rules live in the injected workbench
+   CSS); on every OTHER page (.a2s-mnav) it is fixed to the viewport
+   bottom, so it is visible without scrolling — finding 7. Hidden on
+   desktop. The page clears it with bottom padding (non-project pages
+   only; project pages are full-bleed and handle their own chrome). */
+.a2s-mnav { display: none; }
+@media (max-width: 899px) {
+  .a2s-mnav {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    height: 56px;
+    position: fixed;
+    left: 0; right: 0; bottom: 0;
+    z-index: 50;
+    background: var(--surface-container-lowest);
+    border-top: 1px solid var(--outline-variant);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .a2s-mnav-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-height: 56px;
+    padding: 4px 0;
+    background: none;
+    border: none;
+    font: inherit;
+    font-size: 11px;
+    line-height: 1.2;
+    color: var(--on-surface-variant);
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .a2s-mnav-item .material-symbols-outlined { font-size: 20px; }
+  .a2s-mnav-item[aria-current="page"] { color: var(--primary); font-weight: 700; }
+  body:not(.project-page) #view { padding-bottom: 88px; }
+  body:not(.project-page) .site-footer { padding-bottom: 72px; }
+}
+
+/* ---------- Stage 3 Item 4 — the landing preview card ----------
+   The Stitch mobile CAD preview card: 2D/3D toggle, longest-span
+   callout and the mono KPI footer. Single column, 16px margins. */
+.a2s-m-preview-toggle { display: flex; gap: 8px; margin-bottom: 12px; }
+.a2s-m-preview-toggle .btn { min-height: 32px; padding: 4px 12px; }
+.a2s-m-kpi { font-family: "Space Mono", ui-monospace, monospace; font-size: 12px; color: var(--on-surface-variant); }
 .bottombar a {
   flex: 1;
   color: var(--on-surface-variant);
@@ -530,6 +594,14 @@ details.faq > *:not(summary) { padding-bottom: 16px; }
 .modal h2 { margin-top: 0; font-size: 1.25rem; }
 .modal-actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: flex-end; margin-top: 20px; }
 
+/* Stage 3 Item 4 (finding 7): on the phone a modal is a COMPACT
+   bottom sheet, like every other sheet — 42vh, scrolling inside
+   itself, never a full-screen panel. */
+@media (max-width: 899px) {
+  .modal-overlay { align-items: flex-end; padding: 0; }
+  .modal { max-width: none; border-radius: 6px 6px 0 0; max-height: 42vh; overflow: auto; }
+}
+
 /* ---------- Error / empty states ---------- */
 .error-box {
   background: var(--error-container);
@@ -567,10 +639,29 @@ details.faq > *:not(summary) { padding-bottom: 16px; }
   .topnav.open { display: flex; }
   .topnav a { padding: 12px; }
 
-  /* Internal pages: bottom tab bar takes over */
+  /* Stage 3 Item 4 — the mobile header's Dashboard button: only at
+     phone width, when the topnav is behind the hamburger. It sits
+     between the logo and the hamburger (margin-left:auto pushes the
+     pair right). */
+  .topbar-dash {
+    display: inline-flex;
+    align-items: center;
+    min-height: 32px;
+    padding: 4px 12px;
+    margin-left: auto;
+    border-radius: 4px;
+    background: var(--primary);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  /* Internal pages: bottom padding for the fixed mobile nav lives
+     in the max-width:899px .a2s-mnav block above (Stage 3 Item 4);
+     the retired .bottombar never shows. */
   body.signed-in.internal #view { padding-bottom: 88px; }
   body.signed-in.internal .site-footer { padding-bottom: 72px; }
-  body.signed-in.internal .bottombar { display: flex; }
 
   .grid-2, .grid-3 { grid-template-columns: minmax(0, 1fr); }
   .hero-cta .btn { width: 100%; }

@@ -221,6 +221,191 @@
     });
   }
 
+  /* --- Stage 3 Item 4 — the shared mobile bottom nav ---
+     The workspace nav (Projects / Editor / Checks / Detail /
+     Settings) lives in views-app.js; the public routes render it
+     through A2S.viewsApp so the same five stages appear on every
+     page at 390px (finding 7). No-op before views-app.js loads. */
+  function publicMnavHTML(active) {
+    if (A2S.viewsApp && A2S.viewsApp.publicMnavHTML) return A2S.viewsApp.publicMnavHTML(active);
+    return '';
+  }
+  function bindPublicMnav(rootEl, ctx) {
+    if (A2S.viewsApp && A2S.viewsApp.bindPublicMnav) A2S.viewsApp.bindPublicMnav(rootEl, ctx);
+  }
+
+  /* --- Stage 3 Item 4 — the landing preview card ---
+     Stitch's landing mobile screen leads with a CAD preview card
+     (plan + 2D/3D toggle + longest-span callout + KPI footer).
+     Everything here is computed live: the plan is the flagship's
+     ground-floor layout, the longest-span beam is the real beam
+     (B30 · 6.7 m on the flagship — never Stitch's invented
+     "B14 · 6.7 m"), and the KPIs come from computeFigures. */
+  var PREVIEW_FLOOR_NAMES = ['Ground floor', 'First floor', 'Second floor', 'Third floor', 'Fourth floor', 'Fifth floor', 'Sixth floor', 'Seventh floor', 'Eighth floor', 'Ninth floor'];
+  function previewFloorName(i) { return PREVIEW_FLOOR_NAMES[i] || ('Floor ' + (i + 1)); }
+  function flagshipLayouts(flagship) {
+    if (!A2S.engine || typeof A2S.engine.generateLayout !== 'function') return null;
+    var floors = (flagship && flagship.storeys) || [];
+    if (!floors.length) return null;
+    var prefs = prefsFor(flagship);
+    var perFloor = [];
+    for (var i = 0; i < floors.length; i++) {
+      (function (fi) {
+        var r = safe(function () { return A2S.engine.generateLayout(floors[fi], prefs); });
+        if (r) perFloor.push(r);
+      })(i);
+    }
+    return perFloor.length === floors.length ? perFloor : null;
+  }
+  function longestBeamOf(layouts) {
+    var best = null;
+    (layouts || []).forEach(function (lay, fi) {
+      (lay && lay.beams || []).forEach(function (b) {
+        var span = (typeof b.span === 'number') ? b.span : 0;
+        if (span > 0 && (!best || span > best.span)) best = { id: b.id, span: span, floorIndex: fi };
+      });
+    });
+    return best;
+  }
+  function previewCardHtml(flagship) {
+    var fig = flagship ? computeFigures(flagship) : null;
+    var layouts = flagship ? flagshipLayouts(flagship) : null;
+    var longest = longestBeamOf(layouts);
+    var floors = (flagship && flagship.storeys || []).length;
+    var kpi = '';
+    if (fig) {
+      var t = fig.totals;
+      kpi = t.columns + ' cols · ' + t.beams + ' beams · ' + t.longestSpan.toFixed(1) + ' m max · ' + floors + (floors === 1 ? ' floor' : ' floors');
+    }
+    var callout = longest
+      ? 'Longest span: <strong>' + esc(longest.id) + ' · ' + longest.span.toFixed(1) + ' m</strong> — ' + esc(previewFloorName(longest.floorIndex))
+      : 'Longest span unavailable — the layout engine did not run.';
+    return '<section class="card a2s-m-preview" aria-labelledby="preview-heading">' +
+      '<p><span class="badge">MAIN EXAMPLE · ' + esc(floors) + ' FLOOR' + (floors === 1 ? '' : 'S') + '</span></p>' +
+      '<div class="a2s-m-preview-toggle" role="group" aria-label="Plan view">' +
+      '<button type="button" class="btn btn-secondary" data-m-preview-2d aria-pressed="true">2D</button>' +
+      '<button type="button" class="btn btn-secondary" data-m-preview-3d aria-pressed="false">3D</button></div>' +
+      '<h2 id="preview-heading">Main example — ' + esc(flagshipName(flagship)) + '</h2>' +
+      '<svg class="a2s-thumb" data-m-preview-plan height="220" aria-label="Ground-floor plan of the main example"></svg>' +
+      '<div data-m-preview-frame hidden></div>' +
+      '<p>' + callout + '</p>' +
+      '<p><button type="button" class="btn btn-secondary" data-m-preview-trace>Inspect longest-span trace</button> ' +
+      (fig ? '<span class="a2s-muted">' + esc(fig.totals.warnings) + ' warning' + (fig.totals.warnings === 1 ? '' : 's') + '</span>' : '') + '</p>' +
+      (kpi ? '<p class="a2s-m-kpi">' + esc(kpi) + '</p>' : '') +
+      '<p><button type="button" class="btn btn-primary" data-open-example="' + esc(FLAGSHIP_ID) + '">Open it</button></p>' +
+      '</section>';
+  }
+  /* The longest-span beam's design trace, in a modal: the real
+     midspan moment, K, lever arm, steel required by the verified
+     formula As = M/(0.87·fy·z) — never Stitch's "0.95·fy = 437" —
+     bars provided, and the verdict with its BS 8110 clause. The
+     trace is computed lazily on tap, from the live design run. */
+  function openBeamTraceModal(flagship, ctx) {
+    var trace = null;
+    try {
+      if (A2S.viewsApp && A2S.viewsApp.longestBeamTrace) trace = A2S.viewsApp.longestBeamTrace(flagship);
+    } catch (e) { trace = null; }
+    var host = null;
+    try {
+      host = (typeof document !== 'undefined' && document.getElementById) ? document.getElementById('modal-root') : null;
+    } catch (e) { host = null; }
+    if (!host) host = (typeof document !== 'undefined') ? document.body : null;
+    if (!host) { if (ctx && ctx.toast) ctx.toast('The trace could not be opened here.', 'error'); return; }
+    var overlay = document.createElement('div');
+    overlay.className = 'modal-overlay';
+    var modal = document.createElement('div');
+    modal.className = 'modal';
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    if (!trace) {
+      modal.innerHTML = '<h2>Longest-span beam trace</h2><p>The design run is unavailable, so no trace can be shown — nothing is invented.</p>' +
+        '<div class="modal-actions"><button type="button" class="btn btn-primary" data-m-trace-close>Close</button></div>';
+    } else {
+      var d = trace.design || {};
+      var mid = d.mid || {};
+      var mom = (typeof d.midMoment === 'number') ? d.midMoment : null;
+      var K = (typeof mid.K === 'number') ? mid.K : null;
+      var z = (typeof mid.z === 'number') ? mid.z : null;
+      var asReq = (typeof mid.AsReq === 'number') ? mid.AsReq : null;
+      var bars = mid.bars || '';
+      var asProv = (typeof mid.AsProv === 'number') ? mid.AsProv : null;
+      var dd = (typeof mid.d === 'number') ? mid.d : ((typeof d.d === 'number') ? d.d : null);
+      modal.innerHTML = '<h2>Beam ' + esc(trace.id) + ' — design trace</h2>' +
+        '<p class="a2s-muted">' + esc(trace.b) + ' × ' + esc(trace.h) + ' mm · ' + trace.L.toFixed(1) + ' m span · ' + esc(previewFloorName(trace.floorIndex)) + ' · ' + (trace.pass ? '✓ PASS' : '✗ FAIL') + '</p>' +
+        '<dl class="a2s-kv">' +
+        (mom != null ? '<div><dt>Midspan moment M</dt><dd>' + mom.toFixed(1) + ' kNm</dd></div>' : '') +
+        (K != null ? '<div><dt>K = M/(fcu·b·d²)</dt><dd>' + K.toFixed(3) + ' (limit 0.156)</dd></div>' : '') +
+        (z != null ? '<div><dt>Lever arm z</dt><dd>' + z.toFixed(1) + ' mm' + (dd != null ? ' · d = ' + dd + ' mm' : '') + '</dd></div>' : '') +
+        (asReq != null ? '<div><dt>Steel required</dt><dd>As = M/(0.87·fy·z) = ' + asReq.toFixed(1) + ' mm²</dd></div>' : '') +
+        (bars ? '<div><dt>Bars provided</dt><dd>' + esc(bars) + (asProv != null ? ' (' + asProv.toFixed(1) + ' mm²)' : '') + '</dd></div>' : '') +
+        '</dl>' +
+        '<p class="a2s-muted">BS 8110 Cl. 3.4.4.4 — singly reinforced section; 0.87·fy is the design steel stress. 0.95 is only the lever-arm cap (z ≤ 0.95d), never the steel stress.</p>' +
+        '<div class="modal-actions"><button type="button" class="btn btn-primary" data-m-trace-close>Close</button></div>';
+    }
+    overlay.appendChild(modal);
+    host.appendChild(overlay);
+    var done = false;
+    function close() {
+      if (done) return;
+      done = true;
+      if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+    }
+    var closeBtn = modal.querySelector('[data-m-trace-close]');
+    if (closeBtn) closeBtn.addEventListener('click', close);
+    overlay.addEventListener('click', function (ev) { if (ev.target === overlay) close(); });
+  }
+  function wirePreviewCard(rootEl, ctx, flagship) {
+    // Minimal roots (the flagship suite's stub) have no querySelector
+    // — the card markup still renders; only the wiring is skipped.
+    if (!rootEl || !rootEl.querySelector) return;
+    // The 2D plan: the flagship's own ground-floor layout.
+    var planSvg = rootEl.querySelector('[data-m-preview-plan]');
+    if (planSvg && A2S.planview && A2S.planview.renderPlan) {
+      try {
+        var t = thumbLayout(flagship);
+        if (t) A2S.planview.renderPlan(planSvg, t.floor, t.layout, { interactive: false, controls: false, height: 220 });
+      } catch (e) { /* plan stays a plain placeholder */ }
+    }
+    var btn2d = rootEl.querySelector('[data-m-preview-2d]');
+    var btn3d = rootEl.querySelector('[data-m-preview-3d]');
+    var frameBox = rootEl.querySelector('[data-m-preview-frame]');
+    if (btn2d && btn3d && frameBox) {
+      btn2d.addEventListener('click', function () {
+        frameBox.setAttribute('hidden', '');
+        if (planSvg) planSvg.removeAttribute('hidden');
+        btn2d.setAttribute('aria-pressed', 'true');
+        btn3d.setAttribute('aria-pressed', 'false');
+      });
+      btn3d.addEventListener('click', function () {
+        // The 3D isometric frame of the whole flagship (same
+        // renderer as the Frame view, toolbar off). A failed render
+        // leaves the 2D plan in place — never a blank card.
+        var ok = false;
+        try {
+          if (A2S.frame3d && A2S.frame3d.renderFrame) {
+            var lays = flagshipLayouts(flagship);
+            if (lays) {
+              if (planSvg) planSvg.setAttribute('hidden', '');
+              frameBox.removeAttribute('hidden');
+              A2S.frame3d.renderFrame(frameBox, flagship, lays, { toolbar: false, height: 220 });
+              ok = true;
+            }
+          }
+        } catch (e) { ok = false; }
+        if (!ok) {
+          frameBox.setAttribute('hidden', '');
+          if (planSvg) planSvg.removeAttribute('hidden');
+          if (ctx && ctx.toast) ctx.toast('The 3D frame could not be drawn — showing the 2D plan.', 'error');
+          return;
+        }
+        btn2d.setAttribute('aria-pressed', 'false');
+        btn3d.setAttribute('aria-pressed', 'true');
+      });
+    }
+    var traceBtn = rootEl.querySelector('[data-m-preview-trace]');
+    if (traceBtn) traceBtn.addEventListener('click', function () { openBeamTraceModal(flagship, ctx); });
+  }
+
   function statRow(fig) {
     if (!fig) return '<p class="empty-note">Figures unavailable — the layout engine did not load. No figures are shown rather than guessed.</p>';
     var t = fig.totals;
@@ -349,6 +534,10 @@
         '<p class="hint">No account or sign-in — open the app and start.</p>' +
       '</section>' +
 
+      // Stage 3 Item 4 — the Stitch mobile CAD preview card (plan +
+      // 2D/3D toggle + longest-span callout + KPI footer), real data.
+      previewCardHtml(flagship) +
+
       flagshipSectionHtml(flagship) +
 
       '<h2>How it works</h2>' +
@@ -376,9 +565,13 @@
         '<div class="card"><h3>After — structural proposal</h3>' + statRow(fig) + '</div>' +
       '</div>' +
       '<p><a class="btn btn-secondary" href="#/examples">Open the examples</a></p>' +
-      boundariesBlock();
+      boundariesBlock() +
+      // Stage 3 Item 4 — the mobile bottom nav (finding 7).
+      publicMnavHTML(null);
 
     wireOpenExampleButtons(rootEl, ctx);
+    wirePreviewCard(rootEl, ctx, flagship);
+    bindPublicMnav(rootEl, ctx);
     A2S.publicEffects.run(rootEl);
   };
 
@@ -427,8 +620,11 @@
       '<tr><td>Beam size</td><td>225 × 450 mm</td><td>BS 8110</td></tr>' +
       '<tr><td>Design code</td><td>BS 8110 (Nigeria)</td><td>—</td></tr>' +
       '</tbody></table></div>' +
-      boundariesBlock();
+      boundariesBlock() +
+      // Stage 3 Item 4 — the mobile bottom nav (finding 7).
+      publicMnavHTML(null);
 
+    bindPublicMnav(rootEl, ctx);
     A2S.publicEffects.run(rootEl);
   };
 
@@ -497,7 +693,9 @@
       '<p class="lead">Seven sample projects, led by the owner’s own 2-storey apartment block with ground-floor parking — the cleaned output of a real drawing. Every figure below is computed by the layout engine from the project’s walls and rooms — ' +
       'columns and beams are never stored, only proposed. Open any example to edit it in the editor, view the 3D frame, or export it.</p>' +
       '<div class="grid grid-auto">' + cards + '</div>' +
-      boundariesBlock();
+      boundariesBlock() +
+      // Stage 3 Item 4 — the mobile bottom nav (finding 7).
+      publicMnavHTML(null);
 
     // Thumbnails via the real plan renderer (engine figures, never
     // hand-typed) — one distinct plan per card.
@@ -513,6 +711,7 @@
     }
 
     wireOpenExampleButtons(rootEl, ctx);
+    bindPublicMnav(rootEl, ctx);
     A2S.publicEffects.run(rootEl);
   };
 
@@ -557,7 +756,11 @@
       '<p>Yes. The site is built mobile-first: tap targets are at least 44 px, there is no sideways scroll at 390 px wide, ' +
       'and internal pages get a bottom tab bar. The editor canvas goes full-screen with settings in a bottom sheet.</p></details>' +
 
-      boundariesBlock();
+      boundariesBlock() +
+      // Stage 3 Item 4 — the mobile bottom nav (finding 7).
+      publicMnavHTML(null);
+
+    bindPublicMnav(rootEl, ctx);
   };
 
   // No sign-in: old signin/signup links go straight to the app.
