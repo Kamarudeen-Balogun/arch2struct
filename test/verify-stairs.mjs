@@ -534,28 +534,37 @@ console.log('\n== Fix-it (thicken waist / bars / accept) ==');
   check(!accMember.design.pass, 'fix-it: the accepted flight\u2019s own design still fails — acceptance is a sign-off, not a pass');
 }
 
-/* ---------- six samples: zero stair flights ---------- */
-console.log('\n== six samples (zero stair flights) ==');
+/* ---------- flagship: the stair gate ---------- */
+console.log('\n== flagship (six stair flights, the gate) ==');
 {
-  data.EXAMPLES.slice(1).forEach(function (sample, i) {
-    var st = analysis.defaultSettings(sample.storeys.length);
-    st.floorUses = sample.storeys.map(function () { return 'dwelling'; });
-    st.stairUse = 'dwelling';
-    st.roof = { deadBuildUp: 4.6, access: false };
-    var p = JSON.parse(JSON.stringify(sample));
-    p.analysis = { designSettings: Object.assign({}, TEST_BEARING, { storeyHeightMm: TEST_HEIGHT }) };
-    var run = runDesign(p, st);
-    eq(run.design.stairs.count, 0, 'sample ' + sample.name + ': zero stair flights designed');
-    eq(run.design.stairs.blocked, false, 'sample ' + sample.name + ': not blocked (height entered) — zero flights is a real zero, not a gate');
-    eq(run.design.summary.stairs, 0, 'sample ' + sample.name + ': summary stairs 0');
-    eq(run.design.summary.stairsPass, 0, 'sample ' + sample.name + ': summary stairsPass 0');
-    // And with no height entered, the gate still blocks cleanly.
-    var p2 = JSON.parse(JSON.stringify(sample));
-    p2.analysis = { designSettings: Object.assign({}, TEST_BEARING) };
-    var run2 = runDesign(p2, st);
-    eq(run2.design.stairs.blocked, true, 'sample ' + sample.name + ': blocked without a storey height');
-    eq(run2.design.stairs.count, 0, 'sample ' + sample.name + ': zero stairs without a storey height');
-  });
+  // (H8, 1 Jan 2027: the six samples this loop ran over — all with
+  // zero stair flights — are deleted. The flagship is the only
+  // example left, and it HAS stairs: 6 flights, 2 per floor. The
+  // gate is what this section proves: with a height entered the
+  // stairs are designed (count 6, not blocked); without one they
+  // are blocked (count 0). The 6 flights all FAIL the design —
+  // riser 177 mm over the 175 mm limit, and L/d deflection — a
+  // real finding about the drawing's stair, asserted as measured,
+  // not a gate failure.)
+  var sample = data.EXAMPLES[0];
+  eq(sample.id, 'apartment-3storey', 'flagship: EXAMPLES[0] is the flagship');
+  var st = analysis.defaultSettings(sample.storeys.length);
+  st.floorUses = sample.storeys.map(function () { return 'dwelling'; });
+  st.stairUse = 'dwelling';
+  st.roof = { deadBuildUp: 4.6, access: false };
+  var p = JSON.parse(JSON.stringify(sample));
+  p.analysis = { designSettings: Object.assign({}, TEST_BEARING, { storeyHeightMm: TEST_HEIGHT }) };
+  var run = runDesign(p, st);
+  eq(run.design.stairs.count, 6, 'flagship: six stair flights designed (2 per floor)');
+  eq(run.design.stairs.blocked, false, 'flagship: not blocked (height entered) — six flights is a real count, not a gate');
+  eq(run.design.summary.stairs, 6, 'flagship: summary stairs 6');
+  eq(run.design.summary.stairsPass, 0, 'flagship: summary stairsPass 0 (all six fail: riser 177 mm over the 175 mm limit, L/d deflection)');
+  // And with no height entered, the gate still blocks cleanly.
+  var p2 = JSON.parse(JSON.stringify(sample));
+  p2.analysis = { designSettings: Object.assign({}, TEST_BEARING) };
+  var run2 = runDesign(p2, st);
+  eq(run2.design.stairs.blocked, true, 'flagship: blocked without a storey height');
+  eq(run2.design.stairs.count, 0, 'flagship: zero stairs without a storey height');
 }
 
 /* ---------- synthetic geometry ---------- */

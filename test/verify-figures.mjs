@@ -29,18 +29,10 @@
  *     necessity rule in js/engine.js (selectColumns): a column only
  *     where it is needed — frame node, beam-line end, jog corner or
  *     span support — with a reason per column.
- *   bungalow  15 columns, 21 beam spans, longest span 5.6 m
- *   alagbaka  15/15/15 columns = 45 total, 21 spans/floor, longest 5.6 m
- *   duplex    12/12 columns, sitting/dining column-free
- *   terrace   11/11 columns
- *   lshape    13 columns, longest span 5.6 m
- *   hall      9/12 columns = 21 total, 12 beams ground / 15 first,
- *             longest 6.0 m, shortest 3.0 m ground / 2.5 m first;
- *             three "new" columns on the first floor on the hall beam
- *             line — the middle one (6, 3.5) over the ground-floor
- *             spine beam, splitting the 7.0 m hall beam 3.5 + 3.5 m,
- *             the two end ones warned (no beam below); none
- *             discontinued.
+ *   (H8, 1 Jan 2027: the six hand-built samples — bungalow,
+ *   alagbaka, duplex, terrace, lshape, hall — were deleted by
+ *   owner decision. Only the flagship remains in EXAMPLES; the
+ *   per-sample figure blocks that lived here are gone with them.)
  * Invariants asserted on every floor:
  *   - no column strictly inside a High-weight room polygon
  *   - every beam span <= 6.0 m (the hall's 7.0 m beam exists only as
@@ -151,17 +143,19 @@ function runProject(project) {
 }
 
 // -- apartment-3storey (FLAGSHIP — the owner's real drawing) ------------
-// First in the EXAMPLES array and first on the Examples page. The walls,
+// First in the EXAMPLES array (the only entry since H8) and the
+// featured Main example on the landing page. The walls,
 // rooms and stairs are the ACTUAL cleaned geometry from the owner's DWG
 // (see acceptance/generate-flagship-example.cjs); the figures below are
 // computed by the engine from that geometry. This section does NOT use
-// runProject/assertInvariants: those invariants are for the hand-built
-// samples (span <= 6.0 m, span >= 2.5 m, column ids < C19) and the real
-// drawing does not satisfy them — its figures are asserted as measured.
+// runProject/assertInvariants: those invariants are for hand-built
+// sample plans (span <= 6.0 m, span >= 2.5 m, column ids < C19) and the
+// real drawing does not satisfy them — its figures are asserted as
+// measured. (The hand-built samples themselves were deleted, H8.)
 {
   const p = data.EXAMPLES.find((e) => e.id === 'apartment-3storey');
   check(!!p, 'flagship: apartment-3storey is the first example');
-  eq(data.EXAMPLES[0].id, 'apartment-3storey', 'flagship: it is FIRST in EXAMPLES (ahead of the bungalow)');
+  eq(data.EXAMPLES[0].id, 'apartment-3storey', 'flagship: it is the ONLY example in EXAMPLES (H8 — the six other samples were deleted)');
   check(!/3-storey/i.test(p.name) && !/3-storey/i.test(p.blurb),
     'flagship: never called 3-storey (storeys count floors above the ground only)');
   check(/2-storey/i.test(p.name), 'flagship: named as a 2-storey apartment block');
@@ -238,164 +232,18 @@ function runProject(project) {
   check((st0.continuing || 0) <= 5, 'flagship: ground/first plans differ, few columns continue (got ' + (st0.continuing || 0) + ')');
 }
 
-// -- bungalow ---------------------------------------------------------------
-{
-  const p = data.EXAMPLES.find((e) => e.id === 'bungalow');
-  const [lay] = runProject(p);
-  eq(lay.stats.columns, 15, 'bungalow: 15 columns');
-  eq(lay.stats.beams, 21, 'bungalow: 21 beam spans');
-  eq(lay.stats.longestSpan, 5.6, 'bungalow: longest span 5.6 m');
-}
-
-// -- alagbaka ---------------------------------------------------------------
-{
-  const p = data.EXAMPLES.find((e) => e.id === 'alagbaka');
-  const lays = runProject(p);
-  const total = lays.reduce((s, l) => s + l.stats.columns, 0);
-  eq(total, 45, 'alagbaka: 15/15/15 = 45 columns total');
-  lays.forEach((lay, i) => {
-    eq(lay.stats.columns, 15, 'alagbaka floor ' + i + ': 15 columns');
-    eq(lay.stats.beams, 21, 'alagbaka floor ' + i + ': 21 beam spans');
-    eq(lay.stats.longestSpan, 5.6, 'alagbaka floor ' + i + ': longest span 5.6 m');
-  });
-}
-
-// -- duplex -----------------------------------------------------------------
-{
-  const p = data.EXAMPLES.find((e) => e.id === 'duplex');
-  const lays = runProject(p);
-  eq(lays[0].stats.columns, 12, 'duplex ground: 12 columns');
-  eq(lays[1].stats.columns, 12, 'duplex first: 12 columns');
-  // Sitting/dining column-free on the open-plan ground floor (strictly
-  // inside — boundary columns are the rooms' edges and are fine).
-  const ground = p.storeys[0];
-  for (const room of ground.rooms) {
-    if (room.type !== 'Sitting Room' && room.type !== 'Dining') continue;
-    for (const col of lays[0].columns) {
-      checkQuiet(geo.pointInPolygon(col, room.polygon) !== 'inside',
-        'duplex ground: no column inside ' + room.name +
-        ' (col ' + col.id + ' at ' + col.x + ',' + col.y + ')');
-    }
-  }
-  check(lays[1].columns.every((c) => c.status === 'continuing'),
-    'duplex: all first-floor columns continue (no new/discontinued)');
-}
-
-// -- terrace ----------------------------------------------------------------
-{
-  const p = data.EXAMPLES.find((e) => e.id === 'terrace');
-  const lays = runProject(p);
-  eq(lays[0].stats.columns, 11, 'terrace ground: 11 columns');
-  eq(lays[1].stats.columns, 11, 'terrace first: 11 columns');
-}
-
-// -- lshape -----------------------------------------------------------------
-{
-  const p = data.EXAMPLES.find((e) => e.id === 'lshape');
-  const [lay] = runProject(p);
-  eq(lay.stats.columns, 13, 'lshape: 13 columns');
-  eq(lay.stats.longestSpan, 5.6, 'lshape: longest span 5.6 m');
-}
-
-// -- hall -------------------------------------------------------------------
-{
-  const p = data.EXAMPLES.find((e) => e.id === 'hall');
-  const lays = runProject(p);
-  const total = lays.reduce((s, l) => s + l.stats.columns, 0);
-  eq(lays[0].stats.columns, 9, 'hall ground: 9 columns');
-  eq(lays[1].stats.columns, 12, 'hall first: 12 columns');
-  eq(total, 21, 'hall: 9/12 = 21 columns total');
-  eq(lays[0].stats.beams, 12, 'hall ground: 12 beam spans');
-  eq(lays[1].stats.beams, 15, 'hall first: 15 beam spans');
-  eq(lays[0].stats.longestSpan, 6, 'hall ground: longest span 6.0 m');
-  eq(lays[1].stats.longestSpan, 6, 'hall first: longest span 6.0 m');
-  eq(lays[0].stats.shortestSpan, 3, 'hall ground: shortest span 3.0 m');
-  eq(lays[1].stats.shortestSpan, 2.5, 'hall first: shortest span 2.5 m');
-
-  // Three new columns on the first floor, all on the hall beam line
-  // (2.5, 3.5) - (9.5, 3.5). The middle one is over the ground-floor
-  // spine beam; the two end ones have no beam below and are warned.
-  const newCols = lays[1].columns.filter((c) => c.status === 'new');
-  eq(newCols.length, 3, 'hall first: exactly three new columns');
-  if (newCols.length === 3) {
-    eq(newCols.map((c) => c.id).join(','), 'C13,C14,C15',
-      'hall first: new columns are C13, C14, C15');
-    eq(newCols.map((c) => c.x + ',' + c.y).join(' | '), '2.5,3.5 | 6,3.5 | 9.5,3.5',
-      'hall first: new columns sit on the hall beam line');
-    const mid = newCols[1];
-    check(mid.onBeamBelow === true,
-      'hall first: middle new column (6, 3.5) sits over a beam below (onBeamBelow)');
-    // It must sit over a CORRIDOR beam (Low-weight room), never the
-    // sitting room: the ground beam under it lies in a Corridor polygon.
-    const groundCorridors = p.storeys[0].rooms.filter((r) => r.type === 'Corridor');
-    const overCorridor = groundCorridors.some((room) => {
-      const where = geo.pointInPolygon(mid, room.polygon);
-      return where === 'inside' || where === 'boundary';
-    });
-    check(overCorridor, 'hall first: middle new column sits over a corridor beam (Low-weight room)');
-    check(newCols[0].onBeamBelow === false && newCols[2].onBeamBelow === false,
-      'hall first: end new columns (2.5, 3.5) and (9.5, 3.5) have no beam below');
-    const noBeamWarns = (lays[1].warnings || []).filter((w) => w.code === 'NEW_COLUMN_NO_BEAM').length;
-    eq(noBeamWarns, 2, 'hall first: 2 NEW_COLUMN_NO_BEAM warnings (the end columns)');
-    // The hall beam it splits: 7.0 m total, 3.5 + 3.5 m.
-    const hallBeams = lays[1].beams.filter((b) =>
-      Math.abs(b.y1 - 3.5) < 0.01 && Math.abs(b.y2 - 3.5) < 0.01 &&
-      b.x1 >= 2.5 && b.x2 <= 9.5);
-    const hallSpans = hallBeams.map((b) => b.span).sort();
-    eq(hallSpans.join('+'), '3.5+3.5',
-      'hall first: 7.0 m hall beam split 3.5 + 3.5 m by the middle new column');
-    const hallLen = hallBeams.reduce((s, b) => s + b.span, 0);
-    eq(hallLen, 7, 'hall first: hall beam total length 7.0 m (the pre-split span)');
-  }
-
-  // No discontinued column: the ground floor has no column at (2.5, 0)
-  // — its south wall runs 0–6–12 as two 6.0 m spans — so there is
-  // nothing to discontinue and no ghost upstairs.
-  const disc = lays[0].columns.filter((c) => c.status === 'discontinued');
-  eq(disc.length, 0, 'hall ground: no discontinued column');
-  eq(lays[1].ghosts.length, 0, 'hall first: no discontinued ghost');
-  check(lays[0].columns.every((c) => c.status !== 'new'),
-    'hall ground: no new columns on the ground floor');
-}
-
 // -- sample labels (counting rule, owner 31 Dec 2026) ----------------------
 // STOREYS count floors above the ground only; the ground floor is not a
-// storey. Names/blurbs must state the corrected count, and a ground-only
-// sample must carry no storey wording at all.
+// storey. Names/blurbs must state the corrected count. (H8, 1 Jan 2027:
+// only the flagship remains — the other samples' label checks are gone.)
 {
   const byId = (id) => data.EXAMPLES.find((e) => e.id === id);
+  eq(data.EXAMPLES.length, 1, 'labels: EXAMPLES holds exactly one example (the flagship)');
   const flagship = byId('apartment-3storey');
   check(/2-storey/i.test(flagship.name), 'labels: flagship named 2-storey');
   check(!/3-storey/i.test(flagship.name) && !/3-storey/i.test(flagship.blurb),
     'labels: flagship never called 3-storey');
   eq(flagship.storeys.length, 3, 'labels: flagship has 3 floors (2 storeys)');
-  const alagbaka = byId('alagbaka');
-  eq(alagbaka.storeys.length, 3, 'labels: Alagbaka has 3 floors (ground + first + second)');
-  check(/2-storey/i.test(alagbaka.name), 'labels: Alagbaka named 2-storey');
-  check(!/3-storey/i.test(alagbaka.name) && !/3-storey/i.test(alagbaka.blurb),
-    'labels: Alagbaka never called 3-storey');
-  const duplex = byId('duplex');
-  eq(duplex.storeys.length, 2, 'labels: duplex has 2 floors (ground + first = 1 storey)');
-  check(/1-storey/i.test(duplex.name), 'labels: duplex named 1-storey');
-  check(!/2-storey/i.test(duplex.name) && !/two-storey/i.test(duplex.blurb || ''),
-    'labels: duplex never called 2-storey');
-  const terrace = byId('terrace');
-  eq(terrace.storeys.length, 2, 'labels: terrace has 2 floors (ground + first = 1 storey)');
-  check(/one-storey/i.test(terrace.blurb), 'labels: terrace blurb says one-storey');
-  check(!/2-storey/i.test(terrace.name) && !/two-storey/i.test(terrace.blurb || ''),
-    'labels: terrace never called 2-storey');
-  const hall = byId('hall');
-  eq(hall.storeys.length, 2, 'labels: hall has 2 floors (ground + first = 1 storey)');
-  check(!/2-storey/i.test(hall.name) && !/two-storey/i.test(hall.blurb || ''),
-    'labels: hall never called 2-storey');
-  const bungalow = byId('bungalow');
-  eq(bungalow.storeys.length, 1, 'labels: bungalow has 1 floor (ground only)');
-  check(!/storey/i.test(bungalow.name) && !/storey/i.test(bungalow.blurb),
-    'labels: bungalow carries no storey wording');
-  const lshape = byId('lshape');
-  eq(lshape.storeys.length, 1, 'labels: L-shaped bungalow has 1 floor (ground only)');
-  check(!/storey/i.test(lshape.name) && !/storey/i.test(lshape.blurb),
-    'labels: L-shaped bungalow carries no storey wording');
 }
 
 // -- DXF fixture ------------------------------------------------------------

@@ -543,18 +543,22 @@ console.log('\n== fix round W5: defect 7 (overflow / clipping at 546px) ==');
   // The full name still lives where it belongs: the dashboard card.
   const dash7 = renderNav('app', 'x');
   check('d7: full project name still on the dashboard card', dash7.html.indexOf('2-Storey Apartment Block with Ground-Floor Parking') !== -1);
-  // Mobile short names for the other examples: storey names become
-  // "<N>-Storey Block"; the rest are cut at a word boundary only.
-  const shortExpect = { 'bungalow': '3-Bedroom Bungalow', 'alagbaka': '2-Storey Block', 'duplex': '1-Storey Block', 'terrace': 'Terrace House…', 'lshape': 'L-Shaped Bungalow', 'hall': 'First-Floor Hall…' };
-  Object.keys(shortExpect).forEach(function (id) {
-    const ex = A2S.data.EXAMPLES.find(function (e) { return e.id === id; });
+  // Mobile short names: the shortening logic is name-driven, not
+  // sample-driven — storey names become "<N>-Storey Block"; the
+  // rest are cut at a word boundary only. (H8, 1 Jan 2027: the
+  // samples this used are deleted. The flagship copy is renamed
+  // to each test name in turn — the names are just test strings.)
+  const shortExpect = { '3-Bedroom Bungalow': '3-Bedroom Bungalow', '2-Storey Block — Alagbaka': '2-Storey Block', '1-Storey Duplex — Open Plan': '1-Storey Block', 'Terrace House (Party Walls)': 'Terrace House…', 'L-Shaped Bungalow': 'L-Shaped Bungalow', 'First-Floor Hall over Open Ground Floor': 'First-Floor Hall…' };
+  Object.keys(shortExpect).forEach(function (testName) {
+    const ex = A2S.data.EXAMPLES[0];
     const p = JSON.parse(JSON.stringify(ex));
     p.id = 'p-w5-short';
+    p.name = testName;
     delete p.builtin;
     p.analysis = { settings: A2S.analysis.defaultSettings(p.storeys.length) };
     A2S.store.saveProject(p);
     const v = renderNav('app/project/:id/editor', 'p-w5-short');
-    check('d7: phone back name for ' + id + ' is "' + shortExpect[id] + '" (whole words only)', v.html.indexOf(shortExpect[id] + '</span>') !== -1);
+    check('d7: phone back name for "' + testName + '" is "' + shortExpect[testName] + '" (whole words only)', v.html.indexOf(shortExpect[testName] + '</span>') !== -1);
     A2S.store.deleteProject('p-w5-short');
   });
   // Landing filename: wrapped by overflow-wrap:anywhere, on the

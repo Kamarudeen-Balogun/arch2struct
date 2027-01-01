@@ -5,9 +5,14 @@
  * (loads + takedown, spec §3) against:
  *   - TWO hand calculations worked independently in the comments below
  *     (one two-way panel, one one-way panel) and asserted exactly;
- *   - the flagship FIRST (22/26/26 columns, 27/32/32 beams), then the
- *     six samples: panels resolve, the load balance closes to ~0, and
- *     nothing invents a load path (unresolved items stay unresolved).
+ *   - the flagship (22/26/26 columns, 27/32/32 beams): panels
+ *     resolve where the plan closes them, the load balance closes
+ *     to ~0, and nothing invents a load path (unresolved items
+ *     stay unresolved). (H8, 1 Jan 2027: the six hand-built
+ *     samples this also ran over are deleted — the flagship is
+ *     the only example left, and it does NOT resolve every room:
+ *     the south-band upper rooms are unresolved, asserted as
+ *     measured below.)
  *
  * How to run:
  *   node test/verify-analysis.mjs
@@ -19,7 +24,6 @@
  *     dwelling (1.5), shared stair (3.0), roof dead build-up 4.6 kN/m2
  *     (150 mm slab 3.6 + finishes 1.0 — entered for the test, not a
  *     site default: the site never invents a roof build-up).
- *   - samples: dwelling throughout, roof dead 4.6, same note.
  *
  * HAND CALCULATION 1 — two-way panel, single storey, 6.0 x 4.0 m
  *   Columns C1(0,0) C2(6,0) C3(6,4) C4(0,4); beams on all four sides;
@@ -695,32 +699,48 @@ console.log('\n== flagship at 4.5 m storey height ==');
   eq(flag.perFloor[0].height, 3, 'default: ground per-floor height 3.0 when no height entered');
 }
 
-/* ---------- six samples ---------- */
-console.log('\n== six samples ==');
-data.EXAMPLES.slice(1).forEach(function (ex) {
+/* ---------- flagship (the only example left, H8) ---------- */
+console.log('\n== flagship ==');
+{
+  var ex = data.EXAMPLES[0];
+  eq(ex.id, 'apartment-3storey', 'flagship: EXAMPLES[0] is the flagship');
   var lays = ex.storeys.map(function (f) { return engine.generateLayout(f, prefs); });
   var cont = engine.checkContinuity(lays);
   var s = analysis.defaultSettings(ex.storeys.length);
+  s.floorUses = ['parking-F', 'dwelling', 'dwelling'];
+  s.stairUse = 'shared-stair';
   s.roof = { deadBuildUp: 4.6, access: false };
   var res = analysis.computeLoads(ex, cont, s, prefs);
   var panels = res.perFloor.reduce(function (a, f) { return a + f.panels.length; }, 0);
   check(panels > 0, ex.id + ': panels detected (' + panels + ')');
-  check(res.perFloor.every(function (f) { return f.unresolvedRooms.length === 0; }), ex.id + ': every room resolves to a panel');
+  eq(panels, 35, 'flagship: 35 panels (21 ground + 7 + 7)');
+  // The flagship does NOT resolve every room (measured, not a
+  // failure): the south-band upper rooms — Kitchen/Dining/Terrace
+  // plus the STAIRWELL — sit outside any beam-closed panel, so no
+  // slab load is distributed from them. Assert the measured count
+  // per floor so a regression is caught, not hidden.
+  eq(res.perFloor[0].unresolvedRooms.length, 0, 'flagship ground: every room resolves to a panel');
+  eq(res.perFloor[1].unresolvedRooms.length, 7, 'flagship first: 7 unresolved rooms (south band + stairwell)');
+  eq(res.perFloor[2].unresolvedRooms.length, 7, 'flagship second: 7 unresolved rooms (south band + stairwell)');
   approx(res.totals.balanceResidual.value, 0, 0.05, ex.id + ': load balance closes (residual ' + res.totals.balanceResidual.value + ' kN)');
   check(isFinite(res.totals.footing.serviceTotal.value) && res.totals.footing.serviceTotal.value > 0, ex.id + ': footing service total finite and positive (' + res.totals.footing.serviceTotal.value.toFixed(1) + ' kN)');
+  approx(res.totals.footing.serviceTotal.value, 3771.771, 0.5, 'flagship: footing service total 3,771.771 kN (measured)');
   walkTraced(res.totals, ex.id + ' totals', false);
-});
-// The hall: two end new columns warned (no beam below) — their transfer
-// load is unresolved; the middle one IS on the ground spine beam.
+}
+// The flagship: 19 transfer columns (first floor columns with no
+// column below and no beam below) — their load is unresolved, with
+// no path to the footings until the transfer proposal is accepted.
 {
-  var hall = data.EXAMPLES.find(function (e) { return e.id === 'hall'; });
-  var lays = hall.storeys.map(function (f) { return engine.generateLayout(f, prefs); });
+  // (flagship is already data.EXAMPLES[0], declared above.)
+  var lays = flagship.storeys.map(function (f) { return engine.generateLayout(f, prefs); });
   var cont = engine.checkContinuity(lays);
-  var s = analysis.defaultSettings(2);
+  var s = analysis.defaultSettings(3);
+  s.floorUses = ['parking-F', 'dwelling', 'dwelling'];
+  s.stairUse = 'shared-stair';
   s.roof = { deadBuildUp: 4.6, access: false };
-  var res = analysis.computeLoads(hall, cont, s, prefs);
-  eq(res.unresolved.transfers.length, 2, 'hall: exactly the two warned end columns are unresolved transfers');
-  approx(res.totals.unresolvedTransfer.value, 121.42, 1.0, 'hall: unresolved transfer load ~121.42 kN (the two end columns; was 141.7 before the z=3 slab-level fix — the roof load is no longer charged to the upper beams)');
+  var res = analysis.computeLoads(flagship, cont, s, prefs);
+  eq(res.unresolved.transfers.length, 19, 'flagship: exactly the 19 transfer columns are unresolved transfers');
+  approx(res.totals.unresolvedTransfer.value, 4471.564, 1.0, 'flagship: unresolved transfer load ~4,471.564 kN (the 19 transfer columns)');
 }
 
 console.log('\n' + passes + ' passed, ' + failures.length + ' failed.');

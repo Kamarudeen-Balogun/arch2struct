@@ -1041,9 +1041,19 @@
       // Fixed layout on the phone too: the body is the fixed middle
       // (the tree/panel are bottom sheets when open); the centre is
       // the fixed viewport, scrolling inside itself.
-      '.a2s-wb-body{display:block;overflow:hidden}' +
-      '.a2s-wb-centre{height:100%}' +
-      '.a2s-wb-centre-ws{height:100%;overflow:hidden}' +
+      // Worker 1 follow-up, 1 Jan 2027 (M1) — the body is a flex
+      // COLUMN (not display:block) and the centre links are
+      // flex:1 with height:auto (not height:100%): the old
+      // percentage-height chain collapsed to ~0 height at 629 px,
+      // so the worksheet between the storey tabs and the drawing
+      // tabs was blank and the plan canvas never appeared. Every
+      // link in the chain is flex:1/min-height:0 now, so the body
+      // gets real height at any narrow width. (The tree is a
+      // position:fixed drawer and the panel fixed/none at this
+      // width, so the centre is the body's only in-flow child.)
+      '.a2s-wb-body{display:flex;flex-direction:column;overflow:hidden}' +
+      '.a2s-wb-centre{flex:1 1 auto;min-height:0;height:auto}' +
+      '.a2s-wb-centre-ws{flex:1 1 auto;min-height:0;height:auto;overflow:hidden}' +
       '.a2s-wb-tree{display:block;position:fixed;left:0;top:0;bottom:0;width:280px;max-width:85vw;max-height:none;z-index:9991;border-right:1px solid #E4BEB9;border-top:none;border-radius:0;overflow-y:auto;transform:translateX(-102%);transition:transform 200ms cubic-bezier(0.2,0,0,1)}' +
       '.a2s-wb-tree.a2s-wb-tree-sheet-open{transform:none}' +
       '.a2s-wb-tree-rail .a2s-wb-tree-label{display:inline}' +
@@ -1342,26 +1352,29 @@
       // scrollbar (the live check showed the NavCube clipped by
       // that scrollbar at right:12px).
       // Fix round W6 (C6 — surface, do not add duplicates): the
-      // corner control is the worksheet's VIEW tool set (Pan /
+      // the View tool set is the worksheet's VIEW tool set (Pan /
       // Fit / Zoom out / live % / Zoom in), not just a zoom
       // readout — it carries a visible "View" label, and Pan
       // joins it here because the drawing rail (Pan's other home)
       // is hidden on the phone, so this is the only Pan on a
-      // 390px screen. flex-wrap + max-width: the set is one row
-      // on desktop and wraps instead of overflowing the worksheet
-      // on the phone (the X/Y readout is the wide item).
-      '.a2s-plan-zoom{position:absolute;left:60px;bottom:12px;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:4px;max-width:calc(100% - 72px);background:#FFFFFF;border:1px solid #E4BEB9;border-radius:4px;padding:4px 8px}' +
+      // 390px screen. flex-wrap: the set is one row on desktop
+      // and wraps instead of overflowing the worksheet on the
+      // phone (the X/Y readout is the wide item).
+      // Worker 1 follow-up, 1 Jan 2027 (A2/M1/M4) — the set is a
+      // STATIC footer row of the worksheet (see the HTML move):
+      // NO position property at all, so nothing can float it over
+      // the plan canvas or the storey tabs at any width. The old
+      // absolute rule (left:60px, bottom:12px, max-width) is
+      // gone with the ≤899px left:12px rule below it.
+      '.a2s-plan-zoom{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:4px;background:#FFFFFF;border-top:1px solid #E4BEB9;padding:4px 12px}' +
       '.a2s-plan-zoom .a2s-btn{min-height:32px;padding:4px 8px;font-size:12px}' +
       '.a2s-plan-zoom .a2s-btn .material-symbols-outlined{font-size:16px}' +
       '.a2s-plan-zoom-pct{font-family:"Space Mono",ui-monospace,monospace;font-size:12px;min-width:44px;text-align:center}' +
-      // Clean pass (1 Jan 2027) — the corner control's X/Y readout:
+      // Clean pass (1 Jan 2027) — the View set's X/Y readout:
       // same mono 12px as the %, muted, separated from the zoom
-      // cluster. On the phone the rail is hidden, so the control
-      // sits at left:12px (desktop left:60px clears the 48px rail);
-      // the compact "X n · Y n mm" form keeps the whole control
-      // inside 390px.
+      // cluster. The compact "X n · Y n mm" form keeps the whole
+      // set inside 390px.
       '.a2s-plan-cursor{font-family:"Space Mono",ui-monospace,monospace;font-size:12px;color:#5B403D;white-space:nowrap;margin-left:4px}' +
-      '@media(max-width:899px){.a2s-plan-zoom{left:12px;max-width:calc(100% - 24px)}}' +
       // Cube correction (31 Dec) — SMALL on the phone: roughly
       // half the desktop cube, never wider than ~15% of a 390px
       // viewport (the whole widget stays under 58px wide). These
@@ -2456,9 +2469,13 @@
     // last editor floor. Same-project only: a snapshot from
     // another project never applies. The ribbon category is
     // restored by wbShellOpen from the same snapshot.
+    // H8 follow-up (1 Jan 2027) — the live selection is project-
+    // scoped too: a selection from another project is cleared
+    // here, not carried into this project's floor.
+    if (wbState.selection && wbState.selection.projectId && wbState.selection.projectId !== project.id) wbState.selection = null;
     var snap = wbState.lastEditorState;
     if (!wbState.selection && snap && snap.projectId === project.id && snap.selection) {
-      wbState.selection = { kind: snap.selection.kind, id: snap.selection.id, floorIndex: snap.selection.floorIndex };
+      wbState.selection = { kind: snap.selection.kind, id: snap.selection.id, floorIndex: snap.selection.floorIndex, projectId: project.id };
     }
     var fi = 0;
     if (wbState.selection) fi = wbState.selection.floorIndex || 0;
@@ -2965,12 +2982,12 @@
     if (sel && sel.kind === kind && sel.floorIndex === floorIndex && sel.id === id) {
       wbState.selection = null;
     } else {
-      wbState.selection = { kind: kind, floorIndex: floorIndex, id: id };
+      wbState.selection = { kind: kind, floorIndex: floorIndex, id: id, projectId: project.id };
     }
     wbRefreshPanel(rootEl, project, active, ctx);
   }
   function wbSelectMember(rootEl, project, active, ctx, kind, floorIndex, id) {
-    wbState.selection = { kind: kind, floorIndex: floorIndex, id: id };
+    wbState.selection = { kind: kind, floorIndex: floorIndex, id: id, projectId: project.id };
     wbRefreshPanel(rootEl, project, active, ctx);
   }
 
@@ -4079,7 +4096,7 @@
   // the Stitch items in ONE line only: the FAIL verdict, the member
   // counts, the unresolved load, the Keys hint as TEXT, and the
   // Continue link. Nothing else: no storeys, no saved time, no
-  // cursor X/Y, no zoom % (both live in the corner zoom control),
+  // cursor X/Y, no zoom % (both live in the View tool set),
   // no Details button (the sheet it opened is a §3.24 removal —
   // the counts and unresolved load it held are in the bar now), no
   // Keys button (the hint lists the shortcuts inline), no command
@@ -5978,7 +5995,7 @@
     var panBtn = root.querySelector('[data-act="pan-tool"]');
     if (panBtn) panBtn.setAttribute('aria-pressed', String(t === 'pan'));
     // Fix round W6 (C6): the View set's Pan button tracks the
-    // same tool, so the rail and the corner control never disagree.
+    // same tool, so the rail and the View tool set never disagree.
     var pan2Btn = root.querySelector('[data-plan-pan]');
     if (pan2Btn) pan2Btn.setAttribute('aria-pressed', String(t === 'pan'));
     var selBtn = root.querySelector('[data-act="select-tool"]');
@@ -6782,7 +6799,7 @@
     // Clean pass (1 Jan 2027): the cursor X/Y lives in the corner
     // zoom control ([data-plan-cursor]), not the status bar — the
     // status bar keeps only the Stitch items. The zoom % is the
-    // corner control's [data-plan-zoom] (syncPlanZoom); the status
+    // View tool set's [data-plan-zoom] (syncPlanZoom); the status
     // bar carries no zoom span any more, so statusEls.zoom is null
     // and wbSetZoom's element write is a no-op (it still records
     // wbState.zoomPct for the status bar readouts).
@@ -7003,7 +7020,7 @@
         // one tap further, from the panel's "Open full calculation".
         var parts = (b.getAttribute('data-wb-member') || '').split(':');
         var kind = parts[0], fi = parseInt(parts[1], 10), id = parts.slice(2).join(':');
-        wbState.selection = { kind: kind, floorIndex: fi, id: id };
+        wbState.selection = { kind: kind, floorIndex: fi, id: id, projectId: project.id };
         wbState.pendingFloor = fi;
         // The member's floor plan tab opens with the member.
         wbOpenWsTab('plan:' + fi);
@@ -7820,9 +7837,10 @@
       sampleId: null
     };
     var samples = getSamples();
-    var bungalow = null;
-    samples.forEach(function (s) { if (/bungalow/i.test(s.name || '')) bungalow = s; });
-    if (!bungalow && samples.length) bungalow = samples[0];
+    // H8 (1 Jan 2027): the six non-flagship samples were deleted by
+    // owner decision — the only sample left is the flagship example,
+    // so the wizard's sample button now offers the flagship.
+    var sample = samples.length ? samples[0] : null;
 
     // --- Removal-first cleanup (upload time) -------------------------
     // Cleanup runs here, right after parse + wall-layer selection —
@@ -7906,7 +7924,7 @@
       // at phone width (CSS class a2s-m-wiz-h1); the header
       // carries the title on the phone instead. Full-scan §3.7 —
       // the header "Try sample" button is removed (duplicate of
-      // the card's "Try a sample bungalow" below).
+      // the card's "Try the flagship example" below).
       var html = '<div class="a2s-wrap">' +
         '<div class="a2s-m-head"><a class="a2s-m-head-logo" href="#/app"><span class="material-symbols-outlined" aria-hidden="true">arrow_back</span><span>New Project</span></a></div>' +
         // Worker 8 (all-pages retouch, 1 Jan 2027, D2) — the Stitch
@@ -7931,8 +7949,8 @@
         // Full-scan §3.7 — the 0 / 1 / 2 storey preset buttons are
         // removed: the − / input / + stepper is the one control.
         '</div><p class="a2s-std">Ground floor is always included — picking 2 gives Ground, First and Second floors (3 floors, 2 storeys). No standard set for the number of storeys. Any number — type it, or tap − / +.</p></div>' +
-        (bungalow ? '<p><button type="button" class="a2s-btn" data-act="sample">Try a sample bungalow</button> <span class="a2s-muted">Uses the built-in bungalow plan — no file needed.</span></p>' : '') +
-        (state.sampleId ? '<div class="a2s-info">Using the sample bungalow plan. Uploads below are ignored.</div>' : '');
+        (sample ? '<p><button type="button" class="a2s-btn" data-act="sample">Try the flagship example</button> <span class="a2s-muted">Uses the built-in flagship plan — no file needed.</span></p>' : '') +
+        (state.sampleId ? '<div class="a2s-info">Using the flagship example plan. Uploads below are ignored.</div>' : '');
 
       for (var i = 0; i < floorCountForStoreys(state.storeys); i++) {
         var f = state.floors[i];
@@ -8018,12 +8036,12 @@
       var storeysInput = rootEl.querySelector('[data-storeys-input]');
       if (storeysInput) storeysInput.addEventListener('change', function () { setStoreys(storeysInput.value); });
       // Stage 3 Item 4 — one sample button remains (the card's
-      // "Try a sample bungalow"); the mobile header's "Try
+      // "Try the flagship example"); the mobile header's "Try
       // sample" is removed (1 Jan 2027, §3.7).
       rootEl.querySelectorAll('[data-act="sample"]').forEach(function (sampleBtn) { sampleBtn.addEventListener('click', function () {
-        state.sampleId = bungalow.id;
+        state.sampleId = sample.id;
         render();
-        toast(ctx, 'Sample bungalow selected. Press Generate layout.');
+        toast(ctx, 'Flagship example selected. Press Generate layout.');
       }); });
       rootEl.querySelectorAll('[data-act="reuse"]').forEach(function (cb) {
         cb.addEventListener('change', function () { state.reuse[Number(cb.getAttribute('data-i'))] = cb.checked; render(); });
@@ -8505,8 +8523,8 @@
         var wbCc = (wbLay.columns || []).filter(function (c) { return c.id === wbPs.id; })[0] || null;
         if (wbCc) { state.selected = wbCc; state.selectedBeam = null; }
       }
-      wbState.selection = state.selectedBeam ? { kind: 'beam', id: state.selectedBeam.id, floorIndex: state.floor }
-        : state.selected ? { kind: 'column', id: state.selected.id, floorIndex: state.floor } : null;
+      wbState.selection = state.selectedBeam ? { kind: 'beam', id: state.selectedBeam.id, floorIndex: state.floor, projectId: project.id }
+        : state.selected ? { kind: 'column', id: state.selected.id, floorIndex: state.floor, projectId: project.id } : null;
       // The command sets both pendingFloor and pendingSelection
       // (same floor) — clear the floor too, or it would leak into
       // the next editor visit.
@@ -8522,8 +8540,17 @@
       // hash / stepper), not only when it arrives via a tab click
       // (pendingSelection — the Stage D gap). The floor only moves
       // when the member is found on it.
-      var wbSelFloor = Math.max(0, Math.min(project.storeys.length - 1, wbState.selection.floorIndex || 0));
-      if (wbRestoreSel(wbSelFloor)) state.floor = wbSelFloor;
+      // H8 follow-up (1 Jan 2027) — the live selection is project-
+      // scoped, like the snapshot below: a selection made in one
+      // project must never appear in another (member ids collide
+      // across projects — two copies of the flagship share C1..C74).
+      // A selection from another project is cleared, not restored.
+      if (wbState.selection.projectId && wbState.selection.projectId !== project.id) {
+        wbState.selection = null;
+      } else {
+        var wbSelFloor = Math.max(0, Math.min(project.storeys.length - 1, wbState.selection.floorIndex || 0));
+        if (wbRestoreSel(wbSelFloor)) state.floor = wbSelFloor;
+      }
     } else if (wbState.lastEditorState && wbState.lastEditorState.projectId === project.id && wbState.lastEditorState.selection) {
       // Fix round (defect 9, 1 Jan 2027) — a bare return to the
       // editor (dashboard "Open editor", deep link, any plain
@@ -8536,7 +8563,7 @@
       // wbRestoreSel reads wbState.selection: seed it from the
       // snapshot first, and clear it again when the member is not
       // on the floor (a stale selection must never linger).
-      wbState.selection = { kind: wbSnapSel.kind, id: wbSnapSel.id, floorIndex: wbSnapSel.floorIndex };
+      wbState.selection = { kind: wbSnapSel.kind, id: wbSnapSel.id, floorIndex: wbSnapSel.floorIndex, projectId: project.id };
       if (wbRestoreSel(wbSnapFloor)) state.floor = wbSnapFloor;
       else {
         wbState.selection = null;
@@ -9082,24 +9109,18 @@
         // beside the clicked member (a direct child of
         // .a2s-ws-body, so its absolute left/top is body-relative).
         wbMemberPopHTML(project) +
-        // Stage 3 Item 1 (owner 31 Dec ~23:40) — ONE compact
-        // floating zoom control in a corner of the worksheet:
-        // Fit, zoom-out, live %, zoom-in. It steps the same plan
-        // handle the wheel / pinch / +/− keys use. Clean pass
-        // (1 Jan 2027): the live cursor X/Y readout lives here
-        // too, as [data-plan-cursor] — origin-relative, seeded to
-        // the viewport centre on load, updated on pointermove and
-        // touch drag (wbSetCursor). It is NOT in the status bar.
-        // Fix round W6 (C6 — surface, do not add duplicates): the
-        // corner control is the worksheet's VIEW tool set, labelled
-        // so: Pan / Fit / Zoom out / live % / Zoom in, plus the
-        // live cursor X/Y readout. Pan is the same draw tool the
-        // rail's Pan button writes (wbApplyDrawTool('pan')) — it
-        // is surfaced here, not duplicated as a feature, because
-        // the rail is hidden on the phone and this is the only
-        // Pan a 390px screen can reach. Snap stays rail-only (it
-        // was already surfaced there by Worker 2); the More-tools
-        // sheet is untouched (queued for the removal workers).
+        '</div>' + // .a2s-ws-body
+        // Worker 1 follow-up, 1 Jan 2027 (A2/M1/M4) — the View
+        // tool set is a STATIC footer row of the worksheet, below
+        // the worksheet body and above the drawing tabs: it used
+        // to be absolutely positioned inside .a2s-ws-body, where
+        // it floated over the plan canvas (and, at 629 px, over
+        // the storey tabs when the body collapsed). In normal
+        // flow it can never cover the drawing or the tabs. Same
+        // buttons, same classes and data attributes — the Fit /
+        // zoom / overlay bindings and every selector still match.
+        // (The member click pop-up stays inside .a2s-ws-body:
+        // its absolute left/top is body-relative.)
         '<div class="a2s-plan-zoom" role="toolbar" aria-label="View tools">' +
         '<span class="a2s-section-label">View</span>' +
         '<button type="button" class="a2s-btn" data-plan-pan title="Pan (H)" aria-label="Pan (H)" aria-pressed="' + (((wbState.drawTool || 'select') === 'pan') ? 'true' : 'false') + '"><span class="material-symbols-outlined" aria-hidden="true">pan_tool</span>Pan</button>' +
@@ -9118,7 +9139,6 @@
         '<button type="button" class="a2s-btn" data-plan-overlay title="Overlay the other storeys (ghosted) to compare column positions" aria-label="Overlay storeys" aria-pressed="' + (wbState.overlayStoreys ? 'true' : 'false') + '"><span class="material-symbols-outlined" aria-hidden="true">layers</span>Overlay storeys</button>' +
         '<span class="a2s-plan-cursor" data-plan-cursor aria-live="polite"></span>' +
         '</div>' +
-        '</div>' + // .a2s-ws-body
         // Drawing tabs (31 Dec): the tab bar is the bottom edge of
         // the worksheet, just above the command line.
         wbWsTabsHTML() +
@@ -9133,7 +9153,7 @@
       var svg = rootEl.querySelector('[data-plan]');
       // Structure-tree highlight for this floor (31 Dec).
       var hg = wbState.highlightGroup;
-      // Stage 3 Item 1 — the corner zoom control's live %: one
+      // Stage 3 Item 1 — the View tool set's live %: one
       // sync point for the readout, fed by every zoom path (wheel,
       // pinch, keys, buttons, ribbon Fit/Zoom). Always a real
       // finite value, never "—%".
@@ -9218,17 +9238,17 @@
             wbState.highlightGroup = null;
             state.selected = null; state.selectedBeam = null;
             if (slabId) {
-              wbState.selection = { kind: 'slab', id: slabId, floorIndex: state.floor };
+              wbState.selection = { kind: 'slab', id: slabId, floorIndex: state.floor, projectId: project.id };
               wbState.memberPop = { kind: 'slab', id: slabId, floorIndex: state.floor, ax: a.ax, ay: a.ay, roomIndex: ri };
             } else {
-              wbState.selection = { kind: 'room', id: 'room:' + ri, floorIndex: state.floor, roomIndex: ri };
+              wbState.selection = { kind: 'room', id: 'room:' + ri, floorIndex: state.floor, roomIndex: ri, projectId: project.id };
               wbState.memberPop = { kind: 'room', id: 'room:' + ri, floorIndex: state.floor, ax: a.ax, ay: a.ay, roomIndex: ri };
             }
             render();
           },
           onColumnClick: function (col, pt) {
             wbState.highlightGroup = null; state.selected = col; state.selectedBeam = null;
-            wbState.selection = { kind: 'column', id: col.id, floorIndex: state.floor };
+            wbState.selection = { kind: 'column', id: col.id, floorIndex: state.floor, projectId: project.id };
             // Stage 3 Item 2 — the tap opens the small pop-up
             // beside the column (anchored at the click point), not
             // the Properties panel.
@@ -9238,7 +9258,7 @@
           },
           onBeamClick: function (bm, pt) {
             wbState.highlightGroup = null; state.selectedBeam = bm; state.selected = null;
-            wbState.selection = { kind: 'beam', id: bm.id, floorIndex: state.floor };
+            wbState.selection = { kind: 'beam', id: bm.id, floorIndex: state.floor, projectId: project.id };
             // Stage 3 Item 2 — the tap opens the small pop-up
             // beside the beam, not the Properties panel.
             var a = wbPopAnchorFor(rootEl, pt);
@@ -9251,7 +9271,7 @@
             // thickness and wall weight (walls are not designed
             // members — no PASS/FAIL, no section edit).
             wbState.highlightGroup = null; state.selected = null; state.selectedBeam = null;
-            wbState.selection = { kind: 'wall', id: 'wall:' + wi, floorIndex: state.floor, wallIndex: wi };
+            wbState.selection = { kind: 'wall', id: 'wall:' + wi, floorIndex: state.floor, wallIndex: wi, projectId: project.id };
             var a = wbPopAnchorFor(rootEl, pt);
             wbState.memberPop = { kind: 'wall', id: 'wall:' + wi, floorIndex: state.floor, wallIndex: wi, ax: a.ax, ay: a.ay };
             render();
@@ -9263,7 +9283,7 @@
             // idx is the flight's index in floor.stairs.
             var sid = 'ST' + (state.floor + 1) + '-F' + (fi2 + 1);
             wbState.highlightGroup = null; state.selected = null; state.selectedBeam = null;
-            wbState.selection = { kind: 'stair', id: sid, floorIndex: state.floor };
+            wbState.selection = { kind: 'stair', id: sid, floorIndex: state.floor, projectId: project.id };
             var a = wbPopAnchorFor(rootEl, pt);
             wbState.memberPop = { kind: 'stair', id: sid, floorIndex: state.floor, ax: a.ax, ay: a.ay };
             render();
@@ -9454,7 +9474,7 @@
       // analysis / Failures / Warnings live in the ribbon Design
       // tab, Loads in the ribbon Loads tab, Shortcuts + Undo /
       // Redo in the ribbon Home tab, the member search in the
-      // panel head, and zoom in the floating corner control in the
+      // panel head, and zoom in the View tool set in the
       // worksheet (bound where it lives, below). They are all bound
       // where they live now (wbBindRibbonActions, bindWorkbench,
       // the plan handle) — nothing to bind here.
@@ -9481,7 +9501,7 @@
 
       // Workbench: the status-bar zoom % is seeded now (zoom
       // changes via keyboard / wheel / pinch report through
-      // onCursorMove + onViewChange). The corner zoom control
+      // onCursorMove + onViewChange). The View tool set
       // (+/−/Fit) steps the same plan handle, and its % readout
       // syncs from the same source — one sync point, syncPlanZoom.
       if (planHandle && planHandle.zoomPct) { wbSetZoom(planHandle.zoomPct()); syncPlanZoom(planHandle.zoomPct()); }

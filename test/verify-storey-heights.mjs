@@ -356,9 +356,15 @@ console.log('\n== IFC / SAF elevations ==');
     'SAF: no node sits at the old uniform elevations 3 / 6 / 9 m');
 }
 
-/* ---------- six samples with mixed heights ---------- */
-console.log('\n== six samples, mixed heights ==');
-data.EXAMPLES.slice(1).forEach(function (ex) {
+/* ---------- flagship with mixed heights, direct computeDesign path (H8, 1 Jan 2027) ----------
+   The six samples this loop ran are deleted. The same generic checks
+   (heights resolve, footing service total finite and positive, design
+   runs) now run on the flagship through the direct computeDesign path
+   — the detailed flagship mixed-height block above covers the same
+   heights with exact hand-checked values; this keeps the generic
+   invariant alive on the other entry point. */
+console.log('\n== flagship, mixed heights (direct computeDesign) ==');
+[data.EXAMPLES[0]].forEach(function (ex) {
   const lays = ex.storeys.map(f => engine.generateLayout(f, prefs));
   const cont = engine.checkContinuity(lays);
   const s = analysis.defaultSettings(ex.storeys.length);

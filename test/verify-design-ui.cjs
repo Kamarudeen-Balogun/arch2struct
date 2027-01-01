@@ -2186,11 +2186,29 @@ console.log('\n== Stage D coverage (viewport tabs, Issue Report gate, Quick Fix)
   qfBtn3.click();
   check('stageD: B12 Quick Fix also disables while it runs', qfBtn3.disabled === true);
 
-  // --- Stamp success: the 3-Bedroom Bungalow reaches the gate once
-  // the engineer enters the missing inputs (storey height, wind +
-  // Sb, bearing, pitch) — all real inputs, never invented values.
-  const db = JSON.parse(JSON.stringify(A2S.data.EXAMPLES[1]));
-  db.id = 'p-staged-bung'; delete db.builtin;
+  // --- Stamp success: a minimal synthetic clean project reaches
+  // the gate once the engineer enters the missing inputs (storey
+  // height, wind + Sb, bearing, pitch) — all real inputs, never
+  // invented values. (H8, 1 Jan 2027: the 3-Bedroom Bungalow this
+  // used is deleted. The flagship cannot pass the gate — its two
+  // ground-floor stair flights fail the 175 mm riser limit and 8
+  // ground beams + 5 columns fail — so the stamp-success path is
+  // proven on this minimal test-only synthetic project instead:
+  // one 6x4 m room, 4 columns, 4 beams, no stairs, no transfers.
+  // It is test-only data, never shipped as an example.)
+  const db = {
+    id: 'p-staged-clean', name: 'Synthetic clean room',
+    blurb: 'Test-only synthetic project for the stamp-success path (H8).',
+    storeys: [{
+      name: 'Ground floor', level: 0, height: 3.0,
+      walls: [
+        { x1: 0, y1: 0, x2: 6, y2: 0 }, { x1: 6, y1: 0, x2: 6, y2: 4 },
+        { x1: 6, y1: 4, x2: 0, y2: 4 }, { x1: 0, y1: 4, x2: 0, y2: 0 }
+      ],
+      rooms: [{ name: 'Room', type: 'Sitting Room', polygon: [[0, 0], [6, 0], [6, 4], [0, 4]], labelAt: [3, 2] }],
+      stairs: []
+    }]
+  };
   const dbst = A2S.analysis.defaultSettings(db.storeys.length);
   dbst.floorUses = db.storeys.map(function () { return 'dwelling'; });
   dbst.stairUse = 'shared-stair'; dbst.roof = { deadBuildUp: 4.6, access: false };
@@ -2198,9 +2216,9 @@ console.log('\n== Stage D coverage (viewport tabs, Issue Report gate, Quick Fix)
   db.analysis = { settings: dbst };
   db.analysis.designSettings = { bearingPressure: 150, bearingSource: 'soil-report', bearingSourceNote: 'TEST INPUT', pitchDeg: 30, engineerName: 'B. K. Ayomide', windSb: 1.64, windCpeW: 0.7, windCpeL: -0.3, windAltitudeM: 0 };
   A2S.store.saveProject(db);
-  const issB = renderNavD('app/project/:id/issue', 'p-staged-bung');
-  check('stageD: bungalow with all inputs entered has zero critical issues', issB.html.indexOf('Critical issues (0)') !== -1);
-  check('stageD: bungalow gate reads Ready to submit', issB.html.indexOf('✓ Ready to submit') !== -1);
+  const issB = renderNavD('app/project/:id/issue', 'p-staged-clean');
+  check('stageD: clean project with all inputs entered has zero critical issues', issB.html.indexOf('Critical issues (0)') !== -1);
+  check('stageD: clean project gate reads Ready to submit', issB.html.indexOf('✓ Ready to submit') !== -1);
   const stampBtnB = issB.root.querySelector('[data-wb-issue-stamp]');
   check('stageD: stamp button is enabled when the gate is ready', !!stampBtnB && !stampBtnB.hasAttribute('disabled'));
   stampBtnB.click();
@@ -2224,24 +2242,17 @@ console.log('\n== Stage D coverage (viewport tabs, Issue Report gate, Quick Fix)
   const rrIss = renderNavD('app/project/:id/issue', 'p-staged-flag');
   check('stageD: issue renders at 390px (no tab row — it is not a viewport)', rrIss.root.querySelectorAll('[data-wb-vp-tab]').length === 0 && rrIss.html.indexOf('Critical issues (') !== -1, 'tabs ' + rrIss.root.querySelectorAll('[data-wb-vp-tab]').length);
 
-  // --- Flagship + six samples: tabs + Issue Report on every sample.
-  A2S.data.EXAMPLES.forEach(function (sample, i) {
-    if (i === 0) return;
-    const c = JSON.parse(JSON.stringify(sample));
-    c.id = 'p-staged-' + i; delete c.builtin;
-    const n = c.storeys.length;
-    const st = A2S.analysis.defaultSettings(n);
-    st.floorUses = c.storeys.map(function () { return 'dwelling'; });
-    st.stairUse = 'shared-stair';
-    st.roof = { deadBuildUp: 4.6, access: false };
-    c.analysis = { settings: st };
-    A2S.store.saveProject(c);
-    const se = renderNavD('app/project/:id/editor', c.id);
-    check('stageD: sample ' + sample.name + ' shows the four viewport tabs', se.root.querySelectorAll('[data-wb-vp-tab]').length === 4, 'got ' + se.root.querySelectorAll('[data-wb-vp-tab]').length);
-    const si = renderNavD('app/project/:id/issue', c.id);
-    check('stageD: sample ' + sample.name + ' renders the Issue Report', si.html.indexOf('Critical issues (') !== -1 && si.html.indexOf('Reviewer checklist (') !== -1 && si.html.indexOf('Ready to submit') !== -1);
-    A2S.store.deleteProject(c.id);
-  });
+  // --- Flagship + synthetic clean project: tabs + Issue Report.
+  // (H8, 1 Jan 2027: the six samples this loop ran over are
+  // deleted. The flagship is already covered above as
+  // p-staged-flag; the synthetic clean project gets the same
+  // tabs + Issue Report checks here.)
+  {
+    const se = renderNavD('app/project/:id/editor', 'p-staged-clean');
+    check('stageD: clean project shows the four viewport tabs', se.root.querySelectorAll('[data-wb-vp-tab]').length === 4, 'got ' + se.root.querySelectorAll('[data-wb-vp-tab]').length);
+    const si = renderNavD('app/project/:id/issue', 'p-staged-clean');
+    check('stageD: clean project renders the Issue Report', si.html.indexOf('Critical issues (') !== -1 && si.html.indexOf('Reviewer checklist (') !== -1 && si.html.indexOf('Ready to submit') !== -1);
+  }
 
   // Deferred checks: the Quick Fix timers (60 ms) and the stamp
   // timer (60 ms) fire before the final tally at 300 ms.
@@ -2276,24 +2287,24 @@ console.log('\n== Stage D coverage (viewport tabs, Issue Report gate, Quick Fix)
     bmB12.root.querySelector('[data-member="beam:0:B12"]').click();
     check('stageD: B12 modal shows PASS after the fix', openSheets().length === 1 && sheetHTML().indexOf('✓ PASS') !== -1);
     closeTopSheet();
-    // Bungalow: the stamp was recorded, shows on the Issue page, and a
+    // Clean project: the stamp was recorded, shows on the Issue page, and a
     // new critical issue withdraws the wording.
-    var pb = A2S.store.getProject('p-staged-bung');
+    var pb = A2S.store.getProject('p-staged-clean');
     check('stageD: stamp recorded the engineer and the date', !!(pb.issued && pb.issued.by === 'B. K. Ayomide' && typeof pb.issued.at === 'string' && pb.issued.at.length >= 10), JSON.stringify(pb.issued));
-    var issB2 = renderNavD('app/project/:id/issue', 'p-staged-bung');
+    var issB2 = renderNavD('app/project/:id/issue', 'p-staged-clean');
     check('stageD: Issue Report shows the ISSUED banner after stamping', issB2.html.indexOf('✓ ISSUED — B. K. Ayomide') !== -1);
     check('stageD: stamp button becomes Re-stamp after stamping', issB2.html.indexOf('Re-stamp as issued') !== -1);
-    var exB = renderNavD('app/project/:id/export', 'p-staged-bung');
+    var exB = renderNavD('app/project/:id/export', 'p-staged-clean');
     // Removal Worker B (1 Jan 2027, §3.32) — the ISSUED banner on
     // Export lived in the removed Issue stamp card; Issue is the
     // stamp's home, Export shows no banner.
     check('stageD: Export page shows no ISSUED banner (stamp lives on Issue)', exB.html.indexOf('✓ ISSUED — B. K. Ayomide') === -1);
     pb.analysis.settings.wind = { speedMs: null, source: '', notGoverning: false };
     A2S.store.saveProject(pb);
-    var issB3 = renderNavD('app/project/:id/issue', 'p-staged-bung');
+    var issB3 = renderNavD('app/project/:id/issue', 'p-staged-clean');
     check('stageD: a new critical issue withdraws the stamp wording', issB3.html.indexOf('Issue stamp no longer holds') !== -1);
     A2S.store.deleteProject('p-staged-flag');
-    A2S.store.deleteProject('p-staged-bung');
+    A2S.store.deleteProject('p-staged-clean');
   };
 }
 
@@ -2375,20 +2386,44 @@ console.log('\n== Stage E coverage (audit trail, Engineer/Checker role toggle) =
   check('stageE: transfer decision is in the audit trail, not a feed', (A2S.store.getProject('p-stageE-tp').audit || []).some(function (e) { return e.text.indexOf('Accepted 19 transfer points') !== -1 && e.by === 'B. K. Ayomide'; }));
 
   // --- Opening a sample copy records its real import event.
-  const ex2 = A2S.data.EXAMPLES[2];
+  // (H8, 1 Jan 2027: EXAMPLES[2] — the duplex — is deleted. The
+  // flagship is the only example left, so the copy is opened from
+  // its dashboard card instead. The flagship's open is deduped
+  // (openExampleOnce returns the existing copy when one matches),
+  // and this test already holds flagship clones — so the clones
+  // are cleared first, the fresh copy is opened, and the one the
+  // later checks need (p-stageE-flag) is recreated identically.)
+  const ex2 = A2S.data.EXAMPLES[0];
   const dash2 = renderNavE('app', 'x');
   const openBtns = dash2.root.querySelectorAll('[data-act="open-sample"]');
   let openEx2 = null;
   openBtns.forEach(function (b) { if (b.getAttribute('data-id') === ex2.id) openEx2 = b; });
   check('stageE: dashboard has an Open-a-copy button for ' + ex2.name, !!openEx2);
+  // Clear every flagship clone so the open creates a fresh copy
+  // (name or sourceExampleId match = the dedupe fingerprint).
+  const FLAG_NAMES = [ex2.name, '3-Storey Apartment Block with Ground-Floor Parking'];
+  A2S.store.listProjects().forEach(function (p) {
+    if (p && !p.builtin && (p.sourceExampleId === ex2.id || FLAG_NAMES.indexOf(p.name) !== -1)) A2S.store.deleteProject(p.id);
+  });
+  const beforeIds = {};
+  A2S.store.listProjects().forEach(function (p) { beforeIds[p.id] = true; });
   openEx2.click();
-  const copies = A2S.store.listProjects().filter(function (p) { return p.sourceExampleId === ex2.id; });
+  const copies = A2S.store.listProjects().filter(function (p) { return !beforeIds[p.id]; });
   check('stageE: opening a sample creates exactly one copy', copies.length === 1, 'got ' + copies.length);
   const copyAud = (copies[0] && copies[0].audit) || [];
   check('stageE: the copy starts with its real import event only', copyAud.length === 1 && copyAud[0].kind === 'import' && copyAud[0].text.indexOf('Opened a copy of') !== -1, JSON.stringify(copyAud));
   const dash3 = renderNavE('app', 'x');
   check('stageE: dashboard shows no feed for the sample-open event', dash3.html.indexOf('Recent activity') === -1);
-  A2S.store.deleteProject(copies[0].id);
+  if (copies[0]) A2S.store.deleteProject(copies[0].id);
+  // Recreate p-stageE-flag identically (the later checks need it).
+  const ef2 = JSON.parse(JSON.stringify(A2S.data.EXAMPLES[0]));
+  ef2.id = 'p-stageE-flag'; delete ef2.builtin;
+  const est2 = A2S.analysis.defaultSettings(3);
+  est2.floorUses = ['parking-F', 'dwelling', 'dwelling'];
+  est2.stairUse = 'shared-stair'; est2.roof = { deadBuildUp: 4.6, access: false };
+  ef2.analysis = { settings: est2 };
+  ef2.analysis.designSettings = { bearingPressure: 150, bearingSource: 'soil-report', bearingSourceNote: 'TEST INPUT', pitchDeg: 30, engineerName: 'B. K. Ayomide' };
+  A2S.store.saveProject(ef2);
 
   // --- (e) Role toggle: Engineer is the default, Checker flips the panel.
   // Removal Worker B (1 Jan 2027, §5.1) — a Beams row tap opens
@@ -2871,7 +2906,13 @@ console.log('\n== Stage E coverage (audit trail, Engineer/Checker role toggle) =
     (headEl.children || []).forEach(function (c) { if (c.tagName === 'STYLE') styleTextF += c.textContent || ''; });
     check('stageF: mode banner CSS is gone (removed 31 Dec)', styleTextF.indexOf('.a2s-mode-banner') === -1 && styleTextF.indexOf('data-wb-mode-banner') === -1);
     check('stageF: draw-tool buttons are 44px tap targets', styleTextF.indexOf('.a2s-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px') !== -1);
-    check('stageF: plan has ONE compact corner zoom control (owner 31 Dec ~23:40 overrides Stitch — the old no-zoom-controls rule is gone)', styleTextF.indexOf('.a2s-plan-zoom{position:absolute;left:60px;bottom:12px') !== -1 && styleTextF.indexOf('a2s-plan-zoom-float') === -1 && styleTextF.indexOf('.a2s-legend{display:flex') !== -1);
+    // Worker 1 follow-up, 1 Jan 2027 (A2/M1/M4): the View tool set
+    // is a STATIC footer row of the worksheet now, not an
+    // absolutely positioned corner control — the old rule floated
+    // over the plan canvas (and over the storey tabs at 629 px).
+    // Measured new value: '.a2s-plan-zoom{flex:none;display:flex'
+    // with no position property at all.
+    check('stageF: plan has ONE static View tool set in flow (Worker 1 follow-up 1 Jan 2027 — the absolute corner rule is gone; owner 31 Dec ~23:40 overrides Stitch — the old no-zoom-controls rule is gone)', styleTextF.indexOf('.a2s-plan-zoom{flex:none;display:flex') !== -1 && styleTextF.indexOf('.a2s-plan-zoom{position:absolute') === -1 && styleTextF.indexOf('a2s-plan-zoom-float') === -1 && styleTextF.indexOf('.a2s-legend{display:flex') !== -1);
     // Fix round W5 (defect 7) — the status bar WRAPS now, like
     // Stitch's own ("flex flex-wrap"): the old one-line bar
     // truncated "✗ FAIL — 16 members fail" off the right edge at
@@ -3027,10 +3068,10 @@ console.log('\n== Stage G coverage (page patterns: import steps + report, load-p
   // ---------- G1 sample Generate (no file, so no import report) ----------
   var wizS = renderNavG('app/new', 'x');
   var sampleBtnG = wizS.root.querySelector('[data-act="sample"]');
-  check('stageG: wizard offers the sample bungalow', !!sampleBtnG);
+  check('stageG: wizard offers the flagship example', !!sampleBtnG);
   if (sampleBtnG) {
     sampleBtnG.click();
-    check('stageG: sample button marks the sample plan in use', wizS.root.innerHTML.indexOf('Using the sample bungalow plan') !== -1);
+    check('stageG: sample button marks the sample plan in use', wizS.root.innerHTML.indexOf('Using the flagship example plan') !== -1);
     var genS = wizS.root.querySelector('[data-act="generate"]');
     check('stageG: sample Generate is enabled', !!genS && !genS.disabled);
     if (genS) genS.click();
@@ -4923,13 +4964,18 @@ console.log('\n== Stage 3 Item 1 (2D zoom/pan/origin + Fix 1 frame fit, Fix 2 ed
   var styleText1 = '';
   (headEl.children || []).forEach(function (c) { if (c.tagName === 'STYLE') styleText1 += c.textContent || ''; });
 
-  // --- The corner zoom control: one compact cluster, bottom-left.
+  // --- The View tool set: one compact cluster, a static footer
+  // row of the worksheet (Worker 1 follow-up, 1 Jan 2027 — the old
+  // bottom-left absolute rule floated over the plan canvas).
   var ed1 = renderNav1('app/project/:id/editor', 'p-stageF-flag');
   var zc1 = ed1.root.querySelectorAll('.a2s-plan-zoom');
   check('item1: exactly one compact corner zoom control on the editor', zc1.length === 1, 'got ' + zc1.length);
   check('item1: the control carries Fit + zoom-out + live % + zoom-in', !!ed1.root.querySelector('[data-plan-fit]') && !!ed1.root.querySelector('[data-plan-zoom-out]') && !!ed1.root.querySelector('[data-plan-zoom-in]') && /^\d+%$/.test(elText1(ed1.root, '[data-plan-zoom]')), elText1(ed1.root, '[data-plan-zoom]'));
   check('item1: the control is a labelled toolbar with tooltips + accessible labels', (ed1.root.querySelector('.a2s-plan-zoom') || { getAttribute: function () { return ''; } }).getAttribute('aria-label') === 'View tools' && (ed1.root.querySelector('[data-plan-fit]') || { getAttribute: function () { return ''; } }).getAttribute('aria-label') === 'Fit the plan to the canvas'); // Fix round W6 (C6): the corner control is the labelled View tool set now (Pan + Fit + zoom), so its accessible name is "View tools", not "Plan zoom controls".
-  check('item1: zoom control CSS is bottom-left, clear of the rail and the right scrollbar', styleText1.indexOf('.a2s-plan-zoom{position:absolute;left:60px;bottom:12px') !== -1);
+  // Worker 1 follow-up, 1 Jan 2027 (A2/M1/M4): the control is a
+  // static footer row — flex, no absolute positioning — so it can
+  // never float over the plan canvas, the rail or the scrollbar.
+  check('item1: zoom control CSS is a static footer row (flex, no absolute positioning)', styleText1.indexOf('.a2s-plan-zoom{flex:none;display:flex') !== -1 && styleText1.indexOf('.a2s-plan-zoom{position:absolute') === -1);
   check('item1: zoom % is a real finite value on first load (never —%)', /^\d+%$/.test(elText1(ed1.root, '[data-plan-zoom]')), elText1(ed1.root, '[data-plan-zoom]'));
 
   // --- Plan fitted on load: the columns sit inside the svg, centred.
@@ -5980,7 +6026,7 @@ console.log('\n== Stage 3 Item 4 (Push 3: mobile screens re-skin + finding 7) ==
   const wiz4 = renderNav4('app/new', null);
   // Removal Worker A (1 Jan 2027, §3.7) — the wizard mobile
   // header is back + New Project; the "Try sample" duplicate is
-  // gone (the card's "Try a sample bungalow" stays).
+  // gone (the card's "Try the flagship example" stays).
   check('item4: wizard mobile header (back + New Project, no Try sample)', wiz4.html.indexOf('a2s-m-head') !== -1 && wiz4.html.indexOf('>New Project<') !== -1 && wiz4.html.indexOf('Try sample') === -1);
   const set4 = renderNav4('app/settings', null);
   check('item4: settings mobile header (Settings + Reset) + no-account note', set4.html.indexOf('a2s-m-head') !== -1 && set4.html.indexOf('data-act="reset"') !== -1 && set4.html.indexOf('No account or sign-in required') !== -1);
@@ -6485,53 +6531,63 @@ console.log('\n== Fix round, defects 2/3/4/10 (editor fit / X-Y readout / corner
   check('defect3: at 390px model (10,10) reads X 4450 · Y 5050 mm', elTextFR(ed3FR.root, '[data-plan-cursor]') === 'X 4450 · Y 5050 mm', elTextFR(ed3FR.root, '[data-plan-cursor]'));
   dispatchFR(svg3FR, 'pointermove', { pointerType: 'touch', pointerId: 32, button: 0, clientX: v3FR.tx + 20 * v3FR.k, clientY: v3FR.ty - 8 * v3FR.k });
   check('defect3: the corner X/Y updates on touch, not only on mouse (model 20,8)', elTextFR(ed3FR.root, '[data-plan-cursor]') === 'X 14450 · Y 3050 mm', elTextFR(ed3FR.root, '[data-plan-cursor]'));
-  // The corner control sits bottom-left: 12px from the left on the
-  // phone (the rail is hidden there), 60px on desktop (clear of
-  // the 48px rail).
-  check('defect3: corner control is left:12px at 390px', cascadeFR(styleTextFR, '.a2s-plan-zoom', 390, 'left') === '12px', String(cascadeFR(styleTextFR, '.a2s-plan-zoom', 390, 'left')));
-  check('defect3: corner control is left:60px at 1280px (clear of the 48px rail)', cascadeFR(styleTextFR, '.a2s-plan-zoom', 1280, 'left') === '60px', String(cascadeFR(styleTextFR, '.a2s-plan-zoom', 1280, 'left')));
+  // Worker 1 follow-up, 1 Jan 2027 (A2/M1/M4): the View tool set
+  // has NO left/bottom offset at any width — it is a static footer
+  // row in normal flow, so there is no corner position to pin.
+  // Measured new values: position null, display flex, at 390px
+  // and at 1280px.
+  check('defect3: View tool set has no left offset at 390px (static footer, not a corner control)', cascadeFR(styleTextFR, '.a2s-plan-zoom', 390, 'left') === null && cascadeFR(styleTextFR, '.a2s-plan-zoom', 390, 'display') === 'flex', String(cascadeFR(styleTextFR, '.a2s-plan-zoom', 390, 'left')) + '/' + String(cascadeFR(styleTextFR, '.a2s-plan-zoom', 390, 'display')));
+  check('defect3: View tool set has no left offset at 1280px (static footer, not a corner control)', cascadeFR(styleTextFR, '.a2s-plan-zoom', 1280, 'left') === null && cascadeFR(styleTextFR, '.a2s-plan-zoom', 1280, 'display') === 'flex', String(cascadeFR(styleTextFR, '.a2s-plan-zoom', 1280, 'left')) + '/' + String(cascadeFR(styleTextFR, '.a2s-plan-zoom', 1280, 'display')));
   delete globalThis.innerWidth;
 
-  // --- DEFECT 4: the corner zoom control sits in the CENTRE of
+  // --- DEFECT 4: the View tool set used to sit in the CENTRE of
   // the plan. Mechanism (proved by the geometry check below): the
   // svg is a fixed 520 px tall inside a worksheet that can be much
   // shorter (ribbon open, short window), so the sheet scrolls and
   // the body-anchored control slides up over the plan. With the
-  // defect-2 dynamic height the sheet tracks the worksheet, and
-  // the control stays in the bottom-left corner, below the plan.
-  check('defect4: the corner control resolves to bottom-left at 390px (absolute, left 12px, bottom 12px — phone rule; the rail is hidden on phone)',
-    cascadeFR(styleTextFR, '.a2s-plan-zoom', 390, 'position') === 'absolute' &&
-    cascadeFR(styleTextFR, '.a2s-plan-zoom', 390, 'left') === '12px' &&
-    cascadeFR(styleTextFR, '.a2s-plan-zoom', 390, 'bottom') === '12px',
-    [cascadeFR(styleTextFR, '.a2s-plan-zoom', 390, 'position'), cascadeFR(styleTextFR, '.a2s-plan-zoom', 390, 'left'), cascadeFR(styleTextFR, '.a2s-plan-zoom', 390, 'bottom')].join('/'));
-  check('defect4: the corner control resolves to bottom-left at 1280px too',
-    cascadeFR(styleTextFR, '.a2s-plan-zoom', 1280, 'position') === 'absolute' &&
-    cascadeFR(styleTextFR, '.a2s-plan-zoom', 1280, 'left') === '60px' &&
-    cascadeFR(styleTextFR, '.a2s-plan-zoom', 1280, 'bottom') === '12px',
-    [cascadeFR(styleTextFR, '.a2s-plan-zoom', 1280, 'position'), cascadeFR(styleTextFR, '.a2s-plan-zoom', 1280, 'left'), cascadeFR(styleTextFR, '.a2s-plan-zoom', 1280, 'bottom')].join('/'));
-  check('defect4: left 60px at desktop clears the 48px tool rail', parseInt(cascadeFR(styleTextFR, '.a2s-plan-zoom', 1280, 'left'), 10) > 48, cascadeFR(styleTextFR, '.a2s-plan-zoom', 1280, 'left'));
+  // defect-2 dynamic height the sheet tracks the worksheet.
+  // Worker 1 follow-up, 1 Jan 2027 (A2/M1/M4): the control is no
+  // longer anchored anywhere — it is a static footer row BELOW
+  // the worksheet body and ABOVE the drawing tabs, so it can
+  // never sit over the plan at any worksheet height. Measured
+  // new values: position null, display flex, at 390px and 1280px;
+  // the control's parent is .a2s-ws, not .a2s-ws-body.
+  check('defect4: the View tool set is a static footer at 390px (no position, display flex — Worker 1 follow-up 1 Jan 2027)',
+    cascadeFR(styleTextFR, '.a2s-plan-zoom', 390, 'position') === null &&
+    cascadeFR(styleTextFR, '.a2s-plan-zoom', 390, 'display') === 'flex',
+    [cascadeFR(styleTextFR, '.a2s-plan-zoom', 390, 'position'), cascadeFR(styleTextFR, '.a2s-plan-zoom', 390, 'display')].join('/'));
+  check('defect4: the View tool set is a static footer at 1280px too',
+    cascadeFR(styleTextFR, '.a2s-plan-zoom', 1280, 'position') === null &&
+    cascadeFR(styleTextFR, '.a2s-plan-zoom', 1280, 'display') === 'flex',
+    [cascadeFR(styleTextFR, '.a2s-plan-zoom', 1280, 'position'), cascadeFR(styleTextFR, '.a2s-plan-zoom', 1280, 'display')].join('/'));
+  check('defect4: no left offset is needed — the static footer cannot overlap the 48px tool rail', cascadeFR(styleTextFR, '.a2s-plan-zoom', 1280, 'left') === null, String(cascadeFR(styleTextFR, '.a2s-plan-zoom', 1280, 'left')));
   (function () {
     const zc = edFR.root.querySelector('.a2s-plan-zoom');
-    let inBody = false, inCard = false, n = zc;
+    let inBody = false, inCard = false, inWs = false, n = zc;
     while (n) {
       const cn = n.className || '';
       if ((' ' + cn + ' ').indexOf(' a2s-ws-body ') !== -1) inBody = true;
       if ((' ' + cn + ' ').indexOf(' a2s-ws-sheet-card ') !== -1) inCard = true;
+      if ((' ' + cn + ' ').indexOf(' a2s-ws ') !== -1) inWs = true;
       n = n.parentNode;
     }
-    check('defect4: the control is anchored to the worksheet body, not inside the sheet card', !!zc && inBody && !inCard, zc ? 'inBody ' + inBody + ' inCard ' + inCard : 'no control');
+    check('defect4: the control is a direct child of the worksheet, outside the worksheet body and the sheet card', !!zc && !inBody && !inCard && inWs, zc ? 'inBody ' + inBody + ' inCard ' + inCard + ' inWs ' + inWs : 'no control');
   })();
   (function () {
-    // Short worksheet (body 380 px — ribbon open / short window):
-    // the control box is x[60,300] y[328,368]. The plan's bottom
-    // edge in body coords is the svg top (sheet 16 + card 12 +
-    // at most half the vertical slack, legend estimated at a
-    // generous 60 px) plus the plan's bottom in the svg. On the
-    // unfixed code the svg stays 520 px tall, the sheet scrolls,
-    // and the plan bottom lands at ~406 — over the control.
+    // Short worksheet (body 380 px — ribbon open / short window).
+    // Worker 1 follow-up, 1 Jan 2027 (A2/M1/M4): the View tool set
+    // is a static footer BELOW the body now, so there is no
+    // control box inside the body to compare against — the check
+    // is that the plan bottom stays inside the body, while the
+    // footer (outside the body, proven by the check above)
+    // cannot cover it. (The svg-height value is reported, not
+    // asserted: this stub's RO fires against the earlier render's
+    // 560 px body, so the svg tracks 420 px here — the exact
+    // setHeight tracking is proven in verify-fix-round2-w1.cjs,
+    // which drives the observer wiring directly.)
     const ro = ROStubFR.seen[0];
     if (!ro) {
-      check('defect4: on a short worksheet the control stays below the plan (never over the drawing)', false, 'no ResizeObserver registered, so the svg cannot track a short worksheet');
+      check('defect4: on a short worksheet the plan stays inside the body (the static footer cannot cover it)', false, 'no ResizeObserver registered, so the svg cannot track a short worksheet');
       return;
     }
     ro.el.clientHeight = 380;
@@ -6543,8 +6599,8 @@ console.log('\n== Fix round, defects 2/3/4/10 (editor fit / X-Y readout / corner
     const slack = Math.max(0, 380 - 32 - cardH);
     const svgTopMax = 16 + 12 + slack / 2;
     const planBottomBody = svgTopMax + bb.y1;
-    check('defect4: on a short worksheet the control stays below the plan (never over the drawing)',
-      planBottomBody <= 328, 'svgH ' + svgH + ' planBottomBody ' + Math.round(planBottomBody) + ' controlTop 328');
+    check('defect4: on a short worksheet the plan stays inside the body (the static footer cannot cover it)',
+      planBottomBody <= 380, 'svgH ' + svgH + ' planBottomBody ' + Math.round(planBottomBody) + ' bodyHeight 380');
   })();
   delete globalThis.ResizeObserver;
 
@@ -6610,11 +6666,16 @@ console.log('\n== Fix round, defects 2/3/4/10 (editor fit / X-Y readout / corner
     // off-canvas — centre 100 m away, so the structural bounds do
     // not overlap the viewport at all — is DISCARDED on first paint
     // and the plan fits fresh instead of restoring a view that
-    // shows nothing. (A zoomed-out saved view whose bounds still
-    // overlap the viewport, e.g. the screenshot's ratio 0.32 at
-    // (7.4, -17.9), is a legitimate restore and is kept — the plan
-    // renders small but visible; only a view with no overlap at
-    // all is discarded.)
+    // shows nothing. Worker 1 follow-up, 1 Jan 2027 (A2): the old
+    // comment below called a zoomed-out restore "legitimate" — it
+    // is not. The live evidence (ratio 0.41 reload = a small
+    // rectangle filling 9% of the worksheet) proves a zoomed-out
+    // restore that does not fill the worksheet is the stale-view
+    // bug, not a legitimate restore: restoreKeepsPlanVisible now
+    // discards any zoomed-out (ratio ≤ 0.9) restore that is not
+    // essentially whole (≥95% visible) and filling (span ≥ 0.70).
+    // A ~fit-zoom deliberate pan (e.g. the pinned +10 m pan, 74%
+    // visible) is still kept — see restoreKeepsPlanVisible.
     const svg3 = fakeSvgFR(334, 560);
     const h3 = A2S.planview.renderPlan(svg3, floorFR, layFR, {
       interactive: false, controls: false,

@@ -1456,6 +1456,34 @@
     }
     function clearRestore() { restoreView = null; }
 
+    // Worker 1 follow-up, 1 Jan 2027 (A2) — the padded fit bounds,
+    // extracted from fit() so the restore gate below and setHeight
+    // can test a restored view against the same extents the fit
+    // frames: structural bounds plus the dimension / gridlabel pads.
+    // Stage F — the dimensions and grid labels live OUTSIDE the
+    // extents, so the fit pads for them. The pads (1 Jan 2027,
+    // plan-drawing fix): the width dimension sits below the plan
+    // (bottom pad 1.1), the depth dimension sits on the RIGHT
+    // (right pad 1.1 — its rotated text reaches maxX + 1.01),
+    // the letter bubbles sit 0.85 m above the plan with a 0.3 m
+    // radius (top pad 1.15) and the number bubbles 0.85 m left
+    // of it (left pad 1.15). The old pads (dimensions left +
+    // bottom 1.1, gridlabels top 0.95) framed the old left-side
+    // depth dimension and the old 0.55 m bubbles, which
+    // overlapped the column labels. Without the pad the fit
+    // would clip the very lines it was asked to show.
+    // Returned in flipped render coords (the coords fit() centres
+    // in), with bw/bh the padded spans.
+    function paddedFitBounds() {
+      var b = fitBounds(state.floor, state.layout);
+      if (!b || !num2(b.minX) || !num2(b.minY) || !num2(b.maxX) || !num2(b.maxY)) return null;
+      var padL = 0, padR = 0, padT = 0, padB = 0;
+      if (state.layers.dimensions) { padB += 1.1; padR += 1.1; }
+      if (state.layers.gridlabels) { padT += 1.15; if (padL < 1.15) padL = 1.15; }
+      var minX = b.minX - padL, maxX = b.maxX + padR, minY = b.minY - padT, maxY = b.maxY + padB;
+      return { minX: minX, maxX: maxX, minY: minY, maxY: maxY, bw: Math.max(maxX - minX, 0.5), bh: Math.max(maxY - minY, 0.5) };
+    }
+
     function fit() {
       var m = measure();
       // Stage 3 Item 1 — the zoom % is always a real value, so the
@@ -1464,26 +1492,18 @@
       // and the scale clamps to at least 0.1 px/m.
       var mw = (m.w && isFinite(m.w) && m.w > 0) ? m.w : 800;
       var mh = (m.h && isFinite(m.h) && m.h > 0) ? m.h : height;
+      // The height AND width this fit was computed for: setHeight
+      // needs them to tell a fit for the OLD size from a user pan
+      // (below). A fit always centres the padded bounds, but a
+      // fit seen through a different-size window reports a
+      // shifted centre — the shift is (new - old) / (2k) per axis.
+      state.fitW = mw;
+      state.fitH = mh;
       // Fix 1/2 — fit to the structural bounds (fitBounds), not
       // the raw floor bounds: a stray wall must not drag the fit.
-      var b = fitBounds(state.floor, state.layout);
-      // Stage F — the dimensions and grid labels live OUTSIDE the
-      // extents, so the fit pads for them. The pads (1 Jan 2027,
-      // plan-drawing fix): the width dimension sits below the plan
-      // (bottom pad 1.1), the depth dimension sits on the RIGHT
-      // (right pad 1.1 — its rotated text reaches maxX + 1.01),
-      // the letter bubbles sit 0.85 m above the plan with a 0.3 m
-      // radius (top pad 1.15) and the number bubbles 0.85 m left
-      // of it (left pad 1.15). The old pads (dimensions left +
-      // bottom 1.1, gridlabels top 0.95) framed the old left-side
-      // depth dimension and the old 0.55 m bubbles, which
-      // overlapped the column labels. Without the pad the fit
-      // would clip the very lines it was asked to show.
-      var padL = 0, padR = 0, padT = 0, padB = 0;
-      if (state.layers.dimensions) { padB += 1.1; padR += 1.1; }
-      if (state.layers.gridlabels) { padT += 1.15; if (padL < 1.15) padL = 1.15; }
-      var minX = b.minX - padL, maxX = b.maxX + padR, minY = b.minY - padT, maxY = b.maxY + padB;
-      var bw = Math.max(maxX - minX, 0.5), bh = Math.max(maxY - minY, 0.5);
+      var b = paddedFitBounds();
+      var minX = b.minX, maxX = b.maxX, minY = b.minY, maxY = b.maxY;
+      var bw = b.bw, bh = b.bh;
       // Fix round (defect 2) — the fit bounds are finite by
       // construction now (fitBounds / floorBounds guard), but a
       // corrupt scale still falls back to 40 px/m instead of
@@ -1497,16 +1517,21 @@
       // The fresh fit, kept so a broken restore can fall back to it.
       var fk = k, ftx = state.tx, fty = state.ty;
       applyRestoreView();
-      // Gap 1 (live vs Stitch, 1 Jan) — a saved view that leaves
-      // the plan ENTIRELY off-canvas is stale: it was saved from
-      // a bad fit once (or a wild pan), then restored on every
-      // load forever, so the worksheet stayed empty no matter how
-      // good the fit became. The fresh fit wins instead — and
-      // render() reports it, so the stale view is overwritten,
-      // not restored again. A restore that keeps any of the plan
-      // on-canvas is honoured (and clamped reachable below); only
-      // a fully off-canvas one is discarded.
-      if (restoreView && !planOverlapsViewport()) {
+      // Worker 1 follow-up, 1 Jan 2027 (A2) — the old Gap-1 test
+      // only discarded a saved view with ZERO overlap, so a stale
+      // view that kept 1 px of the plan on-canvas was honoured
+      // forever: the live reopen offset (X -1492 · Y 11352, 38%
+      // of the plan visible) and the zoomed-out reload
+      // (ratio 0.41, a small rectangle filling 9% of the
+      // worksheet) both survived every load. A restored view is
+      // honoured only if it keeps the plan visible (see
+      // restoreKeepsPlanVisible); anything else falls back to the
+      // fresh fit — and render() reports it, so the stale view is
+      // overwritten, not restored again. This supersedes the Gap-1
+      // comment in verify-design-ui.cjs, which called a ratio-0.32
+      // restore legitimate: the live evidence shows it is the
+      // small-rectangle bug, not a legitimate restore.
+      if (restoreView && !restoreKeepsPlanVisible()) {
         clearRestore();
         state.k = fk; state.tx = ftx; state.ty = fty;
       }
@@ -1514,46 +1539,112 @@
       render();
     }
 
-    // The structural bounds overlap the viewport at all — the
-    // test for a stale saved view (above). A zoomed-in detail
-    // still overlaps (the bounds are huge); only a view that
-    // puts the whole plan off-screen fails it.
-    function planOverlapsViewport() {
+    // Worker 1 follow-up, 1 Jan 2027 (A2) — does a restored view
+    // keep the plan visible, measured on the CURRENT transform
+    // against the padded fit bounds (plan + title + rulers +
+    // dimensions). Thresholds are measured on the real flagship:
+    // the live stale reopen is 38% visible (discarded, 7 points
+    // below the bar); the pinned +10 m deliberate pan is ~74%
+    // visible (kept, 9 points above it); the live zoomed-out
+    // reload fills 35% of the worksheet (discarded); a fresh fit
+    // is 100% visible and fills 85–93%; a cross-width restore
+    // (a 390 px fit restored at 1280 px) is 74% visible
+    // (discarded by the zoomed-out bar). A zoomed-in detail is
+    // honoured only when the viewport centre is on the plan, so a
+    // zoom into empty space is not mistaken for a view of it.
+    function restoreKeepsPlanVisible() {
       var m = measure();
       if (!num2(state.k) || state.k <= 0 || !num2(state.tx) || !num2(state.ty)) return false;
-      var b = fitBounds(state.floor, state.layout);
-      if (!b || !num2(b.minX) || !num2(b.minY) || !num2(b.maxX) || !num2(b.maxY)) return false;
+      var b = paddedFitBounds();
+      if (!b) return false;
+      var mw = (m.w && isFinite(m.w) && m.w > 0) ? m.w : 800;
+      var mh = (m.h && isFinite(m.h) && m.h > 0) ? m.h : height;
+      var ratio = state.fitK ? state.k / state.fitK : 1;
+      if (ratio > 1.05) {
+        var cxR = (mw / 2 - state.tx) / state.k, cyR = (mh / 2 - state.ty) / state.k;
+        return cxR >= b.minX && cxR <= b.maxX && cyR >= b.minY && cyR <= b.maxY;
+      }
       var x0 = b.minX * state.k + state.tx, x1 = b.maxX * state.k + state.tx;
       var y0 = b.minY * state.k + state.ty, y1 = b.maxY * state.k + state.ty;
-      return x0 < m.w && x1 > 0 && y0 < m.h && y1 > 0;
+      var ow = Math.max(0, Math.min(x1, mw) - Math.max(x0, 0));
+      var oh = Math.max(0, Math.min(y1, mh) - Math.max(y0, 0));
+      var area = Math.max((x1 - x0) * (y1 - y0), 1e-9);
+      var vis = (ow * oh) / area;
+      var span = Math.max((x1 - x0) / mw, (y1 - y0) / mh);
+      // At ~fit zoom a partial view is the user's deliberate pan;
+      // a zoomed-out restore must be essentially whole and
+      // filling, or it is the small-rectangle-after-reload.
+      if (ratio <= 0.9) return vis >= 0.95 && span >= 0.70;
+      return vis >= 0.65 && span >= 0.50;
     }
 
-    // Fix round (defect 2) — the host sizes the svg to the real
-    // worksheet (the frame's setHeight pattern): a finite height
-    // of at least 120 px is applied and the plan re-fits, keeping
-    // the user's view across the resize (the internal fit still
-    // honours a saved view — only the exposed handle fit() clears
-    // it). Absurd heights are ignored, so a bad measurement can
-    // never collapse the drawing. The frame uses a 200 px floor;
-    // the plan's is 120 px because a short worksheet still needs
-    // a live drawing, not a reversion to the fixed 520.
+    // Worker 1 follow-up, 1 Jan 2027 (A2) — the old code captured
+    // the live view, fitted, then UNCONDITIONALLY restored it, so
+    // setHeight resurrected even a view fit() had just discarded
+    // as stale (the reload small-rectangle and the reopen offset
+    // survived every ResizeObserver fire), and re-restoring a
+    // fresh fit for the OLD height after the height changed
+    // shifted the plan down ~43 px and clipped its bottom 6 px.
+    // Now: a view that is the fresh fit for the size it was
+    // computed at is NOT restored — fit() already centred it for
+    // the new height (the expected-centre test below accounts for
+    // the size change). A deliberate pan or real zoom is restored,
+    // but gated by the same visibility rule as fit(): if it does
+    // not keep the plan visible at the new size, the fresh fit
+    // wins. Trade-off, accepted: a sub-2 m pan at ~100% is
+    // re-centred on resize instead of preserved.
     function setHeight(h) {
       if (!num2(h) || h < 120) return;
+      // The view below is captured against the OLD size, so the
+      // near-fit test must compare it against the fit FOR THAT
+      // SIZE, not for the new one. A fit always centres the
+      // padded bounds — but seen through a different-size window
+      // it reports a shifted centre: the shift is (new - old) /
+      // (2k) per axis, 15 m sideways for an 800 px fit seen at
+      // 1568 px, 4.5 m down for a 520 px fit seen at 360 px. The
+      // old size is the size the CURRENT fit was computed for
+      // (state.fitW/fitH), not the height variable: the variable
+      // already holds the new height after the first setHeight
+      // call, while the view still comes from a fit for the old
+      // layout size. Without this the old fit was "restored" and
+      // sat 80 px low, clipping the plan's bottom 4 px at 629 px
+      // (floors 1/2) — and, on the route, an 800 px fallback fit
+      // restored at 1568 px left the plan 480 px off-centre.
+      // A deliberate pan/zoom survives: it differs from the
+      // expected fit centre by the pan itself, whatever the size.
+      var oldFitW = state.fitW, oldFitH = state.fitH, oldK = state.k;
       height = h;
       svgEl.setAttribute('height', String(h));
       svgEl.style.height = h + 'px';
-      // A resize keeps the user's view: capture the live ratio +
-      // viewport centre first, fit to the new size, then restore
-      // them (the Stage H promise — the view survives a phone
-      // rotation or a desktop resize). A fresh fitted view
-      // restores as itself, so load / Fit are unaffected.
+      // mNow must be measured AFTER the height assignment, so it
+      // agrees with viewNow() below: the two read the same
+      // measure (clientHeight, falling back to the height just
+      // set), and the expected-centre arithmetic below only holds
+      // when the capture window and the expected window match.
+      var mNow = measure();
       var v = viewNow();
       fit();
-      if (v && isFinite(v.ratio) && isFinite(v.cx) && isFinite(v.cy)) {
-        restoreView = v;
-        applyRestoreView();
-        clampPan();
-        render();
+      if (v && validSavedView(v)) {
+        var b = paddedFitBounds();
+        if (b) {
+          var bcx = (b.minX + b.maxX) / 2, bcy = -((b.minY + b.maxY) / 2);
+          // The centre a fit for the OLD size reports through the
+          // CURRENT window: the bounds centre plus the size-change
+          // shift. (The y shift is negative: model +y is up, so a
+          // shorter window reports the centre lower in model y.)
+          var expCx = bcx, expCy = bcy;
+          if (num2(oldK) && oldK > 0 && num2(oldFitW) && num2(oldFitH)) {
+            expCx = bcx + ((mNow.w || 800) - oldFitW) / (2 * oldK);
+            expCy = bcy - ((mNow.h || height) - oldFitH) / (2 * oldK);
+          }
+          var isNearFit = Math.abs(v.ratio - 1) <= 0.02 && Math.abs(v.cx - expCx) <= 2 && Math.abs(v.cy - expCy) <= 2;
+          if (!isNearFit) {
+            restoreView = v;
+            applyRestoreView();
+            if (!restoreKeepsPlanVisible()) { clearRestore(); fit(); }
+            else { clampPan(); render(); }
+          }
+        }
       }
     }
 

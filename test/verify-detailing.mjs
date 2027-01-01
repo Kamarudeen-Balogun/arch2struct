@@ -423,9 +423,13 @@ console.log('\n== per-floor vs whole-project BBS ==');
     'flagship: per-floor weights sum to the whole-project weight');
 }
 
-/* ---------- six samples: sheets build ---------- */
-console.log('\n== six samples: detail sheets ==');
-data.EXAMPLES.slice(1).forEach(function (ex) {
+/* ---------- flagship, default settings: sheets build (H8, 1 Jan 2027) ----------
+   The six samples this loop ran are deleted. The same sheet
+   well-formedness checks (every sheet well-formed, failed sheets
+   flagged, every sheet fits its viewBox, at least one sheet) now run
+   on the flagship under default settings. */
+console.log('\n== flagship, default settings: detail sheets ==');
+[data.EXAMPLES[0]].forEach(function (ex) {
   var s = analysis.defaultSettings(ex.storeys.length);
   s.roof = { deadBuildUp: 4.6, access: false };
   var run = runDesign(ex, s);

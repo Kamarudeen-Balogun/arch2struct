@@ -55,20 +55,23 @@ function countOccurrences(text, re) {
 const prefs = data.defaultPrefs();
 const clone = (o) => JSON.parse(JSON.stringify(o));
 
-// -- 4-storey project: Alagbaka plan, floors 4 + 5 reuse the top floor --
-const base = data.EXAMPLES.find((e) => e.id === 'alagbaka');
-check(!!base, 'alagbaka sample exists');
-const storeys = base.storeys.map(clone);
-[['Third floor', 3], ['Fourth floor', 4]].forEach(([name, level]) => {
+// -- 4-storey project: flagship Second-floor plan, repeated over 5 floors --
+// (H8, 1 Jan 2027: the alagbaka sample this used is deleted. The
+// flagship's Second floor plan is repeated instead — all five floors
+// identical, so every column continues, exactly as the test needs.)
+const base = data.EXAMPLES.find((e) => e.id === 'apartment-3storey');
+check(!!base, 'flagship sample exists');
+const floorNames = ['Ground floor', 'First floor', 'Second floor', 'Third floor', 'Fourth floor'];
+const storeys = floorNames.map((name, i) => {
   const f = clone(base.storeys[2]);
   f.name = name;
-  f.level = level;
-  storeys.push(f);
+  f.level = i;
+  return f;
 });
 eq(storeys.length, 5, '4-storey project: 5 floors built (ground + 4 above)');
 
 const project = {
-  id: 'alagbaka-4storey', name: 'Alagbaka 4-storey',
+  id: 'flagship-4storey', name: 'Flagship 4-storey',
   createdAt: '2026-12-31T00:00:00.000Z', updatedAt: '2026-12-31T00:00:00.000Z',
   status: 'Draft', storeys, prefs, overrides: {}
 };
@@ -81,21 +84,30 @@ layouts.forEach((lay, i) => {
   console.log('  ' + floor.name + ': ' + lay.stats.columns + ' columns, ' +
     lay.stats.beams + ' beams, longest ' + lay.stats.longestSpan +
     ' m, shortest ' + lay.stats.shortestSpan + ' m');
-  eq(lay.stats.columns, 15, floor.name + ': 15 columns');
-  eq(lay.stats.beams, 21, floor.name + ': 21 beam spans');
-  eq(lay.stats.longestSpan, 5.6, floor.name + ': longest span 5.6 m');
-  eq(lay.stats.shortestSpan, 2.5, floor.name + ': shortest span 2.5 m');
+  eq(lay.stats.columns, 26, floor.name + ': 26 columns');
+  eq(lay.stats.beams, 32, floor.name + ': 32 beam spans');
+  eq(lay.stats.longestSpan, 6.7, floor.name + ': longest span 6.7 m');
+  eq(lay.stats.shortestSpan, 0.6, floor.name + ': shortest span 0.6 m');
   totalCols += lay.stats.columns;
   totalBeams += lay.stats.beams;
   // Continuity across all five floors: identical plans, so every column
   // above ground continues the one below — none new, none discontinued.
   const st = {};
   lay.columns.forEach((c) => { st[c.status] = (st[c.status] || 0) + 1; });
-  eq(st.continuing || 0, 15, floor.name + ': all 15 columns continuing');
+  eq(st.continuing || 0, 26, floor.name + ': all 26 columns continuing');
   eq(st.new || 0, 0, floor.name + ': no new columns');
   eq(st.discontinued || 0, 0, floor.name + ': no discontinued columns');
   eq((lay.ghosts || []).length, 0, floor.name + ': no discontinued ghosts');
-  eq((lay.warnings || []).length, 0, floor.name + ': no warnings');
+  // The flagship's Second floor genuinely warns (measured, not
+  // invented): two 0.6 m short segments across a wall jog and two
+  // 6.7 m spans over the 6 m BS 8110 max. Assert exactly those —
+  // no other warning may appear.
+  const warns = lay.warnings || [];
+  eq(warns.length, 4, floor.name + ': 4 warnings (the measured set)');
+  eq(warns.filter((w) => w.code === 'SPAN_UNDER_MIN').length, 2,
+    floor.name + ': 2 SPAN_UNDER_MIN warnings (0.6 m jog segments)');
+  eq(warns.filter((w) => w.code === 'SPAN_OVER_MAX').length, 2,
+    floor.name + ': 2 SPAN_OVER_MAX warnings (6.7 m spans)');
   // Column positions match the floor below exactly (continuity is by
   // position, tolerance 0.15 m — identical plans must align exactly).
   if (i > 0) {
@@ -105,36 +117,36 @@ layouts.forEach((lay, i) => {
     check(aligned, floor.name + ': every column aligns with the floor below');
   }
 });
-eq(totalCols, 75, '5 floors: 15 x 5 = 75 columns total');
-eq(totalBeams, 105, '5 floors: 21 x 5 = 105 beam spans total');
+eq(totalCols, 130, '5 floors: 26 x 5 = 130 columns total');
+eq(totalBeams, 160, '5 floors: 32 x 5 = 160 beam spans total');
 
 // -- IFC export at 5 floors -----------------------------------------------
 console.log('\n== IFC export at 5 floors ==');
 const ifcText = ifc.exportIFC(project, layouts, prefs);
 eq(countOccurrences(ifcText, /IFCBUILDINGSTOREY\(/g), 5, 'IFC: 5 IFCBUILDINGSTOREY entities (one per floor)');
-eq(countOccurrences(ifcText, /IFCCOLUMN\(/g), 75, 'IFC: 75 IfcColumns');
-eq(countOccurrences(ifcText, /IFCBEAM\(/g), 105, 'IFC: 105 IfcBeams');
+eq(countOccurrences(ifcText, /IFCCOLUMN\(/g), 130, 'IFC: 130 IfcColumns');
+eq(countOccurrences(ifcText, /IFCBEAM\(/g), 160, 'IFC: 160 IfcBeams');
 const elevations = ifcText.split('\n')
   .filter((l) => l.includes('IFCBUILDINGSTOREY('))
   .map((l) => l.match(/\.ELEMENT\.,([^)]+)\)/)[1]);
 eq(elevations.join(','), '0.,3.,6.,9.,12.', 'IFC: floor elevations 0/3/6/9/12 m');
 // Per-floor containment: each IFCRELCONTAINEDINSPATIALSTRUCTURE block
-// holds exactly that floor's members (15 columns + 21 beams = 36) —
+// holds exactly that floor's members (26 columns + 32 beams = 58) —
 // no floor's members leak into another floor's block.
 const blocks = ifcText.match(/IFCRELCONTAINEDINSPATIALSTRUCTURE\([^;]*\);/g) || [];
 eq(blocks.length, 5, 'IFC: 5 per-floor containment blocks');
 blocks.forEach((b, i) => {
   const m = b.match(/\(\s*((?:#\d+,?)+)\s*\)\s*,\s*#\d+\)/);
   check(!!m, 'IFC: containment block ' + i + ' parses');
-  if (m) eq(m[1].split(',').length, 36, 'IFC: block ' + i + ' (' + storeys[i].name + ') holds only that floor\'s 36 members');
+  if (m) eq(m[1].split(',').length, 58, 'IFC: block ' + i + ' (' + storeys[i].name + ') holds only that floor\'s 58 members');
 });
 
 // -- DXF exports at 5 floors --------------------------------------------
 console.log('\n== DXF exports at 5 floors ==');
 const prota = dxfexport.exportProtaDXF(project, layouts, prefs);
-eq(countOccurrences(prota, /LWPOLYLINE/g), 75, 'Prota DXF: 75 column rectangles (15 x 5)');
+eq(countOccurrences(prota, /LWPOLYLINE/g), 130, 'Prota DXF: 130 column rectangles (26 x 5)');
 const drawing = dxfexport.exportDrawingDXF(project, layouts, prefs);
-eq(countOccurrences(drawing, /LWPOLYLINE/g), 75, 'Drawing DXF: 75 column rectangles (15 x 5)');
+eq(countOccurrences(drawing, /LWPOLYLINE/g), 130, 'Drawing DXF: 130 column rectangles (26 x 5)');
 ['Ground floor', 'First floor', 'Second floor', 'Third floor', 'Fourth floor']
   .forEach((n) => check(drawing.includes(n), 'Drawing DXF: floor label "' + n + '" present'));
 eq(countOccurrences(drawing, /C1 225x225/g), 5, 'Drawing DXF: column C1 labelled once per floor (x5)');

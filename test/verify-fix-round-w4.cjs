@@ -224,7 +224,11 @@ function check(name, cond, extra) {
 }
 function eq(name, a, b) { check(name + ' (expected ' + JSON.stringify(b) + ', got ' + JSON.stringify(a) + ')', a === b); }
 
-// ---- setup: the real flagship as a user project + the bungalow (cross-project guard) ----
+// ---- setup: the real flagship as a user project + a second flagship copy (cross-project guard) ----
+// (H8, 1 Jan 2027: the bungalow this used as the second project is
+// deleted. The second project is now a flagship clone — its member
+// ids C1..C74 collide with the flagship's, exactly what the guard
+// tests.)
 const flagship = JSON.parse(JSON.stringify(A2S.data.EXAMPLES[0]));
 flagship.id = 'p-w4-flag';
 delete flagship.builtin;
@@ -236,10 +240,11 @@ flagship.analysis = { settings: st };
 flagship.analysis.designSettings = { bearingPressure: 150, bearingSource: 'soil-report', bearingSourceNote: 'TEST INPUT', engineerName: 'B. K. Ayomide' };
 A2S.store.saveProject(flagship);
 
-const bungalow = JSON.parse(JSON.stringify(A2S.data.EXAMPLES[1]));
-bungalow.id = 'p-w4-bung';
-delete bungalow.builtin;
-A2S.store.saveProject(bungalow);
+const flagCopy = JSON.parse(JSON.stringify(A2S.data.EXAMPLES[0]));
+flagCopy.id = 'p-w4-flag2';
+flagCopy.name = 'Flagship copy';
+delete flagCopy.builtin;
+A2S.store.saveProject(flagCopy);
 
 function fakeRoot() { return makeEl('div'); }
 function renderNav(route, id) {
@@ -801,13 +806,13 @@ console.log('\n== Fix round W4 — defect 9: Back to Editor restores the exact s
   assertEditorState(edBackG, 0, 'C14', 'Ground+C14 back bar:');
 
   // Cross-project guard: the flagship snapshot must not leak into
-  // the bungalow (member ids collide across projects).
+  // the flagship copy (member ids collide across projects).
   setupState(2, 'C40');
   renderNav('app/project/:id/frame', 'p-w4-flag');
-  var edBung = renderNav('app/project/:id/editor', 'p-w4-bung');
-  check('w4 d9 cross-project: the bungalow opens with no selection (floor summary, not C40)', panelBodyHTML(edBung.root).indexOf('Summary — ') !== -1 && panelBodyHTML(edBung.root).indexOf('Column C40') === -1, panelBodyHTML(edBung.root).slice(0, 120));
-  check('w4 d9 cross-project: the bungalow ribbon is the default (Model, not the flagship Design)', edBung.root.querySelector('[data-wb-tab="Model"]').getAttribute('aria-selected') === 'true');
-  check('w4 d9 cross-project: the bungalow opens on its own Ground floor', edBung.root.querySelector('[data-floor="0"]').getAttribute('aria-selected') === 'true');
+  var edBung = renderNav('app/project/:id/editor', 'p-w4-flag2');
+  check('w4 d9 cross-project: the flagship copy opens with no selection (floor summary, not C40)', panelBodyHTML(edBung.root).indexOf('Summary — ') !== -1 && panelBodyHTML(edBung.root).indexOf('Column C40') === -1, panelBodyHTML(edBung.root).slice(0, 120));
+  check('w4 d9 cross-project: the flagship copy ribbon is the default (Model, not the flagship Design)', edBung.root.querySelector('[data-wb-tab="Model"]').getAttribute('aria-selected') === 'true');
+  check('w4 d9 cross-project: the flagship copy opens on its own Ground floor', edBung.root.querySelector('[data-floor="0"]').getAttribute('aria-selected') === 'true');
   keyP('Escape');
 }
 

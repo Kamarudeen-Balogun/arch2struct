@@ -224,13 +224,17 @@ st.roof = { deadBuildUp: 4.6, access: false };
 flagship.analysis = { settings: st };
 A2S.store.saveProject(flagship);
 
-const bungalow = JSON.parse(JSON.stringify(A2S.data.EXAMPLES[1]));
-bungalow.id = 'p-sc-bung';
-delete bungalow.builtin;
-A2S.store.saveProject(bungalow);
+// (H8, 1 Jan 2027: the bungalow this used as the second project is
+// deleted. The second project is now a flagship copy — opening it
+// still proves the routes switch to a different project.)
+const flagCopy = JSON.parse(JSON.stringify(A2S.data.EXAMPLES[0]));
+flagCopy.id = 'p-sc-flag2';
+flagCopy.name = 'Flagship copy';
+delete flagCopy.builtin;
+A2S.store.saveProject(flagCopy);
 
 const FLAG_NAME = '2-Storey Apartment Block with Ground-Floor Parking';
-const BUNG_NAME = '3-Bedroom Bungalow';
+const COPY_NAME = 'Flagship copy';
 
 function fakeRoot() { return makeEl('div'); }
 function render(route, id) {
@@ -327,12 +331,12 @@ BARE_ROUTES.forEach(function (r) {
   check('scoping (b): dashboard marks the open project Current', dash.html.indexOf('>Current<') !== -1);
   check('scoping (b): dashboard shows Close only on the open project card', (function () {
     const cards = dash.root.querySelectorAll('[data-project]');
-    let flagClose = 0, bungClose = 0;
+    let flagClose = 0, copyClose = 0;
     cards.forEach(function (c) {
       if (c.getAttribute('data-project') === 'p-sc-flag') flagClose = c.querySelectorAll('[data-act="close-project"]').length;
-      if (c.getAttribute('data-project') === 'p-sc-bung') bungClose = c.querySelectorAll('[data-act="close-project"]').length;
+      if (c.getAttribute('data-project') === 'p-sc-flag2') copyClose = c.querySelectorAll('[data-act="close-project"]').length;
     });
-    return flagClose === 1 && bungClose === 0;
+    return flagClose === 1 && copyClose === 0;
   })());
   check('scoping (b): dashboard still shows the real flagship counts (74 cols · 91 beams)', dash.html.indexOf('74 cols · 91 beams') !== -1);
 }
@@ -382,20 +386,20 @@ BARE_ROUTES.forEach(function (r) {
 
 // ---- (f) Open a DIFFERENT project: the routes switch, flagship data gone ----
 {
-  const ed = render('app/project/:id/editor', 'p-sc-bung');
-  eq('scoping (f): opening the bungalow records it as the open project', A2S.store.getOpenProjectId(), 'p-sc-bung');
-  check('scoping (f): bungalow editor shows the bungalow, not the flagship', ed.html.indexOf(BUNG_NAME) !== -1 && ed.html.indexOf(FLAG_NAME) === -1);
+  const ed = render('app/project/:id/editor', 'p-sc-flag2');
+  eq('scoping (f): opening the flagship copy records it as the open project', A2S.store.getOpenProjectId(), 'p-sc-flag2');
+  check('scoping (f): copy editor shows the copy, not the flagship', ed.html.indexOf(COPY_NAME) !== -1 && ed.html.indexOf(FLAG_NAME) === -1);
   const ch = render('app/checks', null);
-  check('scoping (f): bare Checks now redirects to the bungalow, not the flagship', ch.navs.length === 1 && ch.navs[0] === '#/app/project/p-sc-bung/beams', ch.navs.join(' | '));
+  check('scoping (f): bare Checks now redirects to the copy, not the flagship', ch.navs.length === 1 && ch.navs[0] === '#/app/project/p-sc-flag2/beams', ch.navs.join(' | '));
   const dash = render('app', null);
-  check('scoping (f): dashboard Current moved to the bungalow card', (function () {
+  check('scoping (f): dashboard Current moved to the copy card', (function () {
     const cards = dash.root.querySelectorAll('[data-project]');
-    let flagCur = false, bungCur = false;
+    let flagCur = false, copyCur = false;
     cards.forEach(function (c) {
       if (c.getAttribute('data-project') === 'p-sc-flag') flagCur = elText(c).indexOf('Current') !== -1;
-      if (c.getAttribute('data-project') === 'p-sc-bung') bungCur = elText(c).indexOf('Current') !== -1;
+      if (c.getAttribute('data-project') === 'p-sc-flag2') copyCur = elText(c).indexOf('Current') !== -1;
     });
-    return bungCur && !flagCur;
+    return copyCur && !flagCur;
   })());
 }
 
@@ -463,8 +467,8 @@ BARE_ROUTES.forEach(function (r) {
 
 // ---- stale record: a deleted project reads as no open project ----
 {
-  A2S.store.setOpenProjectId('p-sc-bung');
-  A2S.store.deleteProject('p-sc-bung');
+  A2S.store.setOpenProjectId('p-sc-flag2');
+  A2S.store.deleteProject('p-sc-flag2');
   const out = render('app/editor', null);
   check('scoping: a deleted open project renders the empty state, not an error', out.html.indexOf('No project open') !== -1 && noProjectData(out.html));
   eq('scoping: the stale record clears itself', A2S.store.getOpenProjectId(), null);
@@ -473,7 +477,7 @@ BARE_ROUTES.forEach(function (r) {
 // ---- cleanup: the suite's own projects leave no trace ----
 A2S.store.clearOpenProjectId();
 A2S.store.deleteProject('p-sc-flag');
-A2S.store.deleteProject('p-sc-bung');
+A2S.store.deleteProject('p-sc-flag2');
 
 console.log('\n' + passes + ' passed, ' + failures + ' failed.');
 if (failures) { console.log('SCOPING TEST FAILED'); process.exit(1); }

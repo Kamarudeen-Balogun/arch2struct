@@ -234,8 +234,13 @@ perFloor.forEach(function (r) {
   totCols += r.columns.length; totBeams += r.beams.length; totWarn += (r.warnings || []).length;
   (r.beams || []).forEach(function (b) { if (!longest || b.span > longest.span) longest = { id: b.id, span: b.span }; });
 });
-const bungalow = A2S.data.EXAMPLES.filter(function (e) { return /bungalow/i.test(e.name || ''); })[0];
-const bungLay = bungalow ? A2S.engine.generateLayout(bungalow.storeys[0], prefs) : null;
+// (H8, 1 Jan 2027: the before/after demo is the flagship's ground
+// floor now — the bungalow it used is deleted. Every value below
+// is derived from the engine, never hard-coded.)
+const groundWalls = flagshipEx.storeys[0].walls.length;
+const groundRooms = flagshipEx.storeys[0].rooms.map(function (r) { return r.name || 'Unlabelled'; }).join(', ');
+const groundLongest = perFloor[0].beams ? Math.max.apply(null, perFloor[0].beams.map(function (b) { return b.span; })) : 0;
+const groundWarn = (perFloor[0].warnings || []).length;
 
 console.log('== Landing retouch (Worker 7): Stitch template, real figures ==');
 console.log('   (independent re-derivation: flagship ' + totCols + ' cols / ' + totBeams + ' beams / longest ' + longest.id + ' ' + longest.span.toFixed(1) + ' m / ' + totWarn + ' warnings; floors ' + floorCols.join('/') + ' cols)');
@@ -310,13 +315,13 @@ console.log('   (independent re-derivation: flagship ' + totCols + ' cols / ' + 
   check('L3: defaults table — preliminary beam 225 × 450 mm', html.indexOf('225 × 450 mm') !== -1);
   check('L3: defaults table — design code BS 8110 (Nigeria)', html.indexOf('BS 8110 (Nigeria)') !== -1);
   check('L3: no Eurocode/ACI choice anywhere on the landing (BS 8110-only, H4)', html.indexOf('Eurocode 2') === -1 && html.indexOf('ACI 318') === -1);
-  if (bungLay) {
-    check('L3: before/after is the real bungalow process demo (10 walls in -> 15 cols, 21 beams out)',
-      html.indexOf('10 wall segments in -&gt; 15 columns, 21 beams out') !== -1 && html.indexOf('>15<') !== -1 && html.indexOf('>21<') !== -1);
-    check('L3: before/after longest span is real (5.6 m)', html.indexOf('5.6 m') !== -1);
-    check('L3: before/after warnings are real (0 Warnings)', html.indexOf('0 Warnings') !== -1);
-    check('L3: before/after rooms are the real 8 bungalow rooms', html.indexOf('Sitting Room, Dining, Kitchen, Toilet, Corridor, Bedroom 1, Bedroom 2, Bedroom 3') !== -1);
-  }
+  check('L3: before/after is the real flagship ground-floor process demo (' + groundWalls + ' walls in -> ' + floorCols[0] + ' cols, ' + floorBeams[0] + ' beams out)',
+    html.indexOf(groundWalls + ' wall segments in -&gt; ' + floorCols[0] + ' columns, ' + floorBeams[0] + ' beams out') !== -1 && html.indexOf('>' + floorCols[0] + '<') !== -1 && html.indexOf('>' + floorBeams[0] + '<') !== -1);
+  check('L3: before/after longest span is real (ground ' + groundLongest.toFixed(1) + ' m)', html.indexOf(groundLongest.toFixed(1) + ' m') !== -1);
+  check('L3: before/after warnings are real (' + groundWarn + ' Warnings)', html.indexOf(groundWarn + ' Warnings') !== -1);
+  // Room names carry apostrophes (HELPER'S ROOM) which esc() renders
+  // as &#39; — decode before comparing.
+  check('L3: before/after rooms are the real ' + flagshipEx.storeys[0].rooms.length + ' ground-floor rooms', decodeEntities(html).indexOf(groundRooms) !== -1);
   check('L3: "What you get" lists all 7 capabilities', (html.match(/check_circle/g) || []).length >= 7);
   check('L3: "What Arch2Struct does not do" callout is KEPT on the landing', html.indexOf('What Arch2Struct does not do') !== -1);
   check('L3: feature copy — columns snap to wall intersections, never mid-room', html.indexOf('Columns snap to wall intersections') !== -1);

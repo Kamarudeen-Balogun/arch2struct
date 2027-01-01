@@ -756,19 +756,22 @@ function renderPreset(project, layouts, preset) {
   check(svg.getAttribute('height') === '700', 'setHeight: absurd heights are ignored (stays 700)');
 }
 
-/* --- bungalow (single storey, no stairs) ------------------------------- */
+/* --- flagship ground floor (single storey, no stairs above) ---------- */
 {
-  console.log('\n== bungalow frame (single storey) ==');
-  const b = data.EXAMPLES.find((e) => e.id === 'bungalow');
-  const project = { id: 'bungalow', name: b.name, storeys: b.storeys, prefs: data.defaultPrefs(), overrides: {} };
-  const layouts = engine.checkContinuity(project.storeys.map((f) => engine.generateLayout(f, data.defaultPrefs())));
+  console.log('\n== flagship ground-floor frame (single storey) ==');
+  // (H8, 1 Jan 2027: the bungalow this rendered is deleted. The
+  // flagship's ground floor is rendered as a single-storey project
+  // instead — the same single-storey frame invariants.)
+  const f = data.EXAMPLES[0];
+  const project = { id: 'flagship-ground', name: f.name, storeys: [JSON.parse(JSON.stringify(f.storeys[0]))], prefs: data.defaultPrefs(), overrides: {} };
+  const layouts = engine.checkContinuity(project.storeys.map((fl) => engine.generateLayout(fl, data.defaultPrefs())));
   const iso = renderPreset(project, layouts, 'iso');
   console.log('  iso: ' + iso.total + ' polygons, ' + iso.degen + ' degenerate, bbox ' + JSON.stringify(iso.bbox));
-  check(iso.total > 50, 'bungalow iso: frame draws (' + iso.total + ' polygons)');
-  eq(iso.degen, 0, 'bungalow iso: no degenerate polygon');
-  check(iso.bboxW > 200 && iso.bboxH > 100, 'bungalow iso: frame spans a real area of the canvas');
-  check((iso.byFill['#0F172A'] || 0) > 0, 'bungalow iso: columns draw');
-  check((iso.byFill['#00497F'] || 0) > 0, 'bungalow iso: beams draw');
+  check(iso.total > 50, 'flagship ground iso: frame draws (' + iso.total + ' polygons)');
+  eq(iso.degen, 0, 'flagship ground iso: no degenerate polygon');
+  check(iso.bboxW > 200 && iso.bboxH > 100, 'flagship ground iso: frame spans a real area of the canvas');
+  check((iso.byFill['#0F172A'] || 0) > 0, 'flagship ground iso: columns draw');
+  check((iso.byFill['#00497F'] || 0) > 0, 'flagship ground iso: beams draw');
 }
 
 console.log('\n' + (failures.length === 0 ? 'ALL FRAME CHECKS PASSED' : failures.length + ' FRAME CHECK(S) FAILED:'));

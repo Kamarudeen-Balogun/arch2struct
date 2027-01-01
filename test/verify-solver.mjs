@@ -500,9 +500,13 @@ console.log('\n== flagship performance (measured, Node) ==');
   check(flagSolver.ms < 1000, 'performance: full solver-mode design well under 1 s (' + flagSolver.ms + ' ms)');
 }
 
-/* ---------- six samples ---------- */
-console.log('\n== six samples: solver mode runs, counts agree with coefficients ==');
-data.EXAMPLES.slice(1).forEach(function (ex, si) {
+/* ---------- flagship with all-dwelling floor uses (H8, 1 Jan 2027) ----------
+   The six samples this loop ran are deleted. It now runs the same
+   solver-vs-coefficients equivalence on the flagship with all-dwelling
+   floor uses — a different settings combination from the flagship block
+   above (parking-F ground), so it still adds coverage. */
+console.log('\n== flagship (all-dwelling): solver mode runs, counts agree with coefficients ==');
+[data.EXAMPLES[0]].forEach(function (ex, si) {
   const nF = ex.storeys.length;
   const st = analysis.defaultSettings(nF);
   st.floorUses = ex.storeys.map(function () { return 'dwelling'; });

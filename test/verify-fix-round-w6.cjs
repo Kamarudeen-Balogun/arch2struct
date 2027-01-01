@@ -508,15 +508,24 @@ console.log('\n== fix round W6: C6 (surface the Prota-like side tools) ==');
   check('c6: frame corner control has Fit / Zoom in / Zoom out', !!fr.root.querySelector('[data-frame-fit]') && !!fr.root.querySelector('[data-frame-zoom-in]') && !!fr.root.querySelector('[data-frame-zoom-out]'));
   // CSS: the set wraps instead of overflowing, on both widths.
   const st = styleTextW5();
-  check('c6: View set wraps (flex-wrap:wrap) so it cannot overflow the worksheet', st.indexOf('.a2s-plan-zoom{position:absolute;left:60px;bottom:12px;z-index:5;display:flex;flex-wrap:wrap;') !== -1);
-  check('c6: View set max-width clears the rail on desktop (100% - 72px)', st.indexOf('max-width:calc(100% - 72px);background:#FFFFFF') !== -1);
-  check('c6: View set max-width at 390px (100% - 24px)', st.indexOf('@media(max-width:899px){.a2s-plan-zoom{left:12px;max-width:calc(100% - 24px)}}') !== -1);
+  // Worker 1 follow-up, 1 Jan 2027 (A2/M1/M4): the set is a STATIC
+  // footer row now — measured new rule
+  // '.a2s-plan-zoom{flex:none;display:flex;flex-wrap:wrap;...}' with
+  // no position property and no max-width: the old absolute rule
+  // (left:60px, bottom:12px, max-width 100%-72px; left:12px /
+  // max-width 100%-24px at ≤899px) floated over the plan canvas
+  // and the storey tabs. The wrap rule is what keeps the ~457px
+  // one-row set inside 390px; the rail-clearing max-widths are
+  // gone because a static footer cannot overlap the rail.
+  check('c6: View set wraps (flex-wrap:wrap) so it cannot overflow the worksheet', st.indexOf('.a2s-plan-zoom{flex:none;display:flex;flex-wrap:wrap;') !== -1 && st.indexOf('.a2s-plan-zoom{position:absolute') === -1);
+  check('c6: View set has no absolute positioning (static footer — Worker 1 follow-up 1 Jan 2027)', st.indexOf('.a2s-plan-zoom{position:absolute') === -1);
+  check('c6: View set has no rail-clearing max-width (a static footer cannot overlap the rail)', st.indexOf('.a2s-plan-zoom{left:12px;max-width:calc(100% - 24px)}') === -1 && st.indexOf('max-width:calc(100% - 72px);background:#FFFFFF') === -1);
   // Phone: the rail is hidden, so the View set's Pan is the ONLY
   // Pan on a 390px screen — and the set itself stays visible.
   eq('c6: drawing rail hidden at 390px (Pan lives in the View set there)', cascadeProp(st, '.a2s-ws .a2s-tool-rail', 390, 'display'), 'none');
   eq('c6: View set visible (flex) at 390px', cascadeProp(st, '.a2s-plan-zoom', 390, 'display'), 'flex');
-  eq('c6: View set at left:12px at 390px', cascadeProp(st, '.a2s-plan-zoom', 390, 'left'), '12px');
-  eq('c6: View set at left:60px (clearing the rail) at desktop', cascadeProp(st, '.a2s-plan-zoom', 1280, 'left'), '60px');
+  eq('c6: View set has no left offset at 390px (static footer — Worker 1 follow-up 1 Jan 2027)', cascadeProp(st, '.a2s-plan-zoom', 390, 'left'), null);
+  eq('c6: View set has no left offset at desktop (static footer — Worker 1 follow-up 1 Jan 2027)', cascadeProp(st, '.a2s-plan-zoom', 1280, 'left'), null);
   // Width arithmetic (12px Space Mono ≈ 7.23px/char): on the phone
   // the one-row set (View ~29 + Pan ~57 + Fit ~57 + out/in 32+32
   // + % 44 + cursor up to ~166 + gaps 24 + padding 16 ≈ 457px)

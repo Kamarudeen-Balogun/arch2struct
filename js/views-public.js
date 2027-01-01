@@ -84,14 +84,6 @@
     return [];
   }
 
-  function findBungalow() {
-    var list = getExamples();
-    for (var i = 0; i < list.length; i++) {
-      if (/bungalow/i.test(list[i].name || '')) return list[i];
-    }
-    return list[0] || null;
-  }
-
   /* --- Flagship example (the owner's own drawing) ---
      The flagship IS in the data (first in EXAMPLES, id
      'apartment-3storey'), but nothing on the site marked it as the main
@@ -710,12 +702,12 @@
      engine is BS 8110-only, H4). The hero is the SPLIT CAD PREVIEW
      HERO (copy + flagship card side by side); the card is the
      flagship example (previewCardHtml); the stages are STAGE 01–04
-     with the defaults table and the bungalow before/after process
-     demo; the footer is the shell sitemap footer in index.html. */
+     with the defaults table and the flagship ground-floor
+     before/after process demo; the footer is the shell sitemap
+     footer in index.html. */
   A2S.routes[''] = function (rootEl, ctx) {
-    var bungalow = findBungalow();
-    var bungFig = bungalow ? computeFigures(bungalow) : null;
     var flagship = findFlagship();
+    var flagFig = flagship ? computeFigures(flagship) : null;
     var prefs = prefsFor(flagship);
     var stages = [
       { n: 'STAGE 01', icon: 'upload_file', title: 'Upload & clean DXF', body: 'Pick the wall layer and verify room labels. Duplicates, gaps, and stray CAD lines are cleaned automatically.', delay: 0 },
@@ -742,24 +734,29 @@
     }).join('');
     // Before/after: a PROCESS demonstration (before/after the
     // design), not an example project — it stays (owner decision).
-    // Every figure is the bungalow's own engine output.
+    // Every figure is the flagship's own engine output, ground
+    // floor only (H8, 1 Jan 2027): the six other samples were
+    // deleted by owner decision, so the demo now shows the
+    // flagship's ground floor — one floor in, one floor out —
+    // instead of the deleted bungalow.
     var beforeAfter = '';
-    if (bungalow && bungFig) {
-      var ground = (bungalow.storeys && bungalow.storeys[0]) || { walls: [], rooms: [] };
-      var bwalls = (ground.walls || []).length;
-      var brooms = (ground.rooms || []).map(function (r) { return esc(r.name || 'Unlabelled'); }).join(', ');
-      var bt = bungFig.totals;
+    if (flagship && flagFig && flagFig.perFloor && flagFig.perFloor[0]) {
+      var demo = flagship;
+      var dFloor = flagFig.perFloor[0];
+      var ground = (demo.storeys && demo.storeys[0]) || { walls: [], rooms: [] };
+      var dwalls = (ground.walls || []).length;
+      var drooms = (ground.rooms || []).map(function (r) { return esc(r.name || 'Unlabelled'); }).join(', ');
       beforeAfter = '<div class="a2s-land-card a2s-reveal" style="--a2s-rd:0ms">' +
-        '<div class="a2s-land-ba-head"><div><span class="a2s-land-mono">BEFORE / AFTER · ' + esc((bungalow.name || 'sample project').toUpperCase()) + '</span>' +
-        '<h3>' + esc(bwalls) + ' wall segments in -&gt; ' + esc(bt.columns) + ' columns, ' + esc(bt.beams) + ' beams out</h3></div>' +
-        '<span class="a2s-land-badge"><span class="material-symbols-outlined" aria-hidden="true">check_circle</span>' + esc(bt.warnings) + ' Warnings</span></div>' +
+        '<div class="a2s-land-ba-head"><div><span class="a2s-land-mono">BEFORE / AFTER · ' + esc((demo.name || 'sample project').toUpperCase()) + ' · GROUND FLOOR</span>' +
+        '<h3>' + esc(dwalls) + ' wall segments in -&gt; ' + esc(dFloor.columns) + ' columns, ' + esc(dFloor.beams) + ' beams out</h3></div>' +
+        '<span class="a2s-land-badge"><span class="material-symbols-outlined" aria-hidden="true">check_circle</span>' + esc(dFloor.warnings) + ' Warnings</span></div>' +
         '<div class="a2s-land-ba-cells">' +
-        '<div><span class="a2s-land-mono-lg">' + esc(bwalls) + '</span><span class="a2s-land-stat-label">Wall segments</span></div>' +
-        '<div><span class="a2s-land-mono-lg">' + esc(bt.columns) + '</span><span class="a2s-land-stat-label">Columns proposed</span></div>' +
-        '<div><span class="a2s-land-mono-lg">' + esc(bt.beams) + '</span><span class="a2s-land-stat-label">Beam spans</span></div>' +
-        '<div><span class="a2s-land-mono-lg">' + esc(bt.longestSpan.toFixed(1)) + ' m</span><span class="a2s-land-stat-label">Longest span</span></div>' +
+        '<div><span class="a2s-land-mono-lg">' + esc(dwalls) + '</span><span class="a2s-land-stat-label">Wall segments</span></div>' +
+        '<div><span class="a2s-land-mono-lg">' + esc(dFloor.columns) + '</span><span class="a2s-land-stat-label">Columns proposed</span></div>' +
+        '<div><span class="a2s-land-mono-lg">' + esc(dFloor.beams) + '</span><span class="a2s-land-stat-label">Beam spans</span></div>' +
+        '<div><span class="a2s-land-mono-lg">' + esc(dFloor.longestSpan.toFixed(1)) + ' m</span><span class="a2s-land-stat-label">Longest span</span></div>' +
         '</div>' +
-        '<p class="a2s-land-ba-rooms">Rooms (' + esc((ground.rooms || []).length) + '): ' + brooms + '.</p>' +
+        '<p class="a2s-land-ba-rooms">Rooms (' + esc((ground.rooms || []).length) + '): ' + drooms + '.</p>' +
         '</div>';
     } else {
       beforeAfter = '<p class="empty-note">Sample project data did not load.</p>';
@@ -890,12 +887,13 @@
      is REMOVED (owner decision 1 Jan ~07:17 WAT — he overrides
      Stitch here). A visit to #/examples now falls through to the
      router's "Page not found". The flagship example lives on the
-     landing page's flagship card instead; the other sample projects
-     stay in the EXAMPLES data (the Dashboard grid, the wizard's
-     "Try a sample bungalow" and the engine suites read them) —
-     removing them from the data is a separate owner decision, NOT
-     taken here: it would gut the wizard sample flow, the Dashboard
-     grid and the transfer/roof suites that index EXAMPLES[1..5].
+     landing page's flagship card instead. H8 (1 Jan 2027, owner
+     decision): the six non-flagship samples were then DELETED from
+     the EXAMPLES data entirely — the Dashboard grid, the wizard's
+     sample button (now "Try the flagship example") and the engine
+     suites all read the flagship only. The before/after process
+     demo now shows the flagship's ground floor (one floor in, one
+     floor out) instead of the deleted bungalow.
      storeyBadge + thumbLayout went with the route (only it used
      them). The future-examples rule is recorded in the build log:
      any example added later must be a DIFFERENT building type, not

@@ -458,17 +458,18 @@ console.log('\n== overlap: pads too close are flagged, not failed ==');
   check(!pairs2[0].overlap, 'overlap: 50 mm apart is a warning, not an overlap');
 }
 
-/* ---------- six samples ---------- */
-console.log('\n== six samples ==');
+/* ---------- flagship, default settings (H8, 1 Jan 2027) ----------
+   The six samples this table covered are deleted. The table is now
+   the flagship alone, measured under the same settings
+   (defaultSettings + roof 4.6, bearing 150): 22 footings, 22 pass,
+   worst C9 at 0.981, 19 transfer proposal points — identical to the
+   flagship block above (parking-F ground), because the ground floor
+   is ground-bearing so its use does not move the footing loads. */
+console.log('\n== flagship, default settings ==');
 var expectedFootings = {
-  bungalow: [15, 15, 'C7', 0.954, 0],
-  alagbaka: [15, 15, 'C7', 1.0, 0], // was C3 at 0.979 before the z=3 slab-level fix — C7 now sits exactly at the bearing limit (ratio 1.0, 2050 x 2050), still passing
-  duplex: [12, 12, 'C2', 0.972, 0], // was C7 at 0.973 before the z=3 slab-level fix
-  terrace: [11, 11, 'C7', 0.969, 0], // was C6 at 0.976 before the z=3 slab-level fix
-  lshape: [13, 13, 'C5', 0.967, 0],
-  hall: [9, 9, 'C5', 1, 2]
+  'apartment-3storey': [22, 22, 'C9', 0.981, 19]
 };
-data.EXAMPLES.slice(1).forEach(function (ex) {
+[data.EXAMPLES[0]].forEach(function (ex) {
   var s = analysis.defaultSettings(ex.storeys.length);
   s.roof = { deadBuildUp: 4.6, access: false };
   var run = runDesign(withBearing(ex), s);
@@ -482,14 +483,18 @@ data.EXAMPLES.slice(1).forEach(function (ex) {
   check(run.design.footings.footings.every(function (f) { return f.h === 450; }), ex.id + ': every footing passes at the 450 mm starting depth');
   walkFootingsTraced(run, ex.id);
 });
-// The hall's two proposal points carry the Phase B transfer loads.
+// The flagship's 19 proposal points carry the Phase B transfer loads.
 {
-  var hall = data.EXAMPLES.find(function (e) { return e.id === 'hall'; });
-  var s = analysis.defaultSettings(hall.storeys.length);
+  // (H8, 1 Jan 2027: the hall this used is deleted; the flagship is
+  // the only example left.)
+  var s = analysis.defaultSettings(flagship.storeys.length);
+  s.floorUses = ['parking-F', 'dwelling', 'dwelling'];
+  s.stairUse = 'shared-stair';
   s.roof = { deadBuildUp: 4.6, access: false };
-  var run = runDesign(withBearing(hall), s);
-  near(run.design.transferProposal.remainingService, 121.42, 0.01, 'hall: 121.42 kN service unresolved across its 2 proposal points (was 141.744 before the z=3 slab-level fix)');
-  check(run.design.transferProposal.points.every(function (p) { return p.pass; }), 'hall: both proposal points pass (column + footing)');
+  var run = runDesign(withBearing(flagship), s);
+  near(run.design.transferProposal.remainingService, 4471.564, 0.01, 'flagship: 4,471.564 kN service unresolved across its 19 proposal points');
+  eq(run.design.transferProposal.points.length, 19, 'flagship: 19 transfer proposal points (one per transfer column)');
+  check(run.design.transferProposal.points.every(function (p) { return p.pass; }), 'flagship: all 19 proposal points pass (column + footing)');
 }
 
 /* ---------- Fix-it: enlarge-150 / deepen-50, re-verified ---------- */

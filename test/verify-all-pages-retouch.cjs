@@ -387,7 +387,7 @@ check('T0: no Settings item in either topbar nav (H7 BLOCKED — no link added)'
   check('W1: desktop "Back to My projects" link present', html.indexOf('← Back to My projects') !== -1);
   check('W1: back link is desktop-only (the mobile header back arrow covers the phone — no duplicate)', html.indexOf('<p class="a2s-desktop-only"><a class="a2s-btn" href="#/app">← Back to My projects</a></p>') !== -1 && mainCss.indexOf('.a2s-desktop-only') !== -1);
   check('W1: footer line "50 MB limit · Browser-local conversion · Code: BS 8110-1:1997"', html.indexOf('50 MB limit · Browser-local conversion · Code: BS 8110-1:1997') !== -1);
-  check('W1: "Try a sample bungalow" kept (owner decision — samples stay as data, H8)', html.indexOf('Try a sample bungalow') !== -1);
+  check('W1: "Try the flagship example" kept (H8 — the six other samples were deleted, so the wizard offers the flagship)', html.indexOf('Try the flagship example') !== -1);
   check('W1: storeys stepper kept (no invented 0/1/2 preset buttons)', html.indexOf('Storeys (above the ground floor)') !== -1);
   check('W1: "Reuse the same plan for repeated floors" kept', html.indexOf('Reuse the same plan for repeated floors') !== -1);
   check('W1: Generate stays the real action ("Generate layout")', html.indexOf('Generate layout') !== -1);

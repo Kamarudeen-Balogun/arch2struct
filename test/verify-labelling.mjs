@@ -289,29 +289,33 @@ check(riGround >= 0, 'ground floor has a room containing a beam-closed panel (ro
 }
 {
   // A floor use with NO verified load ('other') beats a label: the
-  // duplex rooms already carry drawing-derived types (Bedroom, ...),
-  // and with the floor marked 'other' their panels must stay
-  // undesigned for want of an imposed load — a label never silently
-  // supplies a load the engineer marked undetermined.
-  var duplex = data.EXAMPLES.find(function (e) { return e.id === 'duplex'; });
-  var p = clone(duplex);
-  var s = analysis.defaultSettings(2);
-  s.floorUses = ['other', 'other'];
+  // flagship rooms already carry drawing-derived types (Sitting
+  // Room, Bedroom, Kitchen, ...), and with the floor marked 'other'
+  // their panels must stay undesigned for want of an imposed load
+  // — a label never silently supplies a load the engineer marked
+  // undetermined. (H8, 1 Jan 2027: the duplex this used is deleted;
+  // the flagship is the only example left.)
+  var p = clone(data.EXAMPLES[0]);
+  var s = analysis.defaultSettings(3);
+  s.floorUses = ['other', 'other', 'other'];
   s.roof = { deadBuildUp: 4.6, access: false };
   var lays = p.storeys.map(function (f) { return engine.generateLayout(f, prefs); });
   var res = analysis.computeLoads(p, engine.checkContinuity(lays), s, prefs);
-  // SLAB-LEVEL RULE (31 Dec 2026): the duplex's top-floor panels (z=6)
-  // are now roof slabs (Qk 0.75), so they ARE designed. The panels that
-  // carry the first floor's 'other' use are the z=3 ceiling panels on
-  // the ground floor — those stay 'other' with no Qk.
-  var firstPanels = res.perFloor[1].panels;
-  check(firstPanels.length === 6, 'duplex "other": 6 roof panels on the first floor');
-  check(firstPanels.every(function (pn) { return pn.use === 'roof-no-access' && pn.qk === 0.75; }),
-    'duplex "other": the first-floor panels are roof slabs (Qk 0.75), not "other"');
+  // SLAB-LEVEL RULE (31 Dec 2026): the flagship's top-floor panels
+  // (z=9) are now roof slabs (Qk 0.75), so they ARE designed. The
+  // panels that carry the upper floors' 'other' use are the z=3
+  // ceiling panels on the ground floor and the first floor's own
+  // panels — those stay 'other' with no Qk.
+  var topPanels = res.perFloor[2].panels;
+  check(topPanels.length === 7, 'flagship "other": 7 roof panels on the second floor');
+  check(topPanels.every(function (pn) { return pn.use === 'roof-no-access' && pn.qk === 0.75; }),
+    'flagship "other": the second-floor panels are roof slabs (Qk 0.75), not "other"');
   var ceilPanels = res.perFloor[0].panels.filter(function (pn) { return pn.ceiling; });
-  check(ceilPanels.length === 6, 'duplex "other": 6 ceiling panels on the ground floor (the first floor\'s floor)');
+  check(ceilPanels.length === 5, 'flagship "other": 5 ceiling panels on the ground floor (the first floor\'s floor)');
   check(ceilPanels.every(function (pn) { return pn.use === 'other' && pn.qk === null; }),
-    'duplex "other": every ceiling panel stays "other" with no Qk, even in drawing-typed Bedroom rooms');
+    'flagship "other": every ceiling panel stays "other" with no Qk, even in drawing-typed Kitchen/Dining rooms');
+  check(res.perFloor[1].panels.every(function (pn) { return pn.use === 'other' && pn.qk === null; }),
+    'flagship "other": every first-floor panel stays "other" with no Qk, even in drawing-typed Bedroom rooms');
 }
 
 /* ---------- placement feed: mid-room + flagship invariance ---------- */
@@ -477,9 +481,14 @@ console.log('\n== drawing labels: import, loads equivalence, regenerate ==');
   eq(handWin.storeys[1].rooms[0].type, 'Sitting Room', 'clear after regenerate: the drawing label comes back, not Unlabelled');
 }
 
-/* ---------- six samples: labelling moves nothing, loads run clean ---------- */
-console.log('\n== six samples: labelling moves nothing, loads run clean ==');
-data.EXAMPLES.slice(1).forEach(function (sample) {
+/* ---------- flagship: labelling every room Bedroom moves nothing, loads run clean (H8, 1 Jan 2027) ----------
+   The six samples this loop ran are deleted. The same invariance
+   (labelling every room Bedroom moves no column and no beam; loads
+   run clean) now runs on the flagship — a different label from the
+   flagship invariance block above ('Sitting Room'), so it still adds
+   coverage. */
+console.log('\n== flagship: labelling every room Bedroom moves nothing, loads run clean ==');
+[data.EXAMPLES[0]].forEach(function (sample) {
   var un = clone(sample);
   var unLays = un.storeys.map(function (f) { return engine.generateLayout(f, prefs); });
   var unCont = engine.checkContinuity(unLays);

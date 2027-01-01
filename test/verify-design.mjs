@@ -8,9 +8,11 @@
  *     vc + links, deflection, 2-span and 3-span substitute-frame
  *     solutions, Table 3.5 coefficients, a short column and a slender
  *     column);
- *   - the flagship FIRST (91 beam spans, 74 column segments), then the
- *     six samples: every beam and column gets a full design, pass/fail
- *     counts are recorded per floor, and the worst members are named.
+ *   - the flagship (91 beam spans, 74 column segments): every beam
+ *     and column gets a full design, pass/fail counts are recorded
+ *     per floor, and the worst members are named. (H8, 1 Jan 2027:
+ *     the six hand-built samples this also ran over are deleted —
+ *     the flagship is the only example left.)
  *   - the transfer beams: one per unresolved transfer, designed and
  *     resolved into the footing totals; the Loads headline count moves.
  *   - Fix-it: a fix is applied, the design re-runs, the new result is
@@ -564,10 +566,14 @@ console.log('\n== Phase C prereq 2: worstRatio when no bars fit ==');
   }
 }
 
-/* ---------- six samples ---------- */
-console.log('\n== six samples ==');
-data.EXAMPLES.slice(1).forEach(function (ex) {
+/* ---------- flagship (the only example left, H8) ---------- */
+console.log('\n== flagship ==');
+{
+  var ex = data.EXAMPLES[0];
+  eq(ex.id, 'apartment-3storey', 'flagship: EXAMPLES[0] is the flagship');
   var s = analysis.defaultSettings(ex.storeys.length);
+  s.floorUses = ['parking-F', 'dwelling', 'dwelling'];
+  s.stairUse = 'shared-stair';
   s.roof = { deadBuildUp: 4.6, access: false };
   var run = runDesign(ex, s);
   var sum = summarize(ex.id, run);
@@ -576,32 +582,38 @@ data.EXAMPLES.slice(1).forEach(function (ex) {
   eq(sum.beams, layBeams, ex.id + ': every layout beam is designed (' + layBeams + ')');
   eq(sum.columns, layCols, ex.id + ': every layout column is designed (' + layCols + ')');
   check(sum.resolvedCount + sum.unresolvedCount === (run.loads.unresolved.transfers || []).length, ex.id + ': resolved + unresolved = unresolved transfers from the takedown');
+  eq(sum.beams, 91, 'flagship: 91 beams designed');
+  eq(sum.columns, 74, 'flagship: 74 columns designed');
+  eq(sum.resolvedCount, 0, 'flagship: 0 transfer loads resolved');
+  eq(sum.unresolvedCount, 19, 'flagship: 19 transfer loads unresolved');
   walkDesignTraced(run, ex.id);
-});
-// The hall: its two unresolved end columns each get a transfer record,
-// but both are no-geometry too — each sits 2.5 m off the nearest ground
-// column line — so nothing resolves there either.
+}
+// The flagship: its 19 unresolved transfer columns each get a transfer
+// record, but all are no-geometry too — none sits within 0.15 m of a
+// ground-column line — so nothing resolves there either.
 {
-  var hall = data.EXAMPLES.find(function (e) { return e.id === 'hall'; });
-  var s = analysis.defaultSettings(2);
+  // (flagship is already data.EXAMPLES[0], declared above.)
+  var s = analysis.defaultSettings(3);
+  s.floorUses = ['parking-F', 'dwelling', 'dwelling'];
+  s.stairUse = 'shared-stair';
   s.roof = { deadBuildUp: 4.6, access: false };
-  var run = runDesign(hall, s);
-  eq(run.design.transferBeams.length, 2, 'hall: 2 transfer beams (one per unresolved transfer)');
+  var run = runDesign(flagship, s);
+  eq(run.design.transferBeams.length, 19, 'flagship: 19 transfer beams (one per unresolved transfer)');
   run.design.transferBeams.forEach(function (tb) {
-    eq(tb.status, 'no-geometry', 'hall: transfer beam ' + tb.id + ' is no-geometry (nearest line ' + tb.nearestLine + ' m)');
+    eq(tb.status, 'no-geometry', 'flagship: transfer beam ' + tb.id + ' is no-geometry (nearest line ' + tb.nearestLine + ' m)');
   });
-  eq(run.design.resolution.resolvedCount, 0, 'hall: 0 transfer loads resolved');
-  console.log('  hall transfer beams: ' + run.design.transferBeams.map(function (t) { return t.id + ' ' + t.status + ' (nearest line ' + t.nearestLine + ' m)'; }).join('; '));
+  eq(run.design.resolution.resolvedCount, 0, 'flagship: 0 transfer loads resolved');
+  console.log('  flagship transfer beams: ' + run.design.transferBeams.map(function (t) { return t.id + ' ' + t.status + ' (nearest line ' + t.nearestLine + ' m)'; }).join('; '));
   var failing = run.design.beams.filter(function (b) { return !b.pass; });
   if (failing.length > 0) {
     var worst = failing[0];
     var applied = design.applyFixToOverrides({}, worst, 'deepen-50', 'B. K. Ayomide', run.design.settings);
-    var project2 = JSON.parse(JSON.stringify(hall));
+    var project2 = JSON.parse(JSON.stringify(flagship));
     project2.analysis = { designOverrides: applied.overrides, designSettings: run.design.settings };
     var run2 = runDesign(project2, s);
     var fixed = run2.design.beams.find(function (b) { return b.id === worst.id && b.floorIndex === worst.floorIndex; });
-    eq(fixed.design.h, worst.design.h + 50, 'hall Fix-it: the re-run designs the beam 50 mm deeper');
-    console.log('  hall ' + worst.id + ': was FAIL (ratio ' + worst.design.worstRatio + '), after deepen-50: ' + (fixed.pass ? 'pass' : 'FAIL') + ' (ratio ' + fixed.design.worstRatio + ')');
+    eq(fixed.design.h, worst.design.h + 50, 'flagship Fix-it: the re-run designs the beam 50 mm deeper');
+    console.log('  flagship ' + worst.id + ': was FAIL (ratio ' + worst.design.worstRatio + '), after deepen-50: ' + (fixed.pass ? 'pass' : 'FAIL') + ' (ratio ' + fixed.design.worstRatio + ')');
   }
 }
 

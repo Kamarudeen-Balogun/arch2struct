@@ -274,7 +274,7 @@ async function main() {
   // now Stitch's "New Structural Project".
   check('§3.7: wizard renders', wiz.html.indexOf('New Structural Project') !== -1);
   check('§3.7: no header Try sample button', wiz.root.querySelectorAll('[data-act="sample"]').length <= 1, 'sample buttons: ' + wiz.root.querySelectorAll('[data-act="sample"]').length);
-  check('§3.7: card Try a sample bungalow stays', wizText.indexOf('Try a sample bungalow') !== -1);
+  check('§3.7: card Try the flagship example stays (H8: the bungalow is deleted, the wizard falls back to the flagship)', wizText.indexOf('Try the flagship example') !== -1);
   check('§3.7: no storey preset buttons', wiz.root.querySelectorAll('[data-act="storeys"]').length === 0);
   check('§3.7: storey stepper stays (− / input / +)', wiz.root.querySelectorAll('[data-act="storeys-minus"]').length === 1 && wiz.root.querySelectorAll('[data-act="storeys-plus"]').length === 1 && !!wiz.root.querySelector('[data-storeys-input]'));
   check('§3.7: no import progress steps', wiz.root.querySelectorAll('[data-import-steps]').length === 0 && wiz.html.indexOf('a2s-import-steps') === -1);

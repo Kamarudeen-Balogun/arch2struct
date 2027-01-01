@@ -591,9 +591,14 @@ console.log('\n== report wiring (bbsSummary) ==');
   eq(reportMod.walkTraced(repF1).length, 0, 'report: per-floor report stays fully traced');
 }
 
-/* ---------- six samples ---------- */
-console.log('\n== six samples ==');
-data.EXAMPLES.slice(1).forEach(function (ex) {
+/* ---------- flagship, default settings (H8, 1 Jan 2027) ----------
+   The six samples this loop ran are deleted. The same generic BBS
+   invariants (lines, unique bar marks, per-floor weights/lines sum to
+   the whole, every line weight recomputes) now run on the flagship
+   under default settings — a different settings combination from the
+   flagship block above (parking-F + bearing 150). */
+console.log('\n== flagship, default settings ==');
+[data.EXAMPLES[0]].forEach(function (ex) {
   var s = analysis.defaultSettings(ex.storeys.length);
   s.roof = { deadBuildUp: 4.6, access: false };
   var run = runDesign(ex, s);

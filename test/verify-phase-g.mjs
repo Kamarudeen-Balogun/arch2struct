@@ -534,9 +534,9 @@ const flagRepF0bare = reportMod.buildReport(flag.project, flag.layouts, flag.loa
 eq(flagRepF0bare.scope, 'floor', 'per-floor report (bare 0): scope floor');
 eq(flagRepF0bare.members.columns.length, 22, 'per-floor report (bare 0): ground floor 22 columns, not the whole project');
 
-/* ---------- samples ---------- */
-console.log('\n== samples: IFC + SAF + report ==');
-const SAMPLES = ['bungalow', 'alagbaka', 'duplex', 'terrace', 'lshape', 'hall'];
+/* ---------- flagship (the only example left, H8) ---------- */
+console.log('\n== flagship: IFC + SAF + report ==');
+const SAMPLES = ['apartment-3storey'];
 SAMPLES.forEach(function (name) {
   var ex = data.EXAMPLES.find(function (e) { return e.id === name; });
   if (!ex) { failures.push('sample missing: ' + name); console.log('  FAIL  sample missing: ' + name); return; }

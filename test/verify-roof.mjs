@@ -226,14 +226,12 @@
  *   89% / 59%), uplift 0. Reactions medium 4.089 kN each end,
  *   very-short 2.318 kN. Purlins 3 × 35×72 pass (worst 0.254),
  *   uplift 0.952 kN/bay each.
- * SAMPLES (pitch 30°, wind 33 m/s):
- *   Bungalow / Alagbaka / Duplex / Hall: Fink 9.00 m, 21
- *   trusses at 600 mm, K8 1.1, 13/13 pass, worst 0.732,
- *   deflection 2.62/27 mm, bearing 0.381, build-up 0.348.
- *   Terrace: king post 6.00 m, 17 trusses at 625 mm, K8 1.0
- *   (actual spacing over 610 mm — correctly applied), 5/5
- *   pass, worst 0.654, deflection 0.77/18 mm, bearing 0.291,
- *   build-up 0.333. L-shaped: as bungalow, flagged.
+ * FLAGSHIP AT PITCH 30° (wind 33 m/s) — §6, measured 1 Jan 2027
+ *   (H8: the six samples this table covered are deleted):
+ *   Fink 10.05 m, 48 trusses at 602 mm, K8 1.1, 11/13 pass —
+ *   diagonals P1D2/P2D2 fail on slenderness (λ 182 > 180),
+ *   worst 1.01, deflection 3.37/30.15 mm, bearing 0.437,
+ *   build-up 0.378, flagged (stepped outline).
  */
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -440,13 +438,20 @@ console.log('4. Span derivation from the drawn walls:');
   near(flag.coverageB, 0.59, 0.02, 'flagship eave coverage B 59% (stepped outline)');
   check(flag.flagged, 'flagship span is flagged (one eave under 80%)');
   check(flag.flagReason.indexOf('Stepped outline') === 0, 'flag reason names the stepped outline');
-  var terr = design.deriveRoofSpan(data.EXAMPLES[4].storeys[1].walls);
-  near(terr.spanM, 6.00, 0.01, 'terrace span 6.00 m');
-  eq(terr.orientation, 'vertical', 'terrace eaves are the vertical wall lines');
-  check(!terr.flagged, 'terrace span is not flagged');
-  var lsh = design.deriveRoofSpan(data.EXAMPLES[5].storeys[0].walls);
-  near(lsh.spanM, 9.00, 0.01, 'L-shaped span 9.00 m (bounding box)');
-  check(lsh.flagged, 'L-shaped span is flagged (non-rectangular plan)');
+  // Synthetic 6x10 m rectangle with the long walls vertical: the
+  // eaves are the vertical wall lines, span 6.00 m, not flagged.
+  // (H8, 1 Jan 2027: the terrace and L-shape samples this used are
+  // deleted. The 'vertical' orientation branch is covered by this
+  // synthetic case instead; the flagship's stepped outline above
+  // already covers "flagged (non-rectangular/stepped)".)
+  var vertWalls = [
+    { x1: 0, y1: 0, x2: 0, y2: 10 }, { x1: 6, y1: 0, x2: 6, y2: 10 },
+    { x1: 0, y1: 0, x2: 6, y2: 0 }, { x1: 0, y1: 10, x2: 6, y2: 10 }
+  ];
+  var vert = design.deriveRoofSpan(vertWalls);
+  near(vert.spanM, 6.00, 0.01, 'synthetic vertical-eaves 6x10 m: span 6.00 m');
+  eq(vert.orientation, 'vertical', 'synthetic vertical-eaves: eaves are the vertical wall lines');
+  check(!vert.flagged, 'synthetic vertical-eaves: span is not flagged');
   eq(design.trussTypeForSpan(6.00).type, 'king', 'king post under 8 m');
   eq(design.trussTypeForSpan(9.00).type, 'fink', 'Fink 8-14 m');
   eq(design.trussTypeForSpan(10.05).type, 'fink', 'Fink at 10.05 m');
@@ -537,18 +542,22 @@ console.log('5. Flagship (Fink, 10.05 m, pitch 22.5 deg, wind 33 m/s):');
   walkRoofTraced(run, 'flagship roof');
 })();
 
-/* ---------- 6. Six samples ---------- */
-console.log('6. Six samples (pitch 30 deg, wind 33 m/s):');
+/* ---------- 6. Flagship at pitch 30 deg (H8, 1 Jan 2027) ----------
+   The six samples this table covered are deleted. The table is now
+   the flagship alone, measured under the same settings (pitch 30 deg,
+   wind 33 m/s, all-dwelling floor uses). Measured 1 Jan 2027:
+   Fink, 10.05 m span, 48 trusses at 602 mm, K8 1.1, 11/13 members
+   pass — the two diagonals P1D2/P2D2 FAIL on slenderness (λ = 182
+   exceeds 180) in every load case, worst ratio 1.01. At the
+   flagship block's 22.5 deg pitch they pass (13/13, worst AP1
+   0.989), so the 30 deg pitch is the harsher case. Flagged: the
+   stepped outline (eave coverage 89% / 59%). */
+console.log('6. Flagship at pitch 30 deg (wind 33 m/s):');
 (function () {
   var expected = [
-    { name: '3-Bedroom Bungalow', type: 'fink', span: 9.00, count: 21, spacing: 600, k8: 1.1, members: 13, pass: 13, worst: 0.732, defl: 2.62, limit: 27, bearing: 0.381, buildup: 0.348, flagged: false },
-    { name: '2-Storey Block — Alagbaka', type: 'fink', span: 9.00, count: 21, spacing: 600, k8: 1.1, members: 13, pass: 13, worst: 0.732, defl: 2.62, limit: 27, bearing: 0.381, buildup: 0.348, flagged: false },
-    { name: '1-Storey Duplex — Open Plan', type: 'fink', span: 9.00, count: 21, spacing: 600, k8: 1.1, members: 13, pass: 13, worst: 0.732, defl: 2.62, limit: 27, bearing: 0.381, buildup: 0.348, flagged: false },
-    { name: 'Terrace House (Party Walls)', type: 'king', span: 6.00, count: 17, spacing: 625, k8: 1.0, members: 5, pass: 5, worst: 0.654, defl: 0.77, limit: 18, bearing: 0.291, buildup: 0.333, flagged: false },
-    { name: 'L-Shaped Bungalow', type: 'fink', span: 9.00, count: 21, spacing: 600, k8: 1.1, members: 13, pass: 13, worst: 0.732, defl: 2.62, limit: 27, bearing: 0.381, buildup: 0.348, flagged: true },
-    { name: 'First-Floor Hall over Open Ground Floor', type: 'fink', span: 9.00, count: 21, spacing: 600, k8: 1.1, members: 13, pass: 13, worst: 0.732, defl: 2.62, limit: 27, bearing: 0.381, buildup: 0.348, flagged: false }
+    { name: '2-Storey Apartment Block with Ground-Floor Parking', type: 'fink', span: 10.05, count: 48, spacing: 602, k8: 1.1, members: 13, pass: 11, worst: 1.01, defl: 3.37, limit: 30.15, bearing: 0.437, buildup: 0.378, flagged: true, worstId: 'P1D2' }
   ];
-  data.EXAMPLES.slice(1).forEach(function (ex, i) {
+  [data.EXAMPLES[0]].forEach(function (ex, i) {
     var want = expected[i];
     var run = runDesign(withDesignSettings(ex, { pitchDeg: 30 }), roofSettings(ex.storeys.length, { floorUses: ['dwelling', 'dwelling', 'dwelling'].slice(0, ex.storeys.length) }));
     var roof = run.design.roof;
@@ -566,7 +575,7 @@ console.log('6. Six samples (pitch 30 deg, wind 33 m/s):');
     near(roof.bearing.ratio, want.bearing, 0.005, want.name + ': bearing ratio ' + want.bearing);
     near(roof.buildup.total, want.buildup, 0.005, want.name + ': build-up ' + want.buildup + ' kN/m2');
     eq(roof.flagged, want.flagged, want.name + ': flagged = ' + want.flagged);
-    eq(roof.worst[0].id, want.type === 'king' ? 'AC' : 'AP1', want.name + ': worst member is the eave top chord');
+    eq(roof.worst[0].id, want.worstId, want.name + ': worst member is ' + want.worstId + ' (diagonal slenderness λ 182 > 180, not the eave top chord)');
   });
 })();
 
