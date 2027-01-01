@@ -2093,6 +2093,11 @@
     // the undo/redo stacks (snapshots of the model + design
     // overrides, newest last, capped at 30).
     snapOn: true, dismissedFixes: {}, undoStack: [], redoStack: [],
+    // Storey overlay (J1, 1 Jan 2027) — per-session VIEW setting
+    // only (never stored on the project): when on, the 2D plan
+    // ghosts the other storeys over the current one so column
+    // positions can be compared across floors.
+    overlayStoreys: false,
     // Stage 2 — drawing tabs (AutoCAD-style, 31 Dec): one tab per
     // open drawing, in the order opened; the tab bar is the
     // persistent record of what is open, the top row is the quick
@@ -5851,6 +5856,26 @@
     out.storeys = (project.storeys || []).map(function (f, i) { return wbEffectiveFloor(project, i); });
     return out;
   }
+  // Storey overlay (J1, 1 Jan 2027) — the OTHER storeys' real
+  // data for the 2D plan overlay: each other floor's EFFECTIVE
+  // floor (added walls included) + its layout (engine + overrides
+  // — the same layout the plan draws for that floor, so a moved
+  // column shows moved in the ghost too). Per-session only:
+  // wbState.overlayStoreys is a view setting, never stored on the
+  // project. Null when the overlay is off or there is no other
+  // storey. The ghost colours are assigned by planview per floor
+  // index, so a colour always means the same storey.
+  function wbStoreyOverlay(project, layouts, floorIdx) {
+    if (!wbState.overlayStoreys) return null;
+    var storeys = [];
+    (layouts || []).forEach(function (lay, fi) {
+      if (fi === floorIdx) return;
+      var floor = (project.storeys || [])[fi] || {};
+      storeys.push({ floorIndex: fi, name: floor.name || shortFloorName(fi), floor: wbEffectiveFloor(project, fi), layout: lay });
+    });
+    if (!storeys.length) return null;
+    return { currentFloor: floorIdx, storeys: storeys };
+  }
   // Per-room imposed loads for the plan's Room Loads layer, from
   // the REAL settings — the same resolution the Loads page uses: a
   // per-room override, else the room label's use, else the floor's
@@ -8982,6 +9007,15 @@
         '<button type="button" class="a2s-btn" data-plan-zoom-out title="Zoom out" aria-label="Zoom out"><span class="material-symbols-outlined" aria-hidden="true">remove</span></button>' +
         '<span class="a2s-plan-zoom-pct" data-plan-zoom aria-live="polite">100%</span>' +
         '<button type="button" class="a2s-btn" data-plan-zoom-in title="Zoom in" aria-label="Zoom in"><span class="material-symbols-outlined" aria-hidden="true">add</span></button>' +
+        // Storey overlay (J1, 1 Jan 2027, owner-explicit addition —
+        // an allowed exception to "follow Stitch as it is", like
+        // the command line): a visible toggle in the labelled View
+        // tool set, not hidden in a menu. When on, the other
+        // storeys ghost over this plan and columns with no column
+        // below are ringed. Per-session view setting, never saved
+        // into the project. Same 12px .a2s-btn as the rest of the
+        // set (the cluster's existing Stitch-token styling).
+        '<button type="button" class="a2s-btn" data-plan-overlay title="Overlay the other storeys (ghosted) to compare column positions" aria-label="Overlay storeys" aria-pressed="' + (wbState.overlayStoreys ? 'true' : 'false') + '"><span class="material-symbols-outlined" aria-hidden="true">layers</span>Overlay storeys</button>' +
         '<span class="a2s-plan-cursor" data-plan-cursor aria-live="polite"></span>' +
         '</div>' +
         '</div>' + // .a2s-ws-body
@@ -9063,6 +9097,9 @@
           // run — never hardcoded, never invented.
           roomLoads: wbRoomLoads(project, state.floor),
           momentCurve: state.selectedBeam ? wbMomentCurveFor(project, state.selectedBeam, state.floor) : null,
+          // Storey overlay (J1): the other storeys' real data, or
+          // null when the toggle is off (single-storey plan).
+          overlay: wbStoreyOverlay(project, state.layouts, state.floor),
           labelMode: true,
           // Workbench status bar: live cursor X/Y + zoom %.
           onCursorMove: function (m) {
@@ -9360,6 +9397,17 @@
         if (zo) zo.addEventListener('click', function () { if (planHandle) { planHandle.zoomOut(); var zp = planHandle.zoomPct(); wbSetZoom(zp); syncPlanZoom(zp); } });
         var zf = rootEl.querySelector('[data-plan-fit]');
         if (zf) zf.addEventListener('click', function () { if (planHandle) { planHandle.fit(); var zp = planHandle.zoomPct(); wbSetZoom(zp); syncPlanZoom(zp); } });
+        // Storey overlay (J1): the toggle flips the per-session
+        // view setting and re-renders the editor, so the plan
+        // rebuilds with (or without) the ghosted storeys. Nothing
+        // is written to the project — the toggle is a view setting,
+        // not model data.
+        var ov = rootEl.querySelector('[data-plan-overlay]');
+        if (ov) ov.addEventListener('click', function () {
+          wbState.overlayStoreys = !wbState.overlayStoreys;
+          toast(ctx, wbState.overlayStoreys ? 'Storey overlay on — the other floors show ghosted; columns with no column below are ringed.' : 'Storey overlay off — single-storey plan.');
+          render();
+        });
       })();
       // The shell (ribbon, tree, panel, command line, status bar)
       // is bound last.

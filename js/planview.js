@@ -154,6 +154,40 @@
  *       draw amber. All four are the structure tree's doing: the
  *       legend names the highlight in words, never colour alone.
  *     failColumnIds — column ids that FAIL the design: drawn red.
+ *     overlay — the storey overlay (J1, 1 Jan 2027): { currentFloor,
+ *       storeys: [{ floorIndex, name, floor, layout }] } where floor /
+ *       layout are the OTHER storeys' real model data (effective floor
+ *       + layout incl. overrides, exactly what the plan shows for
+ *       those floors). The other storeys draw ghosted — thin lines,
+ *       low opacity, each storey in its own fixed colour (Ground
+ *       teal, First violet, Second pink; the colour always means the
+ *       same storey) — UNDER the current storey, which stays full
+ *       opacity on top. No overlay opt (or an empty storeys list)
+ *       means the plain single-storey plan. The overlay is a view,
+ *       never an edit: it never changes the model, and the ghosted
+ *       members are never pickable (pointer-events none, and
+ *       pickMemberAt only ever reads the current floor).
+ *     overlayMisaligned(currentCols, belowCols, belowBeams) —
+ *       the columns on the current floor with no column directly
+ *       below them (the storey below's columns, within
+ *       OVERLAY_ALIGN_TOL). They draw with a dashed red ring + a
+ *       "!" badge and the legend names them in words with the
+ *       count — never colour alone. A column with no column below
+ *       is NOT automatically a problem: the legend also says how
+ *       many sit over a beam below (the beam carries them) and how
+ *       many have no beam below (they need a transfer beam or a
+ *       column below). The alignment tolerance is OVERLAY_ALIGN_TOL
+ *       (0.15 m) — the engine's own column-continuity tolerance
+ *       (CONTINUITY_TOL, engine.js), so the highlight agrees
+ *       exactly with the plan's "New column — starts here" status
+ *       instead of inventing a second definition of aligned. The
+ *       0.06 m in rebuildBeams is column-to-WALL matching (is the
+ *       column on a wall line), a different check. The beam-below
+ *       check uses OVERLAY_BEAM_TOL (0.15 m) — the engine's
+ *       BEAM_SUPPORT_TOL. On the flagship the counts are the same
+ *       at 0.06 / 0.10 / 0.15 m (the offsets are metres, not
+ *       centimetres), so the tolerance does not move the result
+ *       there.
  *   }
  * Returns a handle: { setLayout, setSelected, setSelectedBeam,
  *   setLayers, setHighlightNew, setAddMode, zoomIn, zoomOut,
@@ -378,6 +412,90 @@
   // +y up): the single conversion every callback uses, so no
   // callback can leak a flipped y to the caller.
   function toModelPt(p) { return { x: p.x, y: -p.y }; }
+
+  /* ---------- storey overlay (J1, 1 Jan 2027) ----------
+   * The overlay ghosts the OTHER storeys onto the current plan so
+   * the engineer can compare column positions across floors. It
+   * uses the REAL model data for each storey (the caller's
+   * effective floor + layout, overrides included) and the SAME
+   * model coordinates + the SAME Y-flip as the current plan, so
+   * the ghosts align with the plan they overlay — the flip runs
+   * here, at the entry, through the same flipFloor / flipLayout
+   * the current floor goes through. Colours are fixed per floor
+   * index (not per position in the list), so a colour always
+   * means the same storey, whichever floor is current.
+   * Alignment: OVERLAY_ALIGN_TOL (0.15 m) is the engine's own
+   * column-continuity tolerance (CONTINUITY_TOL, engine.js) — a
+   * column counts as aligned with the storey below when a column
+   * below sits within 0.15 m of its centre. The beam-below check
+   * uses OVERLAY_BEAM_TOL (0.15 m), the engine's BEAM_SUPPORT_TOL. */
+  var OVERLAY_ALIGN_TOL = 0.15;
+  var OVERLAY_BEAM_TOL = 0.15;
+  var OVERLAY_COLORS = ['#0F766E', '#6D28D9', '#BE185D'];
+  var OVERLAY_HI = '#DC2626';
+  function overlayColorFor(floorIndex) {
+    var i = (typeof floorIndex === 'number' && isFinite(floorIndex)) ? Math.abs(Math.floor(floorIndex)) : 0;
+    return OVERLAY_COLORS[i % OVERLAY_COLORS.length];
+  }
+  function overlayBeamUnder(beams, x, y) {
+    var list = beams || [];
+    for (var i = 0; i < list.length; i++) {
+      var b = list[i];
+      if (!num2(b.x1) || !num2(b.y1) || !num2(b.x2) || !num2(b.y2)) continue;
+      if (distToSegment(x, y, b.x1, b.y1, b.x2, b.y2).d <= OVERLAY_BEAM_TOL) return true;
+    }
+    return false;
+  }
+  // Pure: the current floor's columns with no column directly
+  // below them (within tol, default OVERLAY_ALIGN_TOL). Each
+  // result carries overBeam — whether a beam on the floor below
+  // passes under it (within OVERLAY_BEAM_TOL), i.e. whether the
+  // column is carried by a transfer beam or stands with nothing
+  // below it. Never adds, moves or removes a column.
+  function overlayMisaligned(currentCols, belowCols, belowBeams, tol) {
+    var t = (typeof tol === 'number' && isFinite(tol) && tol > 0) ? tol : OVERLAY_ALIGN_TOL;
+    var out = [];
+    (currentCols || []).forEach(function (c) {
+      if (!num2(c.x) || !num2(c.y)) return;
+      var aligned = (belowCols || []).some(function (bc) {
+        return num2(bc.x) && num2(bc.y) && Math.hypot(bc.x - c.x, bc.y - c.y) <= t;
+      });
+      if (!aligned) out.push({ id: c.id, x: c.x, y: c.y, overBeam: overlayBeamUnder(belowBeams, c.x, c.y) });
+    });
+    return out;
+  }
+  // Normalise the caller's overlay (model coordinates) into the
+  // flipped render copies, exactly like the current floor/layout.
+  // A storey with no floor/layout draws nothing, never invented.
+  function flipOverlay(overlay) {
+    if (!overlay || !Array.isArray(overlay.storeys)) return null;
+    var storeys = [];
+    overlay.storeys.forEach(function (st) {
+      if (!st || typeof st.floorIndex !== 'number') return;
+      storeys.push({
+        floorIndex: st.floorIndex,
+        name: st.name || ('Floor ' + (st.floorIndex + 1)),
+        color: overlayColorFor(st.floorIndex),
+        floor: flipFloor(st.floor || { walls: [], rooms: [] }),
+        layout: flipLayout(st.layout || { columns: [], beams: [], warnings: [] })
+      });
+    });
+    if (!storeys.length) return null;
+    return { currentFloor: overlay.currentFloor, storeys: storeys };
+  }
+  // The misaligned columns for the current floor, from the
+  // normalised overlay: the storey directly below (currentFloor -
+  // 1) supplies the columns and beams to compare against. Ground
+  // has no storey below, so it never highlights.
+  function overlayHighlights(overlay, currentCols) {
+    if (!overlay) return [];
+    var below = null;
+    overlay.storeys.forEach(function (st) {
+      if (st.floorIndex === overlay.currentFloor - 1) below = st;
+    });
+    if (!below) return [];
+    return overlayMisaligned(currentCols, below.layout.columns, below.layout.beams);
+  }
 
   // Wall endpoints + wall-line intersections = snap candidates.
   function snapCandidates(floor) {
@@ -635,9 +753,17 @@
       addMode: !!opts.addMode,
       drag: null, pan: null, roomTap: null, beamTap: null, wallTap: null, stairTap: null,
       pointers: {}, pinch: null, origin: null,
-      listeners: [], toolbarEl: null, legendEl: null
+      listeners: [], toolbarEl: null, legendEl: null,
+      // Storey overlay (J1): the OTHER storeys, flipped into
+      // render coordinates at the entry like the current floor.
+      overlay: flipOverlay(opts.overlay),
+      overlayHi: []
     };
     svgEl._a2sPlan = state;
+    // The misaligned columns for this floor, from the overlay's
+    // storey below — recomputed whenever the overlay or the layout
+    // changes (see setLayout / setOverlay).
+    state.overlayHi = overlayHighlights(state.overlay, state.layout.columns);
 
     svgEl.setAttribute('class', 'a2s-plan-svg');
     svgEl.setAttribute('height', String(height));
@@ -797,6 +923,42 @@
           s += '<text x="' + fmt(r.labelAt[0], 2) + '" y="' + fmt(r.labelAt[1], 2) + '" font-size="0.34" font-weight="600" fill="#334155" text-anchor="middle" pointer-events="none">' + esc(r.name || r.type || '') + '</text>';
         }
       });
+      // Storey overlay (J1) — the OTHER storeys, ghosted, drawn
+      // AFTER the current floor's room fills (so a fill never
+      // hides a ghost member) and BEFORE the current floor's
+      // walls / beams / columns (so the current storey stays full
+      // opacity on top). Ghosts are thin lines, low opacity, no
+      // labels — the highlight is the only strong mark. The group
+      // is pointer-events none and carries no data-col-id /
+      // data-beam-id / data-wall-idx, so a ghost can never be
+      // picked, dragged or mistaken for a member of this floor;
+      // pickMemberAt only ever reads the current floor. The ghost
+      // coordinates are the flipped render coordinates of the
+      // real model positions, so they align with the current plan
+      // under the Y-flip exactly as the current members do.
+      if (state.overlay) {
+        s += '<g class="pv-overlay" pointer-events="none">';
+        state.overlay.storeys.forEach(function (st) {
+          s += '<g class="pv-overlay-storey" data-overlay-floor="' + st.floorIndex + '" opacity="0.55">';
+          (st.floor.walls || []).forEach(function (w) {
+            if (!num2(w.x1) || !num2(w.y1) || !num2(w.x2) || !num2(w.y2)) return;
+            s += '<line x1="' + fmt(w.x1, 2) + '" y1="' + fmt(w.y1, 2) + '" x2="' + fmt(w.x2, 2) + '" y2="' + fmt(w.y2, 2) + '" stroke="' + st.color + '" stroke-width="0.04" opacity="0.45"/>';
+          });
+          (st.layout.beams || []).forEach(function (bm) {
+            if (!num2(bm.x1) || !num2(bm.y1) || !num2(bm.x2) || !num2(bm.y2)) return;
+            s += '<line x1="' + fmt(bm.x1, 2) + '" y1="' + fmt(bm.y1, 2) + '" x2="' + fmt(bm.x2, 2) + '" y2="' + fmt(bm.y2, 2) + '" stroke="' + st.color + '" stroke-width="0.03" opacity="0.5"/>';
+          });
+          (st.layout.columns || []).forEach(function (col) {
+            if (!num2(col.x) || !num2(col.y)) return;
+            var box = colBox(col);
+            s += '<g class="pv-overlay-col" data-overlay-col-id="' + esc(col.id) + '" transform="translate(' + fmt(col.x, 2) + ',' + fmt(col.y, 2) + ')">' +
+              '<rect x="' + fmt(-box.w / 2, 3) + '" y="' + fmt(-box.h / 2, 3) + '" width="' + fmt(box.w, 3) + '" height="' + fmt(box.h, 3) + '" fill="none" stroke="' + st.color + '" stroke-width="0.04"/>' +
+              '</g>';
+          });
+          s += '</g>';
+        });
+        s += '</g>';
+      }
       if (state.layers.walls) (state.floor.walls || []).forEach(function (w, wi) {
         // A wall with a bad end is skipped, never drawn at 0.
         if (!num2(w.x1) || !num2(w.y1) || !num2(w.x2) || !num2(w.y2)) return;
@@ -994,6 +1156,34 @@
         s += '<text x="0" y="' + fmt(box.h / 2 + 0.32, 3) + '" font-size="0.22" fill="#6B7280" text-anchor="middle">stops below</text>';
         s += '</g>';
       });
+      // Storey overlay (J1) — the misaligned-column highlight,
+      // drawn on top of everything except the dimensions and the
+      // origin marker, so it is the one strong mark on the plan:
+      // a dashed red ring around the column + a "!" badge at its
+      // top-right corner. Never colour alone — the legend names
+      // the count and what it means in words. Non-interactive
+      // (pointer-events none): the highlight marks a column of
+      // THIS floor, which keeps its own tap behaviour; the badge
+      // adds no new tap target.
+      if (state.overlay && state.overlayHi.length) {
+        s += '<g class="pv-overlay-hi" pointer-events="none">';
+        state.overlayHi.forEach(function (h) {
+          if (!num2(h.x) || !num2(h.y)) return;
+          var hb = colBox({ size: [225, 225] });
+          // The ring follows the real column size of the member
+          // it marks, read off the current layout when known.
+          var hc = null;
+          (state.layout.columns || []).forEach(function (c) { if (c.id === h.id) hc = c; });
+          if (hc) hb = colBox(hc);
+          var hx = h.x, hy = h.y;
+          s += '<g class="pv-overlay-hi-col" data-overlay-hi-id="' + esc(h.id) + '" transform="translate(' + fmt(hx, 2) + ',' + fmt(hy, 2) + ')">';
+          s += '<rect x="' + fmt(-hb.w / 2 - 0.16, 3) + '" y="' + fmt(-hb.h / 2 - 0.16, 3) + '" width="' + fmt(hb.w + 0.32, 3) + '" height="' + fmt(hb.h + 0.32, 3) + '" fill="none" stroke="' + OVERLAY_HI + '" stroke-width="0.08" stroke-dasharray="0.14 0.1"/>';
+          s += '<circle cx="' + fmt(hb.w / 2 + 0.16, 3) + '" cy="' + fmt(-hb.h / 2 - 0.16, 3) + '" r="0.17" fill="' + OVERLAY_HI + '" stroke="#FFFFFF" stroke-width="0.03"/>';
+          s += '<text x="' + fmt(hb.w / 2 + 0.16, 3) + '" y="' + fmt(-hb.h / 2 - 0.16 + 0.09, 3) + '" font-size="0.26" font-weight="700" fill="#FFFFFF" text-anchor="middle">!</text>';
+          s += '</g>';
+        });
+        s += '</g>';
+      }
       // Stage F — Dimensions layer: overall width and depth in
       // metres, read from the real model extents (never hardcoded).
       // The lines sit outside the extents (the fit pads for them).
@@ -1141,6 +1331,25 @@
       // the A/1 grid corner is the datum for the status-bar X/Y.
       if (state.origin) notes += '<span><i style="background:#93000B;height:3px"></i>Origin (0, 0) — the A/1 grid corner; X/Y in the status bar are measured from it.</span>';
       if (opts.momentCurve) notes += '<span>Moment curve: support + midspan moments from the design run (kNm); the curve between them is the parabolic shape for a uniformly loaded span.</span>';
+      // Storey overlay (J1), in words (never colour alone): one
+      // entry per ghosted storey, and the misaligned-column count
+      // with the beam-below split — a column with no column below
+      // is carried by the beam below it when one passes under it,
+      // and needs a transfer beam or a column below when none does.
+      if (state.overlay) {
+        state.overlay.storeys.forEach(function (st) {
+          notes += '<span><i style="background:' + st.color + ';height:3px"></i>' + esc(st.name) + ' — ghosted overlay</span>';
+        });
+        var hi = state.overlayHi || [];
+        if (hi.length) {
+          var overBeam = hi.filter(function (h) { return h.overBeam; }).length;
+          var noBeam = hi.length - overBeam;
+          notes += '<span><i style="background:' + OVERLAY_HI + ';height:3px"></i>! ' + hi.length + ' column' + (hi.length === 1 ? '' : 's') + ' with no column below — ' + overBeam + ' over a beam below, ' + noBeam + ' with no beam below (needs a transfer beam or a column below)</span>';
+        } else {
+          var nCols = (state.layout.columns || []).length;
+          notes += '<span>All ' + nCols + ' columns continue from the floor below — none highlighted.</span>';
+        }
+      }
       state.legendEl.innerHTML = legendHTML() + notes;
     }
 
@@ -1944,7 +2153,25 @@
         state.wallDragged = false;
         state.wallEnd = null;
         clearGhost();
+        // The overlay's ghost storeys are unchanged by a
+        // same-floor layout refresh, but the highlight depends on
+        // the current floor's columns, so it is recomputed.
+        state.overlayHi = overlayHighlights(state.overlay, state.layout.columns);
         render();
+      },
+      // Storey overlay (J1): replace the overlay (null turns it
+      // off) and re-render. The caller passes model coordinates;
+      // the flip runs at the entry, like renderPlan's opts.
+      setOverlay: function (overlay) {
+        state.overlay = flipOverlay(overlay);
+        state.overlayHi = overlayHighlights(state.overlay, state.layout.columns);
+        render();
+      },
+      getOverlayHighlights: function () {
+        // Model coordinates (like every value that leaves the
+        // renderer): the internal highlight runs in flipped
+        // render coordinates, so the y is negated back here.
+        return (state.overlayHi || []).map(function (h) { return { id: h.id, x: h.x, y: -h.y, overBeam: !!h.overBeam }; });
       },
       setSelected: function (id) { state.selectedId = id; render(); },
       setSelectedBeam: function (id) { state.selectedBeamId = id; render(); },
@@ -1991,6 +2218,14 @@
     snapPoint: snapPoint,
     snapDrawPoint: snapDrawPoint,
     gridLetter: gridLetter,
+    // Storey overlay (J1): the alignment tolerance (m), the
+    // beam-below tolerance (m), the per-storey ghost colours and
+    // the pure misalignment check — exported so the harness (and
+    // the editor) can use the same numbers as the renderer.
+    OVERLAY_ALIGN_TOL: OVERLAY_ALIGN_TOL,
+    OVERLAY_BEAM_TOL: OVERLAY_BEAM_TOL,
+    overlayColorFor: overlayColorFor,
+    overlayMisaligned: overlayMisaligned,
     STATUS_LABELS: {
       continuing: 'Continuing column',
       'new': 'New column — starts here',
