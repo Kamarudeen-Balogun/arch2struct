@@ -1130,7 +1130,13 @@
       // 3D navigation widget: SMALL on the phone, not hidden — the
       // small-cube rules live after the base cube rules below (they
       // must win the cascade), so this block no longer hides it.
-      '.a2s-ribbon-tools{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch}' +
+      // Stage 3 Item 2 (finding 5) — the ribbon WRAPS at laptop /
+      // phone widths instead of scrolling: the category tabs wrap
+      // (View and Export are reachable without horizontal scroll)
+      // and the tool row wraps (every tool in the category is
+      // visible). The desktop rules keep their scroll.
+      '.a2s-ribbon-tabs{flex-wrap:wrap;overflow-x:visible}' +
+      '.a2s-ribbon-tools{flex-wrap:wrap;overflow-x:visible;-webkit-overflow-scrolling:touch}' +
       '.a2s-ribbon-group{flex:0 0 auto}' +
       '.a2s-wb-status .a2s-wb-status-next{margin-left:0}' +
       // One-line status bar on the phone: the live cursor and zoom
@@ -1390,7 +1396,36 @@
       '.a2s-wb-panel-collapsed .a2s-wb-panel{display:none}' +
       '.a2s-wb-panel-collapsed .a2s-wb-panel-fab{display:inline-flex}' +
       '.a2s-wb-rail-collapsed .a2s-ws .a2s-tool-rail{display:none}' +
-      '.a2s-wb-rail-collapsed .a2s-ws-rail-expand{display:inline-flex}';
+      '.a2s-wb-rail-collapsed .a2s-ws-rail-expand{display:inline-flex}' +
+      // Stage 3 Item 2 — the member click pop-up: one small card,
+      // 12px text, Stitch tokens (surface-container-lowest white,
+      // 1px outline-variant #E7E5E4, 4px radius), compact density.
+      // Positioned absolute inside .a2s-ws-body (the inline
+      // left/top is the anchor); on the phone it becomes a
+      // COMPACT bottom sheet (max 42vh), not the big panel.
+      '.a2s-member-pop{position:absolute;z-index:30;width:272px;max-width:calc(100% - 16px);max-height:calc(100% - 16px);overflow:auto;background:#fff;border:1px solid #E7E5E4;border-radius:4px;box-shadow:0 4px 16px rgba(0,0,0,.14);font-size:12px;line-height:1.45;color:#1F1B19;padding:10px 12px;box-sizing:border-box}' +
+      '.a2s-member-pop-head{display:flex;align-items:center;gap:6px;margin-bottom:6px}' +
+      '.a2s-member-pop-head .material-symbols-outlined{font-size:18px;color:#5B403D;flex:none}' +
+      '.a2s-member-pop-head strong{flex:1;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+      '.a2s-member-pop-head .a2s-verdict{flex:none}' +
+      '.a2s-member-pop-x{border:0;background:none;cursor:pointer;font-size:12px;color:#5B403D;padding:2px 4px;flex:none}' +
+      '.a2s-member-pop-rows{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;margin:0 0 6px}' +
+      '.a2s-member-pop-row{display:contents}' +
+      '.a2s-member-pop-row dt{color:#5B403D}' +
+      '.a2s-member-pop-row dd{margin:0;text-align:right;font-family:"Space Mono",ui-monospace,monospace}' +
+      '.a2s-member-pop-key{margin:0 0 6px;font-weight:600;background:#F5F2F0;border-radius:4px;padding:4px 6px}' +
+      '.a2s-member-pop-note{margin:0 0 6px;color:#5B403D;font-size:11px}' +
+      '.a2s-member-pop-edit{border-top:1px solid #E7E5E4;padding-top:8px;margin-top:2px}' +
+      '.a2s-member-pop-edit-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}' +
+      '.a2s-member-pop-edit-grid label{display:block;font-size:11px;color:#5B403D;margin-bottom:2px}' +
+      '.a2s-member-pop-edit-grid input,.a2s-member-pop-edit-grid select{width:100%;min-height:28px;padding:2px 6px;border:1px solid #E7E5E4;border-radius:4px;font:inherit;font-size:12px;box-sizing:border-box}' +
+      '.a2s-member-pop-actions{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 0}' +
+      '.a2s-member-pop-actions .a2s-btn{min-height:28px;padding:4px 10px;font-size:12px}' +
+      '@media(max-width:899px){.a2s-member-pop{position:fixed;left:0!important;right:0;top:auto!important;bottom:0;width:auto;max-width:none;max-height:42vh;border-radius:8px 8px 0 0;z-index:9990}}' +
+      // Stage 3 Item 2 (finding 5) — the command line's Run button
+      // is icon-only at laptop / phone widths, so the input gets
+      // the room its placeholder needs.
+      '@media(max-width:899px){.a2s-wb-cmd-row .a2s-btn-label{display:none}}';
     document.head.appendChild(s);
   }
 
@@ -1942,6 +1977,17 @@
     // exact floor the user left.
     role: 'engineer', // Stage E — per-session Engineer/Checker role (never stored on the project)
     selection: null, // {kind:'beam'|'column', id, floorIndex}
+    // Stage 3 Item 2 — the Properties panel opens ONLY on demand
+    // (the FAB, or the pop-up's "Full detail" button): a member
+    // selection never opens it any more — the selection opens the
+    // small member pop-up instead. panelCollapsed is the user's
+    // explicit hide (Collapse); panelOpen is the explicit open.
+    panelOpen: false,
+    // Stage 3 Item 2 — the member pop-up: {kind, id, floorIndex,
+    // ax, ay} where (ax, ay) is the click point in worksheet-body
+    // pixels (the anchor the pop-up sits beside), plus roomIndex
+    // for a slab tapped through its room. Per-session only.
+    memberPop: null,
     pendingSelection: null, pendingFloor: null, pendingFrameView: null,
     pendingLoadsView: null, pendingMemberModal: null,
     pendingProposalModal: false,
@@ -2172,6 +2218,18 @@
     }
     return { frame: '3D Frame', footings: 'Footings', roof: 'Roof Truss' }[key] || key;
   }
+  // Stage 3 Item 2 (finding 5) — the short drawing-tab label for
+  // laptop / phone widths (the long/short span pattern the storey
+  // buttons already use): "Ground Plan" → "Ground", "3rd Floor" →
+  // "3rd", "Roof Truss" → "Roof", so all six tabs fit without the
+  // bar truncating to "3rd Flo…".
+  function wbWsTabShortLabel(key) {
+    if (key.indexOf('plan:') === 0) {
+      var i = parseInt(key.slice(5), 10);
+      return i === 0 ? 'Ground' : shortFloorName(i);
+    }
+    return { frame: '3D Frame', footings: 'Footings', roof: 'Roof' }[key] || key;
+  }
   function wbOpenWsTab(key, activate) {
     wbState.wsTabs = wbState.wsTabs || [];
     var found = false;
@@ -2196,8 +2254,9 @@
       tabs.map(function (t) {
         var active = t.key === wbState.wsActiveTab;
         var label = wbWsTabLabel(t.key);
+        var shortLabel = wbWsTabShortLabel(t.key);
         return '<span class="a2s-ws-tab-wrap" data-ws-tab-wrap="' + esc(t.key) + '">' +
-          '<button type="button" class="a2s-ws-tab' + (active ? ' a2s-ws-tab-active' : '') + '" role="tab" data-ws-tab="' + esc(t.key) + '" aria-selected="' + active + '" title="' + esc(label) + '"><span class="material-symbols-outlined" aria-hidden="true">' + wsTabIcon(t.key) + '</span>' + esc(label) + '</button>' +
+          '<button type="button" class="a2s-ws-tab' + (active ? ' a2s-ws-tab-active' : '') + '" role="tab" data-ws-tab="' + esc(t.key) + '" aria-selected="' + active + '" title="' + esc(label) + '"><span class="material-symbols-outlined" aria-hidden="true">' + wsTabIcon(t.key) + '</span><span class="a2s-tab-long">' + esc(label) + '</span><span class="a2s-tab-short">' + esc(shortLabel) + '</span></button>' +
           (tabs.length > 1 ? '<button type="button" class="a2s-ws-tab-x" data-ws-tab-close="' + esc(t.key) + '" aria-label="Close ' + esc(label) + '">×</button>' : '') +
           '</span>';
       }).join('') + '</div>';
@@ -2486,8 +2545,11 @@
   // Stage 3 — the Properties FAB lives in the top bar (fixed
   // chrome), not floating over the worksheet: visible exactly
   // when the panel is closed, so there is always a way back in.
+  // Stage 3 Item 2 — the FAB follows panelOpen, not the
+  // selection: a selection opens the small pop-up, not the panel,
+  // so the FAB stays visible with a member selected.
   function wbPanelFabStyle() {
-    return (wbState.selection && !wbState.panelCollapsed) ? ' style="display:none"' : ' style="display:inline-flex"';
+    return (wbState.panelOpen && !wbState.panelCollapsed) ? ' style="display:none"' : ' style="display:inline-flex"';
   }
   // Stage 3 — the phone's back link shows the short project
   // name: the " with …" suffix is dropped ("2-Storey Apartment
@@ -3150,6 +3212,27 @@
         badge = ''; pass = null; checks = null;
         extra = '<div class="a2s-warn">' + esc(st.reason || 'This stair was not designed.') + '</div>';
       }
+    } else if (sel.kind === 'wall') {
+      // Stage 3 Item 2 — walls are not designed members: length,
+      // thickness and the wall weight from the live loads
+      // settings — never a PASS/FAIL. Same data as the wall
+      // pop-up (and the editor's wallPanelHTML).
+      var effW = null;
+      try { effW = wbEffectiveFloor(project, sel.floorIndex); } catch (e) { effW = null; }
+      var ww2 = effW && effW.walls ? effW.walls[sel.wallIndex] : null;
+      if (!ww2) return null;
+      var wLen2 = Math.hypot(ww2.x2 - ww2.x1, ww2.y2 - ww2.y1);
+      var wwgt = null;
+      try { wwgt = A2S.analysis.wallWeight(loadsSettings(project)); } catch (e) { wwgt = null; }
+      title = 'Wall — ' + fmtNum(wLen2, 2) + ' m';
+      rows = dlRow('Length', fmtNum(wLen2, 2) + ' m') +
+        dlRow('Thickness', (ww2.thicknessMm || 225) + ' mm') +
+        dlRow('Position', fmtNum(ww2.x1, 2) + ' m, ' + fmtNum(ww2.y1, 2) + ' m → ' + fmtNum(ww2.x2, 2) + ' m, ' + fmtNum(ww2.y2, 2) + ' m') +
+        dlRow('Wall weight', wwgt && wwgt.weight != null ? fmtNum(wwgt.weight, 2) + ' kN/m²' + (wwgt.type && wwgt.type.label ? ' · ' + esc(wwgt.type.label) : '') : '— enter on the Loads page') +
+        dlRow('Floor', esc(floorName(sel.floorIndex)));
+      checks = null; pass = null; worst = null; fails = null;
+      badge = '';
+      extra = '<p class="a2s-muted" style="font-size:13px">Not a designed member — no PASS/FAIL. Thickness is set where the wall is drawn.</p>';
     } else if (sel.kind === 'roof-member') {
       var rm = findIn(run.design.roof && run.design.roof.members);
       if (!rm) return null;
@@ -3333,6 +3416,516 @@
         '<p><button type="button" class="a2s-btn" data-wb-show-plan>Show in plan</button></p></div>';
     }
     return wbPageSummaryHTML(project, active);
+  }
+
+  // ---- Stage 3 Item 2 — member click pop-up ----
+  // The owner's instruction (31 Dec): clicking a beam, column,
+  // slab, stair, footing or wall opens a SMALL pop-up BESIDE the
+  // member — readable info about that member only, editable
+  // inline — never the big Properties panel. The panel no longer
+  // auto-opens on selection (see wbShellClose / wbRefreshPanel);
+  // it opens on demand via the Properties FAB or the pop-up's
+  // "Full detail" button. The pop-up is NOT a modal: no scrim,
+  // no focus trap; it closes on a click elsewhere and moves to
+  // the newly selected member. Every figure comes from the real
+  // design / loads run — never invented, never Stitch's numbers.
+  var wbMemberPopEl = null; // the live pop-up node (outside-click close)
+  var wbPopDocBound = false; // the document pointerdown is bound once
+
+  // Anchor math: the pop-up sits right of the click by default and
+  // flips left near the right edge, above near the bottom, clamped
+  // inside the worksheet body. (ax, ay) is the click point in
+  // worksheet-body pixels; (bw, bh) is the body's live size.
+  function wbMemberPopPlace(ax, ay, bw, bh) {
+    var W = 272, H = 300; // the card's width + its estimated height
+    var side = (ax + 14 + W <= bw) ? 'right' : 'left';
+    var left = side === 'right' ? ax + 14 : ax - 14 - W;
+    if (bw > W + 16) left = Math.max(8, Math.min(left, bw - W - 8));
+    else left = 8;
+    var top = (ay + 150 > bh) ? ay - H - 12 : ay - 28;
+    top = Math.max(8, Math.min(top, Math.max(8, bh - 120)));
+    return { left: Math.round(left), top: Math.round(top), side: side };
+  }
+
+  // The click point (client pixels) → worksheet-body pixels, for
+  // the pop-up anchor. The body is the pop-up's positioned
+  // ancestor, so the anchor survives a re-render at the same view.
+  function wbPopAnchorFor(rootEl, pt) {
+    var body = rootEl ? rootEl.querySelector('.a2s-ws-body') : null;
+    var r = body && body.getBoundingClientRect ? body.getBoundingClientRect() : { left: 0, top: 0 };
+    return { ax: (pt && pt.x != null ? pt.x : 0) - (r.left || 0), ay: (pt && pt.y != null ? pt.y : 0) - (r.top || 0) };
+  }
+
+  // Room → slab: the takedown panels carry roomIndex + id, and
+  // the design slab id IS the panel id — so a room tap finds its
+  // slab. Null when the room has no slab panel (unresolved room).
+  function wbSlabIdForRoom(project, floorIndex, roomIndex) {
+    var cached = wbDesignRun(project);
+    var run = cached.run;
+    if (!run || !run.loads || !run.loads.perFloor) return null;
+    var fl = run.loads.perFloor[floorIndex];
+    if (!fl) return null;
+    var id = null;
+    (fl.panels || []).forEach(function (p) { if (p.roomIndex === roomIndex) id = p.id; });
+    return id;
+  }
+  // identity rows, the one/two numbers that matter (the key line),
+  // the edit spec (null when the member has no inline edit), and
+  // where "Full detail" goes (the panel, or the member modal).
+  // Same lookups as wbSelectionPanelHTML — the panel form of the
+  // same data — so the pop-up can never disagree with the panel.
+  function wbMemberPopData(sel, project) {
+    if (!sel || !sel.kind) return null;
+    var cached = wbDesignRun(project);
+    var run = cached.run;
+    if (!run) return null;
+    var s = designSettingsFor(project);
+    var mat = 'C' + (s.fcu != null ? s.fcu : 30) + ' · fy ' + (s.fy != null ? s.fy : 460);
+    function ratioText(w) { return (w == null || w >= 99) ? '—' : fmtNum(w, 2); }
+    function findIn(list) {
+      var f = null;
+      (list || []).forEach(function (m) { if (m.floorIndex === sel.floorIndex && m.id === sel.id) f = m; });
+      return f;
+    }
+    function row(k, v) { return { k: k, v: v }; }
+    var d = { title: '', icon: 'tune', status: null, rows: [], key: '', edit: null, note: '', detail: 'panel' };
+    if (sel.kind === 'beam' || sel.kind === 'column') {
+      var m = findIn(sel.kind === 'beam' ? run.design.beams : run.design.columns);
+      if (!m) return null;
+      var bd = m.design || {};
+      d.title = (sel.kind === 'beam' ? 'Beam ' : 'Column ') + m.id;
+      d.icon = sel.kind === 'beam' ? 'horizontal_rule' : 'vertical_align_center';
+      d.status = { pass: m.pass, worst: bd.worstRatio };
+      if (sel.kind === 'beam') {
+        // The beam's design IS its span design (designBeamLine
+        // pushes one entry per span, each carrying its own mid
+        // moment + As req) — there is no line-level .spans array
+        // on it, so the key reads bd.midMoment / bd.mid.AsReq
+        // directly (the old gov-spans lookup always came back
+        // empty and the key read a bare "Worst …").
+        d.rows = [row('Section', bd.b + ' × ' + bd.h + ' mm'), row('Span', fmtNum(m.L, 2) + ' m'), row('Floor', esc(floorName(m.floorIndex))), row('Material', mat)];
+        d.key = 'Worst ' + ratioText(bd.worstRatio) + (bd.mid && bd.mid.AsReq != null ? ' · Midspan M ' + fmtNum(bd.midMoment, 1) + ' kNm · As req ' + fmtNum(bd.mid.AsReq, 0) + ' mm²' : '');
+        d.edit = { kind: 'beam', spec: 'beam:' + sel.floorIndex + ':' + sel.id, width: bd.b, depth: bd.h };
+      } else {
+        d.rows = [row('Section', bd.b + ' × ' + bd.h + ' mm'), row('Position', fmtNum(m.x, 2) + ' m, ' + fmtNum(m.y, 2) + ' m'), row('Floor', esc(floorName(m.floorIndex))), row('Material', mat)];
+        d.key = 'Worst ' + ratioText(bd.worstRatio) + (bd.N != null ? ' · Axial N ' + fmtNum(bd.N, 1) + ' kN' : '');
+        d.edit = { kind: 'column', spec: 'column:' + sel.floorIndex + ':' + sel.id, size: Math.max(bd.b || 0, bd.h || 0) };
+      }
+      if (m.override) d.note = 'Edited by ' + esc(m.override.by || 'engineer') + '.';
+    } else if (sel.kind === 'transfer') {
+      var tb = null;
+      (run.design.transferBeams || []).forEach(function (t) { if (t.floorIndex === sel.floorIndex && t.id === sel.id) tb = t; });
+      if (!tb) return null;
+      var sp = tb.design && tb.design.spans ? tb.design.spans[0] : null;
+      d.title = 'Transfer beam ' + tb.id;
+      d.icon = 'swap_horiz';
+      d.status = { pass: tb.status === 'pass', worst: sp ? sp.worstRatio : null };
+      d.rows = [row('Section', sp ? sp.b + ' × ' + sp.h + ' mm' : '—'), row('Span', fmtNum(tb.L, 2) + ' m between ' + esc(tb.aId || '') + ' and ' + esc(tb.bId || '')), row('Floor', esc(floorName(tb.floorIndex))), row('Material', mat)];
+      d.key = 'Worst ' + ratioText(sp ? sp.worstRatio : null) + (sp && sp.midMoment != null ? ' · Midspan M ' + fmtNum(sp.midMoment, 1) + ' kNm' : '');
+      d.detail = 'modal';
+      if (tb.status === 'no-geometry') d.note = esc(tb.reason || 'No transfer beam can be drawn.');
+      else if (tb.status === 'fail') d.note = esc(tb.reason || '');
+    } else if (sel.kind === 'slab' || sel.kind === 'roof-slab') {
+      var sl = findIn(sel.kind === 'slab' ? run.design.slabs : (run.design.roof && run.design.roof.slabs));
+      if (!sl) return null;
+      var sd = sl.design || {};
+      d.title = 'Slab ' + sl.id + (sl.roomName ? ' · ' + sl.roomName : '');
+      d.icon = 'grid_view';
+      d.status = (sl.groundBearing || sl.undesigned) ? null : { pass: sl.pass, worst: sd.worstRatio };
+      d.rows = [row('Type', esc(sd.type || '—')), row('Size', fmtNum(sd.lx, 2) + ' × ' + fmtNum(sd.ly, 2) + ' m'), row('Thickness', (sd.h != null ? sd.h : '—') + ' mm'), row('Floor', esc(floorName(sl.floorIndex))), row('Material', mat)];
+      d.key = 'Worst ' + ratioText(sd.worstRatio) + (sd.h != null ? ' · Thickness ' + sd.h + ' mm' : '');
+      d.edit = { kind: 'slab', spec: 'slab:' + sel.floorIndex + ':' + sl.id, thickness: sd.h };
+      d.detail = 'modal';
+      if (sl.groundBearing) d.note = 'Ground-bearing panel — bears on the ground, not designed as a suspended slab.';
+      else if (sl.undesigned) d.note = esc(sl.reason || 'This slab was not designed.');
+    } else if (sel.kind === 'footing') {
+      // Footings carry no floorIndex — match on id only, the same
+      // rule the Footings route's findFooting uses.
+      var f = null;
+      (run.design.footings && run.design.footings.footings || []).forEach(function (mm) { if (mm.id === sel.id) f = mm; });
+      var fPt = null;
+      if (!f && sel.id.indexOf('NC') === 0) {
+        (run.design.transferProposal.points || []).forEach(function (pp) { if (pp.colId === sel.id) fPt = pp; });
+        if (fPt && fPt.footing) f = fPt.footing;
+      }
+      if (!f) return null;
+      var fService = f.serviceN != null ? f.serviceN : (fPt ? fPt.serviceN : null);
+      d.title = 'Footing ' + sel.id;
+      d.icon = 'foundation';
+      d.status = { pass: f.pass, worst: f.worstRatio };
+      d.rows = [row('Size', fmtNum(f.L, 2) + ' × ' + fmtNum(f.B, 2) + ' m · ' + f.h + ' mm deep'), row('Service', fService != null ? fmtNum(fService, 1) + ' kN' : '—'), row('Bearing', fmtNum(f.bearingMax, 1) + ' / ' + fmtNum(f.bearingAllowable, 1) + ' kN/m²'), row('Floor', 'Ground')];
+      d.key = 'Worst ' + ratioText(f.worstRatio) + ' · Bearing ' + fmtNum(f.bearingMax, 1) + ' / ' + fmtNum(f.bearingAllowable, 1) + ' kN/m²';
+      d.edit = { kind: 'footing', spec: 'footing:' + sel.id, L: f.L != null ? Math.round(f.L * 1000) : '', B: f.B != null ? Math.round(f.B * 1000) : '', h: f.h };
+      d.detail = 'modal';
+      if (f.override) d.note = 'Edited by ' + esc(f.override.by || 'engineer') + '.';
+    } else if (sel.kind === 'stair') {
+      var st = findIn(run.design.stairs && run.design.stairs.stairs);
+      if (!st) {
+        // Stage 3 Item 2 — a stair whose design is blocked (no
+        // storey height entered) is not in the design run, but it
+        // IS drawn on the plan — the tap must still answer. Fall
+        // back to the flight geometry from the effective floor:
+        // run/width from the drawing, no riser/going (they need
+        // the height), no PASS/FAIL, waist edit still offered.
+        var effS = null;
+        try { effS = wbEffectiveFloor(project, sel.floorIndex); } catch (e) { effS = null; }
+        var fl = null;
+        if (effS && effS.stairs) {
+          var fIdx = parseInt(String(sel.id).split('-F')[1], 10) - 1;
+          fl = effS.stairs[fIdx] || null;
+        }
+        if (!fl) return null;
+        var runMmS = fl.orientation === 'h' ? Math.abs(fl.y1 - fl.y0) * 1000 : Math.abs(fl.x1 - fl.x0) * 1000;
+        var widthMmS = fl.orientation === 'h' ? Math.abs(fl.x1 - fl.x0) * 1000 : Math.abs(fl.y1 - fl.y0) * 1000;
+        d.title = 'Stair ' + sel.id;
+        d.icon = 'stairs';
+        d.status = null;
+        d.rows = [row('Run', fmtNum(runMmS / 1000, 2) + ' m'), row('Width', Math.round(widthMmS) + ' mm'), row('Floor', esc(floorName(sel.floorIndex))), row('Material', mat)];
+        d.key = 'Not designed yet — needs a storey height.';
+        d.edit = { kind: 'stair', spec: 'stair:' + sel.floorIndex + ':' + sel.id, waist: (loadsSettings(project) || {}).stairWaistMm };
+        d.detail = null;
+        d.note = 'Enter the floor-to-floor height on the Loads page — the site never invents a storey height, so the riser and going cannot be derived yet.';
+      } else {
+      var std = st.design || {};
+      d.title = 'Stair ' + st.id;
+      d.icon = 'stairs';
+      d.status = st.undesigned ? null : { pass: st.pass, worst: std.worstRatio };
+      d.rows = [row('Riser', std.riserMm + ' mm'), row('Going', std.goingMm + ' mm'), row('Width', std.widthMm + ' mm'), row('Floor', esc(st.floorName || floorName(st.floorIndex))), row('Material', mat)];
+      d.key = 'Worst ' + ratioText(std.worstRatio);
+      d.edit = { kind: 'stair', spec: 'stair:' + sel.floorIndex + ':' + st.id, waist: (loadsSettings(project) || {}).stairWaistMm };
+      d.detail = 'modal';
+      if (st.undesigned) d.note = esc(st.reason || 'This stair was not designed.');
+      }
+    } else if (sel.kind === 'wall') {
+      // Walls are not designed members: length, thickness and the
+      // wall weight from the live loads settings — never a PASS /
+      // FAIL, never an invented load.
+      var eff = null;
+      try { eff = wbEffectiveFloor(project, sel.floorIndex); } catch (e) { eff = null; }
+      var w = eff && eff.walls ? eff.walls[sel.wallIndex] : null;
+      if (!w) return null;
+      var wLen = Math.hypot(w.x2 - w.x1, w.y2 - w.y1);
+      var ww = null;
+      try { ww = A2S.analysis.wallWeight(loadsSettings(project)); } catch (e) { ww = null; }
+      d.title = 'Wall — ' + fmtNum(wLen, 2) + ' m';
+      d.icon = 'brick_wall';
+      d.status = null;
+      d.rows = [row('Length', fmtNum(wLen, 2) + ' m'), row('Thickness', (w.thicknessMm || 225) + ' mm'), row('Floor', esc(floorName(sel.floorIndex))), row('Wall weight', ww && ww.weight != null ? fmtNum(ww.weight, 2) + ' kN/m²' + (ww.type && ww.type.label ? ' · ' + esc(ww.type.label) : '') : '— enter on the Loads page')];
+      d.key = 'Length ' + fmtNum(wLen, 2) + ' m · ' + (w.thicknessMm || 225) + ' mm thick';
+      d.edit = null;
+      d.note = 'Not a designed member — no PASS/FAIL. Thickness is set where the wall is drawn.';
+    } else if (sel.kind === 'roof-member') {
+      var rm = findIn(run.design.roof && run.design.roof.members);
+      if (!rm) return null;
+      var rd = rm.design || {};
+      var roleWord = rm.role === 'top' ? 'Top chord' : (rm.role === 'bottom' ? 'Bottom chord (ceiling tie)' : 'Web member');
+      d.title = 'Truss member ' + rm.id;
+      d.icon = 'roofing';
+      d.status = { pass: rm.pass, worst: rd.worstRatio };
+      d.rows = [row('Role', esc(roleWord)), row('Section', rm.bMm + ' × ' + rm.hMm + ' mm ' + esc(rm.gradeKey || '')), row('Length', fmtNum(rm.lengthM, 2) + ' m'), row('Floor', esc(floorName(rm.floorIndex)))];
+      d.key = 'Worst ' + ratioText(rd.worstRatio);
+      d.detail = 'modal';
+      if (rm.override) d.note = 'Edited by ' + esc(rm.override.by || 'engineer') + '.';
+    } else if (sel.kind === 'roof-purlin') {
+      var p = null;
+      (run.design.roof && run.design.roof.purlins || []).forEach(function (mm) { if (mm.id === sel.id) p = mm; });
+      if (!p) return null;
+      d.title = 'Purlin at joint ' + p.atJoint;
+      d.icon = 'roofing';
+      d.status = { pass: p.pass, worst: p.worstRatio };
+      d.rows = [row('Section', p.bMm + ' × ' + p.hMm + ' mm'), row('Span between trusses', fmtNum(p.spanM, 2) + ' m'), row('Tributary slope', fmtNum(p.tribSlopeM, 2) + ' m'), row('Floor', esc(floorName(p.floorIndex)))];
+      d.key = 'Worst ' + ratioText(p.worstRatio) + ' · Load ' + fmtNum(p.wMedKNm, 3) + ' kN/m';
+      d.detail = 'modal';
+      if (p.override) d.note = 'Edited by ' + esc(p.override.by || 'engineer') + '.';
+    } else if (sel.kind === 'shear-wall') {
+      var sw = findIn(run.design.h3 && run.design.h3.shearWalls);
+      if (!sw) return null;
+      d.title = 'Shear wall ' + sw.id;
+      d.icon = 'brick_wall';
+      d.status = { pass: sw.pass, worst: sw.worstRatio };
+      d.rows = [row('Length', sw.lengthMm + ' mm'), row('Thickness', sw.thicknessMm + ' mm'), row('Shear V', fmtNum(sw.V, 1) + ' kN'), row('Moment M', fmtNum(sw.M, 1) + ' kN·m'), row('Floor', esc(floorName(sw.floorIndex)))];
+      d.key = 'Worst ' + ratioText(sw.worstRatio) + ' · V ' + fmtNum(sw.V, 1) + ' kN';
+      d.detail = 'modal';
+      if (sw.blocked) d.note = 'Blocked — ' + esc(sw.blockedReason || '');
+      else if (sw.outsideScope) d.note = 'Outside scope — design in ProtaStructure.';
+    } else if (sel.kind === 'room') {
+      // A room with no slab panel (unresolved room): the pop-up
+      // still opens on the room itself — name, use, floor — with
+      // the Label button (no Full detail: there is no design
+      // result to show for it).
+      var room = null;
+      try {
+        var effR = wbEffectiveFloor(project, sel.floorIndex);
+        room = effR && effR.rooms ? effR.rooms[sel.roomIndex] : null;
+      } catch (e) { room = null; }
+      if (!room) return null;
+      d.title = esc(room.name || room.type || 'Room');
+      d.icon = 'meeting_room';
+      d.status = null;
+      d.rows = [row('Name', esc(room.name || '—')), row('Use', esc(room.type || '—')), row('Floor', esc(floorName(sel.floorIndex)))];
+      d.key = 'No slab panel in the design for this room.';
+      d.edit = null;
+      d.detail = null;
+      d.note = 'Label the room from the pop-up, or check the takedown on the Loads page.';
+    } else {
+      return null;
+    }
+    return d;
+  }
+
+  // The pop-up card itself: one small card, 12px text, Stitch
+  // tokens (surface-container-lowest, 1px outline-variant, 4px
+  // radius). Renders inside .a2s-ws-body (position:relative), so
+  // the inline left/top is body-relative. The edit fields reuse
+  // the panel's data-edit attributes + data-wb-apply-edit, so the
+  // beam / column Apply goes through the existing
+  // wbApplyPanelEdit path (checker guard, engineer-name gate,
+  // applyFixToOverrides / saveDesignOverrides, audit) — no
+  // parallel edit path. Slab / footing / stair edits go through
+  // the shared helpers below (the same save paths their modals
+  // use). Checker role: no edit fields, same as the panel.
+  function wbMemberPopHTML(project) {
+    var pop = wbState.memberPop;
+    if (!pop || !pop.kind) return '';
+    var sel = { kind: pop.kind, id: pop.id, floorIndex: pop.floorIndex, wallIndex: pop.wallIndex, roomIndex: pop.roomIndex };
+    var d = wbMemberPopData(sel, project);
+    if (!d) return '';
+    var bw = 800, bh = 520;
+    try {
+      var wsBody = (typeof document !== 'undefined' && document.querySelector) ? document.querySelector('.a2s-ws-body') : null;
+      if (wsBody && wsBody.getBoundingClientRect) { var r = wsBody.getBoundingClientRect(); if (r.width) bw = r.width; if (r.height) bh = r.height; }
+    } catch (e) { /* the estimate stands */ }
+    var place = wbMemberPopPlace(pop.ax || 0, pop.ay || 0, bw, bh);
+    var isChecker = (wbState.role || 'engineer') === 'checker';
+    var badge = '';
+    if (d.status) badge = d.status.pass ? '<span class="a2s-verdict a2s-verdict-pass">✓ PASS</span>' : '<span class="a2s-verdict a2s-verdict-fail">✗ FAIL</span>';
+    var rows = '';
+    d.rows.forEach(function (rr) { rows += '<div class="a2s-member-pop-row"><dt>' + esc(rr.k) + '</dt><dd>' + rr.v + '</dd></div>'; });
+    var edit = '';
+    if (d.edit && !isChecker) {
+      var e = d.edit;
+      var fields = '';
+      if (e.kind === 'beam') {
+        fields = '<div><label>Width (mm)</label><input type="number" data-edit="' + esc(sel.id) + ':widthMm" value="' + e.width + '" min="150" max="600" inputmode="numeric"></div>' +
+          '<div><label>Depth (mm)</label><input type="number" data-edit="' + esc(sel.id) + ':depthMm" value="' + e.depth + '" min="150" max="1200" inputmode="numeric"></div>';
+      } else if (e.kind === 'column') {
+        fields = '<div><label>Section (mm square)</label><input type="number" data-edit="' + esc(sel.id) + ':sizeMm" value="' + e.size + '" min="150" max="600" inputmode="numeric"></div>';
+      } else if (e.kind === 'slab') {
+        fields = '<div><label>Thickness (mm)</label><select data-edit="' + esc(sel.id) + ':thicknessMm">' +
+          [125, 150, 175, 200].map(function (t) { return '<option value="' + t + '"' + (t === e.thickness ? ' selected' : '') + '>' + t + ' mm</option>'; }).join('') + '</select></div>';
+      } else if (e.kind === 'footing') {
+        fields = '<div><label>Length L (mm)</label><input type="number" data-edit="' + esc(sel.id) + ':Lmm" value="' + e.L + '" inputmode="numeric"></div>' +
+          '<div><label>Width B (mm)</label><input type="number" data-edit="' + esc(sel.id) + ':Bmm" value="' + e.B + '" inputmode="numeric"></div>' +
+          '<div><label>Depth h (mm)</label><input type="number" data-edit="' + esc(sel.id) + ':hMm" value="' + e.h + '" inputmode="numeric"></div>';
+      } else if (e.kind === 'stair') {
+        fields = '<div><label>Waist (mm)</label><input type="number" data-edit="' + esc(sel.id) + ':waistMm" value="' + (e.waist != null ? e.waist : 150) + '" min="100" max="400" inputmode="numeric"></div>';
+      }
+      // Beam / column Apply reuses the panel's data-wb-apply-edit
+      // (bound by bindWorkbenchPanel); slab / footing / stair use
+      // the pop-up's own Apply (bound in wbBindMemberPop) — both
+      // write through the same override / settings paths.
+      var applyAttr = (e.kind === 'beam' || e.kind === 'column')
+        ? 'data-wb-apply-edit="' + esc(e.spec) + '"'
+        : 'data-wb-pop-apply="' + esc(e.spec) + '"';
+      edit = '<div class="a2s-member-pop-edit"><div class="a2s-member-pop-edit-grid">' + fields + '</div>' +
+        '<p class="a2s-member-pop-actions"><button type="button" class="a2s-btn a2s-btn-primary" ' + applyAttr + '>Apply</button> ' +
+        '<button type="button" class="a2s-btn" data-wb-pop-close>Cancel</button></p></div>';
+    }
+    var detailBtn = d.detail === 'modal'
+      ? '<button type="button" class="a2s-btn" data-wb-open-member>Open full calculation</button>'
+      : (d.detail === 'panel' ? '<button type="button" class="a2s-btn" data-wb-pop-detail>Full detail</button>' : '');
+    // A slab tapped through its room keeps the labelling door
+    // open: the room tap used to open the label picker, and the
+    // pop-up now owns that tap — the Label button is the way back.
+    var labelBtn = (pop.roomIndex != null)
+      ? ' <button type="button" class="a2s-btn" data-wb-pop-label>Label</button>' : '';
+    var actions = (detailBtn || labelBtn) ? '<p class="a2s-member-pop-actions">' + detailBtn + labelBtn + '</p>' : '';
+    return '<div class="a2s-member-pop" data-wb-member-pop data-wb-member-pop-side="' + place.side + '" style="left:' + place.left + 'px;top:' + place.top + 'px" role="dialog" aria-label="' + esc(d.title) + '">' +
+      '<div class="a2s-member-pop-head"><span class="material-symbols-outlined" aria-hidden="true">' + d.icon + '</span><strong>' + esc(d.title) + '</strong>' + badge +
+      '<button type="button" class="a2s-member-pop-x" data-wb-pop-close title="Close" aria-label="Close">✕</button></div>' +
+      '<dl class="a2s-member-pop-rows">' + rows + '</dl>' +
+      (d.key ? '<p class="a2s-member-pop-key">' + esc(d.key) + '</p>' : '') +
+      (d.note ? '<p class="a2s-member-pop-note">' + d.note + '</p>' : '') +
+      edit +
+      actions +
+      '</div>';
+  }
+
+  // Shared with the slabs route's thickness trial (Stage G): the
+  // slab thickness is ONE setting per project (loads), so a
+  // pop-up thickness change writes the same setting + audit as
+  // the trial Apply — engineer-name gate, audit entry, loads
+  // re-run. Returns true when applied.
+  function wbApplySlabThickness(project, ctx, mm, label) {
+    if (wbCheckerBlocksEdit(ctx)) return false;
+    var name = wbEngineerName(project);
+    if (!name) { toast(ctx, 'Enter your name in Design settings first — every change is recorded with the engineer\u2019s name.'); return false; }
+    if (!mm || mm < 100 || mm > 300) { toast(ctx, 'Slab thickness must be 100–300 mm.'); return false; }
+    var ls = loadsSettings(project);
+    ls.slabThicknessMm = mm;
+    wbRecordAudit(project, 'settings', 'Slab thickness set to ' + mm + ' mm (trialled on slab ' + label + ') by ' + name);
+    saveLoadsSettings(project, ls);
+    toast(ctx, 'Slab thickness ' + mm + ' mm applied — the loads re-run; confirm the loads again on the Loads page.');
+    return true;
+  }
+  // Shared with the footings route's size edit: L/B/h land in the
+  // same footings override (same keys, same audit text) as the
+  // modal's Apply — only the bar fields stay in the modal.
+  function wbApplyFootingSize(project, container, key, name) {
+    function numVal(k) {
+      var el = container.querySelector('[data-edit="' + key + ':' + k + '"]');
+      if (!el || el.value === '') return null;
+      var v = parseFloat(el.value);
+      return isNaN(v) ? null : v;
+    }
+    var overrides = getDesignOverrides(project);
+    var ov = (overrides.footings && overrides.footings[key]) ? Object.assign({}, overrides.footings[key]) : {};
+    var L = numVal('Lmm'), B = numVal('Bmm'), h = numVal('hMm');
+    if (L != null) ov.Lmm = Math.round(L);
+    if (B != null) ov.Bmm = Math.round(B);
+    if (h != null) ov.hMm = Math.round(h);
+    ov.by = name;
+    overrides.footings = overrides.footings || {};
+    overrides.footings[key] = ov;
+    saveDesignOverrides(project, overrides, 'Footing ' + key + ' edited');
+    return true;
+  }
+  // The stair waist is a loads setting (project-wide, like the
+  // slab thickness): the Fix-it path writes the same setting, so
+  // the pop-up's waist change writes it too — name gate, audit,
+  // loads re-run.
+  function wbApplyStairWaist(project, ctx, mm, label) {
+    if (wbCheckerBlocksEdit(ctx)) return false;
+    var name = wbEngineerName(project);
+    if (!name) { toast(ctx, 'Enter your name in Design settings first — every change is recorded with the engineer\u2019s name.'); return false; }
+    if (!mm || mm < 100 || mm > 400) { toast(ctx, 'Stair waist must be 100–400 mm.'); return false; }
+    var ls = loadsSettings(project);
+    ls.stairWaistMm = mm;
+    wbRecordAudit(project, 'settings', 'Stair waist set to ' + mm + ' mm (from stair ' + label + ') by ' + name);
+    saveLoadsSettings(project, ls);
+    toast(ctx, 'Stair waist ' + mm + ' mm applied — the loads re-run; confirm the loads again on the Loads page.');
+    return true;
+  }
+
+  // Clicked elsewhere: the pop-up closes in place (the selection
+  // stays — the plan's own background click clears that). The
+  // plan / frame svgs are excluded: their own tap handlers own
+  // those clicks (a member tap moves the pop-up, a background tap
+  // clears it through onBackgroundClick). Modals are excluded too.
+  function wbPopDocHandler(e) {
+    if (!wbState.memberPop) return;
+    var t = e && e.target;
+    if (!t || !t.closest) return;
+    if (t.closest('[data-wb-member-pop]')) return;
+    if (t.closest('.a2s-sheet-overlay')) return;
+    if (t.closest('[data-plan]') || t.closest('[data-frame]')) return;
+    wbState.memberPop = null;
+    if (wbMemberPopEl && wbMemberPopEl.parentNode) wbMemberPopEl.parentNode.removeChild(wbMemberPopEl);
+    wbMemberPopEl = null;
+  }
+
+  // Pop-up buttons: Cancel / Close (discard staged edits, close
+  // in place — no re-render, no save), the slab / footing /
+  // stair Apply, and "Full detail" (close the pop-up, open the
+  // Properties panel). Beam / column Apply and "Open full
+  // calculation" are bound by the existing bindWorkbenchPanel
+  // (data-wb-apply-edit / data-wb-open-member). "Label" re-opens
+  // the room label picker the room tap used to open.
+  function wbBindMemberPop(rootEl, project, active, ctx) {
+    if (!rootEl || !rootEl.querySelectorAll) return;
+    var popEl = rootEl.querySelector('[data-wb-member-pop]');
+    wbMemberPopEl = popEl || null;
+    if (!popEl) return;
+    if (!wbPopDocBound && typeof document !== 'undefined' && document.addEventListener) {
+      document.addEventListener('pointerdown', wbPopDocHandler, true);
+      wbPopDocBound = true;
+    }
+    popEl.querySelectorAll('[data-wb-pop-close]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        wbState.memberPop = null;
+        if (popEl.parentNode) popEl.parentNode.removeChild(popEl);
+        wbMemberPopEl = null;
+        toast(ctx, 'Staged edit discarded — the design is unchanged.');
+      });
+    });
+    popEl.querySelectorAll('[data-wb-pop-detail]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        wbState.memberPop = null;
+        wbState.panelOpen = true;
+        wbState.panelCollapsed = false;
+        go(ctx, '#/app/project/' + project.id + '/' + wbRouteFor(active));
+      });
+    });
+    popEl.querySelectorAll('[data-wb-pop-label]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var pop = wbState.memberPop;
+        if (!pop || pop.roomIndex == null) return;
+        wbState.memberPop = null;
+        openLabelForEditor(pop.roomIndex);
+      });
+    });
+    popEl.querySelectorAll('[data-wb-apply-edit]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        // Stage 3 Item 2 — the pop-up's beam/column Apply reads
+        // the pop-up's own inputs (the panel binding would read
+        // the panel body's stale values). Same machinery, pop-up
+        // as the container — checker guard, name gate, overrides,
+        // audit, all inside wbApplyPanelEdit.
+        wbApplyPanelEdit(rootEl, project, active, ctx, b, popEl);
+      });
+    });
+    popEl.querySelectorAll('[data-wb-pop-apply]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var spec = (b.getAttribute('data-wb-pop-apply') || '').split(':');
+        var kind = spec[0], fi = parseInt(spec[1], 10), id = spec[2];
+        var ok = false;
+        function val(k) {
+          var el = popEl.querySelector('[data-edit="' + id + ':' + k + '"]');
+          return el ? el.value : '';
+        }
+        if (kind === 'slab') {
+          var th = parseInt(val('thicknessMm'), 10);
+          ok = wbApplySlabThickness(project, ctx, th, id);
+        } else if (kind === 'footing') {
+          if (wbCheckerBlocksEdit(ctx)) return;
+          var name = wbEngineerName(project);
+          if (!name) { toast(ctx, 'Enter your name in Design settings first — every change is recorded with the engineer\u2019s name.'); return; }
+          ok = wbApplyFootingSize(project, popEl, id, name);
+          if (ok) toast(ctx, 'Footing ' + id + ' edit saved — design re-run.');
+        } else if (kind === 'stair') {
+          var waist = parseInt(val('waistMm'), 10);
+          ok = wbApplyStairWaist(project, ctx, waist, id);
+        }
+        // Applied: re-render the same route — the design re-runs
+        // and the pop-up re-opens at its stored anchor showing
+        // the updated values (memberPop survives the navigation).
+        if (ok) go(ctx, '#/app/project/' + project.id + '/' + wbRouteFor(active));
+      });
+    });
+  }
+
+  // Insert (or move) the pop-up in place, without re-rendering
+  // the route — the frame route never re-renders on selection (a
+  // fresh renderFrame would reset the orbit), so the pop-up is
+  // placed by hand and bound by hand. The editor re-renders on
+  // selection, so it gets the pop-up from its own HTML instead.
+  function wbShowMemberPop(rootEl, project, active, ctx) {
+    if (!rootEl || !rootEl.querySelector) return;
+    var body = rootEl.querySelector('.a2s-ws-body');
+    if (!body) return;
+    var old = rootEl.querySelector('[data-wb-member-pop]');
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    var html = wbMemberPopHTML(project);
+    if (!html) { wbMemberPopEl = null; return; }
+    if (typeof document !== 'undefined' && document.createElement) {
+      var wrap = document.createElement('div');
+      wrap.innerHTML = html;
+      var node = wrap.firstChild;
+      if (node) body.appendChild(node);
+    } else {
+      return; // no DOM to place it in
+    }
+    wbBindMemberPop(rootEl, project, active, ctx);
   }
 
   // ---- status bar (R10, mockup monospace form) ----
@@ -4724,7 +5317,7 @@
     return '<div class="a2s-wb-cmd">' +
       '<div class="a2s-wb-cmd-row"><label for="a2s-wb-cmd-input">&gt;</label>' +
       '<input id="a2s-wb-cmd-input" data-wb-cmd-input type="text" autocomplete="off" spellcheck="false" placeholder="Type a command — beam, loads, B17, help…" aria-label="Command line">' +
-      '<button type="button" class="a2s-btn a2s-btn-primary" data-wb-cmd-run title="Run command"><span class="material-symbols-outlined" aria-hidden="true">play_arrow</span>Run</button>' +
+      '<button type="button" class="a2s-btn a2s-btn-primary" data-wb-cmd-run title="Run command"><span class="material-symbols-outlined" aria-hidden="true">play_arrow</span><span class="a2s-btn-label">Run</span></button>' +
       '<button type="button" class="a2s-btn a2s-wb-cmd-collapse" data-wb-cmd-collapse title="Hide command line" aria-label="Hide command line"><span class="material-symbols-outlined" aria-hidden="true">keyboard_arrow_down</span></button></div>' +
       msg + '</div>';
   }
@@ -4828,18 +5421,15 @@
   }
   // Refresh the properties panel (and only the panel) in place —
   // for routes that do not re-render on selection (the frame).
+  // Stage 3 Item 2 — the panel NEVER force-opens here: a member
+  // selection opens the small pop-up, and the panel stays closed
+  // until the user opens it (FAB / "Full detail"). The content
+  // still refreshes, so it is current when it does open.
   function wbRefreshPanel(rootEl, project, active, ctx) {
     var body = rootEl.querySelector('[data-wb-panel-body]');
     if (!body) return;
     body.innerHTML = wbPanelContent(project, active, ctx);
     bindWorkbenchPanel(rootEl, project, active, ctx);
-    // Stage C: a row tap must REVEAL the panel — a previously
-    // closed panel is inline display:none, so adding the open
-    // class alone would leave it hidden (and the fab showing).
-    var panel = rootEl.querySelector('[data-wb-panel]');
-    if (panel) { panel.style.display = ''; wbAddClass(panel, 'a2s-wb-panel-open'); }
-    var fab = rootEl.querySelector('[data-wb-panel-open]');
-    if (fab) fab.style.display = 'none';
   }
 
   // ---- shell open / close ----
@@ -4855,11 +5445,24 @@
     // changes; re-renders of the same page keep the user's tab.
     // The ribbon itself is COLLAPSED on every page change (31
     // Dec, owner) — the worksheet must be visible on first load.
+    // Stage 3 Item 2 — a page change also closes the member
+    // pop-up: its anchor belongs to the drawing it was opened on.
     if (wbState.ribbonPage !== active) {
       wbState.ribbonPage = active;
       wbState.ribbonTab = wbDefaultTab(active);
       wbState.ribbonOpen = false;
+      wbState.memberPop = null;
     }
+    // Stage 3 Item 2 (finding 6) — the tree opens by default on
+    // desktop on EVERY route, not only the frame: the frame route
+    // used to be the only one that set this, so the editor opened
+    // with the tree collapsed behind the hamburger even at full
+    // desktop width. At phone widths (<=899px) the tree stays a
+    // drawer by design. treeTouched is the user's explicit choice.
+    // (window.innerWidth undefined — the test stub — counts as
+    // desktop, the same || 10000 fallback the shell uses.)
+    var wbVw = (typeof window !== 'undefined' && window.innerWidth) || 10000;
+    if (wbVw > 899 && !wbState.treeTouched) wbState.treeOpen = true;
     wbState.frameHandle = null; // the frame route re-registers it
     wbState.planHandle = null; // the editor route re-registers it
     // The Worksheet Rule — the editor's ribbon delegates are
@@ -4930,10 +5533,13 @@
     // statusExtra the bar used to carry (continuity chip).
     wbState.statusExtra = opts.statusExtra || '';
     // Stage 3 — the panel is hidden by default (no selection, or
-    // the user collapsed it); it opens when a member is selected
-    // or the Properties FAB is tapped. The FAB is visible exactly
-    // when the panel is closed, so there is always a way back in.
-    var panelOpen = (wbState.selection && !wbState.panelCollapsed) ? ' a2s-wb-panel-open' : '';
+    // the user collapsed it); it opens on demand only — the
+    // Properties FAB, or the member pop-up's "Full detail" button.
+    // Stage 3 Item 2 — a member selection NO LONGER opens it:
+    // the selection opens the small pop-up instead. The FAB is
+    // visible exactly when the panel is closed, so there is
+    // always a way back in.
+    var panelOpen = (wbState.panelOpen && !wbState.panelCollapsed) ? ' a2s-wb-panel-open' : '';
     return '</div>' + // .a2s-wb-centre
       '<aside class="a2s-wb-panel' + panelOpen + '" data-wb-panel aria-label="Properties">' +
       '<div class="a2s-wb-panel-drag" data-wb-panel-drag></div>' +
@@ -5327,13 +5933,17 @@
   // The panel Apply tap: the engineer-name gate, the checker
   // guard, spinner + status line, then the same re-render the
   // Quick Fix does (same route, same floor, same member selected).
-  function wbApplyPanelEdit(rootEl, project, active, ctx, btn) {
+  function wbApplyPanelEdit(rootEl, project, active, ctx, btn, containerEl) {
     if (wbCheckerBlocksEdit(ctx)) return;
     var name = wbEngineerName(project);
     if (!name) { toast(ctx, 'Enter your name in Design settings first — every change is recorded with the engineer\u2019s name.'); return; }
     var sel = wbState.selection;
     if (!sel) return;
-    var container = (rootEl && rootEl.querySelector) ? (rootEl.querySelector('[data-wb-panel-body]') || rootEl) : rootEl;
+    // Stage 3 Item 2 — the pop-up's beam/column Apply passes its
+    // own card as the container, so the staged values are read from
+    // the pop-up's inputs (the panel body's values are stale when
+    // the pop-up is open). The panel's Apply passes nothing.
+    var container = containerEl || ((rootEl && rootEl.querySelector) ? (rootEl.querySelector('[data-wb-panel-body]') || rootEl) : rootEl);
     var statusEl = rootEl ? rootEl.querySelector('[data-wb-edit-status]') : null;
     if (statusEl) statusEl.textContent = 'Applying edit…';
     if (btn) setBusy(btn, true, 'Applying…');
@@ -6468,7 +7078,13 @@
     var lower = k.toLowerCase();
     if (k === 'Escape') {
       if ((wbState.drawTool || 'select') !== 'select') { wbApplyDrawTool('select', kc.ctx); return; }
-      if (wbState.selection) {
+      // Stage 3 Item 2 — Escape closes the Properties panel too
+      // (and the pop-up, with the selection): one Escape returns
+      // the workspace to unselected, panel closed.
+      var hadPanel = !!wbState.panelOpen;
+      wbState.panelOpen = false;
+      wbState.memberPop = null;
+      if (wbState.selection || hadPanel) {
         wbState.selection = null;
         go(kc.ctx, '#/app/project/' + kc.project.id + '/' + wbRouteFor(kc.active));
       }
@@ -6648,6 +7264,10 @@
     // sheet, without leaving the workspace.
     rootEl.querySelectorAll('[data-wb-apply-edit]').forEach(function (b) {
       b.addEventListener('click', function () {
+        // Stage 3 Item 2 — a pop-up Apply is bound by
+        // wbBindMemberPop (it reads the pop-up's inputs); this
+        // binding would read the panel body's stale values instead.
+        if (b.closest && b.closest('[data-wb-member-pop]')) return;
         wbApplyPanelEdit(rootEl, project, active, ctx, b);
       });
     });
@@ -7066,6 +7686,9 @@
     var panelEl = rootEl.querySelector('[data-wb-panel]');
     var fabEl = rootEl.querySelector('[data-wb-panel-open]');
     function hidePanel() {
+      // Stage 3 Item 2 — closing clears the explicit open, so a
+      // re-render does not bring the panel back with it.
+      wbState.panelOpen = false;
       if (panelEl) { wbRemoveClass(panelEl, 'a2s-wb-panel-open'); panelEl.style.display = 'none'; }
       if (fabEl) fabEl.style.display = 'inline-flex';
     }
@@ -7073,6 +7696,9 @@
       // Reopening clears a collapse too (the FAB is the reopen
       // control for both Close and Collapse).
       wbState.panelCollapsed = false;
+      // Stage 3 Item 2 — opening is explicit: the re-render keeps
+      // it open until Close / Collapse.
+      wbState.panelOpen = true;
       var wb0 = rootEl.querySelector('.a2s-wb');
       if (wb0) wbRemoveClass(wb0, 'a2s-wb-panel-collapsed');
       if (panelEl) { panelEl.style.display = ''; wbAddClass(panelEl, 'a2s-wb-panel-open'); }
@@ -7093,6 +7719,9 @@
     rootEl.querySelectorAll('[data-wb-panel-collapse]').forEach(function (b) {
       b.addEventListener('click', function () {
         wbState.panelCollapsed = true;
+        // Stage 3 Item 2 — collapsing clears the explicit open
+        // too, so the panel does not reopen on the next render.
+        wbState.panelOpen = false;
         var wb = rootEl.querySelector('.a2s-wb');
         if (wb) wbAddClass(wb, 'a2s-wb-panel-collapsed');
         if (fabEl) fabEl.style.display = '';
@@ -7148,6 +7777,11 @@
     // Panel buttons (Show in plan / Open full calculation /
     // Design conditions…).
     bindWorkbenchPanel(rootEl, project, active, ctx);
+    // Stage 3 Item 2 — the member pop-up's own buttons (Cancel /
+    // Full detail / slab-footing-stair Apply); the beam / column
+    // Apply and "Open full calculation" are bound above by
+    // bindWorkbenchPanel (data-wb-apply-edit / data-wb-open-member).
+    wbBindMemberPop(rootEl, project, active, ctx);
     // Command line: Enter or the Run button.
     var cmdInput = rootEl.querySelector('[data-wb-cmd-input]');
     function runCmd() {
@@ -8632,6 +9266,28 @@
     // Properties panel (spec §3.5, R3): nothing selected → project
     // summary (counts, longest span, warnings count) + the next step.
     // A selection shows that element's properties only.
+    // Stage 3 Item 2 — the wall card for the Properties panel:
+    // walls are not designed members, so this is length /
+    // thickness / the wall weight from the live loads settings —
+    // never a PASS/FAIL. Same data as the wall pop-up.
+    function wallPanelHTML(sel) {
+      var eff = null;
+      try { eff = wbEffectiveFloor(project, sel.floorIndex); } catch (e) { eff = null; }
+      var w = eff && eff.walls ? eff.walls[sel.wallIndex] : null;
+      if (!w) return '<div class="a2s-card"><h2 style="margin-top:0">Wall</h2><p class="a2s-muted">That wall is no longer in the layout.</p></div>' + wbLayerVisibilityHTML();
+      var len = Math.hypot(w.x2 - w.x1, w.y2 - w.y1);
+      var ww = null;
+      try { ww = A2S.analysis.wallWeight(loadsSettings(project)); } catch (e) { ww = null; }
+      return '<div class="a2s-card"><h2 style="margin-top:0">Wall — ' + fmtNum(len, 2) + ' m</h2>' +
+        '<dl style="display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:0 0 12px">' +
+        '<dt class="a2s-muted">Length</dt><dd>' + fmtNum(len, 2) + ' m</dd>' +
+        '<dt class="a2s-muted">Thickness</dt><dd>' + (w.thicknessMm || 225) + ' mm</dd>' +
+        '<dt class="a2s-muted">Position</dt><dd>' + fmtNum(w.x1, 2) + ' m, ' + fmtNum(w.y1, 2) + ' m → ' + fmtNum(w.x2, 2) + ' m, ' + fmtNum(w.y2, 2) + ' m</dd>' +
+        '<dt class="a2s-muted">Wall weight</dt><dd>' + (ww && ww.weight != null ? fmtNum(ww.weight, 2) + ' kN/m²' + (ww.type && ww.type.label ? ' · ' + esc(ww.type.label) : '') : '— enter on the Loads page') + '</dd>' +
+        '<dt class="a2s-muted">Floor</dt><dd>' + esc(floorName(sel.floorIndex)) + '</dd></dl>' +
+        '<p class="a2s-muted" style="font-size:13px">Not a designed member — no PASS/FAIL. Thickness is set where the wall is drawn.</p></div>' + wbLayerVisibilityHTML();
+    }
+
     function panelHTML() {
       // The shell renders the panel chrome (title + Close); this
       // function only supplies the CONTENT: the selection, or the
@@ -8640,6 +9296,17 @@
       // Worksheet Rule: the layer toggles left the canvas).
       if (state.selectedBeam) return beamPanelHTML(state.selectedBeam) + wbLayerVisibilityHTML();
       if (state.selected) return inspectorHTML() + wbLayerVisibilityHTML();
+      // Stage 3 Item 2 — a tapped wall has no plan highlight
+      // (setSelected covers columns / beams only), so the wall
+      // selection lives on wbState alone — the panel reads it here.
+      if (wbState.selection && wbState.selection.kind === 'wall') return wallPanelHTML(wbState.selection);
+      if (wbState.selection && (wbState.selection.kind === 'slab' || wbState.selection.kind === 'stair')) {
+        var cached = wbDesignRun(project);
+        if (cached.run) {
+          var panel = wbSelectionPanelHTML(wbState.selection, cached, project);
+          if (panel) return panel + wbLayerVisibilityHTML();
+        }
+      }
       var lay = currentLayout();
       var stats = lay.stats || computeStats(lay.columns, lay.beams);
       var warnCount = (lay.warnings || []).length;
@@ -8663,10 +9330,11 @@
       // Stage H — hand-placed members on this floor, each with
       // its own Remove (the Stage F gap: a hand wall could only
       // go via Reset layout, which also undoes every other
-      // hand-placed member on the floor). Walls are not tappable
-      // on the plan, so this list is the only way to target one;
-      // hand columns are listed here too (the inspector's Delete
-      // column needs the column selected on the plan first).
+      // hand-placed member on the floor). Stage 3 Item 2 — walls
+      // ARE tappable on the plan now (the pop-up), but this list
+      // is still the only way to REMOVE one; hand columns are
+      // listed here too (the inspector's Delete column needs the
+      // column selected on the plan first).
       var addedHTML = '';
       var addedWallsH = wbAddedWalls(project, state.floor);
       var addedColsH = ((project.overrides && project.overrides.addedColumns && project.overrides.addedColumns[state.floor]) || []);
@@ -9040,6 +9708,10 @@
         '<div class="a2s-ws-sheet"><div class="a2s-ws-sheet-card">' +
         '<svg data-plan height="520" aria-label="Structural plan"></svg>' +
         '</div></div>' +
+        // Stage 3 Item 2 — the member click pop-up, anchored
+        // beside the clicked member (a direct child of
+        // .a2s-ws-body, so its absolute left/top is body-relative).
+        wbMemberPopHTML(project) +
         // Stage 3 Item 1 (owner 31 Dec ~23:40) — ONE compact
         // floating zoom control in a corner of the worksheet:
         // Fit, zoom-out, live %, zoom-in. It steps the same plan
@@ -9135,9 +9807,68 @@
             wbSetCursor(m.x, m.y);
             if (planHandle && planHandle.zoomPct) { var zp = planHandle.zoomPct(); wbSetZoom(zp); syncPlanZoom(zp); }
           },
-          onRoomClick: function (ri) { openLabelForEditor(ri); },
-          onColumnClick: function (col) { wbState.highlightGroup = null; state.selected = col; state.selectedBeam = null; wbState.selection = { kind: 'column', id: col.id, floorIndex: state.floor }; render(); },
-          onBeamClick: function (bm) { wbState.highlightGroup = null; state.selectedBeam = bm; state.selected = null; wbState.selection = { kind: 'beam', id: bm.id, floorIndex: state.floor }; render(); },
+          onRoomClick: function (ri, pt) {
+            // Stage 3 Item 2 — a room tap now selects the slab and
+            // opens the small pop-up (the slab IS the room panel on
+            // the plan); the label picker moved to the pop-up's
+            // Label button, and the Rooms list modal still labels
+            // directly. A room with no slab panel opens the pop-up
+            // on the room itself, with the Label button.
+            var a = wbPopAnchorFor(rootEl, pt);
+            var slabId = wbSlabIdForRoom(project, state.floor, ri);
+            wbState.highlightGroup = null;
+            state.selected = null; state.selectedBeam = null;
+            if (slabId) {
+              wbState.selection = { kind: 'slab', id: slabId, floorIndex: state.floor };
+              wbState.memberPop = { kind: 'slab', id: slabId, floorIndex: state.floor, ax: a.ax, ay: a.ay, roomIndex: ri };
+            } else {
+              wbState.selection = { kind: 'room', id: 'room:' + ri, floorIndex: state.floor, roomIndex: ri };
+              wbState.memberPop = { kind: 'room', id: 'room:' + ri, floorIndex: state.floor, ax: a.ax, ay: a.ay, roomIndex: ri };
+            }
+            render();
+          },
+          onColumnClick: function (col, pt) {
+            wbState.highlightGroup = null; state.selected = col; state.selectedBeam = null;
+            wbState.selection = { kind: 'column', id: col.id, floorIndex: state.floor };
+            // Stage 3 Item 2 — the tap opens the small pop-up
+            // beside the column (anchored at the click point), not
+            // the Properties panel.
+            var a = wbPopAnchorFor(rootEl, pt);
+            wbState.memberPop = { kind: 'column', id: col.id, floorIndex: state.floor, ax: a.ax, ay: a.ay };
+            render();
+          },
+          onBeamClick: function (bm, pt) {
+            wbState.highlightGroup = null; state.selectedBeam = bm; state.selected = null;
+            wbState.selection = { kind: 'beam', id: bm.id, floorIndex: state.floor };
+            // Stage 3 Item 2 — the tap opens the small pop-up
+            // beside the beam, not the Properties panel.
+            var a = wbPopAnchorFor(rootEl, pt);
+            wbState.memberPop = { kind: 'beam', id: bm.id, floorIndex: state.floor, ax: a.ax, ay: a.ay };
+            render();
+          },
+          onWallClick: function (wi, pt) {
+            // Stage 3 Item 2 — walls are tappable now: the tap
+            // opens the small pop-up with the wall's length,
+            // thickness and wall weight (walls are not designed
+            // members — no PASS/FAIL, no section edit).
+            wbState.highlightGroup = null; state.selected = null; state.selectedBeam = null;
+            wbState.selection = { kind: 'wall', id: 'wall:' + wi, floorIndex: state.floor, wallIndex: wi };
+            var a = wbPopAnchorFor(rootEl, pt);
+            wbState.memberPop = { kind: 'wall', id: 'wall:' + wi, floorIndex: state.floor, wallIndex: wi, ax: a.ax, ay: a.ay };
+            render();
+          },
+          onStairClick: function (fi2, pt) {
+            // Stage 3 Item 2 — a stair flight (or its landing)
+            // opens the small pop-up. The stair id follows the
+            // design run's convention: ST{fi+1}-F{idx+1}, where
+            // idx is the flight's index in floor.stairs.
+            var sid = 'ST' + (state.floor + 1) + '-F' + (fi2 + 1);
+            wbState.highlightGroup = null; state.selected = null; state.selectedBeam = null;
+            wbState.selection = { kind: 'stair', id: sid, floorIndex: state.floor };
+            var a = wbPopAnchorFor(rootEl, pt);
+            wbState.memberPop = { kind: 'stair', id: sid, floorIndex: state.floor, ax: a.ax, ay: a.ay };
+            render();
+          },
           onColumnDragEnd: function (col, x, y, offWall) {
             project.overrides = project.overrides || {};
             project.overrides.movedColumns = project.overrides.movedColumns || {};
@@ -9161,7 +9892,7 @@
           onDrawInvalid: function (reason) {
             if (reason === 'wall-too-short') toast(ctx, 'Wall too short — tap two points at least 0.5 m apart.');
           },
-          onBackgroundClick: function () { wbState.highlightGroup = null; if (state.selected || state.selectedBeam) { state.selected = null; state.selectedBeam = null; wbState.selection = null; render(); } }
+          onBackgroundClick: function () { wbState.highlightGroup = null; wbState.memberPop = null; if (state.selected || state.selectedBeam || wbState.selection) { state.selected = null; state.selectedBeam = null; wbState.selection = null; render(); } }
         });
         // Stage F — the keyboard shortcuts and the ribbon talk to
         // this handle (draw tool, layers, light paper, zoom).
@@ -9492,11 +10223,10 @@
     wbOpenWsTab('frame');
     wbOpenWsTab('footings', false);
     wbOpenWsTab('roof', false);
-    // Frame audit #5 — the tree is visible on desktop by default
-    // on the frame (until the user has touched it once). Unknown
-    // width counts as desktop, like the tree pill's own default.
-    var vwF = (typeof window !== 'undefined' && window.innerWidth) || 10000;
-    if (vwF > 899 && !wbState.treeTouched) wbState.treeOpen = true;
+    // Stage 3 Item 2 (finding 6) — the tree default-open moved
+    // to wbShellOpen, so it applies to every route (the frame was
+    // the only one that set it, and the editor opened with the
+    // tree collapsed even at full desktop width).
     var layouts = null, loadError = '';
     try { layouts = computeLayouts(project); } catch (e) { loadError = e.message; layouts = []; }
     var html = wbShellOpen(project, 'frame', ctx, { layouts: layouts }) +
@@ -9517,6 +10247,10 @@
       wbWorksheetTopRowHTML('frame', project, layouts, 0) +
       '<div class="a2s-ws-body">' +
       '<div class="a2s-ws-sheet"><div class="a2s-ws-sheet-card"><div data-frame></div></div></div>' +
+      // Stage 3 Item 2 — the member click pop-up, anchored beside
+      // the clicked frame member (rendered here when the route
+      // loads with a pop-up already set, e.g. after an Apply).
+      wbMemberPopHTML(project) +
       // 3D navigation widget (31 Dec, AutoCAD ViewCube-style): the
       // ONE floating control on the worksheet, only in 3D view. The
       // cube turns as the model orbits; clicking a face snaps the
@@ -9572,7 +10306,7 @@
     // (same selection → properties behaviour as the plan). The
     // frame route does not re-render on selection — the panel is
     // refreshed in place and the frame handle re-draws the highlight.
-    function onFrameSelect(kind, member, floorIdx) {
+    function onFrameSelect(kind, member, floorIdx, pt) {
       wbState.selection = { kind: kind, id: member.id, floorIndex: floorIdx || 0 };
       if (frameHandle) {
         try {
@@ -9581,6 +10315,25 @@
           if (frameHandle.zoomPct) wbSetZoom(frameHandle.zoomPct());
         } catch (e) { /* the panel still updates below */ }
       }
+      // Stage 3 Item 2 — the tap opens the small pop-up beside
+      // the member (placed in place: this route never re-renders
+      // on selection, or the orbit would reset). The panel stays
+      // closed until the user opens it.
+      var a = wbPopAnchorFor(rootEl, pt);
+      wbState.memberPop = { kind: kind, id: member.id, floorIndex: floorIdx || 0, ax: a.ax, ay: a.ay };
+      wbShowMemberPop(rootEl, project, 'frame', ctx);
+      wbRefreshPanel(rootEl, project, 'frame', ctx);
+    }
+    function onFrameBackground() {
+      // Stage 3 Item 2 — a tap on empty frame space closes the
+      // pop-up and clears the selection (same as the plan's
+      // background click).
+      wbState.memberPop = null;
+      wbState.selection = null;
+      if (frameHandle && frameHandle.deselect) { try { frameHandle.deselect(); } catch (e) { /* highlight stays until the next render */ } }
+      var pop = rootEl.querySelector('[data-wb-member-pop]');
+      if (pop && pop.parentNode) pop.parentNode.removeChild(pop);
+      wbMemberPopEl = null;
       wbRefreshPanel(rootEl, project, 'frame', ctx);
     }
     try {
@@ -9594,8 +10347,9 @@
         failBeamIds: failBeamIds,
         failColumnIds: failColumnIds,
         verifiedIds: verifiedIds(project),
-        onColumnClick: function (col, floorIdx) { onFrameSelect('column', col, floorIdx); },
-        onBeamClick: function (beam, floorIdx) { onFrameSelect('beam', beam, floorIdx); },
+        onColumnClick: function (col, floorIdx, pt) { onFrameSelect('column', col, floorIdx, pt); },
+        onBeamClick: function (beam, floorIdx, pt) { onFrameSelect('beam', beam, floorIdx, pt); },
+        onBackgroundClick: function () { onFrameBackground(); },
         // 3D navigation widget (31 Dec): the cube follows the live
         // view — mode, orbit angles and zoom, after every render —
         // and the status bar's zoom text follows the wheel zoom.
@@ -12339,12 +13093,10 @@
             setTimeout(function () {
               try {
                 project = wbFreshProject(project);
-                var ls = loadsSettings(project);
-                ls.slabThicknessMm = t;
-                wbRecordAudit(project, 'settings', 'Slab thickness set to ' + t + ' mm (trialled on slab ' + member.id + ') by ' + name);
-                saveLoadsSettings(project, ls);
-                toast(ctx, 'Slab thickness ' + t + ' mm applied — the loads re-run; confirm the loads again on the Loads page.');
-                close(); render();
+                // Stage 3 Item 2 — the trial Apply and the member
+                // pop-up's thickness Apply share one path
+                // (wbApplySlabThickness): same gate, audit, save.
+                if (wbApplySlabThickness(project, ctx, t, member.id)) { close(); render(); }
               } catch (e) {
                 toast(ctx, 'Could not apply the thickness: ' + e.message);
                 if (statusEl) statusEl.textContent = '';
@@ -13146,7 +13898,10 @@
         // below are page content that scrolls under it.
         html += '<div class="a2s-ws a2s-ws-standalone cad-grid-bg' + (wbState.wsTopHidden ? ' a2s-ws-top-hidden' : '') + '">' +
           wbWorksheetTopRowHTML('footings', project, run.layouts, 0) +
-          '<div class="a2s-ws-body"><div class="a2s-ws-sheet"><div class="a2s-ws-sheet-card"><h2 style="margin-top:0">Footing plan</h2>' + wbFootingPlanSvg(project, run, run.layouts) + '</div></div></div>' +
+          '<div class="a2s-ws-body"><div class="a2s-ws-sheet"><div class="a2s-ws-sheet-card"><h2 style="margin-top:0">Footing plan</h2>' + wbFootingPlanSvg(project, run, run.layouts) + '</div></div>' +
+          // Stage 3 Item 2 — the member click pop-up, anchored
+          // beside the clicked pad.
+          wbMemberPopHTML(project) + '</div>' +
           // Drawing tabs (31 Dec): the tab bar is the bottom edge
           // of the worksheet, just above the command line.
           wbWsTabsHTML() +
@@ -13313,9 +14068,29 @@
       // the pad into the properties panel, like a list row.
       wbBindViewportTabs(rootEl, project, 'footings', ctx, 0);
       rootEl.querySelectorAll('[data-wb-footing]').forEach(function (b) {
-        b.addEventListener('click', function () {
-          wbSelectMember(rootEl, project, 'footings', ctx, 'footing', 0, b.getAttribute('data-wb-footing'));
+        b.addEventListener('click', function (ev) {
+          var fid = b.getAttribute('data-wb-footing');
+          wbSelectMember(rootEl, project, 'footings', ctx, 'footing', 0, fid);
+          // Stage 3 Item 2 — the pad tap opens the small pop-up
+          // beside the pad (placed in place: this route does not
+          // re-render on selection). The panel stays closed.
+          var a = wbPopAnchorFor(rootEl, ev);
+          wbState.memberPop = { kind: 'footing', id: fid, floorIndex: 0, ax: a.ax, ay: a.ay };
+          wbShowMemberPop(rootEl, project, 'footings', ctx);
         });
+      });
+      // Stage 3 Item 2 — a tap on the footing plan that is NOT on
+      // a pad closes the pop-up and clears the selection (the
+      // plan / frame background click, for this drawing).
+      var footingSheet = rootEl.querySelector('.a2s-footing-plan');
+      if (footingSheet) footingSheet.addEventListener('click', function (ev) {
+        if (ev.target && ev.target.closest && ev.target.closest('[data-wb-footing]')) return;
+        wbState.memberPop = null;
+        wbState.selection = null;
+        var pop = rootEl.querySelector('[data-wb-member-pop]');
+        if (pop && pop.parentNode) pop.parentNode.removeChild(pop);
+        wbMemberPopEl = null;
+        wbRefreshPanel(rootEl, project, 'footings', ctx);
       });
       rootEl.querySelectorAll('[data-filter]').forEach(function (b) {
         b.addEventListener('click', function () {
@@ -14431,7 +15206,10 @@
             '<div class="a2s-ws-body"><div class="a2s-ws-sheet"><div class="a2s-ws-sheet-card"><h2 style="margin-top:0">Truss ' + esc(pickedTruss) + ' — ' + esc(roof.trussType) + ' truss (one member set, ' + roof.trussCount + ' trusses)</h2>' +
             '<p class="a2s-muted" style="font-size:13px">One member set — all ' + roof.trussCount + ' trusses are identical, so the elevation below shows the selected truss with the same members and forces. Tap a member on the elevation to inspect it in the properties panel.</p>' +
             roofTrussSvg(roof, { selectable: true, selectedId: selMemberId, failIds: failMemberIds }) +
-            '</div></div></div>' +
+            '</div></div>' +
+            // Stage 3 Item 2 — the member click pop-up, anchored
+            // beside the clicked truss member.
+            wbMemberPopHTML(project) + '</div>' +
             // Drawing tabs (31 Dec): the tab bar is the bottom edge
             // of the worksheet, just above the command line.
             wbWsTabsHTML() +
@@ -14477,14 +15255,32 @@
       // moved to the ribbon View tab.)
       wbBindViewportTabs(rootEl, project, 'roof', ctx, project.storeys.length - 1);
       rootEl.querySelectorAll('[data-roof-member]').forEach(function (b) {
-        b.addEventListener('click', function () {
+        b.addEventListener('click', function (ev) {
           var mid = b.getAttribute('data-roof-member');
           var fi = project.storeys.length - 1;
           if (run && run.design.roof) {
             (run.design.roof.members || []).forEach(function (m) { if (m.id === mid) fi = m.floorIndex; });
           }
           wbSelectMember(rootEl, project, 'roof', ctx, 'roof-member', fi, mid);
+          // Stage 3 Item 2 — the member tap opens the small
+          // pop-up beside the member (placed in place: this route
+          // does not re-render on selection). The panel stays closed.
+          var a = wbPopAnchorFor(rootEl, ev);
+          wbState.memberPop = { kind: 'roof-member', id: mid, floorIndex: fi, ax: a.ax, ay: a.ay };
+          wbShowMemberPop(rootEl, project, 'roof', ctx);
         });
+      });
+      // Stage 3 Item 2 — a tap on the truss elevation that is NOT
+      // on a member closes the pop-up and clears the selection.
+      var trussSvg = rootEl.querySelector('.a2s-truss-svg');
+      if (trussSvg) trussSvg.addEventListener('click', function (ev) {
+        if (ev.target && ev.target.closest && ev.target.closest('[data-roof-member]')) return;
+        wbState.memberPop = null;
+        wbState.selection = null;
+        var pop = rootEl.querySelector('[data-wb-member-pop]');
+        if (pop && pop.parentNode) pop.parentNode.removeChild(pop);
+        wbMemberPopEl = null;
+        wbRefreshPanel(rootEl, project, 'roof', ctx);
       });
       rootEl.querySelectorAll('[data-fix]').forEach(function (b) {
         b.addEventListener('click', onFix);

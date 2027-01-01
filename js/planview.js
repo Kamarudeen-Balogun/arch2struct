@@ -11,13 +11,24 @@
  *     showGrid      (default true)
  *     selectedId    — id of the column to highlight
  *     addMode       (default false) — background click adds a column
- *     onColumnClick(col)
+ *     onColumnClick(col, point)
  *     onColumnDragEnd(col, x, y, offWall)   — x,y snapped metres; offWall bool
  *     onAddClick(x, y)                       — snapped metres
  *     onBackgroundClick()
- *     onRoomClick(roomIndex)                 — tap on a room polygon
+ *     onRoomClick(roomIndex, point)          — tap on a room polygon
  *       (only when set; a tap in addMode still adds a column, and a
  *       column tap still selects the column — rooms never steal those)
+ *     onWallClick(wallIndex, point)          — (Stage 3 Item 2) tap
+ *       on a wall's hit stroke; wallIndex is the wall's index in
+ *       floor.walls. Priority: column > beam > wall > stair > room.
+ *     onStairClick(flightIndex, point)       — (Stage 3 Item 2) tap
+ *       on a stair flight / landing; flightIndex is the flight's
+ *       index in floor.stairs (stored order, the same index the
+ *       design run uses for the stair id). A tap on a landing
+ *       selects the stair's first flight.
+ *     (Stage 3 Item 2) every tap callback takes the click point
+ *       {x, y} (client pixels) as its last argument, so the caller
+ *       can anchor the member pop-up beside the member clicked.
  *     labelMode (default false) — room labelling: unlabelled rooms
  *       draw with a dashed outline so they read as "not labelled yet";
  *       labelled rooms show their name, as always.
@@ -84,7 +95,7 @@
  *       keys and buttons use zoomIn/zoomOut (viewport centre).
  *     selectedBeamId — id of the beam to highlight (like selectedId
  *       for columns).
- *     onBeamClick(beam) — tap on a beam's hit stroke. Beams are
+ *     onBeamClick(beam, point) — tap on a beam's hit stroke. Beams are
  *       tappable like columns (invisible wide transparent hit stroke,
  *       data-beam-id + data-floor); a beam tap never steals a column
  *     onCursorMove({x, y}) — pointer position in model metres, on
@@ -416,7 +427,7 @@
       highlightNew: !!opts.highlightNew,
       layers: layerState(opts.layers),
       addMode: !!opts.addMode,
-      drag: null, pan: null, roomTap: null, beamTap: null,
+      drag: null, pan: null, roomTap: null, beamTap: null, wallTap: null, stairTap: null,
       pointers: {}, pinch: null, origin: null,
       listeners: [], toolbarEl: null, legendEl: null
     };
@@ -543,13 +554,20 @@
           s += '<text x="' + fmt(r.labelAt[0], 2) + '" y="' + fmt(r.labelAt[1], 2) + '" font-size="0.34" font-weight="600" fill="#334155" text-anchor="middle" pointer-events="none">' + esc(r.name || r.type || '') + '</text>';
         }
       });
-      if (state.layers.walls) (state.floor.walls || []).forEach(function (w) {
+      if (state.layers.walls) (state.floor.walls || []).forEach(function (w, wi) {
         // A hand-placed wall (Stage F draw tool) draws blue, so the
         // engineer can tell it from a drawing wall at a glance —
         // the legend says so in words, never colour alone.
         // Structure-tree highlight: highlighted walls draw amber.
+        // Stage 3 Item 2 — walls are tappable like beams: a wide
+        // invisible hit stroke carries the tap (data-wall-idx is
+        // the wall's index in floor.walls), so a 0.07 m wall line
+        // is still a 44 px target.
         var wStroke = w.handPlaced ? BLUE : (opts.highlightWalls ? '#D97706' : NAVY);
+        s += '<g class="pv-wall" data-wall-idx="' + wi + '">';
+        s += '<line x1="' + fmt(w.x1, 2) + '" y1="' + fmt(w.y1, 2) + '" x2="' + fmt(w.x2, 2) + '" y2="' + fmt(w.y2, 2) + '" stroke="rgba(0,0,0,0)" stroke-width="' + fmt(hit, 3) + '" pointer-events="stroke"/>';
         s += '<line x1="' + fmt(w.x1, 2) + '" y1="' + fmt(w.y1, 2) + '" x2="' + fmt(w.x2, 2) + '" y2="' + fmt(w.y2, 2) + '" stroke="' + wStroke + '" stroke-width="0.07" stroke-linecap="square"/>';
+        s += '</g>';
       });
       // Stage F — Room Loads layer: the imposed load per room, as
       // text under the room name. The values arrive in
@@ -593,9 +611,20 @@
           else if (f0.orientation === 'v' && f0.direction === '+x') { lx0 = maxX1; ly0 = minY0; lw = maxW; lh = maxY1 - minY0; }
           else if (f0.orientation === 'v' && f0.direction === '-x') { lx0 = minX0 - maxW; ly0 = minY0; lw = maxW; lh = maxY1 - minY0; }
           else return;
-          s += '<rect x="' + fmt(lx0, 2) + '" y="' + fmt(ly0, 2) + '" width="' + fmt(lw, 2) + '" height="' + fmt(lh, 2) + '" fill="#DBEAFE" stroke="' + stCol + '" stroke-width="0.04"/>';
+          // Stage 3 Item 2 — the landing is tappable: it selects
+          // the stair's first flight (group[0]), so the landing
+          // opens the same stair pop-up as the flights.
+          var landIdx = flights.indexOf(group[0]);
+          s += '<rect data-stair-idx="' + landIdx + '" x="' + fmt(lx0, 2) + '" y="' + fmt(ly0, 2) + '" width="' + fmt(lw, 2) + '" height="' + fmt(lh, 2) + '" fill="#DBEAFE" stroke="' + stCol + '" stroke-width="0.04"/>';
         });
-        flights.forEach(function (f) {
+        flights.forEach(function (f, fIdx) {
+          // Stage 3 Item 2 — each flight is tappable: a transparent
+          // hit rect covers the flight (the outline rect is
+          // fill="none", so only its thin stroke would catch a
+          // tap). data-stair-idx is the flight's index in
+          // floor.stairs, in stored order — the same index the
+          // design run uses for the stair id ST{fi+1}-F{idx+1}.
+          s += '<rect data-stair-idx="' + fIdx + '" x="' + fmt(f.x0, 2) + '" y="' + fmt(f.y0, 2) + '" width="' + fmt(f.x1 - f.x0, 2) + '" height="' + fmt(f.y1 - f.y0, 2) + '" fill="rgba(0,0,0,0)" stroke="none"/>';
           s += '<rect x="' + fmt(f.x0, 2) + '" y="' + fmt(f.y0, 2) + '" width="' + fmt(f.x1 - f.x0, 2) + '" height="' + fmt(f.y1 - f.y0, 2) + '" fill="none" stroke="' + stCol + '" stroke-width="0.05"/>';
           (f.lines || []).forEach(function (l) {
             s += '<line x1="' + fmt(l.x1, 2) + '" y1="' + fmt(l.y1, 2) + '" x2="' + fmt(l.x2, 2) + '" y2="' + fmt(l.y2, 2) + '" stroke="' + stCol + '" stroke-width="0.05" stroke-linecap="square"/>';
@@ -754,7 +783,12 @@
       // Stage F — rulers: a screen-space group (outside the
       // viewport transform) filled by updateRulers() from the
       // current pan/zoom — on every render and on every pan.
-      if (state.showRulers) s += '<g class="pv-rulers"></g>';
+      // Stage 3 Item 2 (finding 4) — the rulers are read-only
+      // decorations: pointer-events="none" so the opaque ruler
+      // strip can never swallow a tap on the top-edge / left-edge
+      // beam underneath it. Before this, a click on the top beam
+      // hit the ruler rect and did nothing.
+      if (state.showRulers) s += '<g class="pv-rulers" pointer-events="none"></g>';
       svgEl.innerHTML = s;
       updateRulers();
       updateLegend();
@@ -1029,7 +1063,7 @@
             var pIds = Object.keys(state.pointers);
             var pa0 = state.pointers[pIds[0]], pb0 = state.pointers[pIds[1]];
             var r0 = svgEl.getBoundingClientRect();
-            state.drag = null; state.pan = null; state.roomTap = null; state.beamTap = null;
+            state.drag = null; state.pan = null; state.roomTap = null; state.beamTap = null; state.wallTap = null; state.stairTap = null;
             state.pinch = {
               d0: Math.hypot(pa0.x - pb0.x, pa0.y - pb0.y) || 1,
               k0: state.k,
@@ -1107,6 +1141,22 @@
             var bm = findBeam(beamEl.getAttribute('data-beam-id'));
             if (bm) state.beamTap = { beam: bm };
           }
+        }
+        // Stage 3 Item 2 — wall tap: record the wall under the
+        // pointer the same way. A beam tap above already won if
+        // the pointer is on a beam line running along the wall.
+        state.wallTap = null;
+        if (opts.onWallClick) {
+          var wallEl = e.target.closest ? e.target.closest('[data-wall-idx]') : null;
+          if (wallEl) state.wallTap = { idx: Number(wallEl.getAttribute('data-wall-idx')) };
+        }
+        // Stage 3 Item 2 — stair tap: record the flight under the
+        // pointer (data-stair-idx is the flight index in
+        // floor.stairs). A beam / wall tap above already won.
+        state.stairTap = null;
+        if (opts.onStairClick) {
+          var stairEl = e.target.closest ? e.target.closest('[data-stair-idx]') : null;
+          if (stairEl) state.stairTap = { idx: Number(stairEl.getAttribute('data-stair-idx')) };
         }
         // Room tap (labelling): record the room under the pointer.
         // The pan still starts — a drag pans as usual and the tap
@@ -1191,7 +1241,7 @@
           state.pinch = null;
           clearRestore(); reportView();
         }
-        if (wasPinch) { state.drag = null; state.pan = null; state.roomTap = null; state.beamTap = null; return; }
+        if (wasPinch) { state.drag = null; state.pan = null; state.roomTap = null; state.beamTap = null; state.wallTap = null; state.stairTap = null; return; }
         if (state.drag) {
           var d = state.drag;
           state.drag = null;
@@ -1200,7 +1250,10 @@
             var offWall = !nw || nw.d > 0.05;
             if (opts.onColumnDragEnd) opts.onColumnDragEnd(d.col, d.snap.x, d.snap.y, offWall);
           } else if (opts.onColumnClick) {
-            opts.onColumnClick(d.col);
+            // Stage 3 Item 2 — the click point travels with the
+            // tap, so the caller can anchor the member pop-up
+            // beside the member that was clicked.
+            opts.onColumnClick(d.col, { x: e.clientX, y: e.clientY });
           }
           return;
         }
@@ -1231,23 +1284,43 @@
               var bt = state.beamTap;
               state.beamTap = null;
               state.roomTap = null;
-              opts.onBeamClick(bt.beam);
+              state.wallTap = null;
+              state.stairTap = null;
+              opts.onBeamClick(bt.beam, { x: e.clientX, y: e.clientY });
+            } else if (state.wallTap && opts.onWallClick) {
+              // Stage 3 Item 2 — wall wins over the room / stair
+              // underneath it (a wall runs along a room edge); a
+              // beam already won above.
+              var wt = state.wallTap;
+              state.wallTap = null;
+              state.roomTap = null;
+              state.stairTap = null;
+              opts.onWallClick(wt.idx, { x: e.clientX, y: e.clientY });
+            } else if (state.stairTap && opts.onStairClick) {
+              // Stage 3 Item 2 — a stair flight wins over the room
+              // underneath it; a beam / wall already won above.
+              var st = state.stairTap;
+              state.stairTap = null;
+              state.roomTap = null;
+              opts.onStairClick(st.idx, { x: e.clientX, y: e.clientY });
             } else if (state.roomTap && opts.onRoomClick) {
               var rt = state.roomTap;
               state.roomTap = null;
-              opts.onRoomClick(rt.idx);
+              opts.onRoomClick(rt.idx, { x: e.clientX, y: e.clientY });
             } else if (opts.onBackgroundClick) {
               opts.onBackgroundClick();
             }
           }
           state.roomTap = null;
           state.beamTap = null;
+          state.wallTap = null;
+          state.stairTap = null;
         }
       });
 
       on(svgEl, 'pointercancel', function (e) {
         if (e && e.pointerId != null) delete state.pointers[e.pointerId];
-        state.drag = null; state.pan = null; state.roomTap = null; state.beamTap = null; state.pinch = null;
+        state.drag = null; state.pan = null; state.roomTap = null; state.beamTap = null; state.wallTap = null; state.stairTap = null; state.pinch = null;
       });
 
       // Stage 3 Item 1 — wheel zoom, centred on the cursor: the

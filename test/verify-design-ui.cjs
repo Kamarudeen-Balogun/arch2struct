@@ -3555,6 +3555,12 @@ console.log('\n== Stage 2 (in-workspace tools: sheets/drawers, tabs, tree, 3D wi
   var treeExp = edTr.root.querySelector('[data-wb-tree-expand]');
   var treeEl2 = edTr.root.querySelector('[data-wb-tree]');
   var treeWasOpen = treeEl2.className.indexOf('a2s-wb-tree-open') !== -1;
+  // Stage 3 Item 2 (finding 6) — the tree is OPEN on a desktop
+  // first load (the editor used to hide it behind the hamburger
+  // even at full desktop width; the frame was the only route that
+  // default-opened it). edTr is a fresh desktop render and nothing
+  // has touched the tree yet in this file.
+  check('stage2: tree is open on desktop first load (finding 6)', treeWasOpen === true);
   treeExp.click();
   check('stage2: tree collapse toggles the open state (worksheet grows)', (treeEl2.className.indexOf('a2s-wb-tree-open') !== -1) !== treeWasOpen);
   // Phone: the tree is a left drawer, opened from the pill.
@@ -3862,7 +3868,11 @@ console.log('\n== Stage 1 (Stitch shell: tokens, top bar, ribbon, pipeline, rail
   check('stage1: ribbon is light (#FAF2EE), not navy', styleText1.indexOf('.a2s-ribbon{background:#FAF2EE') !== -1 && styleText1.indexOf('.a2s-ribbon{background:#0F172A') === -1);
   check('stage1: status bar is light (#FFFFFF), not navy', styleText1.indexOf('background:#FFFFFF;color:#5B403D;font-family:"Space Mono"') !== -1);
   check('stage1: primary buttons are vermilion #93000B', styleText1.indexOf('.a2s-btn-primary{background:#93000B') !== -1);
-  check('stage1: zero drop shadows on the shell', styleText1.indexOf('box-shadow:0 4px 16px') === -1 && styleText1.indexOf('box-shadow:0 -4px 24px') === -1);
+  // Stage 3 Item 2 — the shell still carries zero drop shadows:
+  // the one outset shadow in the injected style is the member
+  // pop-up card's elevation (the one floating surface allowed
+  // one); the focus ring and inset rules are not drop shadows.
+  check('stage1: zero drop shadows on the shell (only the member pop-up card carries one)', styleText1.indexOf('box-shadow:0 -4px 24px') === -1 && (styleText1.match(/box-shadow:0 4px 16px/g) || []).length === 1 && styleText1.indexOf('box-shadow:0 4px 16px') > styleText1.indexOf('.a2s-member-pop{position:absolute'));
   check('stage1: rail buttons are 32px (Stitch w-8 h-8)', styleText1.indexOf('.a2s-tool-btn{width:32px;height:32px') !== -1);
   check('stage1: top bar is one compact row on a phone (never wrapped)', styleText1.indexOf('@media(max-width:900px){.a2s-topbar{flex-wrap:nowrap') !== -1 && styleText1.indexOf('.a2s-topbar-nav{display:none}') !== -1);
 
@@ -4056,11 +4066,18 @@ console.log('\n== Stage 3 (worksheet visible on first load: collapsed chrome, co
   check('stage3: Run button has the play icon', descIcons3(ed3.root.querySelector('[data-wb-cmd-run]')) >= 1 && (function () { var i = ed3.html.indexOf('data-wb-cmd-run'); return ed3.html.slice(i, ed3.html.indexOf('</button>', i)).indexOf('play_arrow') !== -1; })());
   check('stage3: Keys button has the keyboard icon', descIcons3(ed3.root.querySelector('[data-wb-act="shortcuts"]')) >= 1 && (function () { var i = ed3.html.indexOf('data-wb-act="shortcuts"'); return ed3.html.slice(i, ed3.html.indexOf('</button>', i)).indexOf('keyboard') !== -1; })());
 
-  // --- Panel: selection opens it, Collapse hides it, the FAB reopens it.
+  // --- Panel: a selection opens the small pop-up, NOT the panel
+  // (Stage 3 Item 2); Collapse hides it, the FAB reopens it. A
+  // command-line selection has no click point, so it selects the
+  // member without the pop-up — the panel stays closed and the
+  // FAB stays visible until the user opens the panel.
   runCommand3(ed3.root, 'B17');
   var edS3 = renderNav3('app/project/:id/editor', 'p-stageF-flag');
-  check('stage3: selecting a member opens the panel and hides the FAB', edS3.root.querySelector('.a2s-wb-panel').className.indexOf('a2s-wb-panel-open') !== -1 && fabStyle3(edS3.html) === 'none');
-  edS3.root.querySelector('[data-wb-panel-collapse]').click();
+  check('stage3: selecting a member does not auto-open the panel (FAB stays visible)', edS3.root.querySelector('.a2s-wb-panel').className.indexOf('a2s-wb-panel-open') === -1 && fabStyle3(edS3.html) === 'inline-flex');
+  edS3.root.querySelector('[data-wb-panel-open]').click();
+  var edS3o = renderNav3('app/project/:id/editor', 'p-stageF-flag');
+  check('stage3: the Properties button opens the panel and hides the FAB', edS3o.root.querySelector('.a2s-wb-panel').className.indexOf('a2s-wb-panel-open') !== -1 && fabStyle3(edS3o.html) === 'none');
+  edS3o.root.querySelector('[data-wb-panel-collapse]').click();
   var edS3b = renderNav3('app/project/:id/editor', 'p-stageF-flag');
   check('stage3: Collapse hides the panel and shows the FAB (collapse sticks)', edS3b.root.querySelector('.a2s-wb-panel').className.indexOf('a2s-wb-panel-open') === -1 && fabStyle3(edS3b.html) === 'inline-flex');
   edS3b.root.querySelector('[data-wb-panel-open]').click();
@@ -4213,14 +4230,14 @@ console.log('\n== Stage 3b (mobile workspace: bottom nav, back-link top bar, pho
   check('stage3b: bottom nav renders at 390px', edP3b.root.querySelectorAll('.a2s-wb-mnav-item').length === 5);
   runCommand3b(edP3b.root, 'B17');
   var edSel3b = renderNav3b('app/project/:id/editor', 'p-stageF-flag');
-  check('stage3b: B17 is selected on the editor (panel open)', edSel3b.root.querySelector('.a2s-wb-panel').className.indexOf('a2s-wb-panel-open') !== -1);
+  check('stage3b: B17 is selected on the editor (panel content on B17, panel stays closed)', edSel3b.html.indexOf('Beam B17') !== -1 && edSel3b.root.querySelector('.a2s-wb-panel').className.indexOf('a2s-wb-panel-open') === -1);
   mnav3b(edSel3b.root, 'checks').click();
   check('stage3b: tapping Checks switches the stage to the beams schedule', edSel3b.navs.some(function (r) { return r.indexOf('/beams') !== -1; }), edSel3b.navs.join(' | '));
   var bmP3b = renderNav3b('app/project/:id/beams', 'p-stageF-flag');
   mnav3b(bmP3b.root, 'editor').click();
   check('stage3b: tapping Editor switches back to the editor', bmP3b.navs.some(function (r) { return r.indexOf('/editor') !== -1; }), bmP3b.navs.join(' | '));
   var edBack3b = renderNav3b('app/project/:id/editor', 'p-stageF-flag');
-  check('stage3b: the selection survives the round trip (panel still open on B17)', edBack3b.root.querySelector('.a2s-wb-panel').className.indexOf('a2s-wb-panel-open') !== -1);
+  check('stage3b: the selection survives the round trip (panel content still on B17)', edBack3b.html.indexOf('Beam B17') !== -1 && edBack3b.root.querySelector('.a2s-wb-panel').className.indexOf('a2s-wb-panel-open') === -1);
   key3b('Escape');
   // Settings opens the modal in place — no stage switch.
   var edSet3b = renderNav3b('app/project/:id/editor', 'p-stageF-flag');
@@ -4243,13 +4260,18 @@ console.log('\n== Stage 3b (mobile workspace: bottom nav, back-link top bar, pho
   check('stage3b: Eng/Chk switches the role and syncs both controls', edRole3b.navs.some(function (r) { return r.indexOf('/editor') !== -1; }) && (edRole3b.root.querySelector('[data-wb-role-m="checker"]') || { getAttribute: function () { return ''; } }).getAttribute('aria-pressed') === 'true' && (edRole3b.root.querySelector('[data-wb-role="checker"]') || { getAttribute: function () { return ''; } }).getAttribute('aria-pressed') === 'true');
   edRole3b.root.querySelector('[data-wb-role-m="engineer"]').click();
 
-  // --- 390px: panel as a bottom sheet over the plan.
+  // --- 390px: panel as a bottom sheet over the plan. A selection
+  // does not auto-open it (Stage 3 Item 2) — the Properties FAB
+  // opens it, as a bottom sheet, with the plan behind it.
   var edPan3b = firstLoad3b('app/project/:id/editor', 'p-stageF-flag');
   runCommand3b(edPan3b.root, 'B17');
   var edPan2 = renderNav3b('app/project/:id/editor', 'p-stageF-flag');
-  check('stage3b: panel opens as a bottom sheet over the plan (open class + drag handle)', edPan2.root.querySelector('.a2s-wb-panel').className.indexOf('a2s-wb-panel-open') !== -1 && !!edPan2.root.querySelector('[data-wb-panel-drag]'));
-  check('stage3b: the plan stays in the DOM behind the open sheet', !!edPan2.root.querySelector('[data-plan]'));
-  edPan2.root.querySelector('[data-wb-panel-collapse]').click();
+  check('stage3b: selecting a member does not auto-open the panel at 390px', edPan2.root.querySelector('.a2s-wb-panel').className.indexOf('a2s-wb-panel-open') === -1);
+  edPan2.root.querySelector('[data-wb-panel-open]').click();
+  var edPan2b = renderNav3b('app/project/:id/editor', 'p-stageF-flag');
+  check('stage3b: panel opens as a bottom sheet over the plan (open class + drag handle)', edPan2b.root.querySelector('.a2s-wb-panel').className.indexOf('a2s-wb-panel-open') !== -1 && !!edPan2b.root.querySelector('[data-wb-panel-drag]'));
+  check('stage3b: the plan stays in the DOM behind the open sheet', !!edPan2b.root.querySelector('[data-plan]'));
+  edPan2b.root.querySelector('[data-wb-panel-collapse]').click();
   var edPan3 = renderNav3b('app/project/:id/editor', 'p-stageF-flag');
   check('stage3b: Collapse hides the bottom sheet and the plan is still there', edPan3.root.querySelector('.a2s-wb-panel').className.indexOf('a2s-wb-panel-open') === -1 && !!edPan3.root.querySelector('[data-plan]'));
   key3b('Escape');
@@ -4755,6 +4777,281 @@ console.log('\n== Stage 3 Item 1 (2D zoom/pan/origin + Fix 1 frame fit, Fix 2 ed
   delete globalThis.innerWidth;
 }
 
+console.log('\n== Stage 3 Item 2 (member click pop-up + finding 5 ribbon/tabs + finding 6 tree) ==');
+{
+  function renderNavP(route, id) {
+    const root = fakeRoot();
+    const navs = [];
+    const toasts = [];
+    const ctx = { params: { id: id }, navigate: (r) => { navs.push(r); }, toast: (m) => { toasts.push(m); } };
+    A2S.routes[route](root, ctx);
+    return { root: root, html: root.innerHTML, ctx: ctx, navs: navs, toasts: toasts };
+  }
+  function elTextP(root, sel) { var el = root.querySelector(sel); return el ? (el.textContent || '') : ''; }
+  function planSvgP(root) { return root.querySelector('[data-plan]'); }
+  function planHTMLP(root) { var s = planSvgP(root); return s ? s.innerHTML : ''; }
+  function viewOfP(svg) { var st = svg._a2sPlan || {}; return { k: st.k, tx: st.tx, ty: st.ty, fitK: st.fitK }; }
+  function dispatchP(el, type, ev) {
+    ev = ev || {};
+    ev.target = ev.target || el; ev.currentTarget = el;
+    if (!ev.preventDefault) ev.preventDefault = function () { ev._prevented = true; };
+    if (!ev.stopPropagation) ev.stopPropagation = function () { ev._stopped = true; };
+    (el._listeners[type] || []).slice().forEach(function (fn) { fn(ev); });
+    return ev;
+  }
+  function keyP(k) {
+    var ev = { key: k, target: bodyEl };
+    (globalThis.document._listeners.keydown || []).slice().forEach(function (fn) { fn(ev); });
+  }
+  function tapP(svg, target, x, y) {
+    dispatchP(svg, 'pointerdown', { target: target, pointerType: 'mouse', pointerId: 41, button: 0, clientX: x, clientY: y });
+    dispatchP(svg, 'pointerup', { target: target, pointerType: 'mouse', pointerId: 41, button: 0, clientX: x, clientY: y });
+  }
+  function popElP(root) { return root.querySelector('[data-wb-member-pop]'); }
+  // The stub leaves a parsed element's innerHTML empty, so the
+  // pop-up's fields are read from the root render string: the
+  // pop-up is the slice from its marker to the corner zoom control
+  // that follows it in the worksheet (the panel card lives after
+  // the worksheet, so it cannot leak into the slice).
+  function popSliceP(root) {
+    var h = root.innerHTML || '';
+    var a = h.indexOf('a2s-member-pop');
+    if (a === -1) return '';
+    var b = h.indexOf('a2s-plan-zoom', a);
+    return b === -1 ? h.slice(a) : h.slice(a, b);
+  }
+  function popSideP(root) { var p = popElP(root); return p ? p.getAttribute('data-wb-member-pop-side') : null; }
+  function popStyleP(root) { var p = popElP(root); return p ? (p.getAttribute('style') || '') : ''; }
+  function fabStyleP(html) {
+    if (html.indexOf('data-wb-panel-open style="display:none"') !== -1) return 'none';
+    if (html.indexOf('data-wb-panel-open style="display:inline-flex"') !== -1) return 'inline-flex';
+    return '?';
+  }
+  function panelOpenP(root) { var p = root.querySelector('.a2s-wb-panel'); return !!p && p.className.indexOf('a2s-wb-panel-open') !== -1; }
+  function docPointerdownP(target) {
+    (globalThis.document._listeners.pointerdown || []).slice().forEach(function (fn) { fn({ target: target, preventDefault: function () {}, stopPropagation: function () {} }); });
+  }
+  var styleTextP = '';
+  (headEl.children || []).forEach(function (c) { if (c.tagName === 'STYLE') styleTextP += c.textContent || ''; });
+
+  // --- Finding 4: the ruler strip no longer swallows top-edge taps.
+  keyP('Escape');
+  var edR = renderNavP('app/project/:id/editor', 'p-stageF-flag');
+  check('item2: the ruler strip is pointer-transparent (top-edge beams stay tappable)', planHTMLP(edR.root).indexOf('pv-rulers" pointer-events="none"') !== -1, planHTMLP(edR.root).slice(0, 80));
+
+  // --- Beam tap: a SMALL pop-up opens BESIDE the member.
+  var svgB = planSvgP(edR.root);
+  // B17 is the failing beam: its governing span carries midspan
+  // moments, so the key line shows Midspan M + As req (B1's key
+  // is a bare "Worst 0.95" — its worst span has no mid data).
+  var beamG = svgB.querySelector('[data-beam-id="B17"]');
+  var beamId = beamG.getAttribute('data-beam-id');
+  tapP(svgB, beamG, 200, 150);
+  check('item2: tapping a beam opens the small member pop-up (not the big panel)', !!popElP(edR.root) && !panelOpenP(edR.root), 'pop ' + !!popElP(edR.root) + ' panel ' + panelOpenP(edR.root));
+  check('item2: the pop-up anchors right of the click (left 214, top 122)', popSideP(edR.root) === 'right' && popStyleP(edR.root).indexOf('left:214px') !== -1 && popStyleP(edR.root).indexOf('top:122px') !== -1, popSideP(edR.root) + ' / ' + popStyleP(edR.root));
+  var sliceB = popSliceP(edR.root);
+  check('item2: the beam pop-up shows only beam things (Section, Span, Midspan M, As req)', sliceB.indexOf('Beam ' + beamId) !== -1 && sliceB.indexOf('Section') !== -1 && sliceB.indexOf('Span') !== -1 && sliceB.indexOf('Midspan M') !== -1 && sliceB.indexOf('As req') !== -1, sliceB.slice(0, 120));
+  check('item2: the beam pop-up has no irrelevant fields (no Riser, no Bearing, no Thickness)', sliceB.indexOf('Riser') === -1 && sliceB.indexOf('Bearing') === -1 && sliceB.indexOf('Thickness') === -1);
+  check('item2: the beam pop-up is editable inline (width/depth inputs + Apply + Cancel)', sliceB.indexOf('data-edit="' + beamId + ':widthMm"') !== -1 && sliceB.indexOf('data-edit="' + beamId + ':depthMm"') !== -1 && sliceB.indexOf('data-wb-apply-edit="beam:0:' + beamId + '"') !== -1 && sliceB.indexOf('data-wb-pop-close') !== -1);
+  check('item2: the pop-up carries a status badge with an icon', sliceB.indexOf('a2s-verdict') !== -1 && sliceB.indexOf('material-symbols-outlined') !== -1);
+  check('item2: the pop-up offers Full detail (the full inspector still exists)', sliceB.indexOf('data-wb-pop-detail') !== -1);
+  check('item2: selecting a member does NOT auto-open the right panel (FAB stays visible)', !panelOpenP(edR.root) && fabStyleP(edR.root.innerHTML) === 'inline-flex', fabStyleP(edR.root.innerHTML));
+
+  // --- Top-edge beam (finding 4): the beam nearest the top of the
+  // canvas still opens the pop-up.
+  var vB = viewOfP(planSvgP(edR.root));
+  var topBeam = null, topY = Infinity;
+  planHTMLP(edR.root).replace(/<g class="pv-beam" data-beam-id="([^"]+)"[^>]*>[\s\S]*?<line x1="([\d.]+)" y1="([\d.]+)" x2="([\d.]+)" y2="([\d.]+)"/g, function (m, id, x1, y1, x2, y2) {
+    var sy = Math.min(parseFloat(y1), parseFloat(y2)) * vB.k + vB.ty;
+    if (sy < topY) { topY = sy; topBeam = { id: id, x: (parseFloat(x1) + parseFloat(x2)) / 2 * vB.k + vB.tx, y: sy }; }
+    return m;
+  });
+  check('item2: a top-edge beam exists to tap', !!topBeam && topY < 150, 'topY ' + Math.round(topY));
+  if (topBeam) {
+    var topG = planSvgP(edR.root).querySelector('[data-beam-id="' + topBeam.id + '"]');
+    tapP(planSvgP(edR.root), topG, Math.round(topBeam.x), Math.round(topBeam.y));
+    check('item2: tapping the top-edge beam opens its pop-up (finding 4)', !!popElP(edR.root) && popSliceP(edR.root).indexOf('Beam ' + topBeam.id) !== -1, 'top beam ' + topBeam.id + ' at y ' + Math.round(topBeam.y));
+  }
+
+  // --- Column tap: axial load + worst ratio, no beam fields.
+  var colG = planSvgP(edR.root).querySelector('[data-col-id]');
+  var colId = colG.getAttribute('data-col-id');
+  tapP(planSvgP(edR.root), colG, 300, 200);
+  var sliceC = popSliceP(edR.root);
+  check('item2: tapping a column opens its pop-up (Axial N, Section)', !!popElP(edR.root) && sliceC.indexOf('Column ' + colId) !== -1 && sliceC.indexOf('Axial N') !== -1 && sliceC.indexOf('Section') !== -1, sliceC.slice(0, 120));
+  check('item2: the column pop-up has no beam fields (no Midspan M)', sliceC.indexOf('Midspan M') === -1);
+
+  // --- Room tap: the slab pop-up (thickness + thickness select).
+  // Not every room has a slab panel (GYM has none — it opens the
+  // room pop-up instead), so tap rooms until one opens a slab.
+  var sliceS = '';
+  for (var riP = 0; riP < 12 && sliceS.indexOf('Slab S') === -1; riP++) {
+    var roomGi = planSvgP(edR.root).querySelectorAll('[data-room-idx]')[riP];
+    if (!roomGi) break;
+    tapP(planSvgP(edR.root), roomGi, 400, 300);
+    sliceS = popSliceP(edR.root);
+  }
+  check('item2: tapping a room opens the slab pop-up (Slab + Thickness)', !!popElP(edR.root) && sliceS.indexOf('Slab S') !== -1 && sliceS.indexOf('Thickness') !== -1, sliceS.slice(0, 140));
+  check('item2: the slab pop-up has a thickness select to apply', /data-edit="[^"]+:thicknessMm"/.test(sliceS) && sliceS.indexOf('data-wb-pop-apply="slab:') !== -1);
+
+  // --- Wall tap: info-only pop-up (length + thickness + the note).
+  var wallG = planSvgP(edR.root).querySelector('[data-wall-idx]');
+  tapP(planSvgP(edR.root), wallG, 250, 250);
+  var sliceW = popSliceP(edR.root);
+  check('item2: tapping a wall opens its pop-up (Wall + Length)', !!popElP(edR.root) && sliceW.indexOf('Wall') !== -1 && sliceW.indexOf('Length') !== -1, sliceW.slice(0, 120));
+  check('item2: the wall pop-up is info-only (no Apply, says it is not a designed member)', sliceW.indexOf('data-wb-apply-edit') === -1 && sliceW.indexOf('data-wb-pop-apply') === -1 && sliceW.indexOf('Not a designed member') !== -1);
+
+  // --- Stair tap: the flagship's stair design is blocked (no
+  // storey height entered), so the pop-up answers from the flight
+  // geometry instead of the design run — the tap must still open.
+  var stairG = planSvgP(edR.root).querySelector('[data-stair-idx]');
+  tapP(planSvgP(edR.root), stairG, 350, 220);
+  var sliceSt = popSliceP(edR.root);
+  check('item2: tapping a stair opens its pop-up even when the stair design is blocked (Stair + Run + storey-height note)', !!popElP(edR.root) && sliceSt.indexOf('Stair ST') !== -1 && sliceSt.indexOf('Run') !== -1 && sliceSt.indexOf('storey height') !== -1, sliceSt.slice(0, 140));
+  check('item2: the blocked-stair pop-up still offers the waist edit', /data-edit="[^"]+:waistMm"/.test(sliceSt) && sliceSt.indexOf('data-wb-pop-apply="stair:') !== -1);
+  // A designed stair (storey height set) shows the real figures.
+  var stairBase = JSON.parse(JSON.stringify(A2S.store.getProject('p-stageF-flag')));
+  stairBase.id = 'p-item2-stair';
+  stairBase.analysis = stairBase.analysis || {};
+  stairBase.analysis.designSettings = Object.assign({}, stairBase.analysis.designSettings, { storeyHeightMm: 3000, engineerName: 'B. K. Ayomide' });
+  A2S.store.saveProject(stairBase);
+  var edStP = renderNavP('app/project/:id/editor', 'p-item2-stair');
+  var stairGP = planSvgP(edStP.root).querySelector('[data-stair-idx]');
+  tapP(planSvgP(edStP.root), stairGP, 350, 220);
+  var sliceStP = popSliceP(edStP.root);
+  check('item2: a designed stair pop-up shows Riser + Going + a worst ratio', !!popElP(edStP.root) && sliceStP.indexOf('Stair ST') !== -1 && sliceStP.indexOf('Riser') !== -1 && sliceStP.indexOf('Going') !== -1 && sliceStP.indexOf('Worst') !== -1, sliceStP.slice(0, 140));
+  A2S.store.deleteProject('p-item2-stair');
+  keyP('Escape');
+
+  // --- Flipping: right edge flips left, bottom flips above.
+  tapP(planSvgP(edR.root), beamG, 700, 150);
+  check('item2: near the right edge the pop-up flips to the left (left 414)', popSideP(edR.root) === 'left' && popStyleP(edR.root).indexOf('left:414px') !== -1, popSideP(edR.root) + ' / ' + popStyleP(edR.root));
+  tapP(planSvgP(edR.root), beamG, 200, 480);
+  check('item2: near the bottom the pop-up flips above the click (top 168)', popStyleP(edR.root).indexOf('top:168px') !== -1, popStyleP(edR.root));
+
+  // --- Moves to the newly selected member.
+  tapP(planSvgP(edR.root), beamG, 200, 150);
+  var sliceB2 = popSliceP(edR.root);
+  tapP(planSvgP(edR.root), colG, 300, 200);
+  check('item2: tapping another member moves the pop-up to it (beam -> column)', !!popElP(edR.root) && popSliceP(edR.root).indexOf('Column ' + colId) !== -1 && popSliceP(edR.root).indexOf('Beam ' + beamId) === -1, 'was beam ' + sliceB2.indexOf('Beam ' + beamId) !== -1);
+
+  // --- Closes on click elsewhere (outside the pop-up and the plan).
+  docPointerdownP(edR.root.querySelector('.a2s-ribbon'));
+  check('item2: clicking elsewhere closes the pop-up (selection stays, no re-render)', !popElP(edR.root));
+
+  // --- Cancel discards: staged edit, no save, pop-up gone.
+  tapP(planSvgP(edR.root), beamG, 200, 150);
+  var depthIn = popElP(edR.root).querySelector('[data-edit="' + beamId + ':depthMm"]');
+  var depthWas = depthIn ? parseInt(depthIn.value, 10) : 0;
+  if (depthIn) depthIn.value = String(depthWas + 50);
+  popElP(edR.root).querySelector('[data-wb-pop-close]').click();
+  check('item2: Cancel closes the pop-up and discards the staged edit (no override saved)', !popElP(edR.root) && !((A2S.store.getProject('p-stageF-flag').analysis.designOverrides || {}).beams || {})[('0:' + beamId)], 'depth was ' + depthWas);
+
+  // --- Footings: pad click opens the same pop-up.
+  var edFtP = renderNavP('app/project/:id/footings', 'p-stageF-flag');
+  var padG = edFtP.root.querySelector('[data-wb-footing]');
+  var padId = padG ? padG.getAttribute('data-wb-footing') : '';
+  if (padG) padG.click();
+  check('item2: tapping a footing pad opens the pop-up', !!popElP(edFtP.root), 'pad ' + padId);
+  if (popElP(edFtP.root)) {
+    check('item2: the footing pop-up has footing rows (Size, Bearing)', popElP(edFtP.root).querySelectorAll('.a2s-member-pop-row').length >= 4 && popElP(edFtP.root).querySelectorAll('.a2s-member-pop-head').length === 1, 'rows ' + popElP(edFtP.root).querySelectorAll('.a2s-member-pop-row').length);
+    // A fresh render shows the same pop-up in the render string,
+    // with the footing's real fields.
+    var edFt2P = renderNavP('app/project/:id/footings', 'p-stageF-flag');
+    var sliceF = (function () { var h = edFt2P.root.innerHTML || ''; var a = h.indexOf('a2s-member-pop'); return a === -1 ? '' : h.slice(a); })();
+    check('item2: the footing pop-up shows the footing fields (Footing + Size + Bearing)', sliceF.indexOf('Footing ' + padId) !== -1 && sliceF.indexOf('Size') !== -1 && sliceF.indexOf('Bearing') !== -1, sliceF.slice(0, 120));
+    keyP('Escape');
+  }
+
+  // --- Frame: a member tap opens the same pop-up (in place — the
+  // frame never re-renders on selection, or the orbit would reset).
+  var edFrP = renderNavP('app/project/:id/frame', 'p-stageF-flag');
+  var frSvgP = edFrP.root.querySelector('[data-frame]').querySelector('svg');
+  var frColP = frSvgP.querySelector('[data-col-id]');
+  var frColId = frColP ? frColP.getAttribute('data-col-id') : '';
+  if (frColP) {
+    dispatchP(frSvgP, 'pointerdown', { target: frColP, pointerType: 'mouse', pointerId: 42, button: 0, clientX: 300, clientY: 200 });
+    dispatchP(frSvgP, 'pointerup', { target: frColP, pointerType: 'mouse', pointerId: 42, button: 0, clientX: 300, clientY: 200 });
+  }
+  check('item2: tapping a column in the 3D frame opens the member pop-up', !!popElP(edFrP.root), 'col ' + frColId);
+  if (popElP(edFrP.root)) {
+    check('item2: the frame pop-up is the column pop-up (rows + head present)', popElP(edFrP.root).querySelectorAll('.a2s-member-pop-row').length >= 4 && popElP(edFrP.root).querySelectorAll('.a2s-member-pop-head').length === 1, 'rows ' + popElP(edFrP.root).querySelectorAll('.a2s-member-pop-row').length);
+    // A fresh frame render shows the same pop-up in the string
+    // (slice ends at the navcube, before the panel card).
+    var edFr2P = renderNavP('app/project/:id/frame', 'p-stageF-flag');
+    var sliceFr = (function () { var h = edFr2P.root.innerHTML || ''; var a = h.indexOf('a2s-member-pop'); if (a === -1) return ''; var b = h.indexOf('a2s-navcube', a); return b === -1 ? h.slice(a) : h.slice(a, b); })();
+    check('item2: the frame pop-up shows the column fields (Column + Axial N)', sliceFr.indexOf('Column ' + frColId) !== -1 && sliceFr.indexOf('Axial N') !== -1, sliceFr.slice(0, 120));
+    keyP('Escape');
+  }
+
+  // --- Finding 5: ribbon tabs + tools wrap at laptop width, all
+  // six tabs in the DOM, short tab labels, icon-only Run.
+  check('item2: ribbon tabs wrap at <=899px (View + Export reachable without scrolling)', styleTextP.indexOf('.a2s-ribbon-tabs{flex-wrap:wrap;overflow-x:visible') !== -1);
+  check('item2: ribbon tool rows wrap at <=899px', styleTextP.indexOf('.a2s-ribbon-tools{flex-wrap:wrap;overflow-x:visible') !== -1);
+  globalThis.innerWidth = 546;
+  var edLapP = renderNavP('app/project/:id/editor', 'p-stageF-flag');
+  check('item2: at 546px all six ribbon tabs are in the DOM (Home, Model, Loads, Design, View, Export)', ['Home', 'Model', 'Loads', 'Design', 'View', 'Export'].every(function (t) { return edLapP.root.querySelectorAll('[data-wb-tab]').length === 6 && edLapP.html.indexOf('>' + t + '<') !== -1; }), 'tabs ' + edLapP.root.querySelectorAll('[data-wb-tab]').length);
+  check('item2: at 546px the drawing tabs use short labels (Ground, 2nd, 3D Frame)', edLapP.html.indexOf('a2s-tab-short') !== -1 && edLapP.html.indexOf('>Ground<') !== -1, edLapP.html.slice(edLapP.html.indexOf('a2s-tab-short') - 40, edLapP.html.indexOf('a2s-tab-short') + 60));
+  check('item2: at 546px the plan is still drawn on first load', planHTMLP(edLapP.root).indexOf('pv-col') !== -1);
+  check('item2: the Run button is icon-only at <=899px (command line gets the room)', styleTextP.indexOf('.a2s-wb-cmd-row .a2s-btn-label{display:none') !== -1);
+  delete globalThis.innerWidth;
+
+  // --- Phone 390px: the pop-up is a compact bottom sheet.
+  check('item2: the pop-up becomes a compact bottom sheet at <=899px (fixed, bottom 0, max 42vh)', styleTextP.indexOf('@media(max-width:899px){.a2s-member-pop{position:fixed;left:0!important;right:0;top:auto!important;bottom:0') !== -1 && styleTextP.indexOf('max-height:42vh') !== -1);
+  globalThis.innerWidth = 390;
+  var edPhP = renderNavP('app/project/:id/editor', 'p-stageF-flag');
+  var svgP = planSvgP(edPhP.root);
+  var beamGP = svgP.querySelector('[data-beam-id]');
+  tapP(svgP, beamGP, 195, 200);
+  check('item2: at 390px tapping a beam opens the pop-up', !!popElP(edPhP.root), 'beam ' + (beamGP ? beamGP.getAttribute('data-beam-id') : '?'));
+  check('item2: at 390px the plan is still drawn on first load', planHTMLP(edPhP.root).indexOf('pv-col') !== -1);
+  delete globalThis.innerWidth;
+
+  // --- Beam Apply through the pop-up: the existing edit machinery
+  // saves the override (name gate, audit) and the design re-runs.
+  // A copy of the flagship, so the live fixture stays untouched.
+  var applyBase = JSON.parse(JSON.stringify(A2S.store.getProject('p-stageF-flag')));
+  applyBase.id = 'p-item2-apply';
+  applyBase.analysis = applyBase.analysis || {};
+  applyBase.analysis.designSettings = Object.assign({}, applyBase.analysis.designSettings, { engineerName: 'B. K. Ayomide' });
+  applyBase.analysis.designOverrides = {};
+  A2S.store.saveProject(applyBase);
+  var edApP = renderNavP('app/project/:id/editor', 'p-item2-apply');
+  var svgA = planSvgP(edApP.root);
+  var beamGA = svgA.querySelector('[data-beam-id]');
+  var beamIdA = beamGA.getAttribute('data-beam-id');
+  tapP(svgA, beamGA, 200, 150);
+  var depthInA = popElP(edApP.root).querySelector('[data-edit="' + beamIdA + ':depthMm"]');
+  var widthInA = popElP(edApP.root).querySelector('[data-edit="' + beamIdA + ':widthMm"]');
+  var depthWasA = depthInA ? parseInt(depthInA.value, 10) : 0;
+  var depthNewA = Math.min(depthWasA + 50, 1200);
+  if (depthInA) depthInA.value = String(depthNewA);
+  if (widthInA) widthInA.value = widthInA.value || '225';
+  var applyBtnA = popElP(edApP.root).querySelector('[data-wb-apply-edit="beam:0:' + beamIdA + '"]');
+  check('item2: the pop-up Apply button is bound for the beam edit', !!applyBtnA, 'beam ' + beamIdA + ' depth ' + depthWasA + ' -> ' + depthNewA);
+  if (applyBtnA) applyBtnA.click();
+  // The Apply writes through a 60ms setTimeout + navigation; the
+  // deferred check (300ms) asserts the saved override, the audit
+  // entry, and the re-rendered pop-up with the new section.
+  globalThis.__stagePopCheck = function () {
+    var proj = A2S.store.getProject('p-item2-apply');
+    var ov = (proj.analysis.designOverrides || {}).beams || {};
+    check('item2: pop-up Apply saved the beam override (depth ' + depthNewA + ', engineer named)', !!(ov['0:' + beamIdA]) && ov['0:' + beamIdA].depthMm === depthNewA && ov['0:' + beamIdA].by === 'B. K. Ayomide', JSON.stringify(ov['0:' + beamIdA] || null));
+    check('item2: pop-up Apply wrote an audit entry', ((proj.audit || []).some(function (a) { return (a.text || '').indexOf(beamIdA) !== -1 && (a.text || '').indexOf('edited') !== -1; })), 'audit ' + (proj.audit || []).length);
+    // The earlier deferred checks render other routes, and a page
+    // change clears memberPop (the anchor belongs to its drawing)
+    // — so re-tap the beam: the pop-up must show the new section.
+    var edAp2P = renderNavP('app/project/:id/editor', 'p-item2-apply');
+    var svgAp2 = planSvgP(edAp2P.root);
+    var beamGAp2 = svgAp2.querySelector('[data-beam-id="' + beamIdA + '"]');
+    tapP(svgAp2, beamGAp2, 200, 150);
+    var sliceA = popSliceP(edAp2P.root);
+    check('item2: after Apply a fresh tap shows the pop-up with the new section (' + depthNewA + ' mm)', !!popElP(edAp2P.root) && sliceA.indexOf('Beam ' + beamIdA) !== -1 && sliceA.indexOf('× ' + depthNewA + ' mm') !== -1, sliceA.slice(0, 140));
+    A2S.store.deleteProject('p-item2-apply');
+    keyP('Escape');
+  };
+}
+
 // The export download above runs on a timer — wait for it before
 // the final tally, or the anchor check would run after the summary.
 setTimeout(function () {
@@ -4768,6 +5065,7 @@ setTimeout(function () {
   if (globalThis.__stageECheck) globalThis.__stageECheck();
   if (globalThis.__stageFCheck) globalThis.__stageFCheck();
   if (globalThis.__stageCAnchorCheck) globalThis.__stageCAnchorCheck();
+  if (globalThis.__stagePopCheck) globalThis.__stagePopCheck();
   console.log('\n' + passes + ' passed, ' + failures + ' failed.');
   if (failures) { console.log('UI SMOKE TEST FAILED'); process.exit(1); }
   console.log('ALL UI SMOKE CHECKS PASSED');

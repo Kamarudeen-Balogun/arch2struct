@@ -922,7 +922,10 @@
           if (col) {
             state.selected = { col: col, floorIdx: fi };
             state.selectedBeam = null;
-            if (opts.onColumnClick) opts.onColumnClick(col, fi);
+            // Stage 3 Item 2 — the click point travels with the
+            // tap, so the caller can anchor the member pop-up
+            // beside the member that was clicked.
+            if (opts.onColumnClick) opts.onColumnClick(col, fi, { x: e.clientX, y: e.clientY });
             // Full re-render, not just the inspector: the selected
             // column's faces pick up the amber outline (#F59E0B).
             render();
@@ -938,12 +941,18 @@
           if (bm) {
             state.selectedBeam = { beam: bm, floorIdx: bfi };
             state.selected = null;
-            if (opts.onBeamClick) opts.onBeamClick(bm, bfi);
+            if (opts.onBeamClick) opts.onBeamClick(bm, bfi, { x: e.clientX, y: e.clientY });
             // Full re-render: the selected beam's faces pick up the
             // blue outline (#2563EB).
             render();
           }
+          return;
         }
+        // Stage 3 Item 2 — a tap on empty space (no drag, no member
+        // under the pointer) is a background click: the caller
+        // closes the member pop-up and clears the selection, the
+        // same as the plan's background click.
+        if (opts.onBackgroundClick) opts.onBackgroundClick();
       }
     });
     on(svg, 'pointercancel', function (e) {
@@ -989,6 +998,10 @@
         var bm = (lay.beams || []).find(function (b) { return b.id === beamId; }) || null;
         if (bm) { state.selectedBeam = { beam: bm, floorIdx: floorIdx || 0 }; state.selected = null; render(); }
       },
+      // Stage 3 Item 2 — clear the selection (background tap):
+      // the route's onBackgroundClick calls this so the amber /
+      // blue outline leaves with the pop-up.
+      deselect: function () { state.selected = null; state.selectedBeam = null; render(); },
       setPreset: function (mode) { setPreset(mode); },
       // 3D navigation widget (31 Dec): the live view — mode, orbit
       // angles and zoom — so the cube can follow the model.
