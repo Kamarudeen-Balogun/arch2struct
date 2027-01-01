@@ -2453,6 +2453,19 @@ console.log('\n== Stage E coverage (audit trail, Engineer/Checker role toggle) =
       // ty - my*k, not ty + my*k.)
       return { x: st.tx + mx * st.k, y: st.ty - my * st.k };
     }
+    // Fix round (defect 5, 1 Jan 2027) — the render-space twin:
+    // a point read off the SVG itself (a line's x1/y1, a rect's
+    // x/y, a polygon's points) is in INTERNAL (flipped) render
+    // coordinates, where +y runs DOWN-screen, so screen y is
+    // ty + iy*k — the mirror of screenXY. Geometric picking
+    // resolves the tap from its coordinates, so a tap computed
+    // with the wrong helper lands at the mirrored point and
+    // picks the wrong member (the old DOM picking never noticed
+    // — it read e.target and ignored the coordinates entirely).
+    function screenXYRender(svg, ix, iy) {
+      var st = svg._a2sPlan;
+      return { x: st.tx + ix * st.k, y: st.ty + iy * st.k };
+    }
     function keyF(key, target) {
       var ev = { key: key, target: target || bodyEl };
       (globalThis.document._listeners.keydown || []).slice().forEach(function (fn) { fn(ev); });
@@ -2672,7 +2685,10 @@ console.log('\n== Stage E coverage (audit trail, Engineer/Checker role toggle) =
       check('stageF: Moment Curves is off before it is enabled', planHTMLF(edM.root).indexOf('pv-moment') === -1);
       var bl = beamG.querySelector('line');
       var bx1 = parseFloat(bl.getAttribute('x1')), by1 = parseFloat(bl.getAttribute('y1')), bx2 = parseFloat(bl.getAttribute('x2')), by2 = parseFloat(bl.getAttribute('y2'));
-      var sm = screenXY(svgM, (bx1 + bx2) / 2, (by1 + by2) / 2);
+      // The line's endpoints are render (internal) coordinates —
+      // screenXYRender, not screenXY (model), or the tap lands at
+      // the mirrored point and picks the wrong member.
+      var sm = screenXYRender(svgM, (bx1 + bx2) / 2, (by1 + by2) / 2);
       ptr(svgM, 'pointerdown', sm.x, sm.y, beamG);
       ptr(svgM, 'pointerup', sm.x, sm.y, beamG);
       if (midApp) {
@@ -4510,12 +4526,12 @@ console.log('\n== Stage 3c (Frame audit + navigation: cube drag, Details, back b
   // --- Back bar: every non-workspace view has a visible way back.
   var bm3c = firstLoad3c('app/project/:id/beams', 'p-stageF-flag');
   check('stage3c: the beams view has a back bar with a Back to Editor link', !!bm3c.root.querySelector('.a2s-wb-back') && !!(bm3c.root.querySelector('.a2s-wb-back') || { querySelector: function () { return null; } }).querySelector('[data-wb-nav-editor]'));
-  check('stage3c: the beams view has two Editor links (top bar + back bar)', bm3c.root.querySelectorAll('[data-wb-nav-editor]').length === 2, 'got ' + bm3c.root.querySelectorAll('[data-wb-nav-editor]').length);
+  check('stage3c: the beams view has three Editor links (top bar + back bar + mobile nav, all via wbGoEditor — defect 9)', bm3c.root.querySelectorAll('[data-wb-nav-editor]').length === 3, 'got ' + bm3c.root.querySelectorAll('[data-wb-nav-editor]').length);
   check('stage3c: top nav has Dashboard / CAD Editor / Analysis / Detailing', bm3c.html.indexOf('Dashboard') !== -1 && bm3c.html.indexOf('CAD Editor') !== -1 && bm3c.html.indexOf('Analysis') !== -1 && bm3c.html.indexOf('Detailing') !== -1);
   var edNoBack3c = firstLoad3c('app/project/:id/editor', 'p-stageF-flag');
-  check('stage3c: the editor itself has no back bar (one Editor link)', !edNoBack3c.root.querySelector('.a2s-wb-back') && edNoBack3c.root.querySelectorAll('[data-wb-nav-editor]').length === 1);
+  check('stage3c: the editor itself has no back bar (two Editor links: top bar + mobile nav)', !edNoBack3c.root.querySelector('.a2s-wb-back') && edNoBack3c.root.querySelectorAll('[data-wb-nav-editor]').length === 2);
   var frNoBack3c = firstLoad3c('app/project/:id/frame', 'p-stageF-flag');
-  check('stage3c: the frame view HAS a back bar (Fix 3 — two Editor links: top bar + back bar)', !!frNoBack3c.root.querySelector('.a2s-wb-back') && frNoBack3c.root.querySelectorAll('[data-wb-nav-editor]').length === 2, 'got ' + frNoBack3c.root.querySelectorAll('[data-wb-nav-editor]').length);
+  check('stage3c: the frame view HAS a back bar (Fix 3 — three Editor links: top bar + back bar + mobile nav)', !!frNoBack3c.root.querySelector('.a2s-wb-back') && frNoBack3c.root.querySelectorAll('[data-wb-nav-editor]').length === 3, 'got ' + frNoBack3c.root.querySelectorAll('[data-wb-nav-editor]').length);
 
   // --- Back restores the exact workspace state: selection.
   var edSel3c = firstLoad3c('app/project/:id/editor', 'p-stageF-flag');
@@ -4905,6 +4921,43 @@ console.log('\n== Stage 3 Item 2 (member click pop-up + finding 5 ribbon/tabs + 
     dispatchP(svg, 'pointerdown', { target: target, pointerType: 'mouse', pointerId: 41, button: 0, clientX: x, clientY: y });
     dispatchP(svg, 'pointerup', { target: target, pointerType: 'mouse', pointerId: 41, button: 0, clientX: x, clientY: y });
   }
+  // Fix round (defect 5, 1 Jan 2027) — taps go to the member's
+  // REAL screen position, read off the rendered SVG. Geometric
+  // picking resolves a tap from its coordinates, so the old
+  // arbitrary (200,150)-style coords with a target element picked
+  // whatever member sits at those coordinates, not the element
+  // (the Moment Curves tap landed at the mirrored point for the
+  // same reason). All SVG geometry is in INTERNAL (flipped)
+  // render coordinates, so screen y is ty + iy*k — the mirror of
+  // the model mapping (screenXY in the Stage F block).
+  function screenP(svg, ix, iy) { var st = svg._a2sPlan || {}; return { x: (st.tx || 0) + ix * (st.k || 40), y: (st.ty || 0) + iy * (st.k || 40) }; }
+  function lineMidP(el) { var l = el.querySelector('line'); if (!l) return null; var x1 = parseFloat(l.getAttribute('x1')), y1 = parseFloat(l.getAttribute('y1')), x2 = parseFloat(l.getAttribute('x2')), y2 = parseFloat(l.getAttribute('y2')); if (!isFinite(x1) || !isFinite(y1) || !isFinite(x2) || !isFinite(y2)) return null; return { x: (x1 + x2) / 2, y: (y1 + y2) / 2 }; }
+  function beamMidP(svg, beamG) { var m = lineMidP(beamG); return m ? screenP(svg, m.x, m.y) : null; }
+  function colCentreP(svg, colG) { var tr = colG.getAttribute('transform') || ''; var mm = /translate\(\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*\)/.exec(tr); if (!mm) return null; return screenP(svg, parseFloat(mm[1]), parseFloat(mm[2])); }
+  function rectCentreP(svg, el) { var x = parseFloat(el.getAttribute('x')), y = parseFloat(el.getAttribute('y')), w = parseFloat(el.getAttribute('width')), h = parseFloat(el.getAttribute('height')); if (!isFinite(x) || !isFinite(y) || !isFinite(w) || !isFinite(h)) return null; return screenP(svg, x + w / 2, y + h / 2); }
+  function roomCentreP(svg, polyEl) { var pts = (polyEl.getAttribute('points') || '').trim().split(/\s+/); var xs = [], ys = []; pts.forEach(function (p) { var c = p.split(','); if (c.length === 2) { xs.push(parseFloat(c[0])); ys.push(parseFloat(c[1])); } }); if (!xs.length) return null; var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs), y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys); return screenP(svg, (x0 + x1) / 2, (y0 + y1) / 2); }
+  // The pop-up anchor the production code computes for a tap at
+  // (ax, ay) in the stub (worksheet 800x520 — document has no
+  // querySelector there, so the 800x520 estimates stand): side
+  // right when ax+14+272 fits, left otherwise; top ay-28 unless
+  // ay+150 runs past the bottom, then ay-312; clamped [8, 520] /
+  // [8, 400]. Asserting the anchor against the tap point proves
+  // the pop-up sits beside the click (not at a fixed spot).
+  function anchorP(ax, ay) { var W = 272, H = 300, bw = 800, bh = 520; var side = (ax + 14 + W <= bw) ? 'right' : 'left'; var left = side === 'right' ? ax + 14 : ax - 14 - W; left = Math.max(8, Math.min(bw - W - 8, left)); var top = (ay + 150 > bh) ? ay - H - 12 : ay - 28; top = Math.max(8, Math.min(Math.max(8, bh - 120), top)); return { side: side, left: Math.round(left), top: Math.round(top) }; }
+  // A beam whose midpoint screen position matches a predicate
+  // (used for the edge-flip checks: a beam near the right edge /
+  // near the bottom).
+  function beamPointAtP(svg, pred) {
+    var found = null;
+    svg.querySelectorAll('[data-beam-id]').forEach(function (bg) {
+      if (found) return;
+      var m = lineMidP(bg);
+      if (!m) return;
+      var p = screenP(svg, m.x, m.y);
+      if (pred(Math.round(p.x), Math.round(p.y))) found = { g: bg, x: Math.round(p.x), y: Math.round(p.y) };
+    });
+    return found;
+  }
   function popElP(root) { return root.querySelector('[data-wb-member-pop]'); }
   // The stub leaves a parsed element's innerHTML empty, so the
   // pop-up's fields are read from the root render string: the
@@ -4944,9 +4997,14 @@ console.log('\n== Stage 3 Item 2 (member click pop-up + finding 5 ribbon/tabs + 
   // is a bare "Worst 0.95" — its worst span has no mid data).
   var beamG = svgB.querySelector('[data-beam-id="B17"]');
   var beamId = beamG.getAttribute('data-beam-id');
-  tapP(svgB, beamG, 200, 150);
+  // Tap B17's real midpoint (geometric picking: the coordinates
+  // decide, not the target element).
+  var beamMid = beamMidP(svgB, beamG);
+  var beamTX = Math.round(beamMid.x), beamTY = Math.round(beamMid.y);
+  tapP(svgB, beamG, beamTX, beamTY);
+  var beamAnchor = anchorP(beamTX, beamTY);
   check('item2: tapping a beam opens the small member pop-up (not the big panel)', !!popElP(edR.root) && !panelOpenP(edR.root), 'pop ' + !!popElP(edR.root) + ' panel ' + panelOpenP(edR.root));
-  check('item2: the pop-up anchors right of the click (left 214, top 122)', popSideP(edR.root) === 'right' && popStyleP(edR.root).indexOf('left:214px') !== -1 && popStyleP(edR.root).indexOf('top:122px') !== -1, popSideP(edR.root) + ' / ' + popStyleP(edR.root));
+  check('item2: the pop-up anchors beside the click (' + beamAnchor.side + ' left ' + beamAnchor.left + ' top ' + beamAnchor.top + ' for a tap at ' + beamTX + ',' + beamTY + ')', popSideP(edR.root) === beamAnchor.side && popStyleP(edR.root).indexOf('left:' + beamAnchor.left + 'px') !== -1 && popStyleP(edR.root).indexOf('top:' + beamAnchor.top + 'px') !== -1, popSideP(edR.root) + ' / ' + popStyleP(edR.root));
   var sliceB = popSliceP(edR.root);
   check('item2: the beam pop-up shows only beam things (Section, Span, Midspan M, As req)', sliceB.indexOf('Beam ' + beamId) !== -1 && sliceB.indexOf('Section') !== -1 && sliceB.indexOf('Span') !== -1 && sliceB.indexOf('Midspan M') !== -1 && sliceB.indexOf('As req') !== -1, sliceB.slice(0, 120));
   check('item2: the beam pop-up has no irrelevant fields (no Riser, no Bearing, no Thickness)', sliceB.indexOf('Riser') === -1 && sliceB.indexOf('Bearing') === -1 && sliceB.indexOf('Thickness') === -1);
@@ -4961,7 +5019,10 @@ console.log('\n== Stage 3 Item 2 (member click pop-up + finding 5 ribbon/tabs + 
   var topBeam = null, topY = Infinity;
   planHTMLP(edR.root).replace(/<g class="pv-beam" data-beam-id="([^"]+)"[^>]*>[\s\S]*?<line x1="(-?[\d.]+)" y1="(-?[\d.]+)" x2="(-?[\d.]+)" y2="(-?[\d.]+)"/g, function (m, id, x1, y1, x2, y2) {
     var sy = Math.min(parseFloat(y1), parseFloat(y2)) * vB.k + vB.ty;
-    if (sy < topY) { topY = sy; topBeam = { id: id, x: (parseFloat(x1) + parseFloat(x2)) / 2 * vB.k + vB.tx, y: sy }; }
+    // Tap the MIDPOINT, not the endpoint: the endpoint sits on a
+    // column joint, and the column wins that tie by design — the
+    // midpoint is mid-span, so the tap reads as the beam.
+    if (sy < topY) { topY = sy; topBeam = { id: id, x: (parseFloat(x1) + parseFloat(x2)) / 2 * vB.k + vB.tx, y: (parseFloat(y1) + parseFloat(y2)) / 2 * vB.k + vB.ty }; }
     return m;
   });
   check('item2: a top-edge beam exists to tap', !!topBeam && topY < 150, 'topY ' + Math.round(topY));
@@ -4974,7 +5035,10 @@ console.log('\n== Stage 3 Item 2 (member click pop-up + finding 5 ribbon/tabs + 
   // --- Column tap: axial load + worst ratio, no beam fields.
   var colG = planSvgP(edR.root).querySelector('[data-col-id]');
   var colId = colG.getAttribute('data-col-id');
-  tapP(planSvgP(edR.root), colG, 300, 200);
+  // Tap the column's real centre (the <g> transform), not an
+  // arbitrary point.
+  var colPt = colCentreP(planSvgP(edR.root), colG);
+  tapP(planSvgP(edR.root), colG, Math.round(colPt.x), Math.round(colPt.y));
   var sliceC = popSliceP(edR.root);
   check('item2: tapping a column opens its pop-up (Axial N, Section)', !!popElP(edR.root) && sliceC.indexOf('Column ' + colId) !== -1 && sliceC.indexOf('Axial N') !== -1 && sliceC.indexOf('Section') !== -1, sliceC.slice(0, 120));
   check('item2: the column pop-up has no beam fields (no Midspan M)', sliceC.indexOf('Midspan M') === -1);
@@ -4986,16 +5050,32 @@ console.log('\n== Stage 3 Item 2 (member click pop-up + finding 5 ribbon/tabs + 
   for (var riP = 0; riP < 12 && sliceS.indexOf('Slab S') === -1; riP++) {
     var roomGi = planSvgP(edR.root).querySelectorAll('[data-room-idx]')[riP];
     if (!roomGi) break;
-    tapP(planSvgP(edR.root), roomGi, 400, 300);
+    // Tap the room polygon's real bbox centre (geometric picking:
+    // the coordinates decide), not an arbitrary point.
+    var roomPt = roomCentreP(planSvgP(edR.root), roomGi);
+    if (!roomPt) continue;
+    tapP(planSvgP(edR.root), roomGi, Math.round(roomPt.x), Math.round(roomPt.y));
     sliceS = popSliceP(edR.root);
   }
   check('item2: tapping a room opens the slab pop-up (Slab + Thickness)', !!popElP(edR.root) && sliceS.indexOf('Slab S') !== -1 && sliceS.indexOf('Thickness') !== -1, sliceS.slice(0, 140));
   check('item2: the slab pop-up has a thickness select to apply', /data-edit="[^"]+:thicknessMm"/.test(sliceS) && sliceS.indexOf('data-wb-pop-apply="slab:') !== -1);
 
   // --- Wall tap: info-only pop-up (length + thickness + the note).
-  var wallG = planSvgP(edR.root).querySelector('[data-wall-idx]');
-  tapP(planSvgP(edR.root), wallG, 250, 250);
-  var sliceW = popSliceP(edR.root);
+  // A wall whose line carries a beam reads as the beam (the tie
+  // goes to the beam by design), so tap wall midpoints until one
+  // opens a wall pop-up — like the room loop above.
+  var sliceW = '';
+  var wallTries = 0;
+  for (var wiP = 0; wiP < 30 && (sliceW.indexOf('Wall') === -1 || sliceW.indexOf('Length') === -1); wiP++) {
+    var wallG = planSvgP(edR.root).querySelectorAll('[data-wall-idx]')[wiP];
+    if (!wallG) break;
+    var wallMid = lineMidP(wallG);
+    if (!wallMid) continue;
+    var wallPt = screenP(planSvgP(edR.root), wallMid.x, wallMid.y);
+    wallTries++;
+    tapP(planSvgP(edR.root), wallG, Math.round(wallPt.x), Math.round(wallPt.y));
+    sliceW = popSliceP(edR.root);
+  }
   check('item2: tapping a wall opens its pop-up (Wall + Length)', !!popElP(edR.root) && sliceW.indexOf('Wall') !== -1 && sliceW.indexOf('Length') !== -1, sliceW.slice(0, 120));
   check('item2: the wall pop-up is info-only (no Apply, says it is not a designed member)', sliceW.indexOf('data-wb-apply-edit') === -1 && sliceW.indexOf('data-wb-pop-apply') === -1 && sliceW.indexOf('Not a designed member') !== -1);
 
@@ -5003,7 +5083,9 @@ console.log('\n== Stage 3 Item 2 (member click pop-up + finding 5 ribbon/tabs + 
   // storey height entered), so the pop-up answers from the flight
   // geometry instead of the design run — the tap must still open.
   var stairG = planSvgP(edR.root).querySelector('[data-stair-idx]');
-  tapP(planSvgP(edR.root), stairG, 350, 220);
+  // Tap the flight/landing rect's real centre.
+  var stairPt = rectCentreP(planSvgP(edR.root), stairG);
+  tapP(planSvgP(edR.root), stairG, Math.round(stairPt.x), Math.round(stairPt.y));
   var sliceSt = popSliceP(edR.root);
   check('item2: tapping a stair opens its pop-up even when the stair design is blocked (Stair + Run + storey-height note)', !!popElP(edR.root) && sliceSt.indexOf('Stair ST') !== -1 && sliceSt.indexOf('Run') !== -1 && sliceSt.indexOf('storey height') !== -1, sliceSt.slice(0, 140));
   check('item2: the blocked-stair pop-up still offers the waist edit', /data-edit="[^"]+:waistMm"/.test(sliceSt) && sliceSt.indexOf('data-wb-pop-apply="stair:') !== -1);
@@ -5015,22 +5097,38 @@ console.log('\n== Stage 3 Item 2 (member click pop-up + finding 5 ribbon/tabs + 
   A2S.store.saveProject(stairBase);
   var edStP = renderNavP('app/project/:id/editor', 'p-item2-stair');
   var stairGP = planSvgP(edStP.root).querySelector('[data-stair-idx]');
-  tapP(planSvgP(edStP.root), stairGP, 350, 220);
+  var stairPtP = rectCentreP(planSvgP(edStP.root), stairGP);
+  tapP(planSvgP(edStP.root), stairGP, Math.round(stairPtP.x), Math.round(stairPtP.y));
   var sliceStP = popSliceP(edStP.root);
   check('item2: a designed stair pop-up shows Riser + Going + a worst ratio', !!popElP(edStP.root) && sliceStP.indexOf('Stair ST') !== -1 && sliceStP.indexOf('Riser') !== -1 && sliceStP.indexOf('Going') !== -1 && sliceStP.indexOf('Worst') !== -1, sliceStP.slice(0, 140));
   A2S.store.deleteProject('p-item2-stair');
   keyP('Escape');
 
-  // --- Flipping: right edge flips left, bottom flips above.
-  tapP(planSvgP(edR.root), beamG, 700, 150);
-  check('item2: near the right edge the pop-up flips to the left (left 414)', popSideP(edR.root) === 'left' && popStyleP(edR.root).indexOf('left:414px') !== -1, popSideP(edR.root) + ' / ' + popStyleP(edR.root));
-  tapP(planSvgP(edR.root), beamG, 200, 480);
-  check('item2: near the bottom the pop-up flips above the click (top 168)', popStyleP(edR.root).indexOf('top:168px') !== -1, popStyleP(edR.root));
+  // --- Flipping: right edge flips left, bottom flips above. A
+  // beam tap near the edge proves the anchor follows the click:
+  // find a real beam midpoint in the flip zone (x > 514 flips
+  // left, y > 370 flips above, in the stub's 800x520 worksheet).
+  var flipR = beamPointAtP(planSvgP(edR.root), function (x, y) { return x >= 560 && y >= 80 && y <= 360; });
+  if (flipR) {
+    tapP(planSvgP(edR.root), flipR.g, flipR.x, flipR.y);
+    var expR = anchorP(flipR.x, flipR.y);
+    check('item2: near the right edge the pop-up flips to the left (left ' + expR.left + ' for a tap at ' + flipR.x + ',' + flipR.y + ')', popSideP(edR.root) === 'left' && expR.side === 'left' && popStyleP(edR.root).indexOf('left:' + expR.left + 'px') !== -1, popSideP(edR.root) + ' / ' + popStyleP(edR.root));
+  } else {
+    check('item2: near the right edge the pop-up flips to the left', false, 'no beam midpoint in the right-edge zone');
+  }
+  var flipB = beamPointAtP(planSvgP(edR.root), function (x, y) { return y >= 372 && x >= 80 && x <= 500; });
+  if (flipB) {
+    tapP(planSvgP(edR.root), flipB.g, flipB.x, flipB.y);
+    var expB = anchorP(flipB.x, flipB.y);
+    check('item2: near the bottom the pop-up flips above the click (top ' + expB.top + ' for a tap at ' + flipB.x + ',' + flipB.y + ')', expB.top === flipB.y - 312 && popStyleP(edR.root).indexOf('top:' + expB.top + 'px') !== -1, popStyleP(edR.root));
+  } else {
+    check('item2: near the bottom the pop-up flips above the click', false, 'no beam midpoint in the bottom zone');
+  }
 
   // --- Moves to the newly selected member.
-  tapP(planSvgP(edR.root), beamG, 200, 150);
+  tapP(planSvgP(edR.root), beamG, beamTX, beamTY);
   var sliceB2 = popSliceP(edR.root);
-  tapP(planSvgP(edR.root), colG, 300, 200);
+  tapP(planSvgP(edR.root), colG, Math.round(colPt.x), Math.round(colPt.y));
   check('item2: tapping another member moves the pop-up to it (beam -> column)', !!popElP(edR.root) && popSliceP(edR.root).indexOf('Column ' + colId) !== -1 && popSliceP(edR.root).indexOf('Beam ' + beamId) === -1, 'was beam ' + sliceB2.indexOf('Beam ' + beamId) !== -1);
 
   // --- Closes on click elsewhere (outside the pop-up and the plan).
@@ -5038,7 +5136,7 @@ console.log('\n== Stage 3 Item 2 (member click pop-up + finding 5 ribbon/tabs + 
   check('item2: clicking elsewhere closes the pop-up (selection stays, no re-render)', !popElP(edR.root));
 
   // --- Cancel discards: staged edit, no save, pop-up gone.
-  tapP(planSvgP(edR.root), beamG, 200, 150);
+  tapP(planSvgP(edR.root), beamG, beamTX, beamTY);
   var depthIn = popElP(edR.root).querySelector('[data-edit="' + beamId + ':depthMm"]');
   var depthWas = depthIn ? parseInt(depthIn.value, 10) : 0;
   if (depthIn) depthIn.value = String(depthWas + 50);
@@ -5100,7 +5198,11 @@ console.log('\n== Stage 3 Item 2 (member click pop-up + finding 5 ribbon/tabs + 
   var edPhP = renderNavP('app/project/:id/editor', 'p-stageF-flag');
   var svgP = planSvgP(edPhP.root);
   var beamGP = svgP.querySelector('[data-beam-id]');
-  tapP(svgP, beamGP, 195, 200);
+  // Tap the beam's real midpoint at the 390px fit (not an
+  // arbitrary point — geometric picking resolves the tap from
+  // its coordinates).
+  var beamPtP = beamMidP(svgP, beamGP);
+  tapP(svgP, beamGP, Math.round(beamPtP.x), Math.round(beamPtP.y));
   check('item2: at 390px tapping a beam opens the pop-up', !!popElP(edPhP.root), 'beam ' + (beamGP ? beamGP.getAttribute('data-beam-id') : '?'));
   check('item2: at 390px the plan is still drawn on first load', planHTMLP(edPhP.root).indexOf('pv-col') !== -1);
   delete globalThis.innerWidth;
@@ -5118,7 +5220,8 @@ console.log('\n== Stage 3 Item 2 (member click pop-up + finding 5 ribbon/tabs + 
   var svgA = planSvgP(edApP.root);
   var beamGA = svgA.querySelector('[data-beam-id]');
   var beamIdA = beamGA.getAttribute('data-beam-id');
-  tapP(svgA, beamGA, 200, 150);
+  var beamPtA = beamMidP(svgA, beamGA);
+  tapP(svgA, beamGA, Math.round(beamPtA.x), Math.round(beamPtA.y));
   var depthInA = popElP(edApP.root).querySelector('[data-edit="' + beamIdA + ':depthMm"]');
   var widthInA = popElP(edApP.root).querySelector('[data-edit="' + beamIdA + ':widthMm"]');
   var depthWasA = depthInA ? parseInt(depthInA.value, 10) : 0;
@@ -5142,7 +5245,8 @@ console.log('\n== Stage 3 Item 2 (member click pop-up + finding 5 ribbon/tabs + 
     var edAp2P = renderNavP('app/project/:id/editor', 'p-item2-apply');
     var svgAp2 = planSvgP(edAp2P.root);
     var beamGAp2 = svgAp2.querySelector('[data-beam-id="' + beamIdA + '"]');
-    tapP(svgAp2, beamGAp2, 200, 150);
+    var beamPtAp2 = beamMidP(svgAp2, beamGAp2);
+    tapP(svgAp2, beamGAp2, Math.round(beamPtAp2.x), Math.round(beamPtAp2.y));
     var sliceA = popSliceP(edAp2P.root);
     check('item2: after Apply a fresh tap shows the pop-up with the new section (' + depthNewA + ' mm)', !!popElP(edAp2P.root) && sliceA.indexOf('Beam ' + beamIdA) !== -1 && sliceA.indexOf('× ' + depthNewA + ' mm') !== -1, sliceA.slice(0, 140));
     A2S.store.deleteProject('p-item2-apply');

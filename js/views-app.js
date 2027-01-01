@@ -1467,7 +1467,13 @@
       '.a2s-member-pop-edit-grid input,.a2s-member-pop-edit-grid select{width:100%;min-height:28px;padding:2px 6px;border:1px solid #E7E5E4;border-radius:4px;font:inherit;font-size:12px;box-sizing:border-box}' +
       '.a2s-member-pop-actions{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 0}' +
       '.a2s-member-pop-actions .a2s-btn{min-height:28px;padding:4px 10px;font-size:12px}' +
-      '@media(max-width:899px){.a2s-member-pop{position:fixed;left:0!important;right:0;top:auto!important;bottom:0;width:auto;max-width:none;max-height:42vh;border-radius:8px 8px 0 0;z-index:9990}}' +
+      // Fix round (defect 5, 1 Jan 2027) — the phone sheet was
+      // capped at 42vh, but vh measures the LARGE viewport: with
+      // the browser's dynamic toolbar showing, 42vh covered about
+      // half the VISIBLE height (the live re-check's "about the
+      // bottom half"). 42dvh caps it at 42% of the visible height;
+      // 42vh stays as the fallback for browsers without dvh.
+      '@media(max-width:899px){.a2s-member-pop{position:fixed;left:0!important;right:0;top:auto!important;bottom:0;width:auto;max-width:none;max-height:42vh;max-height:42dvh;border-radius:8px 8px 0 0;z-index:9990}}' +
       // Stage 3 Item 2 (finding 5) — the command line's Run button
       // is icon-only at laptop / phone widths, so the input gets
       // the room its placeholder needs.
@@ -2053,6 +2059,23 @@
     lastEditorFloor: null, // Navigation (31 Dec) — the last plan
     // floor the editor showed, so "Back to Editor" returns to the
     // exact floor the user left.
+    lastEditorProjectId: null, // Fix round (defect 9, 1 Jan 2027)
+    // — the project lastEditorFloor belongs to: the floor must
+    // never leak across projects (opening another project after
+    // leaving the flagship on floor 1 landed the new project on
+    // floor 1 instead of Ground — the item1 stray-fit check caught
+    // it). Every lastEditorFloor read is gated on this matching
+    // the project being opened.
+    lastEditorState: null, // Fix round (defect 9, 1 Jan 2027) —
+    // snapshot of the editor workspace taken the moment the user
+    // leaves it: {projectId, floor, ribbonTab, selection} —
+    // selection is {kind, id, floorIndex} or null. "Back to
+    // Editor" restores from it, because the away page can clear
+    // the live selection (a background tap on the frame clears
+    // wbState.selection by design) and the shell resets the
+    // ribbon tab on every page change. Project-scoped: a snapshot
+    // from another project never applies (member ids collide
+    // across projects).
     role: 'engineer', // Stage E — per-session Engineer/Checker role (never stored on the project)
     selection: null, // {kind:'beam'|'column', id, floorIndex}
     // Stage 3 Item 2 — the Properties panel opens ONLY on demand
@@ -2436,9 +2459,24 @@
   // plan floor the editor showed. The selection itself survives
   // in wbState (the editor restores it on its own floor).
   function wbGoEditor(project, ctx) {
+    // Fix round (defect 9, 1 Jan 2027) — restore the exact editor
+    // state: a live selection wins (it is the user's newest
+    // choice, e.g. a member picked on the frame); when the away
+    // page cleared it (a background tap clears the selection by
+    // design), the snapshot taken when the editor was left stands
+    // in, so the return still lands on the same member. The floor
+    // follows the selection, else the snapshot floor, else the
+    // last editor floor. Same-project only: a snapshot from
+    // another project never applies. The ribbon category is
+    // restored by wbShellOpen from the same snapshot.
+    var snap = wbState.lastEditorState;
+    if (!wbState.selection && snap && snap.projectId === project.id && snap.selection) {
+      wbState.selection = { kind: snap.selection.kind, id: snap.selection.id, floorIndex: snap.selection.floorIndex };
+    }
     var fi = 0;
     if (wbState.selection) fi = wbState.selection.floorIndex || 0;
-    else if (wbState.lastEditorFloor != null) fi = wbState.lastEditorFloor;
+    else if (snap && snap.projectId === project.id && snap.floor != null) fi = snap.floor;
+    else if (wbState.lastEditorFloor != null && wbState.lastEditorProjectId === project.id) fi = wbState.lastEditorFloor;
     else if (wbState.pendingFloor != null) fi = wbState.pendingFloor;
     wbState.pendingFloor = fi;
     if (wbState.selection && wbState.selection.floorIndex !== fi) wbState.selection = null;
@@ -5458,8 +5496,30 @@
     // Stage 3 Item 2 — a page change also closes the member
     // pop-up: its anchor belongs to the drawing it was opened on.
     if (wbState.ribbonPage !== active) {
+      // Fix round (defect 9, 1 Jan 2027) — leaving the editor
+      // snapshots the exact workspace state (ribbon category +
+      // selection; the floor already lives in lastEditorFloor),
+      // so "Back to Editor" can restore it even when the away
+      // page cleared the live selection (a background tap on the
+      // frame clears wbState.selection by design) and the shell
+      // used to reset the ribbon tab to the page default here.
+      if (wbState.ribbonPage === 'editor') {
+        wbState.lastEditorState = {
+          projectId: project.id,
+          floor: wbState.lastEditorFloor,
+          ribbonTab: wbState.ribbonTab,
+          selection: wbState.selection
+            ? { kind: wbState.selection.kind, id: wbState.selection.id, floorIndex: wbState.selection.floorIndex }
+            : null
+        };
+      }
       wbState.ribbonPage = active;
-      wbState.ribbonTab = wbDefaultTab(active);
+      // Returning to the editor restores the ribbon category the
+      // user left it on (same project only); every other page
+      // keeps its default.
+      wbState.ribbonTab = (active === 'editor' && wbState.lastEditorState && wbState.lastEditorState.projectId === project.id && wbState.lastEditorState.ribbonTab)
+        ? wbState.lastEditorState.ribbonTab
+        : wbDefaultTab(active);
       wbState.ribbonOpen = false;
       wbState.memberPop = null;
     }
@@ -5522,16 +5582,20 @@
     var P = '#/app/project/' + id + '/';
     var stage = { editor: 'editor', frame: 'editor', loads: 'checks', beams: 'checks', columns: 'checks', slabs: 'checks', footings: 'checks', lateral: 'checks', stairs: 'checks', roof: 'checks', detailing: 'detail', report: 'report', export: 'report', issue: 'report', audit: 'report' }[active] || '';
     var showReport = ['report', 'export', 'issue', 'audit'].indexOf(active) >= 0;
-    function item(key, icon, label, href) {
+    function item(key, icon, label, href, extra) {
       var on = stage === key;
-      return '<a class="a2s-wb-mnav-item" href="' + href + '" data-wb-mnav="' + key + '"' + (on ? ' aria-current="page"' : '') + '><span class="material-symbols-outlined" aria-hidden="true">' + icon + '</span>' + label + '</a>';
+      return '<a class="a2s-wb-mnav-item" href="' + href + '" data-wb-mnav="' + key + '"' + (extra || '') + (on ? ' aria-current="page"' : '') + '><span class="material-symbols-outlined" aria-hidden="true">' + icon + '</span>' + label + '</a>';
     }
     var fourth = showReport
       ? item('report', 'description', 'Report', P + 'report')
       : item('detail', 'view_in_ar', 'Detail', P + 'detailing');
     return '<nav class="a2s-wb-mnav" aria-label="Workspace stages">' +
       item('projects', 'folder', 'Projects', '#/app') +
-      item('editor', 'architecture', 'Editor', P + 'editor') +
+      // Fix round (defect 9, 1 Jan 2027) — the phone's Editor
+      // stage returns through wbGoEditor (exact workspace state),
+      // like the top-bar CAD Editor link and the back bar: a bare
+      // href would drop the storey and the selection.
+      item('editor', 'architecture', 'Editor', P + 'editor', ' data-wb-nav-editor') +
       item('checks', 'analytics', 'Checks', P + 'beams') +
       fourth +
       '<button type="button" class="a2s-wb-mnav-item" data-wb-mnav="settings" title="Project settings"><span class="material-symbols-outlined" aria-hidden="true">settings</span>Settings</button>' +
@@ -7176,6 +7240,15 @@
       wbState.memberPop = null;
       if (wbState.selection || hadPanel) {
         wbState.selection = null;
+        // Fix round (defect 9, 1 Jan 2027) — Escape is a
+        // deliberate "nothing selected": the editor snapshot must
+        // not resurrect the selection on the next return to the
+        // editor. (A background tap on an away page is incidental
+        // — it happens while panning / orbiting / inspecting —
+        // and the snapshot DOES restore that selection; see
+        // wbShellOpen. The panel Close does not clear the
+        // selection at all, so it needs nothing here.)
+        if (wbState.lastEditorState) wbState.lastEditorState.selection = null;
         go(kc.ctx, '#/app/project/' + kc.project.id + '/' + wbRouteFor(kc.active));
       }
       return;
@@ -9281,11 +9354,38 @@
       // when the member is found on it.
       var wbSelFloor = Math.max(0, Math.min(project.storeys.length - 1, wbState.selection.floorIndex || 0));
       if (wbRestoreSel(wbSelFloor)) state.floor = wbSelFloor;
+    } else if (wbState.lastEditorState && wbState.lastEditorState.projectId === project.id && wbState.lastEditorState.selection) {
+      // Fix round (defect 9, 1 Jan 2027) — a bare return to the
+      // editor (dashboard "Open editor", deep link, any plain
+      // href) with the selection cleared while away: restore the
+      // editor's snapshot selection on its own floor (same project
+      // only; a stale member that is not on the floor restores
+      // nothing and the floor falls back below).
+      var wbSnapSel = wbState.lastEditorState.selection;
+      var wbSnapFloor = Math.max(0, Math.min(project.storeys.length - 1, wbSnapSel.floorIndex || 0));
+      // wbRestoreSel reads wbState.selection: seed it from the
+      // snapshot first, and clear it again when the member is not
+      // on the floor (a stale selection must never linger).
+      wbState.selection = { kind: wbSnapSel.kind, id: wbSnapSel.id, floorIndex: wbSnapSel.floorIndex };
+      if (wbRestoreSel(wbSnapFloor)) state.floor = wbSnapFloor;
+      else {
+        wbState.selection = null;
+        if (wbState.lastEditorFloor != null && wbState.lastEditorProjectId === project.id) state.floor = Math.max(0, Math.min(project.storeys.length - 1, wbState.lastEditorFloor));
+      }
+    } else if (wbState.lastEditorFloor != null && wbState.lastEditorProjectId === project.id) {
+      // Fix round (defect 9, 1 Jan 2027) — a bare return to the
+      // editor (mobile bottom nav, deep link, any plain href)
+      // carries no pending floor and no selection: land on the
+      // floor the editor last showed, not Ground. Clamped to this
+      // project's floors, so a stale floor from another project
+      // can never strand the plan.
+      state.floor = Math.max(0, Math.min(project.storeys.length - 1, wbState.lastEditorFloor));
     }
 
     // Navigation (31 Dec): remember the plan floor, so "Back to
     // Editor" from any other view returns to the exact floor.
     wbState.lastEditorFloor = state.floor;
+    wbState.lastEditorProjectId = project.id;
 
     var planHandle = null;
 
@@ -9725,6 +9825,7 @@
       // so without this "Back to Editor" returned to the floor the
       // route was first opened on, not the floor the user is on.
       wbState.lastEditorFloor = state.floor;
+      wbState.lastEditorProjectId = project.id;
       // Stage F — the layer toggles live in wbState (the keyboard
       // shortcuts write them too), so re-sync on every render or a
       // shortcut change would be wiped by the next re-render.

@@ -425,6 +425,61 @@
     return best;
   }
 
+  // Distance from a point to an axis-aligned rect: 0 inside, else
+  // the Euclidean distance to the nearest edge / corner.
+  function distToRect(px, py, x0, y0, x1, y1) {
+    var dx = Math.max(x0 - px, 0, px - x1);
+    var dy = Math.max(y0 - py, 0, py - y1);
+    return Math.hypot(dx, dy);
+  }
+
+  // Point in polygon (ray casting), the fallback when
+  // A2S.geometry is not loaded yet — the same answer as
+  // geometry.pointInPolygon.
+  function pointInPolyLocal(x, y, polygon) {
+    var pts = (polygon || []).map(function (v) { return Array.isArray(v) ? { x: v[0], y: v[1] } : v; });
+    var n = pts.length, inside = false;
+    if (n < 3) return false;
+    for (var j = 0; j < n; j++) {
+      var c = pts[j], d = pts[(j + 1) % n];
+      if ((c.y > y) !== (d.y > y)) {
+        var xInt = c.x + (y - c.y) * (d.x - c.x) / (d.y - c.y);
+        if (xInt > x) inside = !inside;
+      }
+    }
+    return inside;
+  }
+  function pointInPoly(x, y, polygon) {
+    var geo = A2S.geometry;
+    if (geo && geo.pointInPolygon) {
+      var r = geo.pointInPolygon({ x: x, y: y }, polygon);
+      return r === 'inside' || r === 'boundary';
+    }
+    return pointInPolyLocal(x, y, polygon);
+  }
+
+  // The landing rect for a dog-legged stair group (two flights
+  // joined by a half-landing): the same rect the render draws, so
+  // picking and drawing can never disagree about where the landing
+  // is. Null for a lone flight (no landing) or an unknown
+  // orientation. The landing spans the full stairwell width and
+  // one flight-width beyond the flights' high end (the half-
+  // landing depth design.js uses: the neighbouring flight's width).
+  function stairLandingRect(group) {
+    if (!group || group.length < 2) return null;
+    var minX0 = Math.min.apply(null, group.map(function (f) { return f.x0; }));
+    var maxX1 = Math.max.apply(null, group.map(function (f) { return f.x1; }));
+    var minY0 = Math.min.apply(null, group.map(function (f) { return f.y0; }));
+    var maxY1 = Math.max.apply(null, group.map(function (f) { return f.y1; }));
+    var maxW = Math.max.apply(null, group.map(function (f) { return f.orientation === 'h' ? (f.x1 - f.x0) : (f.y1 - f.y0); }));
+    var f0 = group[0];
+    if (f0.orientation === 'h' && f0.direction === '+y') return { x0: minX0, y0: maxY1, x1: maxX1, y1: maxY1 + maxW };
+    if (f0.orientation === 'h' && f0.direction === '-y') return { x0: minX0, y0: minY0 - maxW, x1: maxX1, y1: minY0 };
+    if (f0.orientation === 'v' && f0.direction === '+x') return { x0: maxX1, y0: minY0, x1: maxX1 + maxW, y1: maxY1 };
+    if (f0.orientation === 'v' && f0.direction === '-x') return { x0: minX0 - maxW, y0: minY0, x1: minX0, y1: maxY1 };
+    return null;
+  }
+
   // Snap a point to the nearest wall intersection / endpoint (0.3 m),
   // else to the nearest wall line (0.3 m), else leave it free.
   // Stage 2 — the snap toggle: when the editor passes snap:false,
@@ -791,23 +846,15 @@
         Object.keys(byStair).forEach(function (k) {
           var group = byStair[k];
           if (group.length < 2) return;
-          var minX0 = Math.min.apply(null, group.map(function (f) { return f.x0; }));
-          var maxX1 = Math.max.apply(null, group.map(function (f) { return f.x1; }));
-          var minY0 = Math.min.apply(null, group.map(function (f) { return f.y0; }));
-          var maxY1 = Math.max.apply(null, group.map(function (f) { return f.y1; }));
-          var maxW = Math.max.apply(null, group.map(function (f) { return f.orientation === 'h' ? (f.x1 - f.x0) : (f.y1 - f.y0); }));
-          var f0 = group[0];
-          var lx0, ly0, lw, lh;
-          if (f0.orientation === 'h' && f0.direction === '+y') { lx0 = minX0; ly0 = maxY1; lw = maxX1 - minX0; lh = maxW; }
-          else if (f0.orientation === 'h' && f0.direction === '-y') { lx0 = minX0; ly0 = minY0 - maxW; lw = maxX1 - minX0; lh = maxW; }
-          else if (f0.orientation === 'v' && f0.direction === '+x') { lx0 = maxX1; ly0 = minY0; lw = maxW; lh = maxY1 - minY0; }
-          else if (f0.orientation === 'v' && f0.direction === '-x') { lx0 = minX0 - maxW; ly0 = minY0; lw = maxW; lh = maxY1 - minY0; }
-          else return;
+          // The landing rect is shared with the picker
+          // (stairLandingRect), so drawing and picking agree.
+          var land = stairLandingRect(group);
+          if (!land) return;
           // Stage 3 Item 2 — the landing is tappable: it selects
           // the stair's first flight (group[0]), so the landing
           // opens the same stair pop-up as the flights.
           var landIdx = flights.indexOf(group[0]);
-          s += '<rect data-stair-idx="' + landIdx + '" x="' + fmt(lx0, 2) + '" y="' + fmt(ly0, 2) + '" width="' + fmt(lw, 2) + '" height="' + fmt(lh, 2) + '" fill="#DBEAFE" stroke="' + stCol + '" stroke-width="0.04"/>';
+          s += '<rect data-stair-idx="' + landIdx + '" x="' + fmt(land.x0, 2) + '" y="' + fmt(land.y0, 2) + '" width="' + fmt(land.x1 - land.x0, 2) + '" height="' + fmt(land.y1 - land.y0, 2) + '" fill="#DBEAFE" stroke="' + stCol + '" stroke-width="0.04"/>';
         });
         flights.forEach(function (f, fIdx) {
           if (!num2(f.x0) || !num2(f.y0) || !num2(f.x1) || !num2(f.y1)) return;
@@ -1435,6 +1482,112 @@
       return (state.modelLayout.beams || []).find(function (b) { return b.id === id; }) || null;
     }
 
+    // Fix round (defect 5, 1 Jan 2027) — GEOMETRIC picking: the
+    // member under the cursor, from its coordinates, never from
+    // e.target. ROOT CAUSE of "every click shows a column": the
+    // old picking read the topmost SVG element under the pointer,
+    // and the 44 px hit areas blanketed the plan at fit zoom — a
+    // 44 px column rect is ~3.5 m on a phone (hit = 44/k), beams
+    // and walls carry 44 px hit strokes, and columns paint last —
+    // so any tap near a joint read as a column, and no tap could
+    // ever reach a room polygon (every point of a 3.5 m room is
+    // within 1.75 m of a wall or beam). The pick below measures
+    // the tap point against each member's TRUE shape instead:
+    //   - column: distance to the true 225 mm rect (0 inside);
+    //   - beam: distance to the centreline less the half-width
+    //     (0 on the beam's true section);
+    //   - stair: distance to a flight bbox or its landing rect;
+    //   - wall: distance to the wall line less the half-thickness
+    //     (150 mm blockwork — drawing walls carry no thickness);
+    //   - room (slab): containment only, the fallback area claim
+    //     — everything else sits inside a room, so it must rank
+    //     last, and it only wins when nothing else is near.
+    // The winner is the NEAREST true edge within PICK_CAP_PX
+    // (8 px — a deliberate tap lands within ~8 px of the member
+    // it aims at; the old 44 px zones are what blanketed rooms,
+    // so a larger cap would leave no room tappable at phone fit,
+    // and zooming in grows every room in px, so small rooms stay
+    // reachable). Exact ties resolve by specificity — column,
+    // beam, stair, wall — so a tap on a beam that runs along a
+    // wall reads as the beam, and a tap on the joint reads as the
+    // column. All in INTERNAL (flipped) coordinates: the same
+    // space toMetres returns and the rendered layout/floor live
+    // in, so the Y-flip cannot move the pick. Returns
+    // {kind:'column',col} | {kind:'beam',beam} |
+    // {kind:'stair',idx} | {kind:'wall',idx} | {kind:'room',idx}
+    // | null (background).
+    var PICK_CAP_PX = 8;
+    function pickMemberAt(mx, my) {
+      var k = (isFinite(state.k) && state.k > 0) ? state.k : 40;
+      var cap = PICK_CAP_PX / k; // the 8 px cap, in metres
+      var floor = state.floor || {};
+      var layout = state.layout || {};
+      var PRIOR = { column: 0, beam: 1, stair: 2, wall: 3 };
+      var best = null;
+      function consider(kind, d, val) {
+        if (d == null || !isFinite(d) || d > cap) return;
+        if (!best || d < best.d - 1e-9 || (Math.abs(d - best.d) <= 1e-9 && PRIOR[kind] < PRIOR[best.kind])) best = { kind: kind, d: d, val: val };
+      }
+      (layout.columns || []).forEach(function (c) {
+        if (!num2(c.x) || !num2(c.y)) return;
+        var box = colBox(c);
+        consider('column', distToRect(mx, my, c.x - box.w / 2, c.y - box.h / 2, c.x + box.w / 2, c.y + box.h / 2), c);
+      });
+      (layout.beams || []).forEach(function (b) {
+        if (!num2(b.x1) || !num2(b.y1) || !num2(b.x2) || !num2(b.y2)) return;
+        var halfW = ((b.size && num2(b.size[0]) ? b.size[0] : 225) / 1000) / 2;
+        var r = distToSegment(mx, my, b.x1, b.y1, b.x2, b.y2);
+        consider('beam', Math.max(0, r.d - halfW), b);
+      });
+      var flights = floor.stairs || [];
+      var byStair = {};
+      flights.forEach(function (f, fi) {
+        if (!num2(f.x0) || !num2(f.y0) || !num2(f.x1) || !num2(f.y1)) return;
+        consider('stair', distToRect(mx, my, f.x0, f.y0, f.x1, f.y1), fi);
+        var gk = String(f.stairId != null ? f.stairId : 0);
+        (byStair[gk] = byStair[gk] || []).push(f);
+      });
+      Object.keys(byStair).forEach(function (gk) {
+        var land = stairLandingRect(byStair[gk]);
+        if (!land) return;
+        consider('stair', distToRect(mx, my, land.x0, land.y0, land.x1, land.y1), flights.indexOf(byStair[gk][0]));
+      });
+      (floor.walls || []).forEach(function (w, wi) {
+        if (!num2(w.x1) || !num2(w.y1) || !num2(w.x2) || !num2(w.y2)) return;
+        var r = distToSegment(mx, my, w.x1, w.y1, w.x2, w.y2);
+        consider('wall', Math.max(0, r.d - 0.075), wi);
+      });
+      if (best) {
+        if (best.kind === 'column') return { kind: 'column', col: best.val };
+        if (best.kind === 'beam') return { kind: 'beam', beam: best.val };
+        if (best.kind === 'stair') return { kind: 'stair', idx: best.val };
+        return { kind: 'wall', idx: best.val };
+      }
+      // No member near the tap: the room the point sits in (the
+      // slab), else background.
+      var roomIdx = -1;
+      (floor.rooms || []).forEach(function (r, ri) {
+        if (roomIdx !== -1) return;
+        var poly = r.polygon || [];
+        if (poly.length >= 3 && pointInPoly(mx, my, poly)) roomIdx = ri;
+      });
+      if (roomIdx !== -1) return { kind: 'room', idx: roomIdx };
+      return null;
+    }
+    // A tap on a discontinued ghost column is a dead tap (no pan,
+    // no pick), as before — the ghost is not a member of this floor.
+    function isGhostAt(mx, my) {
+      var k = (isFinite(state.k) && state.k > 0) ? state.k : 40;
+      var cap = PICK_CAP_PX / k;
+      var hitGhost = false;
+      (state.layout.ghosts || []).forEach(function (g) {
+        if (hitGhost || !num2(g.x) || !num2(g.y)) return;
+        var box = colBox(g);
+        if (distToRect(mx, my, g.x - box.w / 2, g.y - box.h / 2, g.x + box.w / 2, g.y + box.h / 2) <= cap) hitGhost = true;
+      });
+      return hitGhost;
+    }
+
     // Fix round (middle-mouse pan) — the pan update, absolute from
     // the press point, shared by pointermove and the mousemove
     // backup below. Absolute (not incremental) so a move delivered
@@ -1520,56 +1673,48 @@
           try { svgEl.setPointerCapture(e.pointerId); } catch (err) { /* older browsers */ }
           return;
         }
-        var colEl = e.target.closest ? e.target.closest('[data-col-id]') : null;
-        if (colEl) {
-          var col = findCol(colEl.getAttribute('data-col-id'));
+        // Fix round (defect 5, 1 Jan 2027) — GEOMETRIC picking.
+        // The tap is resolved from its coordinates (pickMemberAt),
+        // never from e.target: the old DOM picking read the
+        // topmost element under the pointer, and the 44 px hit
+        // areas blanketed the plan at fit zoom — so any tap near
+        // a joint read as a column and no tap could ever reach a
+        // room. The pick is the member whose TRUE shape the point
+        // is on / nearest to, so a tap opens the member actually
+        // under the cursor, of the correct type.
+        var pickM = toMetres(e);
+        var pick = pickMemberAt(pickM.x, pickM.y);
+        if (pick && pick.kind === 'column') {
+          var col = findCol(pick.col.id);
           if (!col) return;
-          var m = toMetres(e);
-          state.drag = { col: col, modelCol: findModelCol(col.id) || col, el: colEl, startX: m.x, startY: m.y, origX: col.x, origY: col.y, moved: false, snap: null };
+          var colEl = null;
+          try { colEl = svgEl.querySelector('[data-col-id="' + col.id + '"]'); } catch (err) { colEl = null; }
+          if (!colEl) return;
+          state.drag = { col: col, modelCol: findModelCol(col.id) || col, el: colEl, startX: pickM.x, startY: pickM.y, origX: col.x, origY: col.y, moved: false, snap: null };
           try { svgEl.setPointerCapture(e.pointerId); } catch (err) { /* older browsers */ }
           e.preventDefault();
           return;
         }
-        var ghostEl = e.target.closest ? e.target.closest('[data-ghost-id]') : null;
-        if (ghostEl) return; // ghosts are not draggable / selectable
-        // Beam tap: record the beam under the pointer, like a room
-        // tap below. The pan still starts — a drag pans as usual and
-        // the tap only fires when the pointer never moved. A column
-        // tap above already returned, so a beam tap can never steal
-        // a column selection or drag.
+        // Ghosts are not draggable / selectable — a tap on one is
+        // a dead tap (no pan, no pick), as before.
+        if (isGhostAt(pickM.x, pickM.y)) return;
+        // The tap is recorded for pointerup; the pan still starts
+        // — a drag pans as usual and the tap only fires when the
+        // pointer never moved. The pick already resolved the
+        // winner, so at most one tap is ever recorded.
         state.beamTap = null;
-        if (opts.onBeamClick) {
-          var beamEl = e.target.closest ? e.target.closest('[data-beam-id]') : null;
-          if (beamEl) {
-            var bm = findBeam(beamEl.getAttribute('data-beam-id'));
-            if (bm) state.beamTap = { beam: bm };
-          }
-        }
-        // Stage 3 Item 2 — wall tap: record the wall under the
-        // pointer the same way. A beam tap above already won if
-        // the pointer is on a beam line running along the wall.
         state.wallTap = null;
-        if (opts.onWallClick) {
-          var wallEl = e.target.closest ? e.target.closest('[data-wall-idx]') : null;
-          if (wallEl) state.wallTap = { idx: Number(wallEl.getAttribute('data-wall-idx')) };
-        }
-        // Stage 3 Item 2 — stair tap: record the flight under the
-        // pointer (data-stair-idx is the flight index in
-        // floor.stairs). A beam / wall tap above already won.
         state.stairTap = null;
-        if (opts.onStairClick) {
-          var stairEl = e.target.closest ? e.target.closest('[data-stair-idx]') : null;
-          if (stairEl) state.stairTap = { idx: Number(stairEl.getAttribute('data-stair-idx')) };
-        }
-        // Room tap (labelling): record the room under the pointer.
-        // The pan still starts — a drag pans as usual and the tap
-        // only fires when the pointer never moved (see pointerup).
-        // A column tap above already returned, so a room tap can
-        // never steal a column selection or drag.
         state.roomTap = null;
-        if (opts.onRoomClick) {
-          var roomEl = e.target.closest ? e.target.closest('[data-room-idx]') : null;
-          if (roomEl) state.roomTap = { idx: Number(roomEl.getAttribute('data-room-idx')) };
+        if (pick && pick.kind === 'beam' && opts.onBeamClick) {
+          var bm = findBeam(pick.beam.id);
+          if (bm) state.beamTap = { beam: bm };
+        } else if (pick && pick.kind === 'wall' && opts.onWallClick) {
+          state.wallTap = { idx: pick.idx };
+        } else if (pick && pick.kind === 'stair' && opts.onStairClick) {
+          state.stairTap = { idx: pick.idx };
+        } else if (pick && pick.kind === 'room' && opts.onRoomClick) {
+          state.roomTap = { idx: pick.idx };
         }
         state.pan = { x: e.clientX, y: e.clientY, tx: state.tx, ty: state.ty, moved: false };
         try { svgEl.setPointerCapture(e.pointerId); } catch (err) { /* older browsers */ }
