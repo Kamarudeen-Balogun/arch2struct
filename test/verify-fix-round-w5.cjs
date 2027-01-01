@@ -516,7 +516,7 @@ console.log('\n== fix round W5: defect 7 (overflow / clipping at 546px) ==');
   // word-form names now — 'Ground (22)' / 'First (26)' /
   // 'Second (26)', not the old F1/F2/F3 pills. Same live counts.
   check('d7: all three short storey tabs render (Ground/First/Second)', shorts.length === 3 && shorts.join('|') === 'Ground (22)|First (26)|Second (26)', JSON.stringify(shorts));
-  const badgeM = /✗ 24 FAIL/.exec(ed.html);
+  const badgeM = /✗ 25 FAIL/.exec(ed.html); // was 24 before the 0.87 steel-factor change (B1 floor 0 newly fails), 1 Jan 2027
   check('d7: FAIL badge renders', !!badgeM);
   if (shorts.length === 3 && badgeM) {
     const pxPerChar = 7.23, tabPad = 20, rowPad = 24, gaps = 8 + 4 + 4;
@@ -537,7 +537,7 @@ console.log('\n== fix round W5: defect 7 (overflow / clipping at 546px) ==');
   // Status bar: wraps like Stitch's own flex-wrap bar; every
   // Stitch item present, nothing truncated, no horizontal scroll.
   // (The live re-check's stored copy showed 16 fails; the clean
-  // flagship fixture fails 24 members and leaves 4628.6 kN
+  // flagship fixture fails 25 members (was 24 before the 0.87 steel-factor change — B1 floor 0 newly fails, 1 Jan 2027) and leaves 4628.6 kN
   // unresolved — the numbers come from the design run on the
   // project's own geometry, so the harness asserts the fixture's.)
   eq('d7: status bar wraps at 390px (Stitch: flex flex-wrap)', cascadeProp(st, '.a2s-wb-status', 390, 'flex-wrap'), 'wrap');
@@ -545,7 +545,7 @@ console.log('\n== fix round W5: defect 7 (overflow / clipping at 546px) ==');
   const statusRule = st.slice(st.indexOf('.a2s-wb-status{'), st.indexOf('.a2s-wb-status{') + 400);
   check('d7: status bar rule has no horizontal scroll (overflow-x:auto is gone)', statusRule.indexOf('overflow-x:auto') === -1);
   check('d7: status bar items never wrap mid-item', st.indexOf('.a2s-wb-status>*{flex:0 0 auto;white-space:nowrap}') !== -1);
-  ['✗ FAIL — 24 members fail', 'Beams 83/91', 'Columns 69/74', 'Unresolved 4628.6 kN', 'Keys: V select', 'Continue to Loads'].forEach(function (s) {
+  ['✗ FAIL — 25 members fail', 'Beams 82/91', 'Columns 69/74', 'Unresolved 4628.6 kN', 'Keys: V select', 'Continue to Loads'].forEach(function (s) {
     check('d7: status bar item present: "' + s + '"', ed.html.indexOf(s) !== -1);
   });
   // Open-drawings tabs: the frame route seeds all six; the active

@@ -579,7 +579,7 @@ console.log('\n== B. beam pop-up: B17 shows its data, no edit form, 272px, no sc
   check('B2: the beam pop-up shows the member data (Beam B17, Section, Span, Midspan M, As req)', sliceB.indexOf('Beam B17') !== -1 && sliceB.indexOf('Section') !== -1 && sliceB.indexOf('Span') !== -1 && sliceB.indexOf('Midspan M') !== -1 && sliceB.indexOf('As req') !== -1, sliceB.slice(0, 140));
   check('B3: the beam pop-up carries a PASS/FAIL badge', sliceB.indexOf('a2s-verdict') !== -1 && (sliceB.indexOf('PASS') !== -1 || sliceB.indexOf('FAIL') !== -1));
   check('B4: the beam pop-up shows the worst ratio (key line)', sliceB.indexOf('Worst') !== -1);
-  check('B5: the numbers are unchanged (Midspan M 297.4 kNm, As req 2023 mm² — the live Stage F values)', sliceB.indexOf('297.4 kNm') !== -1 && sliceB.indexOf('2023 mm') !== -1, sliceB.slice(0, 200));
+  check('B5: the numbers are unchanged (Midspan M 297.4 kNm, As req 2209 mm² — the live Stage F values; As req was 2023 mm² before the 0.87 steel-factor change, 1 Jan 2027: M unchanged, AsReq 2208.6 rounds to 2209)', sliceB.indexOf('297.4 kNm') !== -1 && sliceB.indexOf('2209 mm') !== -1, sliceB.slice(0, 200));
   assertNoEditForm(popEl(ed.root), 'B6 beam');
   check('B7: Full detail still offered (the Design & Detailing entry stays)', sliceB.indexOf('data-wb-pop-detail') !== -1);
   check('B8: Close (X) still offered', sliceB.indexOf('data-wb-pop-close') !== -1);

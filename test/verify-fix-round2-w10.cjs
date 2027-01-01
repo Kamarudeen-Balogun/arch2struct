@@ -39,10 +39,14 @@
  * (17.5,11.05)-(24.55,11.05) 7.1 m: net -2 per upper floor, -4 total,
  * 91 -> 87. Ground is untouched (no C40 there): 27 stays 27. The
  * moved fixture reproduces EVERY live figure exactly: beams 27/30/30,
- * columns 22/26/26, design Beams 80/87 + Columns 72/74 (the live
+ * columns 22/26/26, design Beams 79/87 + Columns 72/74 (the live
  * Editor status bar and the Checks/Beams page), grid A-K / rows 1-5
  * (Worker 5), C40 PASS worst 0.868 (Worker 5). The merged 10.1 m B8
- * is the only failing beam on each upper floor (worst 1.354).
+ * is the only failing beam on each upper floor (worst 1.414 — was
+ * 1.354 before the 0.87 steel-factor change, 1 Jan 2027: the worst
+ * check is deflection, L/d 24.85 vs allowable 17.57; the higher
+ * As,req raises fs to 293.6, so the tension MF falls to 0.816 and
+ * the allowable falls from ~18.35).
  *
  * The OLD-WALLS hypothesis is dead (section D): APARTMENT_WALLS at
  * commit 5e95d5c9 (2026-12-31T10:21:28Z, the commit live when the copy
@@ -271,7 +275,7 @@ eq('the only entry is the flagship apartment-3storey', flagship.id, 'apartment-3
   var run = va.designFor(projectOf({}));
   var d = run.design || run;
   function passOf(list) { var t = 0, p = 0; (list || []).forEach(function (m) { t++; if (m.pass) p++; }); return p + '/' + t; }
-  eq('clean design: beams pass 84/91', passOf(d.beams), '84/91');
+  eq('clean design: beams pass 83/91', passOf(d.beams), '83/91'); // was 84/91 before the 0.87 steel-factor change (B1 floor 0 newly fails), 1 Jan 2027
   eq('clean design: columns pass 71/74', passOf(d.columns), '71/74');
 })();
 
@@ -363,15 +367,15 @@ console.log('\n== C. the exact 4 beams: the moved C40 merges them away, 2 per up
   var run = va.designFor(projectOf({ movedColumns: { C40: { x: 23.15, y: -3.5 } } }));
   var d = run.design || run;
   function passOf(list) { var t = 0, p = 0; (list || []).forEach(function (m) { t++; if (m.pass) p++; }); return p + '/' + t; }
-  eq('moved design: Beams 80/87 (the live Editor status bar)', passOf(d.beams), '80/87');
+  eq('moved design: Beams 79/87 (the live Editor status bar)', passOf(d.beams), '79/87'); // was 80/87 before the 0.87 steel-factor change (B1 floor 0 newly fails), 1 Jan 2027
   eq('moved design: Columns 72/74 (the live Editor status bar)', passOf(d.columns), '72/74');
   var perFloor = {};
   (d.beams || []).forEach(function (b) { var f = b.floorIndex; perFloor[f] = perFloor[f] || { t: 0, p: 0 }; perFloor[f].t++; if (b.pass) perFloor[f].p++; });
-  eq('moved design: beams pass per floor 22/27, 29/30, 29/30',
-    [0, 1, 2].map(function (f) { return perFloor[f].p + '/' + perFloor[f].t; }), ['22/27', '29/30', '29/30']);
+  eq('moved design: beams pass per floor 21/27, 29/30, 29/30',
+    [0, 1, 2].map(function (f) { return perFloor[f].p + '/' + perFloor[f].t; }), ['21/27', '29/30', '29/30']);
   var failingUpper = (d.beams || []).filter(function (b) { return b.floorIndex > 0 && !b.pass; });
-  eq('moved design: the ONLY failing beams on the upper floors are the merged vertical B8 on each (worst 1.354)',
-    failingUpper.map(function (b) { return b.floorIndex + ':' + b.id + ':' + ((b.design && b.design.worstRatio) || b.worstRatio); }), ['1:B8:1.354', '2:B8:1.354']);
+  eq('moved design: the ONLY failing beams on the upper floors are the merged vertical B8 on each (worst 1.414)',
+    failingUpper.map(function (b) { return b.floorIndex + ':' + b.id + ':' + ((b.design && b.design.worstRatio) || b.worstRatio); }), ['1:B8:1.414', '2:B8:1.414']);
   var cleanRun = va.designFor(projectOf({}));
   var cd = cleanRun.design || cleanRun;
   eq('clean design: NO failing beam on either upper floor',

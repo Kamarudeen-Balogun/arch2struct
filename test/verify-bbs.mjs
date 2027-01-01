@@ -13,7 +13,7 @@
  *     (interior top bars lapped at the support), a fabricated
  *     end-support top bar (shape 11), and the HC8 column
  *     (4Y12, R8 links) with and without its footing;
- *   - the flagship FIRST (613 lines, 231 members, 11,834.46 kg):
+ *   - the flagship FIRST (611 lines, 231 members, 11,494.59 kg):
  *     (H3 re-pin, 31 Dec 2026: was 10,659.51 kg / 6,278 bars / 4,872.61 kg failed —
  *     the four 0.6 m flagship spans B13/B26 floors 1–2 are now DESIGNED as CIRIA deep
  *     beams instead of failing as outside scope, so their steel changed: top 4Y20 +
@@ -25,6 +25,11 @@
  *     10,673.85 kg — the 5 z=3 ceiling slabs are now designed members,
  *     adding 32 lines, 5 members and 1,160.61 kg of steel. The pinned
  *     values below are the re-derived outputs of the new rule.)
+ *     (0.87 STEEL-FACTOR re-pin, 1 Jan 2027: was 613 lines / 10,993.94 kg /
+ *     7,039 bars / 5,357.23 kg failed — at 0.87·fy the steel areas rise ~9.2%:
+ *     B1 floor 0 right support and B17 floor 0 left support no longer fit any
+ *     bars (As,req 1,514.3 mm² vs 3Y25 1,472.7 mm²), so their top lines drop
+ *     out. The pinned values below are the re-derived outputs of the new factor.)
  *     per-member marks, lengths, counts and weights recomputed
  *     independently from the design output and asserted exactly;
  *     per-floor BBS sums to the whole-project BBS; FAILED members
@@ -70,17 +75,18 @@
  *
  * HAND CALCULATION B4 — 1-span beam (designBeamLine, L=5 m,
  * g=10, q=3.75 -> w_ult = 1.4x10 + 1.6x3.75 = 20 kN/m):
- *   midM = wL^2/8 = 62.5 kNm -> 2Y16 (As 402.2 mm2).
- *   v = 0.543, vc = 0.507 N/mm2 -> R8 links @ 300 mm (0.75d cap).
- *   Bottom bars: 5000 + 2x12x16 = 5384 mm; weight
- *     2 x 5.384 x 1.578 = 16.99 kg.
+ *   midM = wL^2/8 = 62.5 kNm -> 4Y12 (As 452.4 mm2; As,req 408.8 at
+ *   0.87·fy — 2Y16 = 402.2 no longer suffices).
+ *   v = 0.543, vc = 0.526 N/mm2 -> R8 links @ 300 mm (0.75d cap).
+ *   Bottom bars: 5000 + 2x12x12 = 5288 mm; weight
+ *     4 x 5.288 x 0.888 = 18.78 kg.
  *   Links: A=225-50=175, B=450-50=400, C=P=115 -> 1300 mm (B3);
  *     count floor(5000/300)+1 = 17; weight 17 x 1.3 x 0.395 = 8.73 kg.
  *
  * HAND CALCULATION B5 — 2-span beam (two 5 m spans, same load):
- *   interior support M = 62.5 kNm -> 2Y16 top bars each side.
- *   Top bar: 0.25x5000 + 225/2 + 986/2 = 1250 + 112.5 + 493
- *     = 1855.5 -> 1856 mm; weight 2 x 1.856 x 1.578 = 5.86 kg.
+ *   interior support M = 62.5 kNm -> 4Y12 top bars each side.
+ *   Top bar: 0.25x5000 + 225/2 + 528/2 = 1250 + 112.5 + 264
+ *     = 1626.5 -> 1627 mm; weight 4 x 1.627 x 0.888 = 5.78 kg.
  *   Bottom bars (midspan 3Y12, As 339.3 mm2): 5000 + 2x12x12
  *     = 5288 mm; weight 3 x 5.288 x 0.888 = 14.09 kg.
  *
@@ -216,10 +222,10 @@ var d1 = design.designBeamLine(
   [{ beamId: 'S1', L: 5, g: 10, q: 3.75, points: [], x1: 0, y1: 0, x2: 5, y2: 0 }],
   beamSettings, {});
 eq(d1.spans[0].midMoment, 62.5, 'HC-B4: midspan moment 62.5 kNm (wL^2/8)');
-eq(d1.spans[0].mid.bars.count, 2, 'HC-B4: 2 bottom bars');
-eq(d1.spans[0].mid.bars.dia, 16, 'HC-B4: Y16 bottom bars');
+eq(d1.spans[0].mid.bars.count, 4, 'HC-B4: 4 bottom bars (was 2 — at 0.87·fy As,req 408.8 needs 4Y12; 2Y16 = 402.2 no longer suffices)');
+eq(d1.spans[0].mid.bars.dia, 12, 'HC-B4: Y12 bottom bars (was Y16)');
 approx(d1.spans[0].links.v, 0.543, 0.005, 'HC-B4: shear stress v = 0.543 N/mm2');
-approx(d1.spans[0].links.vc, 0.507, 0.005, 'HC-B4: vc = 0.507 N/mm2');
+approx(d1.spans[0].links.vc, 0.526, 0.005, 'HC-B4: vc = 0.526 N/mm2 (was 0.507 — As,prov 452.4 at 0.87·fy)');
 eq(d1.spans[0].links.linkDia, 8, 'HC-B4: R8 links');
 eq(d1.spans[0].links.spacing, 300, 'HC-B4: link spacing 300 mm (0.75d cap)');
 {
@@ -233,17 +239,17 @@ eq(d1.spans[0].links.spacing, 300, 'HC-B4: link spacing 300 mm (0.75d cap)');
   var bot = findLine(B1, 'F0-S1-B1');
   check(!!bot, 'HC-B4: bottom bar mark F0-S1-B1 exists');
   eq(bot.shape, '00', 'HC-B4: bottom bars are straight (shape 00)');
-  eq(bot.diaMm, 16, 'HC-B4: bottom bars Y16');
-  eq(bot.lengthMm, 5384, 'HC-B4: bottom length 5000 + 2x12x16 = 5384 mm');
-  eq(bot.count, 2, 'HC-B4: 2 bottom bars');
-  eq(bot.weightKg, 16.99, 'HC-B4: bottom weight 2 x 5.384 x 1.578 = 16.99 kg');
+  eq(bot.diaMm, 12, 'HC-B4: bottom bars Y12 (was Y16)');
+  eq(bot.lengthMm, 5288, 'HC-B4: bottom length 5000 + 2x12x12 = 5288 mm (was 5384)');
+  eq(bot.count, 4, 'HC-B4: 4 bottom bars (was 2)');
+  eq(bot.weightKg, 18.78, 'HC-B4: bottom weight 4 x 5.288 x 0.888 = 18.78 kg (was 16.99)');
   var lk = findLine(B1, 'F0-S1-L1');
   check(!!lk, 'HC-B4: link mark F0-S1-L1 exists');
   eq(lk.shape, '51', 'HC-B4: links are closed links (shape 51)');
   eq(lk.lengthMm, 1300, 'HC-B4: link length 1300 mm (B3)');
   eq(lk.count, 17, 'HC-B4: 17 links (floor(5000/300)+1)');
   eq(lk.weightKg, 8.73, 'HC-B4: link weight 17 x 1.3 x 0.395 = 8.73 kg');
-  eq(B1.totalWeightKg, 25.72, 'HC-B4: beam total 16.99 + 8.73 = 25.72 kg');
+  eq(B1.totalWeightKg, 27.51, 'HC-B4: beam total 18.78 + 8.73 = 27.51 kg (was 25.72)');
 }
 
 /* ---------- HC-B5: 2-span beam (interior top bars) ---------- */
@@ -253,7 +259,7 @@ var d2 = design.designBeamLine([
   { beamId: 'S2', L: 5, g: 10, q: 3.75, points: [], x1: 5, y1: 0, x2: 10, y2: 0 }
 ], beamSettings, {});
 eq(d2.spans[0].rightMoment, 62.5, 'HC-B5: interior support moment 62.5 kNm');
-eq(d2.spans[0].right.bars.dia, 16, 'HC-B5: interior top bars Y16');
+eq(d2.spans[0].right.bars.dia, 12, 'HC-B5: interior top bars Y12 (was Y16 — at 0.87·fy As,req 408.8 needs 4Y12)');
 eq(d2.spans[0].mid.bars.dia, 12, 'HC-B5: midspan bars Y12');
 {
   // The joint column at (5, 0) supplies the joint width W = 225 mm.
@@ -272,9 +278,9 @@ eq(d2.spans[0].mid.bars.dia, 12, 'HC-B5: midspan bars Y12');
   var t2 = findLine(B2, 'F0-S2-T1');
   check(!!t1 && !!t2, 'HC-B5: both interior top-bar marks exist (F0-S1-T1, F0-S2-T1)');
   eq(t1.shape, '00', 'HC-B5: interior top bars are straight (shape 00)');
-  eq(t1.lengthMm, 1856, 'HC-B5: top length 1250 + 112.5 + 493 = 1855.5 -> 1856 mm');
+  eq(t1.lengthMm, 1627, 'HC-B5: top length 1250 + 112.5 + 264 = 1626.5 -> 1627 mm (was 1856 — Y12 lap 528, not Y16 lap 986)');
   eq(t1.lengthMm, t2.lengthMm, 'HC-B5: the two sides of the same support schedule the same length');
-  eq(t1.weightKg, 5.86, 'HC-B5: top weight 2 x 1.856 x 1.578 = 5.86 kg');
+  eq(t1.weightKg, 5.78, 'HC-B5: top weight 4 x 1.627 x 0.888 = 5.78 kg (was 5.86)');
   check(t1.note.indexOf('lapped at the support') !== -1, 'HC-B5: top-bar note says the bars are lapped at the support');
   var b0 = findLine(B2, 'F0-S1-B1');
   eq(b0.lengthMm, 5288, 'HC-B5: bottom length 5000 + 2x12x12 = 5288 mm');
@@ -385,24 +391,24 @@ console.log('  flagship BBS: ' + flagBBS.lines.length + ' lines, ' + flagBBS.mem
 flagBBS.totalsBySize.forEach(function (t) {
   console.log('    ' + t.label + ': ' + t.barCount + ' bars, ' + t.totalLengthM + ' m, ' + t.totalWeightKg + ' kg');
 });
-eq(flagBBS.lines.length, 613, 'flagship: 613 BBS lines (was 581 before the z=3 slab-level fix — the 5 ceiling slabs add 32 lines)');
+eq(flagBBS.lines.length, 611, 'flagship: 611 BBS lines (was 613 before the 0.87 steel-factor change — B1 floor 0 right support and B17 floor 0 left support no longer fit any bars, so their top lines drop out; was 581 before the z=3 slab-level fix — the 5 ceiling slabs add 32 lines)');
 eq(flagBBS.members.length, 231, 'flagship: 231 BBS members (was 226 before the z=3 slab-level fix — the 5 ceiling slabs are new members; the ground-bearing ground-floor slabs and the unresolved-room records are still not members, they carry no steel)');
-eq(flagBBS.totalWeightKg, 10993.94, 'flagship: total steel 10,993.94 kg (was 11,834.46 before the 2026-12-31 stair-geometry correction — the lighter flights cut beam/column/stair steel; was 10,673.85 before the z=3 slab-level fix — the 5 ceiling slabs add 1,160.61 kg)');
-eq(flagBBS.totalBars, 7039, 'flagship: total 7,039 bars (was 7,187 before the stair-geometry correction; was 6,276 before the z=3 slab-level fix)');
-eq(flagBBS.failedWeightKg, 5357.23, 'flagship: FAILED members carry 5,357.23 kg (designed steel, not passing design; was 6,089.14 before the stair-geometry correction; was 4,825.03 before the z=3 slab-level fix)');
+eq(flagBBS.totalWeightKg, 11494.59, 'flagship: total steel 11,494.59 kg (was 10,993.94 before the 0.87 steel-factor change — steel areas rise ~9.2% at 0.87·fy; was 11,834.46 before the 2026-12-31 stair-geometry correction; was 10,673.85 before the z=3 slab-level fix — the 5 ceiling slabs add 1,160.61 kg)');
+eq(flagBBS.totalBars, 7234, 'flagship: total 7,234 bars (was 7,039 before the 0.87 steel-factor change; was 7,187 before the stair-geometry correction; was 6,276 before the z=3 slab-level fix)');
+eq(flagBBS.failedWeightKg, 5655.76, 'flagship: FAILED members carry 5,655.76 kg (designed steel, not passing design; was 5,357.23 before the 0.87 steel-factor change — B1 floor 0 joins the FAILED set; was 6,089.14 before the stair-geometry correction; was 4,825.03 before the z=3 slab-level fix)');
 eq(flagBBS.toConfirmCount, 52, 'flagship: 52 lines marked TO CONFIRM (26 new first-floor columns + 26 top-floor columns)');
-eq(flagBBS.toConfirmBars, 220, 'flagship: 220 bars on TO CONFIRM lines (was 224 before the z=3 slab-level fix)');
+eq(flagBBS.toConfirmBars, 228, 'flagship: 228 bars on TO CONFIRM lines (was 220 before the 0.87 steel-factor change; was 224 before the z=3 slab-level fix)');
 (function () {
   var bySize = {};
   flagBBS.totalsBySize.forEach(function (t) { bySize[t.label] = t; });
-  eq(bySize.R8.totalWeightKg, 1271.37, 'flagship: R8 total 1,271.37 kg (was 1,271.88 before the stair-geometry correction; was 1,277.23 before the z=3 slab-level fix)');
-  eq(bySize.Y8.totalWeightKg, 995.68, 'flagship: Y8 total 995.68 kg (was 1,054.19 before the stair-geometry correction; was 611.89 before the z=3 slab-level fix)');
-  eq(bySize.Y10.totalWeightKg, 1794.37, 'flagship: Y10 total 1,794.37 kg (was 1,871.79 before the stair-geometry correction; was 1,681.99 before the z=3 slab-level fix)');
-  eq(bySize.Y12.totalWeightKg, 2724.32, 'flagship: Y12 total 2,724.32 kg (was 3,167.12 before the stair-geometry correction; was 2,431.63 before the z=3 slab-level fix)');
-  eq(bySize.Y16.totalWeightKg, 2208.51, 'flagship: Y16 total 2,208.51 kg (was 2,354.81 before the stair-geometry correction; was 1,977.90 before the z=3 slab-level fix)');
-  eq(bySize.Y20.totalWeightKg, 664.17, 'flagship: Y20 total 664.17 kg (was 713.76 before the stair-geometry correction; was 1,211.73 before the z=3 slab-level fix)');
-  eq(bySize.Y25.totalWeightKg, 1335.52, 'flagship: Y25 total 1,335.52 kg (was 1,400.91 before the stair-geometry correction; was 1,481.48 before the z=3 slab-level fix)');
-  eq(bySize.R8.barCount, 3019, 'flagship: R8 3,019 bars (links)');
+  eq(bySize.R8.totalWeightKg, 1285.25, 'flagship: R8 total 1,285.25 kg (was 1,271.37 before the 0.87 steel-factor change — link spacings tighten as Asv/sv rises; was 1,271.88 before the stair-geometry correction; was 1,277.23 before the z=3 slab-level fix)');
+  eq(bySize.Y8.totalWeightKg, 2089.27, 'flagship: Y8 total 2,089.27 kg (was 995.68 before the 0.87 steel-factor change; was 1,054.19 before the stair-geometry correction; was 611.89 before the z=3 slab-level fix)');
+  eq(bySize.Y10.totalWeightKg, 977.15, 'flagship: Y10 total 977.15 kg (was 1,794.37 before the 0.87 steel-factor change; was 1,871.79 before the stair-geometry correction; was 1,681.99 before the z=3 slab-level fix)');
+  eq(bySize.Y12.totalWeightKg, 2343.66, 'flagship: Y12 total 2,343.66 kg (was 2,724.32 before the 0.87 steel-factor change; was 3,167.12 before the stair-geometry correction; was 2,431.63 before the z=3 slab-level fix)');
+  eq(bySize.Y16.totalWeightKg, 2636.34, 'flagship: Y16 total 2,636.34 kg (was 2,208.51 before the 0.87 steel-factor change; was 2,354.81 before the stair-geometry correction; was 1,977.90 before the z=3 slab-level fix)');
+  eq(bySize.Y20.totalWeightKg, 754.12, 'flagship: Y20 total 754.12 kg (was 664.17 before the 0.87 steel-factor change; was 713.76 before the stair-geometry correction; was 1,211.73 before the z=3 slab-level fix)');
+  eq(bySize.Y25.totalWeightKg, 1408.8, 'flagship: Y25 total 1,408.80 kg (was 1,335.52 before the 0.87 steel-factor change; was 1,400.91 before the stair-geometry correction; was 1,481.48 before the z=3 slab-level fix)');
+  eq(bySize.R8.barCount, 3046, 'flagship: R8 3,046 bars (links) (was 3,019 before the 0.87 steel-factor change)');
 })();
 // Marks unique and stable.
 {
@@ -433,9 +439,9 @@ eq(flagBBS.toConfirmBars, 220, 'flagship: 220 bars on TO CONFIRM lines (was 224 
   check(fb.lines.every(function (l) { return l.floorIndex === fi; }), 'flagship floor ' + fi + ': per-floor BBS holds only floor ' + fi + ' lines');
   check(fb.members.every(function (m) { return m.floorIndex === fi; }), 'flagship floor ' + fi + ': per-floor BBS holds only floor ' + fi + ' members');
 });
-eq(bbs.bbsForFloor(flagBBS, 0).totalWeightKg, 3181.08, 'flagship floor 0: 3,181.08 kg (was 3,404.07 before the stair-geometry correction; was 2,597.01 before the z=3 slab-level fix — the ceiling slabs are floor-0 members)');
-eq(bbs.bbsForFloor(flagBBS, 1).totalWeightKg, 3387.76, 'flagship floor 1: 3,387.76 kg (was 3,657.45 before the stair-geometry correction)');
-eq(bbs.bbsForFloor(flagBBS, 2).totalWeightKg, 4425.1, 'flagship floor 2: 4,425.10 kg (was 4,772.94 before the stair-geometry correction; was 4,419.39 before the z=3 slab-level fix — the roof slabs carry heavier roof loads)');
+eq(bbs.bbsForFloor(flagBBS, 0).totalWeightKg, 3215.01, 'flagship floor 0: 3,215.01 kg (was 3,181.08 before the 0.87 steel-factor change; was 3,404.07 before the stair-geometry correction; was 2,597.01 before the z=3 slab-level fix — the ceiling slabs are floor-0 members)');
+eq(bbs.bbsForFloor(flagBBS, 1).totalWeightKg, 3639.71, 'flagship floor 1: 3,639.71 kg (was 3,387.76 before the 0.87 steel-factor change; was 3,657.45 before the stair-geometry correction)');
+eq(bbs.bbsForFloor(flagBBS, 2).totalWeightKg, 4639.87, 'flagship floor 2: 4,639.87 kg (was 4,425.10 before the 0.87 steel-factor change; was 4,772.94 before the stair-geometry correction; was 4,419.39 before the z=3 slab-level fix — the roof slabs carry heavier roof loads)');
 check(r2([0, 1, 2].reduce(function (a, fi) { return a + bbs.bbsForFloor(flagBBS, fi).totalWeightKg; }, 0)) === flagBBS.totalWeightKg,
   'flagship: per-floor weights sum to the whole-project weight');
 check([0, 1, 2].reduce(function (a, fi) { return a + bbs.bbsForFloor(flagBBS, fi).lines.length; }, 0) === flagBBS.lines.length,
@@ -560,8 +566,8 @@ console.log('\n== CSV export ==');
   var rows = csv.split('\r\n').filter(function (r) { return r.length > 0; });
   check(rows[0].indexOf('BAR BENDING SCHEDULE') !== -1, 'CSV: title row');
   var dataRows = rows.filter(function (r) { return /^F[0-2]-/.test(r); });
-  eq(dataRows.length, 613, 'CSV: 613 data rows (one per BBS line; was 581 before the z=3 slab-level fix)');
-  check(rows.some(function (r) { return r.indexOf('TOTAL,7039,,10993.94') === 0; }), 'CSV: TOTAL row carries 7,039 bars and 10,993.94 kg (was 7,187 bars and 11,834.46 kg before the stair-geometry correction; was 6,276 bars and 10,673.85 kg before the z=3 slab-level fix)');
+  eq(dataRows.length, 611, 'CSV: 611 data rows (one per BBS line; was 613 before the 0.87 steel-factor change; was 581 before the z=3 slab-level fix)');
+  check(rows.some(function (r) { return r.indexOf('TOTAL,7234,,11494.59') === 0; }), 'CSV: TOTAL row carries 7,234 bars and 11,494.59 kg (was 7,039 bars and 10,993.94 kg before the 0.87 steel-factor change; was 7,187 bars and 11,834.46 kg before the stair-geometry correction; was 6,276 bars and 10,673.85 kg before the z=3 slab-level fix)');
   check(rows.some(function (r) { return r.indexOf(flagBBS.lines[0].mark) === 0; }),
     'CSV: bar marks appear in the data rows (first line ' + flagBBS.lines[0].mark + ')');
   var floorCsv = bbs.bbsToCSV(bbs.bbsForFloor(flagBBS, 1), 'Flagship');
@@ -577,9 +583,9 @@ console.log('\n== report wiring (bbsSummary) ==');
 {
   var rep = reportMod.buildReport(flagship, flagRun.layouts, flagRun.loads, flagRun.design, null, flagBBS);
   check(!!rep.bbsSummary, 'report: bbsSummary present when the BBS is passed in');
-  eq(rep.bbsSummary.totalWeightKg, 10993.94, 'report: bbsSummary total weight 10,993.94 kg (was 11,834.46 before the stair-geometry correction; was 10,673.85 before the z=3 slab-level fix)');
-  eq(rep.bbsSummary.totalBars, 7039, 'report: bbsSummary 7,039 bars (was 7,187 before the stair-geometry correction; was 6,276 before the z=3 slab-level fix)');
-  eq(rep.bbsSummary.failedWeightKg, 5357.23, 'report: bbsSummary FAILED weight 5,357.23 kg (was 6,089.14 before the stair-geometry correction; was 4,825.03 before the z=3 slab-level fix)');
+  eq(rep.bbsSummary.totalWeightKg, 11494.59, 'report: bbsSummary total weight 11,494.59 kg (was 10,993.94 before the 0.87 steel-factor change; was 11,834.46 before the stair-geometry correction; was 10,673.85 before the z=3 slab-level fix)');
+  eq(rep.bbsSummary.totalBars, 7234, 'report: bbsSummary 7,234 bars (was 7,039 before the 0.87 steel-factor change; was 7,187 before the stair-geometry correction; was 6,276 before the z=3 slab-level fix)');
+  eq(rep.bbsSummary.failedWeightKg, 5655.76, 'report: bbsSummary FAILED weight 5,655.76 kg (was 5,357.23 before the 0.87 steel-factor change; was 6,089.14 before the stair-geometry correction; was 4,825.03 before the z=3 slab-level fix)');
   eq(rep.bbsSummary.toConfirmLines, 52, 'report: bbsSummary 52 lines to confirm');
   eq(rep.bbsSummary.totalsBySize.length, 7, 'report: bbsSummary totals for 7 bar sizes');
   eq(reportMod.walkTraced(rep).length, 0, 'report: every number traced (bbsSummary is plain numbers, never {value} traces)');
@@ -587,7 +593,7 @@ console.log('\n== report wiring (bbsSummary) ==');
   eq(repNoBBS.bbsSummary, null, 'report: bbsSummary is null when no BBS is passed in (no crash)');
   var repF1 = reportMod.buildReport(flagship, flagRun.layouts, flagRun.loads, flagRun.design, { floorIndex: 1 }, flagBBS);
   eq(repF1.bbsSummary.scope, 'floor', 'report: per-floor report takes the floor slice of the same BBS');
-  eq(repF1.bbsSummary.totalWeightKg, 3387.76, 'report: per-floor bbsSummary is floor 1 (3,387.76 kg)');
+  eq(repF1.bbsSummary.totalWeightKg, 3639.71, 'report: per-floor bbsSummary is floor 1 (3,639.71 kg) (was 3,387.76 before the 0.87 steel-factor change)');
   eq(reportMod.walkTraced(repF1).length, 0, 'report: per-floor report stays fully traced');
 }
 

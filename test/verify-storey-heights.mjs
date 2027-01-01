@@ -240,11 +240,11 @@ console.log('\n== column slenderness per floor ==');
   });
   eq(runMix.design.summary.beamsPass + '/' + runMix.design.summary.beams, '82/91',
     'mixed: beams 82/91 pass (uniform run: 82/91 — heights change slenderness, not the beam count)');
-  eq(runMix.design.summary.columnsPass + '/' + runMix.design.summary.columns, '71/74',
-    'mixed: columns 71/74 pass (uniform run: 69/74 — one column changes verdict on slenderness; was 70/74 before the z=3 slab-level fix)');
+  eq(runMix.design.summary.columnsPass + '/' + runMix.design.summary.columns, '70/74',
+    'mixed: columns 70/74 pass (uniform run: 69/74 — one column changes verdict on slenderness; was 71/74 before the 0.87 steel-factor change — C22 floor 0 no longer fits: at 0.95 it passed with 8Y20, mCap 74.2 vs Mdesign 73.56; at 0.87 no arrangement up to 6% steel carries it, so it falls back to 8Y25 and fails max-steel 1.293; was 70/74 before the z=3 slab-level fix)');
   const runUni = runDesign(flagship, flagSettings({}));
-  eq(runUni.design.summary.beamsPass + '/' + runUni.design.summary.beams, '83/91',
-    'uniform: beams 83/91 pass (baseline for the mixed comparison; was 82/91 before the z=3 slab-level fix — one roof beam now passes)');
+  eq(runUni.design.summary.beamsPass + '/' + runUni.design.summary.beams, '82/91',
+    'uniform: beams 82/91 pass (baseline for the mixed comparison; was 83/91 before the 0.87 steel-factor change — B1 floor 0 no longer fits; was 82/91 before the z=3 slab-level fix — one roof beam now passes)');
   eq(runUni.design.summary.columnsPass + '/' + runUni.design.summary.columns, '69/74',
     'uniform: columns 69/74 pass (baseline for the mixed comparison)');
 }

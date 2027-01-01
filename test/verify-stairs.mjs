@@ -16,8 +16,8 @@
  *     d 149) vs allowable 40 (basic 20 × MF capped 2.0).
  *   - the same geometry with the SITE's imposed load 3.0 kN/m²
  *     (BS 6399-1 Table 1, shared stair) and site defaults (fcu 30,
- *     cover 25): n 16.35, M 18.73, V 24.75, K 0.03, As,req 311.2,
- *     Y10 @ 250 = 314 mm²/m.
+ *     cover 25): n 16.35, M 18.73, V 24.75, K 0.03, As,req 342.2,
+ *     Y12 @ 325 = 348 mm²/m.
  *   - the storey-height gate: no value blocks the design (loads
  *     still run); zero/negative block; a valid height unblocks.
  *   - the flagship FIRST (6 flights, 2 per floor, at the 3000 mm
@@ -72,20 +72,20 @@
  *   K = 15.98e6/(1000 × 149² × 24) = 0.0300 < 0.156, singly
  *   reinforced. z = 149 × (0.5 + sqrt(0.25 − 0.0300/0.9)) = 143.9,
  *   capped at 0.95d = 141.55 mm (the example uses 141.6).
- *   As = 15.98e6/(0.95 × 460 × 141.55) = 258.4 mm²/m — the example
- *   prints 259.79; the 0.5% gap is the example's own rounding of
- *   M/z. The module picks the smallest-area arrangement (Y10 @ 300
- *   = 261.7 mm²/m, d = 150 mm, z capped 142.5, As,req 256.7) rather
- *   than the example's Y12 @ 200 (562.32 mm²/m); both satisfy the
- *   required steel, and the test asserts the required steel, not the
- *   example's bar choice.
+ *   As = 15.98e6/(0.87 × 460 × 141.55) = 282.1 mm²/m — the example
+ *   prints 259.79 (its 0.95·fy value); the 0.5% gap is the example's
+ *   own rounding of M/z. The module picks the smallest-area
+ *   arrangement (Y12 @ 400 = 282.8 mm²/m, d = 149 mm, z capped
+ *   141.55, As,req 282.1) rather than the example's Y12 @ 200
+ *   (562.32 mm²/m); both satisfy the required steel, and the test
+ *   asserts the required steel, not the example's bar choice.
  *   Shear: v = 21.11e3/(1000 × 149) = 0.142 N/mm².
  *   vc with the EXAMPLE's provided steel (562.32 mm²/m, d 149,
  *   fcu 24): 100As/bd = 0.377; (400/149)^(1/4) = 1.279;
  *   vc = 0.79/1.25 × 0.377^(1/3) × 1.279 = 0.583 ≈ 0.58 N/mm².
  *   Deflection: L/d = 3000/149 = 20.13 (example, rounded span);
- *   the module uses the exact span and its own d = 150, so
- *   3027.5/150 = 20.18. Basic ratio 20 (Table 3.9, simply
+ *   the module uses the exact span and its own d = 149, so
+ *   3027.5/149 = 20.32. Basic ratio 20 (Table 3.9, simply
  *   supported). The example's modification-factor arithmetic is
  *   internally inconsistent (it uses As,req 340.54 in fs although
  *   its flexure As was 259.79, and M 19.29 although M was 15.98),
@@ -93,8 +93,8 @@
  *   fs = 185.72 with the correct M = 15.98: MF = 0.55 + (477 −
  *   185.72)/(120 × (0.9 + 15.98e6/(1000 × 149²))) = 0.55 + 291.28/
  *   108.09 = 3.24 -> capped at 2.0, allowable 20 × 2.0 = 40. The
- *   module's own MF (fs 300.8, As,req 256.7, As,prov 261.7) is
- *   1.462, allowable 29.24 — also a pass, and the test asserts the
+ *   module's own MF (fs 305.9, As,req 282.1, As,prov 282.8) is
+ *   1.43, allowable 28.6 — also a pass, and the test asserts the
  *   module's own value.
  *   Geometry: 2R+T = 2 × 150 + 200 = 500 mm — BELOW the site's
  *   550–600 mm comfort band, so the example flight FAILS the
@@ -107,17 +107,17 @@
  *   gk = 8.25 kN/m² (unchanged). n = 1.4 × 8.25 + 1.6 × 3.0 =
  *   11.55 + 4.8 = 16.35 kN/m². M = 16.35 × 3.0275²/8 = 18.73 kNm.
  *   V = 16.35 × 3.0275/2 = 24.75 kN. Site defaults: fcu 30,
- *   cover 25 mm. Module's smallest-area pick is Y10 @ 250
- *   (314 mm²/m), so d = 175 − 25 − 5 = 145 mm; K = 18.73e6/
- *   (1000 × 145² × 30) = 0.0297; z capped at 0.95 × 145 = 137.75;
- *   As = 18.73e6/(0.95 × 460 × 137.75) = 311.2 mm²/m. (A Y12
- *   first pass gives d 144, z 136.8, As 307.7 — 1% lower; the
- *   module re-solves with the picked Y10 bar, and the test asserts
- *   the re-solved 311.2.) v = 24.75e3/(1000 × 145) = 0.171 N/mm².
- *   vc (As 314, d 145, fcu 30): 100As/bd = 0.217; (400/145)^(1/4)
- *   = 1.289; (30/25)^(1/3) = 1.063; vc = 0.632 × 0.600 × 1.289 ×
- *   1.063 = 0.52 N/mm². L/d = 3027.5/145 = 20.88; MF 1.355,
- *   allowable 27.11 — deflection passes.
+ *   cover 25 mm. Module's smallest-area pick is Y12 @ 325
+ *   (348 mm²/m), so d = 175 − 25 − 6 = 144 mm; K = 18.73e6/
+ *   (1000 × 144² × 30) = 0.0301; z capped at 0.95 × 144 = 136.8;
+ *   As = 18.73e6/(0.87 × 460 × 136.8) = 342.1 mm²/m. (A Y10
+ *   first pass gives d 145, z 137.75, As 339.8 — 0.7% lower; the
+ *   module re-solves with the picked Y12 bar, and the test asserts
+ *   the re-solved 342.2.) v = 24.75e3/(1000 × 144) = 0.172 N/mm².
+ *   vc (As 348, d 144, fcu 30): 100As/bd = 0.242; (400/144)^(1/4)
+ *   = 1.291; (30/25)^(1/3) = 1.063; vc = 0.632 × 0.623 × 1.291 ×
+ *   1.063 = 0.54 N/mm². L/d = 3027.5/144 = 21.02; MF 1.361,
+ *   allowable 27.21 — deflection passes.
  *
  * FLAGSHIP HAND CHECK (H = 3000 mm, waist 150 mm, shared stair)
  *   Ground upper ST1-F1: run 2400, 10 treads, riseShare 0.59.
@@ -293,15 +293,15 @@ console.log('\n== fppengineering half-turn, first flight (independent hand calcu
   near(d.M, 15.98, 0.02, 'fpp module: M 15.98 kNm');
   near(d.V, 21.11, 0.02, 'fpp module: V 21.11 kN');
   near(d.main.K, 0.03, 0.005, 'fpp module: K 0.03');
-  near(d.main.AsReq, 259.79, 4, 'fpp module: As,req ≈ 259.79 mm²/m (example 259.79; module 256.7 — the gap is d 150 vs the example\u2019s 149 and z 142.5 vs 141.6)');
+  near(d.main.AsReq, 282.1, 4, 'fpp module: As,req = 282.1 mm²/m (0.87·fy; the example prints 259.79 at 0.95·fy — module d 149 with the Y12 pick, z 141.55)');
   check(d.main.AsProv >= d.main.AsReq, 'fpp module: provided steel ' + d.main.AsProv + ' mm²/m covers As,req (module picks Y' + d.mainBars.dia + ' @ ' + d.mainBars.spacing + '; the example provides Y12 @ 200 = 562.32 mm²/m)');
   near(d.shear.v, 0.14, 0.01, 'fpp module: shear stress v 0.14 N/mm²');
   // vc with the EXAMPLE's provided steel (562.32 mm²/m, d 149, fcu 24).
   var vcEx = design.shearVc(562.32, 1000, 149, 24);
   near(vcEx.vc, 0.58, 0.01, 'fpp: vc = 0.58 N/mm² with the example\u2019s own provided steel (562.32 mm²/m, d 149, fcu 24)');
-  near(d.deflection.actual, 20.18, 0.02, 'fpp module: L/d 20.18 (3027.5/150 — exact span, module d 150; the example prints 20.13 from the rounded span and d 149)');
-  near(d.deflection.allowable, 29.24, 0.05, 'fpp module: allowable L/d 29.24 (basic 20 × MF 1.462 from the module\u2019s own fs 300.8 — the example\u2019s capped 40 is verified above from its stated fs)');
-  eq(checkById(d, 'deflection').result, 'pass', 'fpp module: deflection passes (20.18 < 29.24)');
+  near(d.deflection.actual, 20.32, 0.02, 'fpp module: L/d 20.32 (3027.5/149 — exact span, module d 149 with the Y12 pick; the example prints 20.13 from the rounded span and d 149)');
+  near(d.deflection.allowable, 28.6, 0.05, 'fpp module: allowable L/d 28.6 (basic 20 × MF 1.43 from the module\u2019s own fs 305.9 — the example\u2019s capped 40 is verified above from its stated fs)');
+  eq(checkById(d, 'deflection').result, 'pass', 'fpp module: deflection passes (20.32 < 28.6)');
   eq(checkById(d, 'shear').result, 'pass', 'fpp module: shear passes (v 0.14 < vc)');
   eq(checkById(d, 'flexure').result, 'pass', 'fpp module: flexure passes');
   // 2R+T = 500 mm — the example flight fails the site's comfort band.
@@ -316,9 +316,9 @@ console.log('\n== site-imposed variant (same geometry, imposed 3.0 kN/m²) ==');
   near(1.4 * 8.25 + 1.6 * 3.0, 16.35, 0.01, 'site: ultimate = 16.35 kN/m² (1.4×8.25 + 1.6×3.0)');
   near(16.35 * 3.0275 * 3.0275 / 8, 18.73, 0.02, 'site: M = 18.73 kNm (16.35 × 3.0275²/8)');
   near(16.35 * 3.0275 / 2, 24.75, 0.02, 'site: V = 24.75 kN (16.35 × 3.0275/2)');
-  near(18.73e6 / (1000 * 145 * 145 * 30), 0.0297, 0.001, 'site: K = 0.0297 (d 145, Y10 pick, fcu 30)');
-  near(18.73e6 / (0.95 * 460 * 137.75), 311.2, 0.5, 'site: As = 311.2 mm²/m (z capped 0.95×145 = 137.75)');
-  near(24.75e3 / (1000 * 145), 0.171, 0.005, 'site: v = 0.171 N/mm²');
+  near(18.73e6 / (1000 * 144 * 144 * 30), 0.0301, 0.001, 'site: K = 0.0301 (d 144, Y12 pick, fcu 30)');
+  near(18.73e6 / (0.87 * 460 * 136.8), 342.1, 0.5, 'site: As = 342.1 mm²/m (z capped 0.95×144 = 136.8)');
+  near(24.75e3 / (1000 * 144), 0.172, 0.005, 'site: v = 0.172 N/mm²');
 
   var flight = { id: 'FPP1', floorIndex: 0, floorName: 'Test', runMm: 1800, widthMm: 1000, treads: 9, riseShare: 1, landMm: 1115, landNote: 'landing 1115 mm (example)', supportEnds: 1, direction: '+y', orientation: 'h' };
   var ctx = { storeyHeightMm: 1350, waistMm: 175, finishes: 1.2, stairQk: 3.0, stairQkClause: 'BS 6399-1 Table 1, category C3', fcu: 30, fy: 460, coverMm: 25, unitWeight: 24, supportBreadthMm: 225 };
@@ -327,14 +327,14 @@ console.log('\n== site-imposed variant (same geometry, imposed 3.0 kN/m²) ==');
   near(d.M, 18.73, 0.02, 'site module: M 18.73 kNm');
   near(d.V, 24.75, 0.02, 'site module: V 24.75 kN');
   near(d.main.K, 0.03, 0.005, 'site module: K 0.03');
-  near(d.main.AsReq, 311.2, 1, 'site module: As,req 311.2 mm²/m');
-  eq(d.mainBars.dia, 10, 'site module: smallest-area pick is Y10 bars');
-  eq(d.mainBars.spacing, 250, 'site module: Y10 @ 250 mm');
-  near(d.main.AsProv, 314, 0.5, 'site module: provided 314 mm²/m (Y10 @ 250)');
-  near(d.shear.v, 0.171, 0.005, 'site module: v 0.171 N/mm²');
-  near(d.shear.vc, 0.52, 0.01, 'site module: vc 0.52 N/mm²');
-  near(d.deflection.actual, 20.88, 0.02, 'site module: L/d 20.88 (3027.5/145)');
-  near(d.deflection.allowable, 27.11, 0.05, 'site module: allowable L/d 27.11 (MF 1.355)');
+  near(d.main.AsReq, 342.2, 1, 'site module: As,req 342.2 mm²/m (was 311.2)');
+  eq(d.mainBars.dia, 12, 'site module: smallest-area pick is Y12 bars (was Y10)');
+  eq(d.mainBars.spacing, 325, 'site module: Y12 @ 325 mm (was Y10 @ 250)');
+  near(d.main.AsProv, 348, 0.5, 'site module: provided 348 mm²/m (Y12 @ 325) (was 314)');
+  near(d.shear.v, 0.172, 0.005, 'site module: v 0.172 N/mm² (was 0.171 — d 144 now)');
+  near(d.shear.vc, 0.54, 0.01, 'site module: vc 0.54 N/mm² (was 0.52 — As,prov 348)');
+  near(d.deflection.actual, 21.02, 0.02, 'site module: L/d 21.02 (3027.5/144)');
+  near(d.deflection.allowable, 27.21, 0.05, 'site module: allowable L/d 27.21 (MF 1.361)');
   check(structPass(d), 'site module: every structural check passes at imposed 3.0 (flexure, shear, deflection, min steel, spacing, distribution)');
   eq(checkById(d, 'geometry-2r+t').result, 'fail', 'site module: geometry still fails on 2R+T = 500 mm — the imposed load is not the problem, the going is');
 }
@@ -517,10 +517,10 @@ console.log('\n== Fix-it (thicken waist / bars / accept) ==');
   // larger-bars stores an override and increases the provision.
   var lb = design.applyFixToOverrides({}, worst, 'larger-bars', 'Test Engineer', run.design.settings);
   check(!!lb.applied, 'fix-it: larger-bars applies');
-  eq(lb.overrides.stairs['0:ST1-F1'].mainBars.dia, 16, 'fix-it: larger-bars stays Y16 — the corrected design already provides Y16 @ 300 (M fell 57.15 to 31.07 kNm/m), so there is no step up to make; the fix is a no-op at this provision');
+  eq(lb.overrides.stairs['0:ST1-F1'].mainBars.dia, 16, 'fix-it: larger-bars stays Y16 — the corrected design already provides Y16 @ 275 (M fell 57.15 to 31.07 kNm/m), so there is no step up to make; the fix is a no-op at this provision');
   eq(lb.overrides.stairs['0:ST1-F1'].by, 'Test Engineer', 'fix-it: larger-bars records the engineer name');
   var ts = design.applyFixToOverrides({}, worst, 'tighter-spacing', 'Test Engineer', run.design.settings);
-  eq(ts.overrides.stairs['0:ST1-F1'].mainBars.spacing, 275, 'fix-it: tighter-spacing steps Y16 @ 300 to 275 — ST1-F1 is no longer Y12 @ 75 (the corrected span needs far less steel), so it tightens one step instead of clamping at the 75 mm minimum');
+  eq(ts.overrides.stairs['0:ST1-F1'].mainBars.spacing, 250, 'fix-it: tighter-spacing steps Y16 @ 275 to 250 — ST1-F1 is no longer Y12 @ 75 (the corrected span needs far less steel), so it tightens one step instead of clamping at the 75 mm minimum');
   // accept: the member shows as accepted, not passing.
   var acc = design.applyFixToOverrides({}, worst, 'accept', 'Test Engineer', run.design.settings);
   check(!!acc.applied, 'fix-it: accept applies');
@@ -613,9 +613,9 @@ function synthDesign(loads, project, overrides) {
   near(r1f.stairs[0].design.n, 12.2, 0.02, 'synthetic single: ultimate 12.20 kN/m²');
   near(r1f.stairs[0].design.M, 11.32, 0.05, 'synthetic single: M 11.32 kNm/m');
   near(r1f.stairs[0].design.V, 16.62, 0.05, 'synthetic single: V 16.62 kN/m');
-  eq(r1f.stairs[0].design.mainBars.dia, 10, 'synthetic single: main bars Y10');
-  eq(r1f.stairs[0].design.mainBars.spacing, 325, 'synthetic single: main bars Y10 @ 325 (smallest area ≥ As,req 227.2 at ≤ 3d = 360 mm spacing)');
-  near(r1f.stairs[0].design.deflection.actual, 22.71, 0.1, 'synthetic single: L/d 22.71 (2725/120 — d 120 with the Y10 pick)');
+  eq(r1f.stairs[0].design.mainBars.dia, 8, 'synthetic single: main bars Y8 (was Y10 — at 0.87·fy As,req 243.1 needs Y8 @ 200; Y10 @ 325 = 241.5 no longer suffices)');
+  eq(r1f.stairs[0].design.mainBars.spacing, 200, 'synthetic single: main bars Y8 @ 200 (smallest area ≥ As,req 243.1 at ≤ 3d = 363 mm spacing) (was Y10 @ 325)');
+  near(r1f.stairs[0].design.deflection.actual, 22.52, 0.1, 'synthetic single: L/d 22.52 (2725/121 — d 121 with the Y8 pick) (was 22.71)');
   check(r1f.stairs[0].pass, 'synthetic single: the flight PASSES overall (geometry, flexure, shear, deflection)');
   check(structPass(r1f.stairs[0].design), 'synthetic single: every structural check passes');
 

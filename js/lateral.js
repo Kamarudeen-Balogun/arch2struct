@@ -7,7 +7,7 @@
 // ~/workspace/arch2struct/analysis-factcheck.md, "Phase H3" section):
 //   - Deep beams: CIRIA Guide 2 (in js/design.js, not here).
 //   - Pile caps: BS 8110 cl. 3.11.4 — truss analogy
-//     T = ΣR·x/d per side, As = T/(0.95·fy); shear section 0.2D inside
+//     T = ΣR·x/d per side, As = T/(0.87·fy); shear section 0.2D inside
 //     the pile face, vc enhanced 2d/av; column-face limit
 //     min(0.85√fcu, 5).
 //   - Combined footings: centroid under the resultant (uniform
@@ -83,7 +83,7 @@
   // the copies here are the fallback so the lateral module can stand
   // alone in tests that load it without design.js.
   var MUST_VERIFY_H3 = {
-    ciriaDeepBeam1997: 'Deep beams are designed by the CIRIA Guide 2 method, written to BS 8110:1985 (0.87·fy); the module applies the CIRIA formulas (Mu = 0.12·fcu·b·ha², Z = 0.2·l + 0.4·ha single-span / 0.2·l + 0.3·ha continuous) with the settled 0.95·fy design stress and 1997-edition vc — confirm the Mu coefficient and the Z formulas against the 1997 edition text. The applied moments come from the Table 3.5 / substitute-frame line analysis (beam theory), which a deep beam does not strictly follow.',
+    ciriaDeepBeam1997: 'Deep beams are designed by the CIRIA Guide 2 method, written to BS 8110:1985 (0.87·fy); the module applies the CIRIA formulas (Mu = 0.12·fcu·b·ha², Z = 0.2·l + 0.4·ha single-span / 0.2·l + 0.3·ha continuous) with the settled 0.87·fy design stress (Amendment 3, γm,steel = 1.15) and 1997-edition vc — the CIRIA text uses 0.87·fy (1985), so the CIRIA formulas now align with the settled factor; confirm the Mu coefficient and the Z formulas against the 1997 edition text. The applied moments come from the Table 3.5 / substitute-frame line analysis (beam theory), which a deep beam does not strictly follow.',
     pileCapFace085: 'Pile-cap column-face maximum shear min(0.85√fcu, 5 N/mm²) (build-construct, citing BS 8110 cl. 3.11.4) vs the pad-footing face limit min(0.8√fcu, 5) — confirm 0.85 against the code text.',
     pileCapShearEnhancementCap: 'The 2d/av enhancement of vc at the pile-cap 0.2D shear section (BS 8110 cl. 3.11.4.4) is applied uncapped except for the absolute min(0.8√fcu, 5) check — confirm whether the code caps the enhanced vc.',
     raftRigidCheck: 'The raft is designed by the rigid (conventional) strip method, which assumes the raft is rigid. The 1.75/λ rigidity check needs the subgrade modulus ks, which the site does not hold — the engineer must confirm rigidity, or the raft is a ProtaStructure handoff.',
@@ -479,7 +479,7 @@
   // designs the CAP only — the piles themselves (structural and
   // geotechnical capacity) are the piling engineer's. The cap is
   // designed by the BS 8110 cl. 3.11.4 truss analogy: T = ΣR·x/d over
-  // the piles on one side, As = T/(0.95·fy). Pile spacing 3D,
+  // the piles on one side, As = T/(0.87·fy). Pile spacing 3D,
   // centre-to-edge 1D. Punching is NOT checked: at 3D spacing it is
   // not triggered (stated on the card).
   // col: { id, x, y, colB, colH (mm), serviceN, ultN, ultNRed,
@@ -587,7 +587,7 @@
     var Tx = tie('x'), Ty = tie('y');
     var BMm = Math.round(B * 1000), LMm = Math.round(L * 1000);
     function tieSteel(T, widthMm) {
-      var AsReq = Math.max(T * 1000 / (0.95 * fy), 0.0013 * widthMm * d);
+      var AsReq = Math.max(T * 1000 / (0.87 * fy), 0.0013 * widthMm * d);
       var bars = D.pickBars(AsReq, widthMm, cover, linkDia, 10);
       return { AsReq: r1(AsReq), bars: bars, AsProv: bars ? r1(bars.count * D.BAR_AREAS[bars.dia]) : 0, d: d };
     }
@@ -681,7 +681,7 @@
     // The pure moment steel — designFlexure's AsReq carries the beam
     // 0.13% minimum, which does not apply to a wall: the wall's own
     // minimum (0.4% vertical, checked separately) governs instead.
-    var asMoment = Math.abs(load.M || 0) > 0 ? Math.abs(load.M || 0) * 1e6 / (0.95 * fy * flex.z) : 0;
+    var asMoment = Math.abs(load.M || 0) > 0 ? Math.abs(load.M || 0) * 1e6 / (0.87 * fy * flex.z) : 0;
     var endReq = asMoment / 2;
     var endBars = D.pickBars(endReq, zoneW, cover, linkDia, 8);
     var endProv = endBars ? endBars.count * D.BAR_AREAS[endBars.dia] : 0;
@@ -708,7 +708,7 @@
     var vc = vcRes.vc;
     // Horizontal steel: Asv/sv per mm of height.
     var minHoriz = 0.0025 * t; // mm² per mm of height (fy 460)
-    var reqPerMm = v > vc ? t * (v - vc) / (0.95 * fy) : minHoriz;
+    var reqPerMm = v > vc ? t * (v - vc) / (0.87 * fy) : minHoriz;
     var horiz = null;
     [10, 12].forEach(function (dia) {
       if (horiz) return;

@@ -69,7 +69,7 @@
  *   K = 5.85e6 / (1000 × 150² × 30) = 5.85e6 / 6.75e8 = 0.00867 < 0.156.
  *   z = 150 × (0.5 + √(0.25 − 0.00867/0.9)) = 150 × 0.9903 = 148.5 mm,
  *   capped at 0.95d = 142.5 mm.
- *   As = 5.85e6 / (0.95 × 460 × 142.5) = 5.85e6 / 62,258 = 94.0 mm²/m.
+ *   As = 5.85e6 / (0.87 × 460 × 142.5) = 5.85e6 / 57,029 = 102.6 mm²/m.
  *   As,min = 0.13% × 1000 × 175 = 227.5 ≈ 228 mm²/m — governs.
  *   Deflection: actual lx/d = 2700/150 = 18.0; basic 26 (restrained);
  *   walkthrough MF = 2.0 (capped), allowable 52.
@@ -170,9 +170,9 @@ console.log('\n== Panel 3 hand calculation (Table 3.14, two adjacent edges disco
   eq(d3.positions.xMid.d, 150, 'Panel 3: d = 150 mm (175 − 20 cover − H10/2)');
   near(d3.positions.xMid.K, 0.0087, 0.001, 'Panel 3: K = 0.0087 < 0.156 (singly reinforced)');
   check(!d3.positions.xMid.compressionRequired, 'Panel 3: no compression steel required');
-  // As from the moment alone (before the min-steel floor): M/(0.95·fy·z).
-  var asMoment = d3.moments.mxMid * 1e6 / (0.95 * 460 * d3.positions.xMid.z);
-  near(asMoment, 94, 2, 'Panel 3: As from the moment = 94 mm²/m');
+  // As from the moment alone (before the min-steel floor): M/(0.87·fy·z).
+  var asMoment = d3.moments.mxMid * 1e6 / (0.87 * 460 * d3.positions.xMid.z);
+  near(asMoment, 102.6, 2, 'Panel 3: As from the moment = 102.6 mm²/m (was 94 — 0.87·fy)');
   near(d3.positions.xMid.AsReq, 228, 1, 'Panel 3: As,req = 228 mm²/m (min steel governs)');
   near(d3.positions.xMid.minSteel, 227.5, 0.5, 'Panel 3: As,min = 0.13% × 1000 × 175 = 227.5 mm²/m');
   eq(d3.positions.xMid.bars.dia, 10, 'Panel 3: module provides H10 bars (smallest area satisfying As,req — see picker note)');
@@ -247,8 +247,8 @@ var flagSum = summarizeSlabs('flagship', flagRun);
 eq(flagSum.slabs, 19, 'flagship: 19 suspended slabs designed (5 z=3 ceiling + 7 z=6 + 7 z=9 roof; was 14 before the z=3 slab-level fix)');
 eq(flagSum.slabsPass, 8, 'flagship: 8 of 19 slabs pass at 150 mm (floor 0 ceiling 4/5, floor 1 3/7, floor 2 roof 1/7 — the failures are all deflection, long spans at 150 mm, and the roof slabs carry the heavy 4.6 build-up)');
 eq(flagSum.slabsFail, 11, 'flagship: 11 of 19 slabs fail at 150 mm (was 8 of 14 before the z=3 slab-level fix)');
-eq(flagRun.design.summary.worstSlabs[0].id, 'S2', 'flagship: worst slab is S2 (floor 2 roof, ratio 1.813 — deflection; was floor 1 S2 at 1.691 before the z=3 slab-level fix, when the roof slabs carried dwelling loads)');
-near(flagRun.design.summary.worstSlabs[0].ratio, 1.813, 0.01, 'flagship: worst slab ratio 1.813 (was 1.691 before the z=3 slab-level fix — the roof slab now carries the 4.6 build-up)');
+eq(flagRun.design.summary.worstSlabs[0].id, 'S2', 'flagship: worst slab is S2 (floor 2 roof, ratio 1.778 — deflection; was floor 1 S2 at 1.691 before the z=3 slab-level fix, when the roof slabs carried dwelling loads)');
+near(flagRun.design.summary.worstSlabs[0].ratio, 1.778, 0.01, 'flagship: worst slab ratio 1.778 (was 1.813 before the 0.87 steel-factor change; was 1.691 before the z=3 slab-level fix — the roof slab now carries the 4.6 build-up)');
 eq(flagSum.slabsGroundBearing, 16, 'flagship: 16 ground-floor panels are ground-bearing, not designed (6 beam-closed + 10 ground-bearing room areas — panel closure, 2026-12-31; the 10th room area is the PARKING bay, 1 Jan 2027 plan-drawing fix)');
 eq(flagSum.slabsUndesigned, 14, 'flagship: 14 undesigned (1 Jan 2027, plan-drawing fix — the stairwell room on each upper floor plus the six new south-band rooms per upper floor: Kitchen, Dining, Terrace x2 — no beam-closed slab panel covers them yet, so their slabs are undesigned until the beam layout closes their faces)');
 eq(flagRun.design.summary.perFloor[0].slabs || 0, 5, 'flagship floor 0: 5 suspended slabs (the z=3 ceiling panels; was 0 before the z=3 slab-level fix — the ground floor had no suspended slabs)');
@@ -318,7 +318,7 @@ console.log('\n== picker regression: 225 mm must fit ==');
   s175.slabThicknessMm = 175;
   var run175 = runDesign(flagship, s175);
   eq(run175.design.summary.slabsPass, 11, 'flagship @ 175 mm: 11 of 19 slabs pass (was 6 of 14 before the z=3 slab-level fix)');
-  check(run175.design.summary.worstSlabs[0].ratio < 1.813, 'flagship @ 175 mm: worst ratio improves on 150 mm (' + run175.design.summary.worstSlabs[0].ratio + ' < 1.813)');
+  check(run175.design.summary.worstSlabs[0].ratio < 1.778, 'flagship @ 175 mm: worst ratio improves on 150 mm (' + run175.design.summary.worstSlabs[0].ratio + ' < 1.778)');
   var s200 = analysis.defaultSettings(3);
   s200.floorUses = ['parking-F', 'dwelling', 'dwelling'];
   s200.stairUse = 'shared-stair';

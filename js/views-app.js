@@ -10201,7 +10201,7 @@
     var methodName = (rep.methods && rep.methods.analysisMethod === 'solver') ? 'Frame solver — matrix stiffness (Phase H1)' : 'BS 8110 Table 3.5 coefficients (default — substitute frame where the conditions do not hold)';
     var html = '<div class="a2s-card"><h2 style="margin-top:0">Full report (Phase G)</h2>' +
       '<p style="margin:0"><strong>' + esc(verdictWords(rep.verdict)) + '</strong></p>' +
-      '<p class="a2s-muted" style="margin:8px 0 0">PROPOSAL — design proposal for the engineer of record to check and sign. Not stamped, not permit-ready, not construction-ready. Code: BS 8110-1:1997 · loads BS 6399-1/-2 · timber BS 5268-2 (WITHDRAWN — see must-verify). Design stress 0.95·fy.</p>' +
+      '<p class="a2s-muted" style="margin:8px 0 0">PROPOSAL — design proposal for the engineer of record to check and sign. Not stamped, not permit-ready, not construction-ready. Code: BS 8110-1:1997 · loads BS 6399-1/-2 · timber BS 5268-2 (WITHDRAWN — see must-verify). Design stress 0.87·fy (BS 8110 Amendment 3, γm = 1.15).</p>' +
       '<p style="margin:8px 0 0"><strong>Analysis method:</strong> ' + esc(methodName) + ' — ' + esc(rep.methods.beams) + ' ' + esc(rep.methods.columns) + '</p>' +
       '<p style="margin:8px 0 0"><strong>Design approach in force:</strong> ' + esc(wbApproachText(run.design.transferProposal)) + (sum.transferProposalAccepted ? ' — the accepted transfer loads reach the footings on new 225 × 225 ground columns with their own pad footings; ' + fmtNum(run.design.transferProposal.remainingService, 1) + ' kN transfer service still unresolved.' : ' — the transfer loads stay unresolved and excluded from the footing totals.') + '</p>' +
       (rep.methods.frameSolverNote ? '<div class="a2s-mustverify"><strong>Must verify:</strong> ' + esc(rep.methods.frameSolverNote) + '</div>' : '') +
@@ -10312,8 +10312,8 @@
         // Disclaimer card. Every figure is the live design run's —
         // never Stitch's static numbers (Stitch: 19 fail, 3892.86
         // kN transfer, 8633.13 kg steel, 4049.9 kN unresolved).
-        // The 0.95·fy design-stress question is open and untouched:
-        // no 0.95/0.87 factor is asserted here.
+        // The steel factor is settled: 0.87·fy, BS 8110 Amendment 3
+        // (γm,steel = 1.15) — 0.87·fy confirmed by the owner 1 Jan 2027.
         try {
           var c = wbDesignRun(project);
           if (!c.run) return '';
@@ -11212,7 +11212,7 @@
             '<p class="a2s-muted" style="font-size:13px">Every setting is editable. The standard sits beside it; a deviation warns by name and is always allowed.</p>' +
             numField('Concrete grade fcu (N/mm²)', 'fcu', s.fcu, 'C30 (BS 8110-1:1997)') +
             numField('Steel fy (N/mm²)', 'fy', s.fy, '460 N/mm² (BS 8110-1:1997)') +
-            '<p class="a2s-formula">Design stress = 0.95 × fy = 0.95 × ' + s.fy + ' = <strong>' + (0.95 * s.fy) + ' N/mm²</strong> (1997 edition, γm,steel = 1.05). Do not confuse with the lever-arm cap z ≤ 0.95d.</p>' +
+            '<p class="a2s-formula">Design stress = 0.87 × fy = 0.87 × ' + s.fy + ' = <strong>' + (0.87 * s.fy) + ' N/mm²</strong> (BS 8110 Amendment 3, γm,steel = 1.15). Do not confuse with the lever-arm cap z ≤ 0.95d.</p>' +
             '<p class="a2s-formula">' + (cover.permitted
               ? 'Nominal cover: <strong>' + cover.coverMm + ' mm</strong> for C' + s.fcu + ' / ' + esc(s.exposure) + ' exposure (BS 8110 Table 3.3).'
               : '⚠ ' + esc(cover.message)) + '</p>' +
@@ -12197,7 +12197,7 @@
         wbMobileChecksStripHTML(project) +
         '<div class="a2s-page-head"><h1>' + esc(project.name) + ' — ' + title + '</h1>' +
         '<button type="button" class="a2s-btn" data-design-settings>Design settings</button></div>' +
-        '<p class="a2s-muted" style="font-size:13px">Phase B: ' + (isBeams ? 'every beam span designed to BS 8110 — ' + (s.analysisMethod === 'solver' ? 'frame solver (matrix stiffness, Phase H1) — the solver is validated against hand calculations, but a live ProtaStructure cross-check is still owed.' : 'Table 3.5 coefficients where the conditions hold, else the substitute frame (cl. 3.2.1.2).') : 'every column segment designed to BS 8110 — moments from the ' + (s.analysisMethod === 'solver' ? 'frame solver (matrix stiffness, Phase H1) — the solver is validated against hand calculations, but a live ProtaStructure cross-check is still owed.' : 'substitute frame') + ', short/slender per axis, axial + moment by stress-block interaction.') + ' Design stress 0.95·fy = ' + (0.95 * (run && run.loads.settings.fy || 460)) + ' N/mm² (1997 edition).</p>' +
+        '<p class="a2s-muted" style="font-size:13px">Phase B: ' + (isBeams ? 'every beam span designed to BS 8110 — ' + (s.analysisMethod === 'solver' ? 'frame solver (matrix stiffness, Phase H1) — the solver is validated against hand calculations, but a live ProtaStructure cross-check is still owed.' : 'Table 3.5 coefficients where the conditions hold, else the substitute frame (cl. 3.2.1.2).') : 'every column segment designed to BS 8110 — moments from the ' + (s.analysisMethod === 'solver' ? 'frame solver (matrix stiffness, Phase H1) — the solver is validated against hand calculations, but a live ProtaStructure cross-check is still owed.' : 'substitute frame') + ', short/slender per axis, axial + moment by stress-block interaction.') + ' Design stress 0.87·fy = ' + (0.87 * (run && run.loads.settings.fy || 460)) + ' N/mm² (BS 8110 Amendment 3, γm = 1.15).</p>' +
         (runError ? '<div class="a2s-error">Could not run the design: ' + esc(runError) + '</div>' : '');
 
       if (run) {
@@ -12567,7 +12567,7 @@
         wbMobileChecksStripHTML(project) +
         '<div class="a2s-page-head"><h1>' + esc(project.name) + ' — Slabs</h1>' +
         '<button type="button" class="a2s-btn" data-design-settings>Design settings</button></div>' +
-        '<p class="a2s-muted" style="font-size:13px">Phase C: every slab panel designed to BS 8110 — two-way panels by Tables 3.13/3.14, one-way panels (ly/lx ≥ 2) as 1 m strips by Table 3.12, shear by Table 3.15, torsion steel at discontinuous corners (cl. 3.5.3.6). Slab thickness ' + (run ? run.design.slabThicknessMm : 150) + ' mm — one thickness for the whole project, change it on the Loads page. Design stress 0.95·fy = ' + (0.95 * (run && run.loads.settings.fy || 460)) + ' N/mm² (1997 edition).</p>' +
+        '<p class="a2s-muted" style="font-size:13px">Phase C: every slab panel designed to BS 8110 — two-way panels by Tables 3.13/3.14, one-way panels (ly/lx ≥ 2) as 1 m strips by Table 3.12, shear by Table 3.15, torsion steel at discontinuous corners (cl. 3.5.3.6). Slab thickness ' + (run ? run.design.slabThicknessMm : 150) + ' mm — one thickness for the whole project, change it on the Loads page. Design stress 0.87·fy = ' + (0.87 * (run && run.loads.settings.fy || 460)) + ' N/mm² (BS 8110 Amendment 3, γm = 1.15).</p>' +
         (runError ? '<div class="a2s-error">Could not run the design: ' + esc(runError) + '</div>' : '');
 
       if (run) {
@@ -13234,7 +13234,7 @@
         wbMobileChecksStripHTML(project) +
         '<div class="a2s-page-head"><h1>' + esc(project.name) + ' — Footings</h1>' +
         '<button type="button" class="a2s-btn" data-design-settings>Design settings</button></div>' +
-        '<p class="a2s-muted" style="font-size:13px">Phase D: pad footings to BS 8110 §3.11 — plan area from service loads (1.0Gk + 1.0Qk) over the allowable bearing pressure, thickness, bending and shear from ultimate loads (1.4Gk + 1.6Qk). Punching at 1.5d, then 0.75d steps (cl. 3.7.7); column-face shear min(0.8·√fcu, 5) N/mm² (cl. 3.7.7.2); line shear at 1.0d (cl. 3.11.3.3/3.11.3.4); two-thirds of the steel inside the central band (cl. 3.11.3.2). Design stress 0.95·fy = ' + (0.95 * (run && run.loads.settings.fy || 460)) + ' N/mm² (1997 edition).</p>' +
+        '<p class="a2s-muted" style="font-size:13px">Phase D: pad footings to BS 8110 §3.11 — plan area from service loads (1.0Gk + 1.0Qk) over the allowable bearing pressure, thickness, bending and shear from ultimate loads (1.4Gk + 1.6Qk). Punching at 1.5d, then 0.75d steps (cl. 3.7.7); column-face shear min(0.8·√fcu, 5) N/mm² (cl. 3.7.7.2); line shear at 1.0d (cl. 3.11.3.3/3.11.3.4); two-thirds of the steel inside the central band (cl. 3.11.3.2). Design stress 0.87·fy = ' + (0.87 * (run && run.loads.settings.fy || 460)) + ' N/mm² (BS 8110 Amendment 3, γm = 1.15).</p>' +
         (runError ? '<div class="a2s-error">Could not run the design: ' + esc(runError) + '</div>' : '');
 
       if (run) {
@@ -13774,7 +13774,7 @@
         wbMobileChecksStripHTML(project) +
         '<div class="a2s-page-head"><h1>' + esc(project.name) + ' — Stairs</h1>' +
         '<button type="button" class="a2s-btn" data-design-settings>Design settings</button></div>' +
-        '<p class="a2s-muted" style="font-size:13px">Phase E: every stair flight designed to BS 8110 §3.10 as a simply supported one-way slab strip, 1 m wide — effective span = flight run + landing(s) + support breadth/2 at each beam end; waist trial from span/d = 20 (Table 3.9); loads per m² of horizontal area (waist × √(R²+T²)/T + steps 0.5·R·24 + finishes + imposed ' + (run ? run.loads.settings.stairUse === 'shared-stair' ? '3.0' : '1.5' : '3.0') + ' kN/m², BS 6399-1 Table 1); M = wl²/8, V = wl/2; flexure K/z/As, shear Table 3.8, deflection Table 3.9/3.10. Design stress 0.95·fy = ' + (0.95 * (run && run.loads.settings.fy || 460)) + ' N/mm² (1997 edition).</p>' +
+        '<p class="a2s-muted" style="font-size:13px">Phase E: every stair flight designed to BS 8110 §3.10 as a simply supported one-way slab strip, 1 m wide — effective span = flight run + landing(s) + support breadth/2 at each beam end; waist trial from span/d = 20 (Table 3.9); loads per m² of horizontal area (waist × √(R²+T²)/T + steps 0.5·R·24 + finishes + imposed ' + (run ? run.loads.settings.stairUse === 'shared-stair' ? '3.0' : '1.5' : '3.0') + ' kN/m², BS 6399-1 Table 1); M = wl²/8, V = wl/2; flexure K/z/As, shear Table 3.8, deflection Table 3.9/3.10. Design stress 0.87·fy = ' + (0.87 * (run && run.loads.settings.fy || 460)) + ' N/mm² (BS 8110 Amendment 3, γm = 1.15).</p>' +
         (runError ? '<div class="a2s-error">Could not run the design: ' + esc(runError) + '</div>' : '');
 
       if (run) {

@@ -295,8 +295,10 @@ console.log('== Beams route (Piece 2: list + member modal) ==');
   // settings (84 in verify-design.mjs, whose settings differ slightly).
   // Z=3 SLAB-LEVEL RULE (31 Dec 2026): 83 of 91 now — one roof beam
   // passes because the roof slab carries roof loads (not dwelling).
+  // 0.87 STEEL-FACTOR RULE (1 Jan 2027): 82 of 91 now — B1 floor 0
+  // no longer fits any bars at 0.87·fy.
   // Piece 2: the one-line summary keeps the same wording.
-  check('beams: one-line summary shows 83 of 91 beams pass', html.indexOf('Beams: 83 of 91 pass — 8 fail') !== -1);
+  check('beams: one-line summary shows 82 of 91 beams pass', html.indexOf('Beams: 82 of 91 pass — 9 fail') !== -1);
   check('beams: worst-3 list shows B17, B3, B20', html.indexOf('a2s-worst-row') !== -1 && html.indexOf('B17') !== -1 && html.indexOf('B3') !== -1 && html.indexOf('B20') !== -1);
   // Piece 2: the page is a list of member rows, not cards — the full
   // calculation lives behind one tap (the member modal, below).
@@ -305,8 +307,8 @@ console.log('== Beams route (Piece 2: list + member modal) ==');
   check('beams: traced steps are NOT on the page (they live in the modal)', html.indexOf('Full steps') === -1);
   check('beams: Fix-it buttons are NOT on the page (they live in the modal)', html.indexOf('Deepen the beam by 50 mm') === -1);
   check('beams: edit form is NOT on the page (§3.26 — removed, not moved to the modal)', html.indexOf('Edit this beam') === -1);
-  check('beams: failing shown by default — Failed filter counts 8 beams + 19 transfer beams', html.indexOf('Failed (27)') !== -1);
-  check('beams: passing hidden by default but counted', html.indexOf('Passing (19)') !== -1);
+  check('beams: failing shown by default — Failed filter counts 9 beams + 19 transfer beams', html.indexOf('Failed (28)') !== -1);
+  check('beams: passing hidden by default but counted', html.indexOf('Passing (18)') !== -1);
   check('beams: All filter counts 27 beams + 19 transfer beams', html.indexOf('All (46)') !== -1);
   check('beams: transfer is a filter, not a section', html.indexOf('Transfer (19)') !== -1 && html.indexOf('Transfer beams (19)') === -1);
   check('beams: transfer rows are NO GEOMETRY', html.indexOf('NO GEOMETRY') !== -1);
@@ -327,12 +329,12 @@ console.log('== Beams route (Piece 2: list + member modal) ==');
   // panel is the extra step, not the way in.
   const r = renderRouteCtx('app/project/:id/beams', 'p-flag');
   const rows = r.root.querySelectorAll('[data-member]');
-  check('beams modal: rows are bound (3 worst + 27 shown)', rows.length === 30, 'got ' + rows.length);
+  check('beams modal: rows are bound (3 worst + 28 shown)', rows.length === 31, 'got ' + rows.length);
   const beamKey = rows[0].getAttribute('data-member');
   rows[0].click();
   check('beams modal: row tap opens the member modal directly', openSheets().length === 1);
   const modal = sheetHTML();
-  check('beams modal: row tap opens the right member', modal.indexOf('B17 — Beam') !== -1);
+  check('beams modal: row tap opens the right member', modal.indexOf('B1 — Beam') !== -1);
   check('beams modal: member card has a drawn cross-section', modal.indexOf('<svg') !== -1 && modal.indexOf('Reinforced beam cross-section') !== -1);
   check('beams modal: checks table has PASS/FAIL words', modal.indexOf('✓ PASS') !== -1 && modal.indexOf('✗ FAIL') !== -1);
   check('beams modal: checks table is wrapped (no sideways-scroll trap)', modal.indexOf('a2s-table-wrap') !== -1);
@@ -354,10 +356,10 @@ console.log('== Beams route (Piece 2: list + member modal) ==');
   check('beams filter: All shows 49 rows', r.root.querySelectorAll('[data-member]').length === 49, 'got ' + r.root.querySelectorAll('[data-member]').length);
   const passBtn = r.root.querySelector('[data-filter="passing"]');
   passBtn.click();
-  check('beams filter: Passing shows 22 rows (3 worst + 19 passing)', r.root.querySelectorAll('[data-member]').length === 22, 'got ' + r.root.querySelectorAll('[data-member]').length);
+  check('beams filter: Passing shows 21 rows (3 worst + 18 passing)', r.root.querySelectorAll('[data-member]').length === 21, 'got ' + r.root.querySelectorAll('[data-member]').length);
   const failBtn = r.root.querySelector('[data-filter="failed"]');
   failBtn.click();
-  check('beams filter: Failed back to 30 rows', r.root.querySelectorAll('[data-member]').length === 30, 'got ' + r.root.querySelectorAll('[data-member]').length);
+  check('beams filter: Failed back to 31 rows', r.root.querySelectorAll('[data-member]').length === 31, 'got ' + r.root.querySelectorAll('[data-member]').length);
 
   // Design settings modal: must-verify + engineer name live here.
   const dsBtn = r.root.querySelector('[data-design-settings]');
@@ -402,20 +404,20 @@ console.log('== Beams route (Piece 2: list + member modal) ==');
   // reopens on the fresh member — with the engineer name recorded.
   const r3 = renderRouteCtx('app/project/:id/beams', 'p-flag');
   r3.root.querySelectorAll('[data-member]')[0].click();
-  check('beams fix: row tap opens B17 in the modal', sheetHTML().indexOf('B17 — Beam') !== -1);
+  check('beams fix: row tap opens B1 in the modal', sheetHTML().indexOf('B1 — Beam') !== -1);
   const fixBtn = sheetEl().querySelector('[data-fix]');
   check('beams fix: a Fix-it button exists in the modal', !!fixBtn);
   fixBtn.click();
   check('beams fix: toast confirms the re-run', r3.toasts.some((t) => t.indexOf('design re-run') !== -1));
   check('beams fix: modal reopens on the fresh member', openSheets().length === 1);
-  check('beams fix: override saved under the floor-scoped key', !!(A2S.store.getProject('p-flag').analysis.designOverrides && A2S.store.getProject('p-flag').analysis.designOverrides.beams && A2S.store.getProject('p-flag').analysis.designOverrides.beams['0:B17']));
-  check('beams fix: override records the engineer', A2S.store.getProject('p-flag').analysis.designOverrides.beams['0:B17'].by === 'B. K. Ayomide');
+  check('beams fix: override saved under the floor-scoped key', !!(A2S.store.getProject('p-flag').analysis.designOverrides && A2S.store.getProject('p-flag').analysis.designOverrides.beams && A2S.store.getProject('p-flag').analysis.designOverrides.beams['0:B1']));
+  check('beams fix: override records the engineer', A2S.store.getProject('p-flag').analysis.designOverrides.beams['0:B1'].by === 'B. K. Ayomide');
   closeTopSheet();
   // Reset the test override so later sections see the pinned counts.
   const fresh = A2S.store.getProject('p-flag');
   fresh.analysis.designOverrides = {};
   A2S.store.saveProject(fresh);
-  check('beams fix: counts pin back after reset', renderRoute('app/project/:id/beams', 'p-flag').indexOf('Beams: 83 of 91 pass — 8 fail') !== -1);
+  check('beams fix: counts pin back after reset', renderRoute('app/project/:id/beams', 'p-flag').indexOf('Beams: 82 of 91 pass — 9 fail') !== -1);
   // The fix test leaves no selection behind (rows open modals now).
   const r4 = renderRouteCtx('app/project/:id/beams', 'p-flag');
   check('beams panel: panel shows Nothing selected with no row tapped', r4.html.indexOf('Nothing selected') !== -1);
@@ -517,8 +519,11 @@ console.log('\n== Slabs route (Phase C) ==');
   // The bar schedule still states H + diameter + @ + spacing in the
   // card caption (slabBarsLabel) — only the edit form is gone, and
   // the form's H10 @ 200 default went with it: S2's real bars are
-  // H16 @ 225 (short-span bottom).
-  check('slabs modal: bar schedule shows H + diameter + @ + spacing', sheetHTML().indexOf('H16 @ 225') !== -1);
+  // H16 @ 200 (short-span bottom — was H16 @ 225 before the 0.87
+  // steel-factor change, 1 Jan 2027: S2 floor 2 xMid As,req 925.4
+  // mm²/m now exceeds H16 @ 225's 893.6 mm²/m, so the picker
+  // tightens to 200; As,prov 1005.5 mm²/m).
+  check('slabs modal: bar schedule shows H + diameter + @ + spacing', sheetHTML().indexOf('H16 @ 200') !== -1);
   // Fix-it applies (the engineer name is saved from the beams
   // section) and the modal reopens on the fresh member.
   sheetEl().querySelector('[data-fix]').click();
@@ -1134,7 +1139,35 @@ console.log('\n== Detailing route (Phase H2) ==');
   check('detailing: sheet modal has the SVG drawing', sheetHTML().indexOf('<svg') !== -1);
   check('detailing: sheet modal has the bar lines', sheetHTML().indexOf('a2s-bbs-line') !== -1);
   check('detailing: sheet modal has bar marks (floor-prefixed)', sheetHTML().indexOf('F0-') !== -1);
-  check('detailing: curtailment is dimensioned on a beam sheet', sheetHTML().indexOf('0.25L') !== -1);
+  // Curtailment is dimensioned on a beam sheet that HAS an
+  // interior-support top bar. The sheet list is worst-first and the
+  // worst beams (B1, B17, ...) lost their top bars at 0.87·fy
+  // (1 Jan 2027: no bars fit, so there is no top bar to curtail —
+  // B1 floor 0's right top line and B17 floor 0's left top line
+  // are gone), so the FIRST sheet no longer carries '0.25L'.
+  // Scan the beam sheets in list order for the first one that
+  // dimensions it (B2 span 1), then reopen the first sheet so the
+  // print checks below run on exactly the sheet they ran on.
+  var curtFound = false;
+  (function () {
+    var rows = [];
+    sheetRows.forEach(function (b) { if (b.getAttribute('data-detail-sheet').indexOf('beam|') === 0) rows.push(b); });
+    for (var i = 0; i < rows.length && !curtFound; i++) {
+      // Close with the sheet's Close action (action 1), NOT
+      // closeTopSheet(): that clicks action 0, which on a detail
+      // sheet is Print (close:false) — it would stack overlays.
+      var top = sheetEl();
+      var closeBtn = top && top.querySelector('[data-modal-act="1"]');
+      if (closeBtn) closeBtn.click(); else closeTopSheet();
+      rows[i].click();
+      if (sheetHTML().indexOf('0.25L') !== -1) curtFound = true;
+    }
+  })();
+  check('detailing: curtailment is dimensioned on a beam sheet', curtFound);
+  var top2 = sheetEl();
+  var closeBtn2 = top2 && top2.querySelector('[data-modal-act="1"]');
+  if (closeBtn2) closeBtn2.click(); else closeTopSheet();
+  beamSheet.click();
   check('detailing: sheet modal has a Print this sheet button', sheetHTML().indexOf('Print this sheet') !== -1);
   // Print this sheet is action 0 (close:false) — it fills the print
   // area and keeps the modal open; Close is action 1.
@@ -1403,17 +1436,17 @@ console.log('\n== Beams/Columns filters (Issue 4, revised: colour + showing line
   A2S.store.saveProject(filt);
   const r = renderRouteCtx('app/project/:id/beams', 'p-filt2');
   check('beams colour: worst-3 labelled as unfiltered', r.html.indexOf('Worst 3 overall') !== -1);
-  check('beams colour: showing line names the Failed filter + count', r.html.indexOf('Showing <strong>Failed</strong> — 27 of 46 rows on this floor') !== -1);
-  check('beams colour: Failed mode shows 30 rows (3 worst + 27)', r.root.querySelectorAll('[data-member]').length === 30);
-  check('beams colour: every shown member row in Failed mode is fail-tinted', r.root.querySelectorAll('.a2s-member-row').length === 27 && r.root.querySelectorAll('.a2s-member-row-fail').length === 27, 'rows ' + r.root.querySelectorAll('.a2s-member-row').length + ' fail ' + r.root.querySelectorAll('.a2s-member-row-fail').length);
+  check('beams colour: showing line names the Failed filter + count', r.html.indexOf('Showing <strong>Failed</strong> — 28 of 46 rows on this floor') !== -1);
+  check('beams colour: Failed mode shows 31 rows (3 worst + 28)', r.root.querySelectorAll('[data-member]').length === 31);
+  check('beams colour: every shown member row in Failed mode is fail-tinted', r.root.querySelectorAll('.a2s-member-row').length === 28 && r.root.querySelectorAll('.a2s-member-row-fail').length === 28, 'rows ' + r.root.querySelectorAll('.a2s-member-row').length + ' fail ' + r.root.querySelectorAll('.a2s-member-row-fail').length);
   r.root.querySelector('[data-filter="all"]').click();
   check('beams colour: All shows 49 rows', r.root.querySelectorAll('[data-member]').length === 49);
   check('beams colour: All showing line updates', r.root.innerHTML.indexOf('Showing <strong>All</strong> — 46 of 46 rows on this floor') !== -1);
-  check('beams colour: All mode keeps 27 fail-tinted rows of 46', r.root.querySelectorAll('.a2s-member-row').length === 46 && r.root.querySelectorAll('.a2s-member-row-fail').length === 27, 'rows ' + r.root.querySelectorAll('.a2s-member-row').length + ' fail ' + r.root.querySelectorAll('.a2s-member-row-fail').length);
+  check('beams colour: All mode keeps 28 fail-tinted rows of 46', r.root.querySelectorAll('.a2s-member-row').length === 46 && r.root.querySelectorAll('.a2s-member-row-fail').length === 28, 'rows ' + r.root.querySelectorAll('.a2s-member-row').length + ' fail ' + r.root.querySelectorAll('.a2s-member-row-fail').length);
   check('beams colour: active filter button is pressed', r.root.querySelector('[data-filter="all"]').getAttribute('aria-pressed') === 'true');
   r.root.querySelector('[data-filter="passing"]').click();
-  check('beams colour: Passing shows 22 rows (3 worst + 19)', r.root.querySelectorAll('[data-member]').length === 22);
-  check('beams colour: Passing showing line updates', r.root.innerHTML.indexOf('Showing <strong>Passing</strong> — 19 of 46 rows on this floor') !== -1);
+  check('beams colour: Passing shows 21 rows (3 worst + 18)', r.root.querySelectorAll('[data-member]').length === 21);
+  check('beams colour: Passing showing line updates', r.root.innerHTML.indexOf('Showing <strong>Passing</strong> — 18 of 46 rows on this floor') !== -1);
   check('beams colour: Passing mode has no fail-tinted rows', r.root.querySelectorAll('.a2s-member-row-fail').length === 0);
   r.root.querySelector('[data-filter="transfer"]').click();
   check('beams colour: Transfer shows 22 rows (3 worst + 19)', r.root.querySelectorAll('[data-member]').length === 22);
@@ -1491,14 +1524,14 @@ console.log('\n== Workbench shell (Stage A: ribbon, tree, panel, status, command
   check('shell: Home tab has no Save tool (File is New + Close project)', toolsHTML(e.root).indexOf('Save') === -1 && toolsHTML(e.root).indexOf('Close project') !== -1);
   // Tree: groups + real counts + failing member rows.
   check('shell: tree present', !!e.root.querySelector('[data-wb-tree]'));
-  check('shell: tree shows Beams 83/91 and Columns 69/74', e.html.indexOf('83/91') !== -1 && e.html.indexOf('69/74') !== -1);
+  check('shell: tree shows Beams 82/91 and Columns 69/74', e.html.indexOf('82/91') !== -1 && e.html.indexOf('69/74') !== -1); // was 83/91 before the 0.87 steel-factor change (B1 floor 0 newly fails), 1 Jan 2027
   check('shell: tree lists the failing B17 row', !!e.root.querySelector('[data-wb-member="beam:0:B17"]'));
   // Status bar: Stitch items only, in one line — FAIL, the slash
   // counts, the Keys hint text and the Continue link. No storeys,
   // no saved time, no Details/Keys buttons, no X/Y, no zoom %.
   // (Full-scan §3.21 + clean pass item 3.)
   const statusSlice = e.html.slice(e.html.indexOf('data-wb-status'));
-  check('shell: status bar has FAIL + counts + Keys + Continue', statusSlice.indexOf('FAIL') !== -1 && statusSlice.indexOf('Beams 83/91') !== -1 && statusSlice.indexOf('Columns 69/74') !== -1 && statusSlice.indexOf('Keys:') !== -1 && statusSlice.indexOf('Continue to Loads') !== -1);
+  check('shell: status bar has FAIL + counts + Keys + Continue', statusSlice.indexOf('FAIL') !== -1 && statusSlice.indexOf('Beams 82/91') !== -1 && statusSlice.indexOf('Columns 69/74') !== -1 && statusSlice.indexOf('Keys:') !== -1 && statusSlice.indexOf('Continue to Loads') !== -1);
   check('shell: status bar has no storeys/saved/Details/Keys-button/X-Y/zoom', statusSlice.indexOf('2 storeys') === -1 && statusSlice.indexOf('Saved') === -1 && statusSlice.indexOf('data-wb-status-details') === -1 && statusSlice.indexOf('data-wb-keys') === -1 && statusSlice.indexOf('data-wb-cursor') === -1 && statusSlice.indexOf('data-wb-zoom') === -1);
   check('shell: status bar names the verdict in words', statusSlice.indexOf('FAIL') !== -1);
   check('shell: status bar names the next step', statusSlice.indexOf('Continue to Loads') !== -1);
@@ -1767,7 +1800,7 @@ console.log('\n== Stage C coverage (panel-first, report, export, samples) ==');
   // Status bar shows the approach in force on a member page — in
   // the details sheet now (Frame audit #5), not the bar.
   const cbStatus = cb.html.slice(cb.html.indexOf('data-wb-status'));
-  check('stageC: status bar keeps the fail count on the Beams page', cbStatus.indexOf('FAIL') !== -1 && cbStatus.indexOf('Beams 83/91') !== -1 && cbStatus.indexOf('data-wb-status-details') === -1);
+  check('stageC: status bar keeps the fail count on the Beams page', cbStatus.indexOf('FAIL') !== -1 && cbStatus.indexOf('Beams 82/91') !== -1 && cbStatus.indexOf('data-wb-status-details') === -1);
   // Full-scan §3.15 — the Design tab has no Design conditions
   // tool on Roof either; the picker opens from the top bar (the
   // Beams-page top-bar check above covers that path).
@@ -2259,7 +2292,10 @@ console.log('\n== Stage D coverage (viewport tabs, Issue Report gate, Quick Fix)
   globalThis.__stageDCheck = function () {
     // B17: the real fix was applied (depth 450 → 500) but the beam
     // still fails — deepening does not fix the width problem, and
-    // the panel must say so honestly. B12: the same fix flips it.
+    // the panel must say so honestly. B12: the same fix no longer
+    // flips it at 0.87·fy (1 Jan 2027: right-support As,req 1526.8
+    // mm² > 3Y25's 1472.7 mm², no bars fit) — it fails the same
+    // way, and the panel must say so honestly.
     var p = A2S.store.getProject('p-staged-flag');
     var ov = (p.analysis && p.analysis.designOverrides) || {};
     var b17ov = (ov.beams || {})['0:B17'];
@@ -2267,7 +2303,17 @@ console.log('\n== Stage D coverage (viewport tabs, Issue Report gate, Quick Fix)
     check('stageD: Quick Fix saved the B17 override (depth 500)', !!(b17ov && b17ov.depthMm === 500), JSON.stringify(b17ov));
     check('stageD: Quick Fix saved the B12 override (depth 500)', !!(b12ov && b12ov.depthMm === 500), JSON.stringify(b12ov));
     var bm2 = renderNavD('app/project/:id/beams', 'p-staged-flag');
-    check('stageD: B12 now passes — beams 84 of 91 pass', bm2.html.indexOf('84 of 91 pass') !== -1);
+    // B12 does NOT flip here (was "B12 now passes — 84 of 91"
+    // before the 0.87 steel-factor change, 1 Jan 2027): in this
+    // fixture (parking-F ground floor) B12 fails on right-support
+    // flexure, M 219.0 kNm, As,req 1526.8 mm² at 0.87·fy — past the
+    // 3Y25 (1472.7 mm²) that fits a 225 mm beam, so no bars fit
+    // (ratio 99) even deepened to 500 (d 459). At 0.95·fy As,req
+    // was 1398.2 mm² and 3Y25 fit. Same width problem as B17:
+    // the depth fix cannot fix it, and the count stays 82 of 91.
+    // (The depth-500 flip with worst 0.904 holds only on the clean
+    // design, where B12's right support is lighter — not here.)
+    check('stageD: B12 still fails after the depth fix — beams 82 of 91 pass', bm2.html.indexOf('82 of 91 pass') !== -1);
     // Removal Worker B (1 Jan 2027, §5.1) — a row tap opens the
     // modal now, it no longer selects into the panel; the panel
     // reads come from the editor-tree selection instead.
@@ -2278,14 +2324,14 @@ console.log('\n== Stage D coverage (viewport tabs, Issue Report gate, Quick Fix)
     }
     var bmB17 = selectTreeD('beam:0:B17');
     check('stageD: B17 panel still shows FAIL after the fix (honest)', panelTextD(bmB17.root).indexOf('FAIL') !== -1 && panelTextD(bmB17.root).indexOf('500 mm') !== -1);
-    // Removal Worker B (1 Jan 2027, §5.1) — B12 passes now, and the
-    // tree lists only failing members + the worst 3 passing, so B12
-    // has no tree row to select from. Its PASS is read off its own
-    // full calculation, opened directly by its row tap.
+    // Removal Worker B (1 Jan 2027, §5.1) — a row tap opens the
+    // modal now. B12 still FAILS after the fix (see above), so its
+    // honest verdict is read off its own full calculation, opened
+    // directly by its row tap (All filter lists every member).
     var bmB12 = renderNavD('app/project/:id/beams', 'p-staged-flag');
     bmB12.root.querySelector('[data-filter="all"]').click();
     bmB12.root.querySelector('[data-member="beam:0:B12"]').click();
-    check('stageD: B12 modal shows PASS after the fix', openSheets().length === 1 && sheetHTML().indexOf('✓ PASS') !== -1);
+    check('stageD: B12 modal shows FAIL after the fix (honest)', openSheets().length === 1 && sheetHTML().indexOf('✗ FAIL') !== -1);
     closeTopSheet();
     // Clean project: the stamp was recorded, shows on the Issue page, and a
     // new critical issue withdraws the wording.
@@ -3740,7 +3786,7 @@ console.log('\n== Stage 2 (in-workspace tools: sheets/drawers, tabs, tree, 3D wi
   var edTrA = renderNav2('app/project/:id/editor', 'p-stage2-flag');
   check('stage2: panel Conditions glance shows the live grades', edTrA.html.indexOf('C30') !== -1 && edTrA.html.indexOf('fy 460') !== -1);
   check('stage2: panel Conditions card shows the live approach', edTrA.html.indexOf('Main frame only') !== -1);
-  check('stage2: status bar shows the live pass counts', edTr.html.indexOf('Beams 83/91') !== -1 || edTr.html.indexOf('83/91') !== -1);
+  check('stage2: status bar shows the live pass counts', edTr.html.indexOf('Beams 82/91') !== -1 || edTr.html.indexOf('82/91') !== -1);
   check('stage2: tree lists the failing B17 row (failing groups open by default)', !!edTr.root.querySelector('[data-wb-member="beam:0:B17"]'));
   // Tree Slabs count, against an independent engine run (never a
   // hardcoded figure — the directive's 0/7/7 is illustrative).
@@ -6210,7 +6256,7 @@ console.log('\n== Stage 3 Item 4 (Push 3: mobile screens re-skin + finding 7) ==
     const traceHtml4 = traceModal4 ? traceModal4.innerHTML : '';
     check('item4: trace is the real beam (B30, 6.7 m, First floor, PASS)', traceHtml4.indexOf('Beam B30') !== -1 && traceHtml4.indexOf('6.7 m span') !== -1 && traceHtml4.indexOf('First floor') !== -1 && traceHtml4.indexOf('✓ PASS') !== -1);
     check('item4: trace shows the real midspan moment (55.7 kNm) and K (0.049)', traceHtml4.indexOf('55.7 kNm') !== -1 && traceHtml4.indexOf('0.049') !== -1);
-    check('item4: trace uses the verified formula As = M/(0.87·fy·z) = 328.8 mm²', traceHtml4.indexOf('As = M/(0.87·fy·z) = 328.8 mm²') !== -1);
+    check('item4: trace uses the verified formula As = M/(0.87·fy·z) = 361.1 mm²', traceHtml4.indexOf('As = M/(0.87·fy·z) = 361.1 mm²') !== -1); // was 328.8 mm² before the 0.87 steel-factor change (B30 pick 3Y12 -> 2Y16), 1 Jan 2027
     check('item4: trace carries no Stitch fake (no 0.95·fy = 437)', traceHtml4.indexOf('0.95·fy = 437') === -1);
     const traceClose4 = traceOverlays4[traceOverlays4.length - 1].querySelector('[data-m-trace-close]');
     if (traceClose4) traceClose4.click();

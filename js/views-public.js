@@ -985,7 +985,7 @@
       '<h2>Reference topics</h2>' +
       '<div class="a2s-how-grid">' +
         '<article class="a2s-how-card a2s-reveal"><h3>BS 8110-1:1997 Structural Checks</h3>' +
-        '<p>Arch2Struct applies partial safety factors γ<sub>m</sub> = 1.50 for concrete and γ<sub>m</sub> = 1.05 for reinforcing steel, with ultimate load combination 1.4G<sub>k</sub> + 1.6Q<sub>k</sub> (or 1.2G<sub>k</sub> + 1.2Q<sub>k</sub> + 1.2W<sub>k</sub> when lateral wind is active).</p>' +
+        '<p>Arch2Struct applies partial safety factors γ<sub>m</sub> = 1.50 for concrete and γ<sub>m</sub> = 1.15 for reinforcing steel (BS 8110 Amendment 3), with ultimate load combination 1.4G<sub>k</sub> + 1.6Q<sub>k</sub> (or 1.2G<sub>k</sub> + 1.2Q<sub>k</sub> + 1.2W<sub>k</sub> when lateral wind is active).</p>' +
         '<div class="table-wrap"><table><thead><tr><th>Check</th><th>Clause</th><th>Governing formula</th><th>Limit</th></tr></thead><tbody>' +
         '<tr><td>Beam Flexure</td><td>Cl. 3.4.4.4</td><td>K = M / (f<sub>cu</sub>·b·d²)</td><td>K ≤ 0.156</td></tr>' +
         '<tr><td>Beam Shear</td><td>Cl. 3.4.5.2</td><td>v = V / (b<sub>v</sub>·d)</td><td>v ≤ min(0.8√f<sub>cu</sub>, 5.0) MPa</td></tr>' +

@@ -10,8 +10,10 @@
  * data (probe /tmp/probe-w13.cjs, pre-fix tree), not assumed:
  * (1) BARS — the design engine's mid.bars is an OBJECT, not a
  *     string: longestBeamTrace(EXAMPLES[0]) is B30 (6.7 m, First
- *     floor) with design.mid = { AsReq: 328.8, AsProv: 339.3,
- *     bars: { count: 3, dia: 12, area: 339.3 } }. The trace modal
+ *     floor) with design.mid = { AsReq: 361.1, AsProv: 402.2,
+ *     bars: { count: 2, dia: 16, area: 402.2 } } (was AsReq 328.8,
+ *     3Y12 / 339.3 before the 0.87 steel-factor change, 1 Jan
+ *     2027). The trace modal
  *     (openBeamTraceModal, js/views-public.js) did
  *     `var bars = mid.bars || ''` and then `esc(bars)`, and esc()
  *     is String(s) — so the object stringified to "[object Object]"
@@ -77,7 +79,7 @@
  * from the live-observed 55% figure — not a layout measurement
  * at those widths. The live-browser re-check (desktop AND 390 px)
  * must still confirm on the live site: the B30 sheet reads
- * "3Y12 (339.3 mm²)" and covers at most ~42% of the visible
+ * "2Y16 (402.2 mm²)" and covers at most ~42% of the visible
  * height with its content scrolling inside. Never DONE on
  * harness alone.
  *
@@ -383,17 +385,17 @@ console.log('A. Root cause (bars object + missing dvh cap)');
 const traceB30 = A2S.viewsApp.longestBeamTrace(flagshipEx);
 eq('A1: longest-span beam is B30', traceB30 && traceB30.id, 'B30');
 eq('A2: B30 span is 6.7 m', traceB30 && traceB30.L, 6.7);
-check('A3: B30 mid.bars is an OBJECT {count:3, dia:12, area:339.3}',
+check('A3: B30 mid.bars is an OBJECT {count:2, dia:16, area:402.2}',
   traceB30 && typeof traceB30.design.mid.bars === 'object' &&
-  traceB30.design.mid.bars.count === 3 && traceB30.design.mid.bars.dia === 12 &&
-  traceB30.design.mid.bars.area === 339.3,
+  traceB30.design.mid.bars.count === 2 && traceB30.design.mid.bars.dia === 16 &&
+  traceB30.design.mid.bars.area === 402.2,
   'got ' + JSON.stringify(traceB30 && traceB30.design.mid.bars));
 check('A4: String() on that object is exactly "[object Object]"',
   String(traceB30.design.mid.bars) === '[object Object]');
-eq('A5: B30 AsReq is 328.8 mm² (the sheet\'s required figure)', traceB30.design.mid.AsReq, 328.8);
-eq('A6: B30 AsProv is 339.3 mm² (the sheet\'s "(339.3 mm²)")', traceB30.design.mid.AsProv, 339.3);
-check('A7: barsText exists and formats B30\'s bars object as "3Y12"',
-  typeof A2S.barsText === 'function' && A2S.barsText(traceB30.design.mid.bars) === '3Y12',
+eq('A5: B30 AsReq is 361.1 mm² (the sheet\'s required figure)', traceB30.design.mid.AsReq, 361.1);
+eq('A6: B30 AsProv is 402.2 mm² (the sheet\'s "(402.2 mm²)")', traceB30.design.mid.AsProv, 402.2);
+check('A7: barsText exists and formats B30\'s bars object as "2Y16"',
+  typeof A2S.barsText === 'function' && A2S.barsText(traceB30.design.mid.bars) === '2Y16',
   'got ' + (typeof A2S.barsText === 'function' ? A2S.barsText(traceB30.design.mid.bars) : typeof A2S.barsText));
 check('A8: the trace modal formats bars via barsText(mid.bars), never String()s the object',
   vpSrc.indexOf('barsText(mid.bars)') !== -1 && vpSrc.indexOf('var bars = mid.bars ||') === -1,
@@ -426,13 +428,17 @@ const mB30 = openModalEl();
 check('B3: clicking Inspect opens a .modal inside a .modal-overlay', !!mB30 && !!mB30.modal &&
   (mB30.modal.className || '').indexOf('modal') !== -1 &&
   (mB30.overlay.className || '').indexOf('modal-overlay') !== -1);
-check('B4: B30 sheet reads "Bars provided 3Y12 (339.3 mm²)"',
-  mB30 && mB30.html.indexOf('Bars provided</dt><dd>3Y12 (339.3 mm²)') !== -1,
+check('B4: B30 sheet reads "Bars provided 2Y16 (402.2 mm²)"',
+  mB30 && mB30.html.indexOf('Bars provided</dt><dd>2Y16 (402.2 mm²)') !== -1,
   'modal html: ' + (mB30 ? mB30.html.slice(0, 400) : 'NO MODAL'));
 check('B5: no "[object Object]" anywhere in the B30 sheet', mB30 && mB30.html.indexOf('[object Object]') === -1);
-check('B6: the rest of the B30 trace is intact (M, K, z, As req, PASS, clause)',
+// B6 z was 387.4 mm before the 0.87 steel-factor change (1 Jan
+  // 2027): the pick changed 3Y12 -> 2Y16, so d fell 411 -> 409
+  // (d = h - cover - link - bar/2) and z fell with it; As,req rose
+  // 328.8 -> 361.1 at 0.87·fy. M and K are unchanged.
+  check('B6: the rest of the B30 trace is intact (M, K, z, As req, PASS, clause)',
   mB30 && mB30.html.indexOf('55.7 kNm') !== -1 && mB30.html.indexOf('0.049 (limit 0.156)') !== -1 &&
-  mB30.html.indexOf('387.4 mm') !== -1 && mB30.html.indexOf('As = M/(0.87·fy·z) = 328.8 mm²') !== -1 &&
+  mB30.html.indexOf('385.2 mm') !== -1 && mB30.html.indexOf('As = M/(0.87·fy·z) = 361.1 mm²') !== -1 &&
   mB30.html.indexOf('✓ PASS') !== -1 && mB30.html.indexOf('BS 8110 Cl. 3.4.4.4') !== -1);
 check('B7: Close dismisses the B30 sheet', closeOpenModal());
 

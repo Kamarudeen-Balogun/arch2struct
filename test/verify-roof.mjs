@@ -625,10 +625,10 @@ console.log('8. Concrete-slab option (Phase C method on the roof plan):');
   eq(roof.designedCount, 7, 'slab option: 7 top-floor panels designed');
   eq(roof.passCount, 3, 'slab option: 3/7 pass at 150 mm');
   eq(roof.failCount, 4, 'slab option: 4/7 fail at 150 mm');
-  near(roof.worstRatio, 1.682, 0.005, 'slab option: worst ratio 1.682');
+  near(roof.worstRatio, 1.717, 0.005, 'slab option: worst ratio 1.717 (was 1.682 — S2 xMid pick is now H12 @ 150, d 119, so L/d 44.96)');
   eq(roof.worst[0].id, 'S2', 'slab option: worst panel S2');
-  check(roof.worst[0].reasons[0].indexOf('L/d = 44.21') >= 0, 'slab option: worst reason is deflection L/d 44.21');
-  check(roof.worst[0].reasons[0].indexOf('26.29') >= 0, 'slab option: worst reason states the allowable 26.29');
+  check(roof.worst[0].reasons[0].indexOf('L/d = 44.96') >= 0, 'slab option: worst reason is deflection L/d 44.96');
+  check(roof.worst[0].reasons[0].indexOf('26.18') >= 0, 'slab option: worst reason states the allowable 26.18');
   // The slab design uses the roof imposed (0.75, no access), not the room qk.
   var s2 = null;
   roof.slabs.forEach(function (s) { if (s.id === 'S2') s2 = s; });
@@ -640,7 +640,7 @@ console.log('8. Concrete-slab option (Phase C method on the roof plan):');
   var st2 = roofSettings(3, {});
   st2.slabThicknessMm = 175;
   var run2 = runDesign(withDesignSettings(data.EXAMPLES[0], { roofType: 'slab' }), st2);
-  near(run2.design.roof.worstRatio, 1.275, 0.005, 'slab option at 175 mm: worst ratio 1.275 (improved from 1.682, still failing)');
+  near(run2.design.roof.worstRatio, 1.276, 0.005, 'slab option at 175 mm: worst ratio 1.276 (improved from 1.717, still failing)');
   eq(run2.design.roof.passCount, 3, 'slab option at 175 mm: still 3/7 pass');
   // Switching the option re-runs the roof: timber and slab are different designs.
   var timberRun = runDesign(withDesignSettings(data.EXAMPLES[0], { pitchDeg: 22.5 }), roofSettings(3, {}));

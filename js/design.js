@@ -210,8 +210,8 @@
  *   - Substitute frame (cl. 3.2.1.2): one floor beam + columns above and
  *     below, far ends fixed, pattern loading; profkodali / orbit notes.
  *   - 3.4.4.4: K' = 0.156, z = 0.775d at K'; As' = (K−K')·fcu·b·d² /
- *     (0.95·fy·(d−d')); As = K'·fcu·b·d²/(0.95·fy·z) + As'; compression
- *     steel yields if d'/x ≤ 0.37 (0.95·fy, 1997 edition).
+ *     (0.87·fy·(d−d')); As = K'·fcu·b·d²/(0.87·fy·z) + As'; compression
+ *     steel yields if d'/x ≤ 0.37 (0.87·fy, Amendment 3).
  *   - Table 3.8: vc = (0.79/1.25)·(100As/bd)^(1/3)·(400/d)^(1/4)·
  *     (fcu/25)^(1/3); 0.15 ≤ 100As/bd ≤ 3; fcu ≤ 40; (400/d)^(1/4) ≥ 0.67
  *     (≥ 1.0 where links provide ≥ 0.4 N/mm²); v ≤ 0.8√fcu ≤ 5 N/mm².
@@ -233,7 +233,7 @@
  *     must-verify in the UI and the report.
  *   - 3.8.3: emin = 0.05 × dimension ≤ 20 mm; Madd = N·au,
  *     au = βa·K·h, βa = (1/2000)·(le/b')², K = (Nuz−N)/(Nuz−Nbal) ≤ 1,
- *     Nuz = 0.45·fcu·Ac + 0.95·fy·Asc, Nbal = 0.25·fcu·b·d; braced design
+ *     Nuz = 0.45·fcu·Ac + 0.87·fy·Asc, Nbal = 0.25·fcu·b·d; braced design
  *     moment = max(M2, Mi+Madd, M1+Madd/2, emin·N), Mi = 0.4M1+0.6M2 ≥
  *     0.4M2; le/h > 20 uniaxially bent -> design as biaxial with zero
  *     moment on the other axis; lo ≤ 60b or 100b²/h whichever is less.
@@ -283,7 +283,7 @@
   function inp(n, v, u, s) { return AN.inp(n, v, u, s); }
 
   var KPRIME = 0.156; // BS 8110 3.4.4.4 — singly-reinforced limit
-  var STEEL_FACTOR = 0.95; // 0.95·fy, 1997 edition (γm,steel = 1.05)
+  var STEEL_FACTOR = 0.87; // 0.87·fy, Amendment 3 (γm,steel = 1.15)
   var ES = 200000; // N/mm², modulus of steel (BS 8110)
   var BAR_AREAS = { 8: 50.3, 10: 78.5, 12: 113.1, 16: 201.1, 20: 314.2, 25: 490.9 };
   var BAR_DIAS = [12, 16, 20, 25];
@@ -303,7 +303,7 @@
     frameSolverProta: 'Frame solver (Phase H1): the solver is validated against hand calculations and published worked examples (test/verify-solver.mjs), but a live ProtaStructure cross-check on the samples is still OWED — it needs a trial import and has NOT been done. Until that cross-check lands, solver results are a proposal to be checked in ProtaStructure, like every other method here — and the solver is NOT the default method (coefficients are, until the solver is validated).',
     trussJoints: 'Truss joints (punched metal plate fasteners, nail plates, gussets) are NOT designed here — they are fabricator-designed per BS 5268-3. The site sizes members only; joint design, the bracing diagram and fixings are the truss designer\'s, stated on the roof page as requirements with their source.',
     // Phase H3 — see analysis-factcheck.md, Phase H3 section.
-    ciriaDeepBeam1997: 'Deep beams are designed by the CIRIA Guide 2 method, written to BS 8110:1985 (0.87·fy); the module applies the CIRIA formulas (Mu = 0.12·fcu·b·ha², Z = 0.2·l + 0.4·ha single-span / 0.2·l + 0.3·ha continuous) with the settled 0.95·fy design stress and 1997-edition vc — confirm the Mu coefficient and the Z formulas against the 1997 edition text. The applied moments come from the Table 3.5 / substitute-frame line analysis (beam theory), which a deep beam does not strictly follow.',
+    ciriaDeepBeam1997: 'Deep beams are designed by the CIRIA Guide 2 method, written to BS 8110:1985 (0.87·fy); the module applies the CIRIA formulas (Mu = 0.12·fcu·b·ha², Z = 0.2·l + 0.4·ha single-span / 0.2·l + 0.3·ha continuous) with the settled 0.87·fy design stress (Amendment 3, γm,steel = 1.15) and 1997-edition vc — the CIRIA text uses 0.87·fy (1985), so the CIRIA formulas now align with the settled factor; confirm the Mu coefficient and the Z formulas against the 1997 edition text. The applied moments come from the Table 3.5 / substitute-frame line analysis (beam theory), which a deep beam does not strictly follow.',
     pileCapFace085: 'Pile-cap column-face maximum shear min(0.85√fcu, 5 N/mm²) (build-construct, citing BS 8110 cl. 3.11.4) vs the pad-footing face limit min(0.8√fcu, 5) — confirm 0.85 against the code text.',
     pileCapShearEnhancementCap: 'The 2d/av enhancement of vc at the pile-cap 0.2D shear section (BS 8110 cl. 3.11.4.4) is applied uncapped except for the absolute min(0.8√fcu, 5) check — confirm whether the code caps the enhanced vc.',
     raftRigidCheck: 'The raft is designed by the rigid (conventional) strip method, which assumes the raft is rigid. The 1.75/λ rigidity check needs the subgrade modulus ks, which the site does not hold — the engineer must confirm rigidity, or the raft is a ProtaStructure handoff.',
@@ -694,13 +694,13 @@
         [inp('M', r3(MkNm), 'kNm', 'computed'), inp('fcu', fcu, 'N/mm²', 'input'), inp('b', bMm, 'mm', 'input'), inp('d', r3(d), 'mm', 'computed')]),
       trace(r3(z), 'mm', 'computed', singly ? 'z = d·(0.5 + √(0.25 − K/0.9)) ≤ 0.95d — calculated value stands' : 'z = d·(0.5 + √(0.25 − K\'/0.9)) = 0.775d at the K\' limit', 'BS 8110 3.4.4',
         [inp('K', r3(K), '', 'computed'), inp('d', r3(d), 'mm', 'computed')]),
-      trace(r3(AsReq), 'mm²', 'computed', singly ? 'As = M / (0.95·fy·z)' : 'As = K\'·fcu·b·d² / (0.95·fy·z) + As\'', 'BS 8110 3.4.4' + (singly ? '' : ' / 3.4.4.4'),
+      trace(r3(AsReq), 'mm²', 'computed', singly ? 'As = M / (0.87·fy·z)' : 'As = K\'·fcu·b·d² / (0.87·fy·z) + As\'', 'BS 8110 3.4.4' + (singly ? '' : ' / 3.4.4.4'),
         [inp('M', r3(MkNm), 'kNm', 'computed'), inp('fy', fy, 'N/mm²', 'input'), inp('z', r3(z), 'mm', 'computed')])
     ];
     if (!singly) {
-      steps.push(trace(r3(AsCompReq), 'mm²', 'computed', 'As\' = (M − K\'·fcu·b·d²) / (0.95·fy·(d − d\'))', 'BS 8110 3.4.4.4',
+      steps.push(trace(r3(AsCompReq), 'mm²', 'computed', 'As\' = (M − K\'·fcu·b·d²) / (0.87·fy·(d − d\'))', 'BS 8110 3.4.4.4',
         [inp('M', r3(MkNm), 'kNm', 'computed'), inp("K'", KPRIME, '', 'standard'), inp("d'", r3(dPrime), 'mm', 'computed')]));
-      steps.push(trace(compYields ? 1 : 0, '', 'computed', 'compression steel yields: d\'/x = ' + r3(dPrime / ((d - z) / 0.45)) + ' ≤ 0.37, so the 0.95·fy stress stands' + (compYields ? '' : ' — FAIL: the compression steel does not yield, the As\' formula does not hold'),
+      steps.push(trace(compYields ? 1 : 0, '', 'computed', 'compression steel yields: d\'/x = ' + r3(dPrime / ((d - z) / 0.45)) + ' ≤ 0.37, so the 0.87·fy stress stands' + (compYields ? '' : ' — FAIL: the compression steel does not yield, the As\' formula does not hold'),
         'BS 8110 3.4.4.4', [inp("d'", r3(dPrime), 'mm', 'computed'), inp('x', r3((d - z) / 0.45), 'mm', 'computed')]));
     }
     steps.push(trace(r3(minSteel), 'mm²', 'standard', 'As,min = 0.13%·b·h (fy 460)', 'BS 8110 Table 3.25',
@@ -754,7 +754,7 @@
       steps: [
         trace(r3(v), 'N/mm²', 'computed', 'v = V / (b·d)', 'BS 8110 3.4.5',
           [inp('V', r3(VkN), 'kN', 'computed'), inp('b', bMm, 'mm', 'input'), inp('d', r2(dMm), 'mm', 'computed')]),
-        trace(r3(need), 'mm²/mm', 'computed', designed > 0 ? 'Asv/sv = b·(v − vc) / (0.95·fyv) — designed links' : 'Asv/sv = 0.4·b / (0.95·fyv) — nominal links (v ≤ vc + 0.4)', 'BS 8110 Table 3.7',
+        trace(r3(need), 'mm²/mm', 'computed', designed > 0 ? 'Asv/sv = b·(v − vc) / (0.87·fyv) — designed links' : 'Asv/sv = 0.4·b / (0.87·fyv) — nominal links (v ≤ vc + 0.4)', 'BS 8110 Table 3.7',
           [inp('v', r3(v), 'N/mm²', 'computed'), inp('vc', vc, 'N/mm²', 'computed')]),
         trace(sv, 'mm', 'computed', 'Provide R' + linkDiaMm + ' @ ' + sv + ' mm (spacing ≤ 0.75d' + (compBarDiaMm ? ' and ≤ 12 × ' + compBarDiaMm + ' mm compression bar' : '') + ')', 'BS 8110 3.4.5.5',
           [inp('Asv', r1(Asv), 'mm²', 'standard'), inp('0.75d', Math.floor(0.75 * dMm), 'mm', 'computed')])
@@ -1080,8 +1080,8 @@
   // with the reason, never forced through the ordinary flexure formulas.
   //   ha = min(h, l) — active height; Mu = 0.12·fcu·b·ha² (bending
   //   capacity); Z = 0.2·l + 0.4·ha (single span) or 0.2·l + 0.3·ha
-  //   (continuous); As = M/(0.95·fy·Z) — the CIRIA text uses 0.87·fy
-  //   (1985 edition); the site uses the settled 0.95·fy, flagged
+  //   (continuous); As = M/(0.87·fy·Z) — the CIRIA text uses 0.87·fy
+  //   (1985 edition); the site uses the settled 0.87·fy (Amendment 3), so the CIRIA formulas now align with it, flagged
   //   must-verify 'ciriaDeepBeam1997'. Main steel is distributed over
   //   a depth of 0.2·ha. Shear (top-loaded, the usual case):
   //   Vu = 2·b·ha²·vc/xe (ha/b < 4) or 1.2·b·ha²·vc/xe (ha/b ≥ 4),
@@ -1129,7 +1129,7 @@
         steps: [
           trace(r3(ha), 'mm', 'computed', 'active height ha = min(h, l)', 'CIRIA Guide 2', [inp('h', h, 'mm', 'input'), inp('l', l, 'mm', 'input')]),
           trace(r3(Z), 'mm', 'computed', 'lever arm Z = 0.2·l + ' + (singleSpan ? '0.4' : '0.3') + '·ha', 'CIRIA Guide 2', [inp('l', l, 'mm', 'input'), inp('ha', r3(ha), 'mm', 'computed')]),
-          trace(r1(AsReq), 'mm²', 'computed', 'As = M / (0.95·fy·Z), at least As,min (Table 3.25)', 'CIRIA Guide 2 / BS 8110 3.4.4', [inp('M', r3(MkNm), 'kNm', 'computed'), inp('Z', r3(Z), 'mm', 'computed'), inp('fy', fy, 'N/mm²', 'input')])
+          trace(r1(AsReq), 'mm²', 'computed', 'As = M / (0.87·fy·Z), at least As,min (Table 3.25)', 'CIRIA Guide 2 / BS 8110 3.4.4', [inp('M', r3(MkNm), 'kNm', 'computed'), inp('Z', r3(Z), 'mm', 'computed'), inp('fy', fy, 'N/mm²', 'input')])
         ]
       };
     }
@@ -1708,7 +1708,7 @@
   function interactionCurve(bMm, hMm, barPos, diaMm, fcu, fy, coverMm, linkDiaMm) {
     var pts = [];
     var As = barPos.length * BAR_AREAS[diaMm];
-    var Nuz = 0.45 * fcu * bMm * hMm + 0.95 * fy * As;
+    var Nuz = 0.45 * fcu * bMm * hMm + 0.87 * fy * As;
     var d = hMm - coverMm - linkDiaMm - diaMm / 2;
     var xs = [];
     for (var i = 0; i <= 60; i++) xs.push(0.05 * d + (4 * d - 0.05 * d) * i / 60);
@@ -1719,14 +1719,14 @@
       barPos.forEach(function (p) {
         var depth = p.y;
         var eps = 0.0035 * (x - depth) / x; // compression positive
-        var fs = clamp(eps * ES, -0.95 * fy, 0.95 * fy);
+        var fs = clamp(eps * ES, -0.87 * fy, 0.87 * fy);
         var F = fs * BAR_AREAS[diaMm];
         N += F;
         M += F * (hMm / 2 - depth);
       });
       pts.push({ N: r3(N / 1000), M: r3(Math.max(0, M / 1e6)) });
     });
-    // Pure compression point (strain 0.0035, all steel at 0.95·fy).
+    // Pure compression point (strain 0.0035, all steel at 0.87·fy).
     pts.unshift({ N: r3(Nuz / 1000), M: 0 });
     // The curve must be monotonic in N for the capacity interpolation:
     // sort by N descending and keep the upper envelope (max M for each N
@@ -1820,7 +1820,7 @@
     // moment per axis, the le/h > 20 biaxial rule, and the biaxial
     // equivalent moment (3.8.4.5).
     function momentsFor(Asc) {
-      var Nuz = 0.45 * fcu * b * h + 0.95 * fy * Asc;
+      var Nuz = 0.45 * fcu * b * h + 0.87 * fy * Asc;
       var app = { x: 0, y: 0 }; // applied design moments (emin floor not yet applied)
       var madd = { x: 0, y: 0 };
       var kByAxis = {};
@@ -2371,7 +2371,7 @@
         [inp('M', r3(MperMkNm), 'kNm/m', 'computed'), inp('fcu', fcu, 'N/mm²', 'input'), inp('d', r2(d), 'mm', 'computed')]),
       trace(r2(z), 'mm', 'computed', singly ? 'z = d·(0.5 + √(0.25 − K/0.9)) ≤ 0.95d — calculated value stands' : 'K > 0.156: the singly-reinforced limit is passed, z = 0.775d at K\' — compression steel would be required', 'BS 8110 3.4.4' + (singly ? '' : ' / 3.4.4.4'),
         [inp('K', r3(K), '', 'computed'), inp('d', r2(d), 'mm', 'computed')]),
-      trace(AsReqF == null ? 0 : AsReqF, 'mm²/m', 'computed', singly ? 'As = M / (0.95·fy·z), at least As,min' : 'As not designed — K > 0.156, compression steel required and not provided in footings', 'BS 8110 3.4.4',
+      trace(AsReqF == null ? 0 : AsReqF, 'mm²/m', 'computed', singly ? 'As = M / (0.87·fy·z), at least As,min' : 'As not designed — K > 0.156, compression steel required and not provided in footings', 'BS 8110 3.4.4',
         [inp('M', r3(MperMkNm), 'kNm/m', 'computed'), inp('fy', fy, 'N/mm²', 'input'), inp('z', r2(z), 'mm', 'computed')]),
       trace(r1(minSteelPerM), 'mm²/m', 'standard', 'As,min = 0.13%·1000·h (fy 460)', 'BS 8110 Table 3.25',
         [inp('h', hMm, 'mm', 'input')])
@@ -3045,7 +3045,7 @@
         [inp('M', r3(MkNm), 'kNm/m', 'computed'), inp('fcu', fcu, 'N/mm²', 'input'), inp('d', r2(used ? used.d : 0), 'mm', 'computed')]),
       trace(r2(used ? used.z : 0), 'mm', 'computed', (used && used.singly) ? 'z = d·(0.5 + √(0.25 − K/0.9)) ≤ 0.95d — calculated value stands' : 'K > 0.156: the singly-reinforced limit is passed, z = 0.775d at K\' — compression steel would be required', 'BS 8110 3.4.4' + ((used && used.singly) ? '' : ' / 3.4.4.4'),
         [inp('K', r3(used ? used.K : 0), '', 'computed'), inp('d', r2(used ? used.d : 0), 'mm', 'computed')]),
-      trace(AsReq == null ? 0 : AsReq, 'mm²/m', 'computed', (used && used.singly) ? 'As = M / (0.95·fy·z), at least As,min' : 'As not designed — K > 0.156, compression steel required and not provided in slabs', 'BS 8110 3.4.4',
+      trace(AsReq == null ? 0 : AsReq, 'mm²/m', 'computed', (used && used.singly) ? 'As = M / (0.87·fy·z), at least As,min' : 'As not designed — K > 0.156, compression steel required and not provided in slabs', 'BS 8110 3.4.4',
         [inp('M', r3(MkNm), 'kNm/m', 'computed'), inp('fy', fy, 'N/mm²', 'input'), inp('z', r2(used ? used.z : 0), 'mm', 'computed')]),
       trace(r1(minSteel), 'mm²/m', 'standard', 'As,min = 0.13%·1000·h (fy 460)', 'BS 8110 Table 3.25',
         [inp('h', h, 'mm', 'input')])

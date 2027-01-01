@@ -48,7 +48,7 @@
  *   Hogging at B: M = −w·o2²/2 = −299.9 × 1.1²/2 = −181.5 kNm.
  *   Longitudinal steel (b = 1,100 mm, h = 1,100 mm):
  *   minimum steel 0.13% × 1,100 × 1,100 = 1,573 mm² governs both
- *   faces (sagging As ≈ 1,151 mm²; hogging As ≈ 513 mm²) ->
+ *   faces (sagging As ≈ 1,257 mm²; hogging As ≈ 452 mm²) ->
  *   6Y20 = 1,885.2 mm² each face (5Y20 = 1,571 mm² is 2 mm² short).
  *   Transverse under each column: c = (1.1 − 0.3)/2 = 0.4 m;
  *   M/m = 272.6 × 0.4²/2 = 21.8 kNm/m — the 0.13% minimum
@@ -68,7 +68,7 @@
  *   Nult = 1,120 + 1.4 × 121.5 = 1,290.1 kN -> 322.5 kN per pile.
  *   d = 1,000 − 25 − 8 − 12.5 = 954.5 mm.
  *   Tie (one side): T = 2 × 322.5 × 0.675 / 0.9545 = 456.1 kN;
- *   As = 456,100 / (0.95 × 460) = 1,043.8 mm² — the 0.13% minimum
+ *   As = 456,100 / (0.87 × 460) = 1,139.7 mm² — the 0.13% minimum
  *   (0.0013 × 2,250 × 954.5 = 2,792 mm²) governs -> 9Y20 = 2,827.8 mm²
  *   (8Y20 = 2,513.6 mm² is short; 7Y25 = 3,436.3 mm² is heavier).
  *   Tie ratio 2,792 / 2,827.8 = 0.987.
@@ -84,15 +84,15 @@
  *   Each strip is 2.5 m wide, one 4 m span: w = 77.3 × 2.5 = 193.2 kN/m;
  *   M = wL²/8 = 386.4 kNm -> 154.6 kNm/m.
  *   d = 300 − 25 − 8 − 10 = 257 mm (Y20 bars); K = 0.078 < 0.156;
- *   z = 232.3 mm; As = 154.6e6 / (0.95 × 460 × 232.3) = 1,523 mm²/m
- *   -> 5Y20 = 1,571 mm²/m (ratio 1,523/1,571 = 0.969).
+ *   z = 232.4 mm; As = 154.6e6 / (0.87 × 460 × 232.4) = 1,662 mm²/m
+ *   -> 6Y20 = 1,885.2 mm²/m (ratio 1,662/1,885.2 = 0.882).
  *   Top steel: single-span strips never hog -> the 0.13% minimum
  *   (390 mm²/m) -> 2Y16 = 402.2 mm²/m (ratio 390/402.2 = 0.970).
  *   Line shear: V = 193.2 × 4/2 = 386.4 kN per strip -> 154.6 kN/m;
  *   v = 154,600 / (1,000 × 257) = 0.601 N/mm²... (see the test: the
  *   module reports the shear ratio from the governing steel; the
  *   pinned value below is the module output, cross-checked by hand
- *   in the run — v = 0.601, vc = 0.637, ratio 0.944.)
+ *   in the run — v = 0.601, vc = 0.677, ratio 0.888.)
  *
  * HAND CALCULATION 4 — wind on the flagship (BS 6399-2)
  *   Vb = 33 m/s, Sb = 1.64, altitude 0 m -> Sa = 1.0, Sd = Ss = Sp = 1.0.
@@ -246,8 +246,8 @@ console.log('\n== HC3: raft (rigid strip method) ==');
   approx(rf.worstRatio, 0.97, 0.01, 'HC3: worst ratio 0.97 (top minimum steel)');
   approx(rf.bearingMax, 55.2, 0.5, 'HC3: bearing 55.2 kN/m² (resultant central, qmin = qmax)');
   approx(rf.bearingMin, 55.2, 0.5, 'HC3: no uplift — minimum corner pressure equals the maximum');
-  eq(rf.xFlexBottom.bars && rf.xFlexBottom.bars.count, 5, 'HC3: bottom steel 5 bars per metre');
-  eq(rf.xFlexBottom.bars && rf.xFlexBottom.bars.dia, 20, 'HC3: bottom steel Y20/m (As,req 1,523 mm²/m)');
+  eq(rf.xFlexBottom.bars && rf.xFlexBottom.bars.count, 6, 'HC3: bottom steel 6 bars per metre (was 5 — at 0.87·fy As,req 1,662 needs 6Y20)');
+  eq(rf.xFlexBottom.bars && rf.xFlexBottom.bars.dia, 20, 'HC3: bottom steel Y20/m (As,req 1,662 mm²/m)');
   eq(rf.xFlexTop.bars && rf.xFlexTop.bars.count, 2, 'HC3: top steel 2 bars per metre (0.13% minimum — no hogging)');
   eq(rf.xFlexTop.bars && rf.xFlexTop.bars.dia, 16, 'HC3: top steel Y16/m');
   eq(rf.strips.length, 4, 'HC3: 4 strips (2 in each direction)');

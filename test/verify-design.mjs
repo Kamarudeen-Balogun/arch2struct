@@ -43,9 +43,9 @@
  *     -> singly reinforced.
  *   z = 409 × (0.5 + √(0.25 − 0.0830/0.9)) = 409 × (0.5 + √0.1578)
  *     = 409 × 0.8972 = 367.0 mm (≤ 0.95d = 388.6).
- *   As = 93.75e6 / (0.95 × 460 × 367.0) = 93.75e6 / 160,379 = 584.6 mm².
+ *   As = 93.75e6 / (0.87 × 460 × 367.0) = 93.75e6 / 146,873 = 638.4 mm². (0.87·fy, Amendment 3 — owner decision 1 Jan 2027; was 584.6 mm² at 0.95·fy.)
  *   Minimum steel 0.13% × 225 × 450 = 131.6 mm² — As governs.
- *   Provide 3Y16 = 603.2 mm² (3×16 + 2×25 = 98 ≤ 225 − 50 − 16 = 159).
+ *   Provide 4Y16 = 804.4 mm² (4×16 + 3×25 = 139 ≤ 225 − 50 − 16 = 159) — 3Y16 = 603.3 mm² no longer suffices.
  *
  * HAND CALCULATION 2 — doubly reinforced section (BS 8110 3.4.4.4)
  *   M = 258.5 kNm, b = 300, h = 450, fcu 30, fy 460, cover 25, link R8.
@@ -56,32 +56,32 @@
  *   K = 258.5e6 / (30 × 300 × 404.5²) = 0.1756 > 0.156.
  *   z = 404.5 × (0.5 + √(0.25 − 0.156/0.9)) = 404.5 × 0.7769 = 314.25 mm.
  *   Mu = 0.156 × 30 × 300 × 404.5² = 229.72 kNm.
- *   As' = (258.5 − 229.72)e6 / (0.95 × 460 × (404.5 − 39)) = 28.78e6 / 159,724
- *       = 180.2 mm²; minimum compression steel 0.2% × 300 × 450 = 270 mm²
+ *   As' = (258.5 − 229.72)e6 / (0.87 × 460 × (404.5 − 39)) = 28.78e6 / 146,273
+ *       = 196.7 mm²; minimum compression steel 0.2% × 300 × 450 = 270 mm²
  *       governs the bars: 3Y12 = 339.3 mm², d' = 25 + 8 + 6 = 39 mm.
- *   As = 229.72e6 / (0.95 × 460 × 314.25) + 180.2 = 1,672.9 + 180.2
- *      = 1,853.1 mm². Provide 4Y25 = 1,963.6 mm²
- *      (4×25 + 3×25 = 175 ≤ 300 − 50 − 16 = 234).
+ *   As = 229.72e6 / (0.87 × 460 × 314.25) + 196.7 = 1,826.7 + 196.7
+ *      = 2,023.4 mm². Provide 5Y25 = 2,454.5 mm²
+ *      (5×25 + 4×25 = 225 ≤ 300 − 50 − 16 = 234) — 4Y25 = 1,963.6 mm² no longer suffices.
  *   x = (404.5 − 314.25)/0.45 = 200.6 mm; d'/x = 39/200.6 = 0.194 ≤ 0.37
- *     -> the compression steel yields, the 0.95·fy stress stands.
+ *     -> the compression steel yields, the 0.87·fy stress stands.
  *
  * HAND CALCULATION 3 — shear (BS 8110 Table 3.8 + Table 3.7)
- *   Section of HC1, As = 603.2 mm², V = 75 kN.
- *   100As/bd = 100 × 603.2 / (225 × 409) = 0.655.
- *   vc = (0.79/1.25) × 0.655^(1/3) × (400/409)^(1/4) × (30/25)^(1/3)
- *      = 0.632 × 0.8688 × 0.9944 × 1.0627 = 0.581 N/mm².
+ *   Section of HC1, As = 804.4 mm² (4Y16), V = 75 kN.
+ *   100As/bd = 100 × 804.4 / (225 × 409) = 0.874.
+ *   vc = (0.79/1.25) × 0.874^(1/3) × (400/409)^(1/4) × (30/25)^(1/3)
+ *      = 0.632 × 0.9561 × 0.9944 × 1.0627 = 0.639 N/mm².
  *   v = 75,000 / (225 × 409) = 0.815 N/mm². vc + 0.4 = 0.981 > v
- *     -> nominal links: Asv/sv = 0.4 × 225 / (0.95 × 460) = 0.206 mm²/mm.
- *   R8 2-leg = 100.6 mm² -> sv = 100.6 / 0.206 = 488 mm, capped at
+ *     -> nominal links: Asv/sv = 0.4 × 225 / (0.87 × 460) = 0.225 mm²/mm.
+ *   R8 2-leg = 100.6 mm² -> sv = 100.6 / 0.225 = 447 mm, capped at
  *   0.75d = 306.8 mm -> R8 @ 300 mm.
  *
  * HAND CALCULATION 4 — deflection (BS 8110 Tables 3.9–3.11, 1997)
  *   Section of HC1, simply supported, L = 5,000 mm, M = 93.75 kNm.
- *   fs = 2 × 460 × 584.6 / (3 × 603.2) = 297.1 N/mm².
+ *   fs = 2 × 460 × 638.4 / (3 × 804.4) = 243.4 N/mm².
  *   M/bd² = 93.75e6 / (225 × 409²) = 2.491 N/mm².
- *   MF tension = 0.55 + (477 − 297.1) / (120 × (0.9 + 2.491)) = 0.992.
+ *   MF tension = 0.55 + (477 − 243.4) / (120 × (0.9 + 2.491)) = 1.124.
  *   MF compression = 1.0 (no compression steel).
- *   Allowable L/d = 20 × 0.992 = 19.85; actual L/d = 5,000/409 = 12.22.
+ *   Allowable L/d = 20 × 1.124 = 22.48; actual L/d = 5,000/409 = 12.22.
  *
  * HAND CALCULATION 5 — substitute frame, 2 equal spans (slope-deflection)
  *   Two spans × 5.0 m, w(ult) = 20 kN/m on both, pinned outer ends.
@@ -142,20 +142,20 @@
  *   of 3.8.3 — Madd depends on slenderness and load, not on the applied
  *   moment), so the y-axis also gets Madd even though it has no applied
  *   moment, and the biaxial combination (3.8.4.5) then applies:
- *   With 4Y12 (452.4 mm²): Nuz = 881,137 N; Nbal = 310,500 N;
- *     K = (881,137 − 600,000)/(881,137 − 310,500) = 0.493;
- *     au = 0.1711 × 0.493 × 225 = 18.97 mm; Madd = 11.38 kNm.
- *     Mx = max(12, 9.6 + 11.38, 6 + 5.69) = 20.98 kNm;
- *     My = max(0, 0 + 11.38, 0 + 5.69) = 11.38 kNm.
+ *   With 4Y12 (452.4 mm²): Nuz = 864,488 N; Nbal = 310,500 N;
+ *     K = (864,488 − 600,000)/(864,488 − 310,500) = 0.477;
+ *     au = 0.1711 × 0.477 × 225 = 18.38 mm; Madd = 11.03 kNm.
+ *     Mx = max(12, 9.6 + 11.03, 6 + 5.51) = 20.63 kNm;
+ *     My = max(0, 0 + 11.03, 0 + 5.51) = 11.03 kNm.
  *     β = 1 − 600,000/(6 × 225 × 225 × 30) = 0.934;
- *     M' = 20.98 + 0.934 × 11.38 = 31.61 kNm — but 4Y12 carries only
- *     22.31 kNm at N = 600 kN (interaction curve), so 4Y12 FAILS.
- *   With 4Y20 (1,256.6 mm²): Nuz = 1,232,475 N;
- *     K = (1,232,475 − 600,000)/(1,232,475 − 310,500) = 0.686;
- *     au = 0.1711 × 0.686 × 225 = 26.41 mm; Madd = 15.85 kNm.
- *     Mx = max(12, 9.6 + 15.85, 6 + 7.92) = 25.45 kNm;
- *     My = 15.85 kNm; M' = 25.45 + 0.934 × 15.85 = 40.25 kNm.
- *     4Y20 carries 43.6 kNm at N = 600 kN -> PASSES with 4Y20.
+ *     M' = 20.63 + 0.934 × 11.03 = 30.93 kNm — but 4Y12 carries only
+ *     21.2 kNm at N = 600 kN (interaction curve), so 4Y12 FAILS.
+ *   With 4Y20 (1,256.8 mm²): Nuz = 1,186,409 N;
+ *     K = (1,186,409 − 600,000)/(1,186,409 − 310,500) = 0.669;
+ *     au = 0.1711 × 0.669 × 225 = 25.77 mm; Madd = 15.46 kNm.
+ *     Mx = max(12, 9.6 + 15.46, 6 + 7.73) = 25.06 kNm;
+ *     My = 15.46 kNm; M' = 25.06 + 0.934 × 15.46 = 39.49 kNm.
+ *     4Y20 carries 40.8 kNm at N = 600 kN -> PASSES with 4Y20.
  */
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -188,11 +188,11 @@ console.log('\n== HC1: singly reinforced section (3.4.4) ==');
   approx(s.K, 0.083, 0.001, 'HC1: K = 0.083');
   check(s.singly, 'HC1: K < 0.156 -> singly reinforced');
   approx(s.z, 367.0, 1.0, 'HC1: z = 367.0 mm');
-  approx(s.AsReq, 584.6, 2.0, 'HC1: As,req = 584.6 mm²');
-  eq(s.bars && s.bars.count, 3, 'HC1: 3 bars');
+  approx(s.AsReq, 638.4, 2.0, 'HC1: As,req = 638.4 mm² (0.87·fy)');
+  eq(s.bars && s.bars.count, 4, 'HC1: 4 bars (3Y16 no longer suffices)');
   eq(s.bars && s.bars.dia, 16, 'HC1: Y16 bars');
-  approx(s.AsProv, 603.2, 1.0, 'HC1: As,prov = 603.2 mm² (3Y16)');
-  approx(s.flexureRatio, 584.6 / 603.2, 0.01, 'HC1: flexure ratio As,req/As,prov');
+  approx(s.AsProv, 804.4, 1.0, 'HC1: As,prov = 804.4 mm² (4Y16)');
+  approx(s.flexureRatio, 638.4 / 804.4, 0.01, 'HC1: flexure ratio As,req/As,prov');
   approx(s.minSteel, 131.6, 0.5, 'HC1: As,min = 131.6 mm² (Table 3.25)');
   check(s.steps.every(function (st) { return analysis.isTraced(st); }), 'HC1: every step is a traced value (formula + substituted values + clause)');
 }
@@ -204,11 +204,11 @@ console.log('\n== HC2: doubly reinforced section (3.4.4.4) ==');
   approx(s.K, 0.176, 0.002, 'HC2: K = 0.176 (d = 404.5 mm with the chosen Y25 bars)');
   check(!s.singly, 'HC2: K > 0.156 -> doubly reinforced');
   approx(s.z, 314.25, 1.0, 'HC2: z = 314.25 mm (0.775d at the K\' limit)');
-  approx(s.AsCompReq, 180.2, 3.0, 'HC2: As\',req = 180.2 mm²');
+  approx(s.AsCompReq, 196.7, 3.0, 'HC2: As\',req = 196.7 mm² (0.87·fy)');
   eq(s.compBars && s.compBars.count, 3, 'HC2: 3 compression bars (0.2% minimum governs the bars)');
   eq(s.compBars && s.compBars.dia, 12, 'HC2: Y12 compression bars');
-  approx(s.AsReq, 1853.1, 5.0, 'HC2: As,req = 1,853.1 mm²');
-  eq(s.bars && s.bars.count, 4, 'HC2: 4 tension bars');
+  approx(s.AsReq, 2023.4, 5.0, 'HC2: As,req = 2,023.4 mm² (0.87·fy)');
+  eq(s.bars && s.bars.count, 5, 'HC2: 5 tension bars (4Y25 no longer suffices)');
   eq(s.bars && s.bars.dia, 25, 'HC2: Y25 tension bars');
   check(s.compYields === true, 'HC2: compression steel yields (d\'/x = 0.192 ≤ 0.37)');
 }
@@ -216,9 +216,9 @@ console.log('\n== HC2: doubly reinforced section (3.4.4.4) ==');
 /* ---------- HAND CALCULATION 3: shear ---------- */
 console.log('\n== HC3: shear vc + links (Tables 3.8 / 3.7) ==');
 {
-  var vc = design.shearVc(603.2, 225, 409, 30);
-  approx(vc.vc, 0.581, 0.005, 'HC3: vc = 0.581 N/mm²');
-  approx(vc.ratio, 0.655, 0.005, 'HC3: 100As/bd = 0.655%');
+  var vc = design.shearVc(804.4, 225, 409, 30); // HC1's new 4Y16 As,prov
+  approx(vc.vc, 0.639, 0.005, 'HC3: vc = 0.639 N/mm² (100As/bd now 0.874)');
+  approx(vc.ratio, 0.874, 0.005, 'HC3: 100As/bd = 0.874%');
   var links = design.designLinks(75, 225, 409, vc.vc, 460, null, 8, 30);
   approx(links.v, 0.815, 0.005, 'HC3: v = 0.815 N/mm²');
   check(!links.nominal, 'HC3: v ≤ vc + 0.4 -> nominal links (not designed)');
@@ -233,13 +233,13 @@ console.log('\n== HC3: shear vc + links (Tables 3.8 / 3.7) ==');
 /* ---------- HAND CALCULATION 4: deflection ---------- */
 console.log('\n== HC4: deflection (Tables 3.9–3.11) ==');
 {
-  var d = design.deflectionCheck(5000, 409, 225, 93.75, 584.6, 603.2, 0, 'simply-supported');
-  approx(d.fs, 297.1, 1.0, 'HC4: fs = 297.1 N/mm²');
-  approx(d.mfTension, 0.992, 0.01, 'HC4: tension modification factor = 0.992');
-  approx(d.allowable, 19.85, 0.1, 'HC4: allowable L/d = 19.85');
+  var d = design.deflectionCheck(5000, 409, 225, 93.75, 638.4, 804.4, 0, 'simply-supported');
+  approx(d.fs, 243.4, 1.0, 'HC4: fs = 243.4 N/mm² (0.87·fy steel)');
+  approx(d.mfTension, 1.124, 0.01, 'HC4: tension modification factor = 1.124');
+  approx(d.allowable, 22.48, 0.1, 'HC4: allowable L/d = 22.48');
   approx(d.actual, 12.22, 0.05, 'HC4: actual L/d = 12.22');
   check(d.ratio <= 1, 'HC4: deflection passes (ratio ' + d.ratio + ')');
-  var d2 = design.deflectionCheck(7000, 409, 225, 93.75, 584.6, 603.2, 0, 'simply-supported');
+  var d2 = design.deflectionCheck(7000, 409, 225, 93.75, 638.4, 804.4, 0, 'simply-supported');
   check(d2.ratio <= 1, 'HC4: L = 7.0 m still passes at this steel');
 }
 
@@ -358,11 +358,11 @@ console.log('\n== HC9: slender braced column ==');
     { fcu: 30, fy: 460, coverMm: 25, linkDiaMm: 8, braced: true }, null);
   check(col.perAxis.x.slender, 'HC9: le/h = 18.5 ≥ 15 -> slender');
   approx(col.perAxis.x.betaA, 0.171, 0.002, 'HC9: βa = 0.171');
-  approx(col.perAxis.x.Madd, 15.84, 0.5, 'HC9: Madd = 15.84 kNm (with the chosen 4Y20 steel, K = 0.686)');
-  approx(col.designM.x, 40.23, 0.5, 'HC9: biaxial design moment M\' = 40.23 kNm');
+  approx(col.perAxis.x.Madd, 15.46, 0.5, 'HC9: Madd = 15.46 kNm (with the chosen 4Y20 steel, K = 0.669)');
+  approx(col.designM.x, 39.49, 0.5, 'HC9: biaxial design moment M\' = 39.49 kNm');
   eq(col.bars.count, 4, 'HC9: 4 bars');
-  eq(col.bars.dia, 20, 'HC9: Y20 bars (4Y12 fails: M\' = 31.61 kNm > 22.31 kNm capacity)');
-  check(col.pass, 'HC9: slender column passes with 4Y20 (capacity 43.6 kNm at N = 600 kN)');
+  eq(col.bars.dia, 20, 'HC9: Y20 bars (4Y12 fails: M\' = 30.93 kNm > 21.2 kNm capacity)');
+  check(col.pass, 'HC9: slender column passes with 4Y20 (capacity 40.8 kNm at N = 600 kN)');
 }
 
 /* ---------- shared helpers for the project runs ---------- */
@@ -622,11 +622,14 @@ console.log('\n== flagship ==');
 // line, so the passing path is proven on a synthetic one: ground columns
 // C1 (0,0) and C2 (4,0), a new first-floor column C3 at (2,0) exactly
 // between them, dead 100 kN + qualifying imposed 30 kN. Hand check:
-// Pult = 1.4×100 + 1.6×30 = 188 kN at midspan; M ≈ 188×4/4 + 2.43×4²/8
-// = 192.9 kNm; K = 192.9e6/(30×225×404.5²) = 0.171 > 0.156 (doubly);
-// As' ≈ 107 mm² → minimum compression steel 202.5 mm² governs (2Y12);
-// As ≈ 1,390 mm² → 3Y25 (1,472.7 mm²). The load must flow half/half to
-// C1 and C2 and the footing service total must rise by exactly 130 kN.
+// Pult = 1.4×90 + 1.6×30 = 174 kN at midspan; M ≈ 174×4/4 + 2.43×4²/8
+// = 178.9 kNm; K = 178.9e6/(30×225×404.5²) = 0.162 > 0.156 (doubly);
+// As' ≈ 44 mm² → minimum compression steel 202.5 mm² governs (2Y12);
+// As ≈ 1,415 mm² → 3Y25 (1,472.7 mm²). The load must flow half/half to
+// C1 and C2 and the footing service total must rise by exactly 120 kN.
+// (Dead 90 kN, not 100: at 0.87·fy the 100 kN load needs As ≈ 1,498 mm²,
+// past the 3Y25 that fits a 225 mm beam — the passing path is proven
+// with the 90 kN load instead; the machinery is unchanged.)
 console.log('\n== synthetic transfer beam (geometry that works) ==');
 {
   var T = analysis.trace;
@@ -652,14 +655,14 @@ console.log('\n== synthetic transfer beam (geometry that works) ==');
         columns: [colRow('C1', 200, 60, 0, [1]), colRow('C2', 200, 60, 0, [1])],
         unresolvedTransfers: [{
           source: 'Column C3 — no beam below', x: 2, y: 0,
-          dead: T(100, 'kN', 'computed', 'synthetic transfer dead load', 'Spec §3.4.3', []),
+          dead: T(90, 'kN', 'computed', 'synthetic transfer dead load', 'Spec §3.4.3', []),
           imp: T(30, 'kN', 'computed', 'synthetic transfer imposed load', 'BS 6399-1 Table 1', []),
           impReducible: T(30, 'kN', 'computed', 'qualifying (dwelling) imposed load', 'BS 6399-1 Table 2', []),
           impNonReducible: T(0, 'kN', 'computed', 'no non-qualifying imposed load', 'BS 6399-1 cl. 6.1', []),
           impRoof: T(0, 'kN', 'computed', 'no roof imposed load', 'BS 6399-1 Table 1', [])
         }]
       },
-      { floorIndex: 1, columns: [colRow('C3', 100, 30, 0, [1])] }
+      { floorIndex: 1, columns: [colRow('C3', 90, 30, 0, [1])] }
     ],
     totals: { footing: { serviceTotal: T(520, 'kN', 'computed', 'sum of ground-column service loads', 'BS 8110 Table 2.1 (1.0)', []), ultimateReducedTotal: T(752, 'kN', 'computed', 'sum of ground-column reduced ultimate loads', 'BS 6399-1 Table 2 + BS 8110 Table 2.1', []) } }
   };
@@ -670,20 +673,20 @@ console.log('\n== synthetic transfer beam (geometry that works) ==');
   var synSettings = design.normalizeDesignSettings(null, {});
   var synTbs = design.designTransferBeams(synLoads, synLayouts, synSettings, {});
   eq(synTbs.length, 1, 'synthetic TB: one transfer beam for the one unresolved transfer');
-  eq(synTbs[0].status, 'pass', 'synthetic TB: the beam passes (midspan M ≈ 192.9 kNm, doubly reinforced)');
+  eq(synTbs[0].status, 'pass', 'synthetic TB: the beam passes (midspan M ≈ 178.9 kNm, doubly reinforced)');
   eq(synTbs[0].aId + '–' + synTbs[0].bId, 'C1–C2', 'synthetic TB: spans C1–C2');
   eq(synTbs[0].L, 4, 'synthetic TB: span 4 m');
-  check(synTbs[0].design.spans[0].mid.bars && synTbs[0].design.spans[0].mid.bars.count === 3 && synTbs[0].design.spans[0].mid.bars.dia === 25, 'synthetic TB: midspan 3Y25 (As,prov 1,472.7 mm² ≥ As,req ≈ 1,390 mm²)');
+  check(synTbs[0].design.spans[0].mid.bars && synTbs[0].design.spans[0].mid.bars.count === 3 && synTbs[0].design.spans[0].mid.bars.dia === 25, 'synthetic TB: midspan 3Y25 (As,prov 1,472.7 mm² ≥ As,req ≈ 1,415 mm²)');
   check(synTbs[0].design.spans[0].mid.compBars && synTbs[0].design.spans[0].mid.compBars.count === 2, 'synthetic TB: compression steel present (K = 0.171 > 0.156 → 2Y12 minimum)');
   var synRes = design.resolveTransferLoads(synLoads, synTbs);
   eq(synRes.resolvedCount, 1, 'synthetic TB: 1 transfer load resolved');
   eq(synRes.unresolvedCount, 0, 'synthetic TB: 0 unresolved');
   eq(synRes.unresolvedService, 0, 'synthetic TB: no transfer service left excluded');
-  eq(synRes.footing.serviceTotal.value, 650, 'synthetic TB: footing service rises 520 → 650 kN (the full 130 kN reaches the footings)');
-  eq(synRes.footing.ultimateReducedTotal.value, 940, 'synthetic TB: footing ultimate (reduced) rises 752 → 940 kN (1.4×100 + 1.6×30)');
-  eq(synLoads.perFloor[0].columns[0].gk.value, 250, 'synthetic TB: C1 dead load rises by half the transfer (100/2)');
-  eq(synLoads.perFloor[0].columns[0].serviceLoad.value, 325, 'synthetic TB: C1 service rises by half the transfer (130/2)');
-  eq(synLoads.perFloor[0].columns[1].serviceLoad.value, 325, 'synthetic TB: C2 service rises by half the transfer (130/2)');
+  eq(synRes.footing.serviceTotal.value, 640, 'synthetic TB: footing service rises 520 → 640 kN (the full 120 kN reaches the footings)');
+  eq(synRes.footing.ultimateReducedTotal.value, 926, 'synthetic TB: footing ultimate (reduced) rises 752 → 926 kN (1.4×90 + 1.6×30)');
+  eq(synLoads.perFloor[0].columns[0].gk.value, 245, 'synthetic TB: C1 dead load rises by half the transfer (90/2)');
+  eq(synLoads.perFloor[0].columns[0].serviceLoad.value, 320, 'synthetic TB: C1 service rises by half the transfer (120/2)');
+  eq(synLoads.perFloor[0].columns[1].serviceLoad.value, 320, 'synthetic TB: C2 service rises by half the transfer (120/2)');
 }
 
 console.log('\n' + passes + ' passed, ' + failures.length + ' failed.');

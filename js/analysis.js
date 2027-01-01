@@ -73,7 +73,7 @@
  *     0.6 kN/m2 minimum beside the 0.75 roof value.
  *   - BS 8110 Table 3.3 nominal cover (exposure x grade); BS 8110
  *     load factors 1.4Gk+1.6Qk / 1.4Gk+1.4Wk / 1.2(Gk+Qk+Wk) / 1.0;
- *     RC unit weight 24 kN/m3; design stress 0.95*fy (1997 edition).
+ *     RC unit weight 24 kN/m3; design stress 0.87*fy (Amendment 3, γm,steel = 1.15).
  */
 (function () {
   'use strict';
@@ -185,7 +185,7 @@
     code: 'BS 8110-1:1997',
     loadsCode: 'BS 6399-1',
     windCode: 'BS 6399-2',
-    fcu: 30, fy: 460, designStressFactor: 0.95, // 0.95*fy, 1997 edition
+    fcu: 30, fy: 460, designStressFactor: 0.87, // 0.87*fy, Amendment 3 (γm,steel = 1.15)
     unitWeight: 24, // kN/m3, reinforced concrete
     finishes: 1.0, // kN/m2, finishes + partitions
     slabThicknessMm: 150,
@@ -272,7 +272,7 @@
   ];
   var PARTIAL_FACTORS = {
     dead: 1.4, imposed: 1.6, wind: 1.4, combined: 1.2,
-    concreteFlexure: 1.5, concreteShear: 1.25, steel: 1.05
+    concreteFlexure: 1.5, concreteShear: 1.25, steel: 1.15
   };
 
   // BS 6399-1 Table 2 — reduction of imposed load on columns/foundations

@@ -78,12 +78,12 @@
  *   = 536 mm; d_avg = 544 mm.
  *   Bending (x/m): K = 183.1e6/(35 × 1000 × 552²) = 0.01717;
  *   z = 552 × (0.5 + √(0.25 − 0.01717/0.9)) = 552 × 0.9901 = 546.6,
- *   capped at 0.95d = 524.4 mm — the module reports z = 522.5 mm
- *   (its two-pass d uses the picked bar; see the note below).
- *   As = 183.1e6/(0.95 × 500 × 522.5) = 737.7 mm²/m;
- *   As,min = 0.0013 × 1000 × 600 = 780 mm²/m GOVERNS.
+ *   capped at 0.95d = 524.4 mm — the module reports z = 524.4 mm
+ *   (see the Z NOTE below).
+ *   As = 183.1e6/(0.87 × 500 × 524.4) = 802.6 mm²/m;
+ *   As,min = 0.0013 × 1000 × 600 = 780 mm²/m — the moment GOVERNS.
  *   Picker (spacing ≤ 300 mm, dias 12/16/20/25, smallest area ≥
- *   780): Y16 @ 250 = 804.4 mm²/m (Y20 @ 400 = 785.5 is over the
+ *   802.6): Y16 @ 250 = 804.4 mm²/m (Y20 @ 400 = 785.5 is over the
  *   300 mm spacing limit; Y12 @ 125 = 904.8; Y20 @ 300 = 1047).
  *   Band = 0.4 + 3 × 0.55 = 2.05 m; 8 of 12 bars inside = 0.667 —
  *   exactly two-thirds, so uniform spacing passes.
@@ -100,30 +100,29 @@
  *   Line shear (x): strip = c − d = 1300 − 552 = 748 mm;
  *   V = 216.667 × 3.0 × 0.748 = 486.2 kN; v = 486.2e3/(3000 × 552)
  *   = 0.294 N/mm²; vc (As 804.4, d 552) = 0.347. Pass.
- *   Z NOTE: the hand z above (524.4) and the module z (522.5)
- *   differ by 0.4% because the module's flexure solve iterates the
- *   bar diameter (first pass Y16, d = 552, z capped 524.4; the
- *   reported z is from the final pass with d = 550 — the module
- *   re-solves d with the picked bar's radius). The verdict is the
- *   same either way (As 737.7 vs 740.5, both below As,min 780),
- *   so the test asserts As,req = 780 (min steel governs) and the
- *   bar choice, not the intermediate z to the last decimal.
- *   H = 450 mm (links case): d_avg = 390 mm (Y20: dx 400, dy 380);
- *   u1 = 4 × (400 + 1170) = 6280 mm; area inside 1.57² = 2.465 m²;
- *   Vt = 1950 − 216.667 × 2.465 = 1415.9 kN; Veff = 1628.3 kN;
- *   v = 1628.3e3/(6280 × 390) = 0.665 N/mm²;
- *   vc (As 1047.3, d 390): 100As/bd = 0.266 -> 0.643;
- *   (400/390)^(1/4) = 1.006; vc = 0.632 × 0.643 × 1.006 × 1.119 =
- *   0.459 N/mm². v > vc but ≤ 1.6vc (0.734) -> Eq 29a links:
- *   Asv = (0.665 − 0.459) × 6280 × 390/(0.87 × 500) = 1160 mm²;
- *   minimum Asv = 0.4 × 6280 × 390/(0.87 × 500) = 2252.1 mm²
- *   GOVERNS; positions = ceil(2252.1/(2 × 50.3)) = 23;
+ *   Z NOTE (revised 1 Jan 2027, 0.87 steel factor): the hand z above
+ *   (524.4) now agrees with the module z (524.4). Before the change
+ *   the module reported z = 522.5 (first-pass d = 550) because min
+ *   steel (780) governed over the moment steel (737.7); at 0.87·fy
+ *   the moment steel (802.6) governs, so the module reports the
+ *   re-solved z = 524.4. The old 0.4% gap is kept here as history.
+ *   H = 450 mm (links case): d_avg = 395 mm (Y12: dx 404, dy 386);
+ *   u1 = 4 × (400 + 1185) = 6340 mm; area inside 1.585² = 2.512 m²;
+ *   Vt = 1950 − 216.667 × 2.512 = 1405.7 kN; Veff = 1616.6 kN;
+ *   v = 1616.6e3/(6340 × 395) = 0.646 N/mm²;
+ *   vc (As 1131, d 395): 100As/bd = 0.286 -> 0.659;
+ *   (400/395)^(1/4) = 1.003; vc = 0.632 × 0.659 × 1.003 × 1.119 =
+ *   0.467 N/mm². v > vc but ≤ 1.6vc (0.747) -> Eq 29a links:
+ *   Asv = (0.646 − 0.467) × 6340 × 395/(0.87 × 500) = 1030 mm²;
+ *   minimum Asv = 0.4 × 6340 × 395/(0.87 × 500) = 2302.8 mm²
+ *   GOVERNS; positions = ceil(2302.8/(2 × 50.3)) = 23;
  *   Asv,prov = 23 × 2 × 50.3 = 2313.8 mm²;
  *   vCap = min(2vc, vc + 0.87·fyv·Asv,prov/(u·d)) =
- *   min(0.918, 0.459 + 0.411) = 0.870 N/mm²; ratio 0.665/0.870 =
- *   0.764. Line shear still fails (v 0.487 vs vc 0.452, ratio
- *   1.079), so the pad as a whole FAILS at h = 450 — the depth
- *   search moves on to 500, then 550, where it passes.
+ *   min(0.934, 0.467 + 0.402) = 0.869 N/mm²; ratio 0.646/0.869 =
+ *   0.743. Line shear still fails (x: v 0.481 vs vc 0.461, ratio
+ *   1.042; y: v 0.513 vs vc 0.476, ratio 1.078), so the pad as a
+ *   whole FAILS at h = 450 — the depth search moves on to 500,
+ *   then 550, where it passes.
  *
  * KNOCK-ONS FIXED IN THIS PHASE (recorded here, per the Phase A/C
  * convention):
@@ -251,7 +250,7 @@ console.log('\n== Mosley/Bungey Example 3.15 (independent hand calculation) ==')
   near(f600.xFlex.MperM, 183.1, 0.2, 'Ex 3.15 @ 600 mm: bending moment = 183.1 kNm/m at the column face');
   eq(f600.dx, 552, 'Ex 3.15 @ 600 mm: dx = 552 mm (600 − 40 cover − Y16/2)');
   eq(f600.dy, 536, 'Ex 3.15 @ 600 mm: dy = 536 mm (600 − 40 − 16 − 8, top layer)');
-  near(f600.xFlex.AsReq, 780, 1, 'Ex 3.15 @ 600 mm: As,req = 780 mm²/m (min steel 0.13% × 1000 × 600 governs over the 737.7 from the moment)');
+  near(f600.xFlex.AsReq, 802.6, 1, 'Ex 3.15 @ 600 mm: As,req = 802.6 mm²/m (the moment governs over min steel 780 — As = 183.1e6/(0.87×500×524.4) = 802.6; was 780 before the 0.87 steel-factor change, when min steel governed over 737.7)');
   eq(f600.xFlex.bars.dia, 16, 'Ex 3.15 @ 600 mm: module provides Y16 bars (smallest area ≥ 780 at ≤ 300 mm spacing)');
   eq(f600.xFlex.bars.spacing, 250, 'Ex 3.15 @ 600 mm: module provides Y16 @ 250 mm');
   near(f600.xFlex.AsProvPerM, 804.4, 0.5, 'Ex 3.15 @ 600 mm: module provision = 804.4 mm²/m');
@@ -281,10 +280,10 @@ console.log('\n== Mosley/Bungey Example 3.15 (independent hand calculation) ==')
   eq(fAuto.L, 3000, 'Ex 3.15 auto: base 3000 × 3000 mm');
   eq(fAuto.h, 550, 'Ex 3.15 auto: depth search settles at 550 mm (450 and 500 fail line shear)');
   check(fAuto.pass, 'Ex 3.15 auto: the pad PASSES at h = 550 mm (worst ratio ' + fAuto.worstRatio + ')');
-  near(fAuto.xFlex.AsReq, 808.2, 0.5, 'Ex 3.15 auto: As,req = 808.2 mm²/m at h = 550 mm');
+  near(fAuto.xFlex.AsReq, 882.5, 0.5, 'Ex 3.15 auto: As,req = 882.5 mm²/m at h = 550 mm (was 808.2 — dx 502, z 476.9, As = 183.1e6/(0.87×500×476.9) = 882.5)');
   eq(fAuto.xFlex.bars.dia, 16, 'Ex 3.15 auto: Y16 bars at h = 550 mm');
-  eq(fAuto.xFlex.bars.spacingBand, 225, 'Ex 3.15 auto: band spacing 225 mm (concentrated — uniform 225 gives only 8 of 13 in the band)');
-  eq(fAuto.xFlex.bars.spacingOuter, 250, 'Ex 3.15 auto: outer spacing 250 mm');
+  eq(fAuto.xFlex.bars.spacingBand, 200, 'Ex 3.15 auto: band spacing 200 mm (concentrated — uniform 225 gives only 8 of 14 in the band, 0.571 < 2/3; band 1.906 m holds 10 of 14 = 0.714)');
+  eq(fAuto.xFlex.bars.spacingOuter, 200, 'Ex 3.15 auto: outer spacing 200 mm (was 250)');
   check(fAuto.xFlex.bars.concentrated, 'Ex 3.15 auto: bars are concentrated towards the column (band share ' + fAuto.xFlex.bars.bandShare + ' ≥ 2/3)');
   near(fAuto.punching.governing.v, 0.366, 0.01, 'Ex 3.15 auto: punching v = 0.366 N/mm² at h = 550 mm');
   near(fAuto.punching.governing.vc, 0.379, 0.01, 'Ex 3.15 auto: punching vc = 0.379 N/mm² at h = 550 mm');
@@ -295,15 +294,15 @@ console.log('\n== Mosley/Bungey Example 3.15 (independent hand calculation) ==')
   check(!f450.pass, 'Ex 3.15 @ 450 mm: the pad FAILS (line shear governs)');
   check(f450.failReasons.some(function (r) { return r.indexOf('line shear') !== -1; }), 'Ex 3.15 @ 450 mm: the failure names line shear — "' + f450.failReasons.join('; ') + '"');
   var p450 = f450.punching.governing;
-  near(p450.v, 0.665, 0.01, 'Ex 3.15 @ 450 mm: punching v = 0.665 N/mm²');
-  near(p450.vc, 0.459, 0.01, 'Ex 3.15 @ 450 mm: punching vc = 0.459 N/mm²');
+  near(p450.v, 0.646, 0.01, 'Ex 3.15 @ 450 mm: punching v = 0.646 N/mm² (was 0.665 — u 6340 mm, d 395 mm with the Y12 pick)');
+  near(p450.vc, 0.467, 0.01, 'Ex 3.15 @ 450 mm: punching vc = 0.467 N/mm² (was 0.459 — As,prov 1131 at Y12 @ 100)');
   check(!!p450.links, 'Ex 3.15 @ 450 mm: punching links are provided (vc < v ≤ 1.6vc)');
-  near(p450.links.AsvReq, 2252.1, 1, 'Ex 3.15 @ 450 mm: Asv,req = 2252.1 mm² — the 0.4·u·d/(0.87·fyv) minimum governs over Eq 29a (1160 mm²)');
-  near(p450.links.AsvMin, 2252.1, 1, 'Ex 3.15 @ 450 mm: Asv,min = 2252.1 mm²');
-  eq(p450.links.positions, 23, 'Ex 3.15 @ 450 mm: 23 link positions (ceil(2252.1/(2 × 50.3)))');
+  near(p450.links.AsvReq, 2302.8, 1, 'Ex 3.15 @ 450 mm: Asv,req = 2302.8 mm² — the 0.4·u·d/(0.87·fyv) minimum governs over Eq 29a (1030 mm²) (was 2252.1 — u 6340, d 395)');
+  near(p450.links.AsvMin, 2302.8, 1, 'Ex 3.15 @ 450 mm: Asv,min = 2302.8 mm² (was 2252.1)');
+  eq(p450.links.positions, 23, 'Ex 3.15 @ 450 mm: 23 link positions (ceil(2302.8/(2 × 50.3)))');
   near(p450.links.AsvProv, 2313.8, 1, 'Ex 3.15 @ 450 mm: Asv,prov = 2313.8 mm² (23 × 2 × 50.3)');
-  near(p450.vCap, 0.870, 0.01, 'Ex 3.15 @ 450 mm: punching capacity with links = 0.870 N/mm²');
-  near(p450.ratio, 0.764, 0.01, 'Ex 3.15 @ 450 mm: punching ratio with links = 0.764');
+  near(p450.vCap, 0.869, 0.01, 'Ex 3.15 @ 450 mm: punching capacity with links = 0.869 N/mm² (was 0.870)');
+  near(p450.ratio, 0.743, 0.01, 'Ex 3.15 @ 450 mm: punching ratio with links = 0.743 (was 0.764 — v/vCap = 0.646/0.869)');
   eq(p450.links.formula, 'Asv = (v − vc)·u·d / (0.87·fyv)', 'Ex 3.15 @ 450 mm: links use Eq 29a with 0.87·fyv (verified — the 0.95 figure is the HDB stud system, not the code)');
 }
 

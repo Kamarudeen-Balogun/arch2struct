@@ -217,7 +217,7 @@
     var storeyHeightAssumed = (layouts || []).every(function (lay, fi) { return heightInfoFor(fi).source === '3.0 m default'; });
     var assumptions = [
       { item: 'Design code', value: 'BS 8110-1:1997', source: 'Owner decision 30 Dec 2026 — BS 8110 remains the accepted concrete code in Nigeria', assumed: false },
-      { item: 'Design stress', value: '0.95·fy = ' + r3(0.95 * (settings.fy || 460)) + ' N/mm²', source: 'BS 8110-1:1997, γm,steel = 1.05', assumed: false },
+      { item: 'Design stress', value: '0.87·fy = ' + r3(0.87 * (settings.fy || 460)) + ' N/mm²', source: 'BS 8110-1:1997, γm,steel = 1.15 (Amendment 3)', assumed: false },
       { item: 'Concrete grade', value: 'C' + (settings.fcu || 30) + ' (fcu ' + (settings.fcu || 30) + ' N/mm²)', source: 'Owner decision 30 Dec 2026', assumed: false },
       { item: 'Steel grade', value: 'fy ' + (settings.fy || 460) + ' N/mm²', source: 'BS 4449, owner decision 30 Dec 2026', assumed: false },
       { item: 'Allowable bearing pressure', value: bearing.pressure != null ? bearing.pressure + ' kN/m²' : 'NOT ENTERED — footing design blocked',
@@ -433,7 +433,7 @@
         drawingSource: project.drawingSource || project.sourceFile || (project.storeys && project.storeys[0] && project.storeys[0].sourceFile) || 'not recorded',
         floors: storeys.map(function (f, i) { return { index: i, name: f.name || ('Floor ' + (i + 1)), heightM: f.height || null }; })
       },
-      code: { edition: 'BS 8110-1:1997', loads: 'BS 6399-1/-2', timber: 'BS 5268-2 (WITHDRAWN — see must-verify)', designStress: '0.95·fy' },
+      code: { edition: 'BS 8110-1:1997', loads: 'BS 6399-1/-2', timber: 'BS 5268-2 (WITHDRAWN — see must-verify)', designStress: '0.87·fy' },
       verdict: verdict,
       statement: 'PROPOSAL — design proposal for the engineer of record to check and sign. Not stamped, not permit-ready, not construction-ready.',
       phases: phases,

@@ -130,8 +130,8 @@ var BB1 = bbs.buildBBS(synthBeam, { storeyHeightMm: [3000], fcu: 30, fy: 460, co
 var beamSheet = detailing.detailFor('beam', beamEntry, findMember(BB1, 'beam', 'S1', 0), synthBeam);
 check(!!beamSheet && beamSheet.svg.indexOf('<svg') === 0, 'beam sheet: SVG output');
 check(beamSheet.svg.indexOf('F0-S1-B1') !== -1, 'beam sheet: bottom bar mark F0-S1-B1 is drawn');
-check(beamSheet.svg.indexOf('2Y16') !== -1, 'beam sheet: bottom bars labelled 2Y16');
-check(beamSheet.svg.indexOf('5384') !== -1, 'beam sheet: bottom bar length 5384 mm is labelled');
+check(beamSheet.svg.indexOf('4Y12') !== -1, 'beam sheet: bottom bars labelled 4Y12 (was 2Y16 before the 0.87 steel-factor change)');
+check(beamSheet.svg.indexOf('5288') !== -1, 'beam sheet: bottom bar length 5288 mm is labelled (was 5384 before the 0.87 steel-factor change)');
 check(beamSheet.svg.indexOf('F0-S1-L1') !== -1, 'beam sheet: link mark F0-S1-L1 is drawn');
 check(beamSheet.svg.indexOf('300 mm c/c') !== -1, 'beam sheet: link spacing 300 mm c/c is labelled');
 check(beamSheet.svg.indexOf('not to scale') !== -1, 'beam sheet: drawing says it is not to scale');
@@ -157,7 +157,7 @@ var sheet2 = detailing.detailFor('beam', beamEntry0, findMember(BB2, 'beam', 'S1
 check(sheet2.svg.indexOf('0.25L') !== -1, '2-span sheet: interior top bars dimensioned 0.25L from the face of the support');
 check(sheet2.svg.indexOf('LAP') !== -1, '2-span sheet: lap zone marked at the interior support');
 check(sheet2.svg.indexOf('F0-S1-T1') !== -1, '2-span sheet: interior top bar mark F0-S1-T1 is drawn');
-check(sheet2.svg.indexOf('1856') !== -1, '2-span sheet: top bar length 1856 mm is labelled');
+check(sheet2.svg.indexOf('1627') !== -1, '2-span sheet: top bar length 1627 mm is labelled (was 1856 before the 0.87 steel-factor change)');
 
 /* ---------- fabricated end-support top bar (shape 11) ---------- */
 console.log('\n== end-support top bar (shape 11, 0.15L) ==');
