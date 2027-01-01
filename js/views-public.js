@@ -22,7 +22,7 @@
      OBJECT {count, dia, area}, not a string: esc() does String(s),
      so the trace modal printed "Bars provided [object Object]
      (339.3 mm²)" for B30 — the live finding. Format the object as
-     bar text ("3T12": count + 'T' + dia) — the same bars the engine
+     bar text ("3Y12": count + 'Y' + dia) — the same bars the engine
      chose, with AsProv beside it — and never stringify the object.
      A plain string passes through unchanged (defensive: no caller
      passes one today); anything without count+dia renders nothing,
@@ -32,7 +32,7 @@
   function barsText(bars) {
     if (!bars) return '';
     if (typeof bars === 'string') return bars;
-    if (typeof bars.count === 'number' && typeof bars.dia === 'number') return bars.count + 'T' + bars.dia;
+    if (typeof bars.count === 'number' && typeof bars.dia === 'number') return bars.count + 'Y' + bars.dia;
     return '';
   }
 

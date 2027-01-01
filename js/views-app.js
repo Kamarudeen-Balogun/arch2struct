@@ -14948,7 +14948,7 @@
           '</div>' +
           // Worker 8 (all-pages retouch, 1 Jan 2027, D2) — the
           // Stitch detailing screen's on-page section drawing
-          // ("SECTION A-A · BEAM B14, 225 × 450, Bottom Main 3T16,
+          // ("SECTION A-A · BEAM B14, 225 × 450, Bottom Main 3Y16,
           // Links R8 @ 175"): the first sheet, shown on the page
           // itself — failing members first, else the first member —
           // drawn by the same detailSheetHTML the sheet modal uses,

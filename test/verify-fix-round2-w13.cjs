@@ -42,15 +42,18 @@
  *
  * FIX (js/views-public.js + css/main.css, no data/engine change):
  * - Bars: new barsText() formats a bars object as bar text
- *   ("3T12": count + 'T' + dia) — the same bars the engine chose —
+ *   ("3Y12": count + 'Y' + dia) — the same bars the engine chose —
  *   and the modal uses barsText(mid.bars). A plain string passes
  *   through; anything without count+dia renders nothing, so the
  *   row is omitted rather than invented. Exposed as A2S.barsText
  *   for this suite (same pattern as the views-app test hooks).
- *   NOTE for the coordinator: the app's other beam renderers
- *   write 'Y' ("3Y12"); this fix writes 'T' ("3T12") per the M5
- *   task text. If 'Y' is wanted everywhere, that is a one-word
- *   change in barsText — the mechanism is identical.
+ *   NOTE (Worker, bar notation Y, 1 Jan 2027): barsText wrote
+ *   'T' ("3T12") when Worker 13 built it, per the M5 task text,
+ *   while the app's other beam renderers wrote 'Y' ("3Y12").
+ *   Owner decision 1 Jan 2027 ~21:55 WAT: bar notation is "Y"
+ *   everywhere — barsText now writes 'Y', and section G of this
+ *   suite pins that NO 'T' bar notation appears in any rendered
+ *   output (trace modal, member pop-up, BBS, detailing, report).
  * - Height: the phone .modal rule gains `max-height: 42dvh`
  *   after the 42vh fallback, so the sheet is capped at 42% of the
  *   VISIBLE height on phones (the shared .modal class, so every
@@ -74,7 +77,7 @@
  * from the live-observed 55% figure — not a layout measurement
  * at those widths. The live-browser re-check (desktop AND 390 px)
  * must still confirm on the live site: the B30 sheet reads
- * "3T12 (339.3 mm²)" and covers at most ~42% of the visible
+ * "3Y12 (339.3 mm²)" and covers at most ~42% of the visible
  * height with its content scrolling inside. Never DONE on
  * harness alone.
  *
@@ -303,6 +306,17 @@ const run = A2S.viewsApp.designFor(flagshipEx);
 const designBeams = (run.design && run.design.beams) || [];
 const BAR_AREAS = { 8: 50.3, 10: 78.5, 12: 113.1, 16: 201.1, 20: 314.2, 25: 490.9 };
 
+/* Worker, bar notation Y, 1 Jan 2027 — fixtures for section G:
+   the BBS, the detail sheets and the report for the flagship run,
+   so G can prove no 'T' bar notation appears in any of them. */
+const bbsCtxG = {
+  storeyHeightMm: run.layouts.map(function (l) { return ((typeof l.height === 'number' && isFinite(l.height)) ? l.height : 3.0) * 1000; }),
+  fcu: run.design.settings.fcu, fy: run.design.settings.fy, coverMm: run.design.coverMm
+};
+const flagBBSG = A2S.bbs.buildBBS(run.design, bbsCtxG);
+const flagDetailsG = A2S.detailing.buildDetails(flagBBSG, run.design);
+const flagReportG = A2S.report.buildReport(flagshipEx, run.layouts, run.loads, run.design, null, flagBBSG);
+
 /* --- CSS cascade resolver (small, for .modal + the sheets) ---
    Strips comments, then collects every @media (max-width: Npx)
    block by brace matching; a block applies at width W when W <= N.
@@ -378,8 +392,8 @@ check('A4: String() on that object is exactly "[object Object]"',
   String(traceB30.design.mid.bars) === '[object Object]');
 eq('A5: B30 AsReq is 328.8 mm² (the sheet\'s required figure)', traceB30.design.mid.AsReq, 328.8);
 eq('A6: B30 AsProv is 339.3 mm² (the sheet\'s "(339.3 mm²)")', traceB30.design.mid.AsProv, 339.3);
-check('A7: barsText exists and formats B30\'s bars object as "3T12"',
-  typeof A2S.barsText === 'function' && A2S.barsText(traceB30.design.mid.bars) === '3T12',
+check('A7: barsText exists and formats B30\'s bars object as "3Y12"',
+  typeof A2S.barsText === 'function' && A2S.barsText(traceB30.design.mid.bars) === '3Y12',
   'got ' + (typeof A2S.barsText === 'function' ? A2S.barsText(traceB30.design.mid.bars) : typeof A2S.barsText));
 check('A8: the trace modal formats bars via barsText(mid.bars), never String()s the object',
   vpSrc.indexOf('barsText(mid.bars)') !== -1 && vpSrc.indexOf('var bars = mid.bars ||') === -1,
@@ -412,8 +426,8 @@ const mB30 = openModalEl();
 check('B3: clicking Inspect opens a .modal inside a .modal-overlay', !!mB30 && !!mB30.modal &&
   (mB30.modal.className || '').indexOf('modal') !== -1 &&
   (mB30.overlay.className || '').indexOf('modal-overlay') !== -1);
-check('B4: B30 sheet reads "Bars provided 3T12 (339.3 mm²)"',
-  mB30 && mB30.html.indexOf('Bars provided</dt><dd>3T12 (339.3 mm²)') !== -1,
+check('B4: B30 sheet reads "Bars provided 3Y12 (339.3 mm²)"',
+  mB30 && mB30.html.indexOf('Bars provided</dt><dd>3Y12 (339.3 mm²)') !== -1,
   'modal html: ' + (mB30 ? mB30.html.slice(0, 400) : 'NO MODAL'));
 check('B5: no "[object Object]" anywhere in the B30 sheet', mB30 && mB30.html.indexOf('[object Object]') === -1);
 check('B6: the rest of the B30 trace is intact (M, K, z, As req, PASS, clause)',
@@ -430,14 +444,14 @@ eq('C1: FAQ has the "View B14 Trace" button', faqBtns.length, 1);
 faqBtns[0].click();
 const mB14 = openModalEl();
 check('C2: FAQ trace opens the B14 sheet', mB14 && mB14.html.indexOf('Beam B14 — design trace') !== -1);
-check('C3: B14 sheet reads "Bars provided 2T16 (402.2 mm²)"',
-  mB14 && mB14.html.indexOf('Bars provided</dt><dd>2T16 (402.2 mm²)') !== -1,
+check('C3: B14 sheet reads "Bars provided 2Y16 (402.2 mm²)"',
+  mB14 && mB14.html.indexOf('Bars provided</dt><dd>2Y16 (402.2 mm²)') !== -1,
   'modal html: ' + (mB14 ? mB14.html.slice(0, 300) : 'NO MODAL'));
 check('C4: no "[object Object]" anywhere in the B14 sheet', mB14 && mB14.html.indexOf('[object Object]') === -1);
 check('C5: Close dismisses the B14 sheet', closeOpenModal());
 const traceB17 = A2S.viewsApp.beamTraceById(flagshipEx, 'B17');
-check('C6: B17 (third beam, data path) formats as "2T12" with AsProv 226.2',
-  traceB17 && bt(traceB17.design.mid.bars) === '2T12' && traceB17.design.mid.AsProv === 226.2,
+check('C6: B17 (third beam, data path) formats as "2Y12" with AsProv 226.2',
+  traceB17 && bt(traceB17.design.mid.bars) === '2Y12' && traceB17.design.mid.AsProv === 226.2,
   'got ' + (traceB17 ? bt(traceB17.design.mid.bars) + ' / ' + traceB17.design.mid.AsProv : 'null'));
 eq('C7: the design run has 91 beams (no data change)', designBeams.length, 91);
 (function () {
@@ -451,11 +465,11 @@ eq('C7: the design run has 91 beams (no data change)', designBeams.length, 91);
     var bars = b.design && b.design.mid && b.design.mid.bars;
     if (!bars) { noBars.push(b); return; }
     var text = bt(bars);
-    if (!/^\d+T\d+$/.test(text)) { bad.push(b.id + ':text=' + JSON.stringify(text)); return; }
+    if (!/^\d+Y\d+$/.test(text)) { bad.push(b.id + ':text=' + JSON.stringify(text)); return; }
     var expect = bars.count * BAR_AREAS[bars.dia];
     if (Math.abs(bars.area - expect) > 0.15) bad.push(b.id + ':area=' + bars.area + ' vs ' + expect);
   });
-  check('C8: every beam WITH bars formats to bar text (count T dia) with area = count × bar area (' + (designBeams.length - noBars.length) + ' beams)', bad.length === 0,
+  check('C8: every beam WITH bars formats to bar text (count Y dia) with area = count × bar area (' + (designBeams.length - noBars.length) + ' beams)', bad.length === 0,
     bad.length ? bad.slice(0, 5).join('; ') + (bad.length > 5 ? ' … +' + (bad.length - 5) : '') : '');
   check('C8b: exactly 5 beams have NO bars (mid.bars null, AsProv 0, all Ground floor, all FAIL) and barsText gives "" for each — the row is omitted, never "[object Object]"',
     noBars.length === 5 && noBars.every(function (b) {
@@ -468,7 +482,7 @@ eq('C7: the design run has 91 beams (no data change)', designBeams.length, 91);
 })();
 check('C9: barsText edge cases — null/undefined/{} give "", a string passes through',
   bt(null) === '' && bt(undefined) === '' && bt({}) === '' &&
-  bt({ count: 3 }) === '' && bt('3T12') === '3T12');
+  bt({ count: 3 }) === '' && bt('3Y12') === '3Y12');
 
 /* ================= D. Sheet height at 390 / 629 / desktop ======= */
 console.log('D. Mobile bottom-sheet cap (cascade-resolved, real CSS)');
@@ -558,6 +572,60 @@ check('F5: the design totals are unchanged (91 beams / 74 columns via the live l
     return totB === 91 && totC === 74;
   })(),
   'layouts: ' + run.layouts.map(function (l) { return l.beams.length + '/' + l.columns.length; }).join(', '));
+
+/* ================= G. Bar notation is 'Y' everywhere ========== */
+/* Worker, bar notation Y, 1 Jan 2027 — owner decision 1 Jan 2027
+   ~21:55 WAT: bar notation is "Y" everywhere. The trace modal was
+   the only 'T' writer (barsText); sections A–C above now pin the
+   'Y' text. This section pins the negative: NO 'T' bar notation
+   (digit + T + bar dia) appears in ANY rendered output — trace
+   modal, member pop-up, BBS, detailing, report — and that 'Y'
+   bar text is present where bars are shown. The T-bar pattern
+   needs a digit before the T, so BBS marks ('F0-B30-T1') and
+   truss/node ids ('T1') cannot false-positive; the member pop-up
+   renders no bars at all (wbMemberPopData carries no 'bars'
+   reference — proven by the source slice in G7), so its check is
+   that the builder cannot emit bar text of either letter. */
+console.log('G. Bar notation "Y" everywhere (owner decision 1 Jan 2027)');
+function tBarHits(s) { var m = String(s == null ? '' : s).match(/\b\dT(?:8|10|12|16|20|25|32|40)\b/g); return m || []; }
+function yBarHits(s) { var m = String(s == null ? '' : s).match(/\b\dY(?:8|10|12|16|20|25|32|40)\b/g); return m || []; }
+check('G1: B30 trace modal has no "T" bar notation', mB30 && tBarHits(mB30.html).length === 0,
+  'hits: ' + tBarHits(mB30 ? mB30.html : '').join(', '));
+check('G2: B14 trace modal has no "T" bar notation', mB14 && tBarHits(mB14.html).length === 0,
+  'hits: ' + tBarHits(mB14 ? mB14.html : '').join(', '));
+check('G3: rendered landing + FAQ HTML have no "T" bar notation', tBarHits(land.html + faq.html).length === 0,
+  'hits: ' + tBarHits(land.html + faq.html).join(', '));
+check('G4: BBS (whole flagship, 203 members / 558 lines) has no "T" bar notation and shows "Y" bar text',
+  flagBBSG && tBarHits(JSON.stringify(flagBBSG)).length === 0 && yBarHits(JSON.stringify(flagBBSG)).length > 0,
+  'T-hits: ' + tBarHits(JSON.stringify(flagBBSG)).join(', ') + '; Y-hits: ' + yBarHits(JSON.stringify(flagBBSG)).length);
+check('G5: all 184 detail sheets have no "T" bar notation and show "Y" bar labels',
+  flagDetailsG && flagDetailsG.length === 184 &&
+  flagDetailsG.every(function (d) { return tBarHits(d.svg).length === 0; }) &&
+  flagDetailsG.some(function (d) { return yBarHits(d.svg).length > 0; }),
+  'sheets: ' + (flagDetailsG ? flagDetailsG.length : 'null'));
+check('G6: report (whole project) has no "T" bar notation and shows "Y" bar text',
+  flagReportG && tBarHits(JSON.stringify(flagReportG)).length === 0 && yBarHits(JSON.stringify(flagReportG)).length > 0,
+  'T-hits: ' + tBarHits(JSON.stringify(flagReportG)).join(', '));
+check('G7: the member pop-up builder cannot emit bar text — wbMemberPopData has no "bars" reference and no T/Y bar pattern',
+  (function () {
+    var a = vaSrc.indexOf('function wbMemberPopData');
+    var b = vaSrc.indexOf('function wbMemberPopHTML', a);
+    if (a === -1 || b === -1) return false;
+    var body = vaSrc.slice(a, b);
+    return body.indexOf('bars') === -1 && tBarHits(body).length === 0 && yBarHits(body).length === 0;
+  })());
+check('G8: no "T" bar notation remains in any product source file (js/*.js)',
+  (function () {
+    var bad = [];
+    fs.readdirSync('/home/hatch/workspace/arch2struct/mvp/js').filter(function (f) { return f.slice(-3) === '.js'; }).forEach(function (f) {
+      var h = tBarHits(fs.readFileSync('/home/hatch/workspace/arch2struct/mvp/js/' + f, 'utf8'));
+      if (h.length) bad.push(f + ':' + h.slice(0, 3).join(','));
+    });
+    if (bad.length) console.log('    T-bar hits in js/: ' + bad.join('; '));
+    return bad.length === 0;
+  })());
+check('G9: barsText source writes "Y" (count + \'Y\' + dia) and no longer writes "T"',
+  vpSrc.indexOf("bars.count + 'Y' + bars.dia") !== -1 && vpSrc.indexOf("bars.count + 'T' + bars.dia") === -1);
 
 console.log('\n' + passes + ' passed, ' + failures + ' failed');
 process.exit(failures ? 1 : 0);

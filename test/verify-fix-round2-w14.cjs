@@ -850,8 +850,8 @@ check('F4: no "[object Object]" anywhere in the rendered landing HTML',
   land.html.indexOf('[object Object]') === -1);
 check('F5: the 0.95 vs 0.87 steel factor is untouched (design still uses 0.87 in As = M/(0.87*fy*z))',
   vpSrc.indexOf('0.87') !== -1 && pvSrc.indexOf('restoreKeepsPlanVisible') !== -1);
-check('F6: barsText still writes "3T12" (Worker 13, owner decision pending — untouched)',
-  typeof A2S.barsText === 'function' && A2S.barsText({ count: 3, dia: 12, area: 339.3 }) === '3T12');
+check('F6: barsText writes "3Y12" (owner decision 1 Jan 2027: "Y" everywhere — Worker, bar notation Y)',
+  typeof A2S.barsText === 'function' && A2S.barsText({ count: 3, dia: 12, area: 339.3 }) === '3Y12');
 
 console.log('\n' + passes + ' passed, ' + failures + ' failed');
 process.exit(failures ? 1 : 0);

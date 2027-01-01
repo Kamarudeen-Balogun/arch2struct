@@ -96,7 +96,8 @@
  *      both read exactly that array.
  *   H. no collateral: EXAMPLES still 1 entry; 91 beams / 74 columns;
  *      0.95 vs 0.87 untouched (design.js still carries its 0.87
- *      shear string); barsText still '3T12'.
+ *      shear string); barsText writes '3Y12' (owner decision
+ *      1 Jan 2027: "Y" everywhere).
  *
  * FAIL-BEFORE: run this suite against the pre-fix tree (remote HEAD
  * b59fdbb7, byte-verified identical to the local tree on engine.js +
@@ -533,8 +534,8 @@ console.log('\n== H. no collateral ==');
   var designSrc = fs.readFileSync(path.join(ROOT, 'js', 'design.js'), 'utf8');
   check('H4: the 0.95 vs 0.87 steel factor is untouched (design.js still carries its 0.87 shear string)',
     designSrc.indexOf('0.87 * fyv') !== -1);
-  check('H5: barsText still writes "3T12" (owner decision pending — untouched)',
-    typeof A2S.barsText === 'function' && A2S.barsText({ count: 3, dia: 12, area: 339.3 }) === '3T12');
+  check('H5: barsText writes "3Y12" (owner decision 1 Jan 2027: "Y" everywhere — Worker, bar notation Y)',
+    typeof A2S.barsText === 'function' && A2S.barsText({ count: 3, dia: 12, area: 339.3 }) === '3Y12');
   check('H6: no plan/room/geometry data changed — flagship walls/rooms per floor unchanged',
     flagship.storeys.map(function (s) { return [(s.walls || []).length, (s.rooms || []).length]; }),
     [[27, 16], [37, 22], [37, 22]]);

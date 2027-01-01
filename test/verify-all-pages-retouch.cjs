@@ -489,7 +489,7 @@ check('T0: no Settings item in either topbar nav (H7 BLOCKED — no link added)'
   check('R1: on-page section preview present (Stitch SECTION A-A)', html.indexOf('Section — ') !== -1);
   if (firstFail) {
     check('R1: section preview is the first FAILING member (' + firstFail.title + '), not a passing one', html.indexOf('Section — ' + firstFail.title) !== -1);
-    check('R1: section preview carries its bar lines (real BBS, not Stitch\'s 3T16/R8@175)', html.indexOf(firstFail.title) !== -1 && html.indexOf('bar line') !== -1);
+    check('R1: section preview carries its bar lines (real BBS, not Stitch\'s 3Y16/R8@175)', html.indexOf(firstFail.title) !== -1 && html.indexOf('bar line') !== -1);
   }
   check('R1: no "Download AutoCAD Detail DXF" (no such writer exists — not invented)', html.indexOf('Detail DXF') === -1 && html.indexOf('Download AutoCAD Detail DXF') === -1);
   check('R1: member rows open sheets (worst-first, FAIL shown with reason)', html.indexOf('a2s-member-row') !== -1);
