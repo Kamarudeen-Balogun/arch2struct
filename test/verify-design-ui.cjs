@@ -333,7 +333,11 @@ console.log('== Beams route (Piece 2: list + member modal) ==');
   check('beams panel: row tap opens the member in the panel, not a modal', openSheets().length === 0 && panelHTML(r.root).indexOf('Beam B17') !== -1);
   check('beams panel: panel shows the checks table', panelHTML(r.root).indexOf('a2s-checks') !== -1);
   check('beams panel: panel offers Open full calculation', panelHTML(r.root).indexOf('Open full calculation') !== -1);
-  check('beams panel: panel offers Design conditions', panelHTML(r.root).indexOf('Design conditions…') !== -1);
+  // Removal Worker A (1 Jan 2027, §5.1 SURFACE) — the panel
+  // Design conditions entry is gone; the single entry is the
+  // top-bar Conditions button, always visible.
+  check('beams panel: panel does NOT offer Design conditions', panelHTML(r.root).indexOf('Design conditions…') === -1);
+  check('beams panel: top bar offers Design conditions', !!r.root.querySelector('[data-wb-act="design-conditions"]'));
   r.root.querySelector('[data-wb-open-member]').click();
   renderRouteCtx('app/project/:id/beams', 'p-flag');
   check('beams modal: a sheet opens', openSheets().length === 1);
@@ -368,7 +372,10 @@ console.log('== Beams route (Piece 2: list + member modal) ==');
   check('beams settings: analysis method present', dsModal.indexOf('Analysis method') !== -1);
   check('beams settings: must-verify flagged', dsModal.indexOf('Must verify') !== -1);
   check('beams settings: layout fields are NOT duplicated here', dsModal.indexOf('Max span') === -1 && dsModal.indexOf('Design code') === -1);
-  check('beams settings: layout modal offered instead', dsModal.indexOf('Layout settings (spans, sizes, code)') !== -1);
+  // Removal Worker A (1 Jan 2027, §3.13/§3.24 MERGE) — the
+  // Layout settings button is gone with the modal; its fields
+  // live in Design conditions (checked below).
+  check('beams settings: no layout-settings button in the modal', dsModal.indexOf('Layout settings (spans, sizes, code)') === -1);
   // The engineer-name gate: Apply with no name toasts and stays open.
   const applyBtn = sheetEl().querySelector('[data-modal-act="1"]');
   applyBtn.click();
@@ -380,11 +387,15 @@ console.log('== Beams route (Piece 2: list + member modal) ==');
   check('beams settings: Apply with a name closes the modal', openSheets().length === 0);
   check('beams settings: engineer name saved', A2S.store.getProject('p-flag').analysis.designSettings.engineerName === 'B. K. Ayomide');
 
-  // Layout settings button opens the SHARED layout modal (Q2).
+  // Removal Worker A (1 Jan 2027, §3.13/§3.24 + §5.1) — the
+  // Layout settings button is gone with the modal: the layout
+  // fields (max/min span, column/beam size) live in Design
+  // conditions now, opened from the top-bar Conditions button.
   const r2 = renderRouteCtx('app/project/:id/beams', 'p-flag');
-  r2.root.querySelector('[data-design-settings]').click();
-  sheetEl().querySelector('[data-act="layout-settings"]').click();
-  check('beams settings: layout button opens the shared layout modal', openSheets().length === 1 && sheetHTML().indexOf('Layout settings') !== -1 && sheetHTML().indexOf('Max span') !== -1);
+  r2.root.querySelector('[data-wb-act="design-conditions"]').click();
+  check('beams settings: top-bar Conditions opens Design conditions', openSheets().length === 1 && sheetHTML().indexOf('Design conditions') !== -1);
+  check('beams settings: merged layout fields live in Design conditions', !!sheetEl().querySelector('[data-cond-layout="maxSpan"]') && !!sheetEl().querySelector('[data-cond-layout="beamSize1"]'));
+  check('beams settings: no design-code select in Design conditions', sheetHTML().indexOf('Eurocode 2') === -1 && sheetHTML().indexOf('ACI 318') === -1);
   closeTopSheet();
   // Stage C: clear the selection (tap the selected row again) so
   // the fix test below starts from a clean panel.
@@ -1487,18 +1498,25 @@ console.log('\n== Workbench shell (Stage A: ribbon, tree, panel, status, command
     return t ? (t.innerHTML || '') : '';
   }
 
-  // Ribbon: five tabs, one tab's tool groups at a time.
+  // Ribbon: four tabs, one tab's tool groups at a time.
   // Full-scan §3.17 — the whole Export tab is removed; the
   // top-bar Export button is the single export entry.
+  // Removal Worker A (1 Jan 2027, §3.16 + §5.1) — the View tab
+  // is removed too: its only group was the frame display
+  // toggles, which live on the frame canvas now.
   const e = renderNav('app/project/:id/editor', 'p-shell');
-  check('shell: ribbon has five tabs (no Export tab)', ['Home', 'Model', 'Loads', 'Design', 'View'].every(function (t) { return !!e.root.querySelector('[data-wb-tab="' + t + '"]'); }) && !e.root.querySelector('[data-wb-tab="Export"]'));
+  check('shell: ribbon has four tabs (no Export, no View tab)', ['Home', 'Model', 'Loads', 'Design'].every(function (t) { return !!e.root.querySelector('[data-wb-tab="' + t + '"]'); }) && !e.root.querySelector('[data-wb-tab="Export"]') && !e.root.querySelector('[data-wb-tab="View"]'));
   e.root.querySelector('[data-wb-tab="Design"]').click();
   check('shell: Design tab is selected', e.root.querySelector('[data-wb-tab="Design"]').getAttribute('aria-selected') === 'true');
   // Full-scan §3.15 — the Members group (incl. Footings) is
   // removed from Design; Detailing + Report stay.
   check('shell: Design tab shows Detailing, not Footings', toolsHTML(e.root).indexOf('Detailing') !== -1 && toolsHTML(e.root).indexOf('Footings') === -1);
   e.root.querySelector('[data-wb-tab="Home"]').click();
-  check('shell: Home tab shows the Save tool', toolsHTML(e.root).indexOf('Save') !== -1);
+  // Removal Worker A (1 Jan 2027, H4 VERIFY FIRST §3.12) — the
+  // ribbon Save button is removed (every edit path saves
+  // synchronously); the File group is New + Close project, and
+  // the command-line save command stays.
+  check('shell: Home tab has no Save tool (File is New + Close project)', toolsHTML(e.root).indexOf('Save') === -1 && toolsHTML(e.root).indexOf('Close project') !== -1);
   // Tree: groups + real counts + failing member rows.
   check('shell: tree present', !!e.root.querySelector('[data-wb-tree]'));
   check('shell: tree shows Beams 83/91 and Columns 69/74', e.html.indexOf('83/91') !== -1 && e.html.indexOf('69/74') !== -1);
@@ -1621,11 +1639,12 @@ console.log('\n== Design conditions picker (Stage B: approach + settings) ==');
     return out;
   }
   function openPicker(root) {
-    // Full-scan §3.14/§3.15 — the picker opens from the panel's
-    // Design conditions button now (the ribbon entries are
-    // removed); the editor summary's Conditions card carries it.
-    const btn = root.querySelector('[data-wb-conditions]');
-    check('cond: panel has the Design conditions button', !!btn);
+    // Removal Worker A (1 Jan 2027, §5.1 SURFACE) — the picker
+    // opens from the top-bar Conditions button now (the single
+    // always-visible entry; the panel and ribbon entries are
+    // removed).
+    const btn = root.querySelector('[data-wb-act="design-conditions"]');
+    check('cond: top bar has the Design conditions button (single entry)', !!btn);
     btn.click();
     check('cond: picker sheet opens', openSheets().length === 1, 'sheets ' + openSheets().length);
     return sheetEl();
@@ -1639,13 +1658,13 @@ console.log('\n== Design conditions picker (Stage B: approach + settings) ==');
 
   // Ribbon: the Stage B placeholder is gone. Full-scan §3.14/§3.15
   // — the Design conditions entries in the Design and Loads tabs
-  // are removed (duplicates); the panel entry is the keeper, and
-  // the picker still opens from the panel. Status bar + panel show
-  // the approach without opening anything.
+  // are removed (duplicates); the top-bar Conditions button is
+  // the single entry, and the picker still opens from it. Status
+  // bar + panel show the approach without opening anything.
   const e = renderNavC('app/project/:id/editor', 'p-cond');
   e.root.querySelector('[data-wb-tab="Design"]').click();
   const designTools = e.root.querySelector('[data-wb-tools]').innerHTML;
-  check('cond: Design tab has no Design conditions tool (panel is the keeper)', designTools.indexOf('Design conditions') === -1 && designTools.indexOf('Stage B') === -1);
+  check('cond: Design tab has no Design conditions tool (top bar is the keeper)', designTools.indexOf('Design conditions') === -1 && designTools.indexOf('Stage B') === -1);
   const ld = renderNavC('app/project/:id/loads', 'p-cond');
   check('cond: Loads tab has Takedown only, no Design conditions', elText(ld.root.querySelector('[data-wb-tools]')).indexOf('Takedown') !== -1 && elText(ld.root.querySelector('[data-wb-tools]')).indexOf('Design conditions') === -1);
   // 390px: the two approach cards stack to one column (the picker
@@ -1655,7 +1674,11 @@ console.log('\n== Design conditions picker (Stage B: approach + settings) ==');
   const styleEl = headEl.children.filter(function (c) { return c.tagName === 'STYLE'; })[0];
   check('cond: approach cards stack to one column at phone width', !!styleEl && (styleEl.textContent || '').indexOf('@media(max-width:760px){.a2s-cond-grid{grid-template-columns:1fr}}') !== -1);
   check('cond: status bar has no Details button (Stitch items only)', !e.root.querySelector('[data-wb-status-details]'));
-  check('cond: panel has a Conditions section with the approach at a glance', e.html.indexOf('Conditions') !== -1 && e.html.indexOf('Approach: Main frame only — 0 of 19 accepted') !== -1 && e.html.indexOf('Design conditions…') !== -1);
+  // Removal Worker A (1 Jan 2027, §5.1) — the panel keeps the
+  // Conditions glance card (approach + footing totals + settings
+  // glance) but no button: the single entry is the top-bar
+  // Conditions button.
+  check('cond: panel has a Conditions glance section, no button', e.html.indexOf('Conditions') !== -1 && e.html.indexOf('Approach: Main frame only — 0 of 19 accepted') !== -1 && !e.root.querySelector('[data-wb-conditions]'));
   check('cond: panel glance shows grades and cover', e.html.indexOf('C30') !== -1 && e.html.indexOf('cover 25 mm') !== -1 && e.html.indexOf('finishes 1') !== -1);
 
   // Picker: both approaches with trade-offs and current figures.
@@ -1746,12 +1769,15 @@ console.log('\n== Stage C coverage (panel-first, report, export, samples) ==');
   cf.analysis = { settings: cst };
   cf.analysis.designSettings = { bearingPressure: 150, bearingSource: 'soil-report', bearingSourceNote: 'TEST INPUT' };
   A2S.store.saveProject(cf);
-  // --- Conditions picker from the properties panel (Stage C) ---
+  // --- Conditions picker from the top bar (Stage C) ---
+  // Removal Worker A (1 Jan 2027, §5.1) — the panel entry is
+  // gone; the picker opens from the top-bar Conditions button
+  // (single entry), with a member selected or not.
   const cb = renderRouteCtx('app/project/:id/beams', 'p-stagec-flag');
   cb.root.querySelectorAll('[data-member]')[0].click();
-  check('stageC: panel has a Design conditions button with a member selected', !!cb.root.querySelector('[data-wb-conditions]'));
-  cb.root.querySelector('[data-wb-conditions]').click();
-  check('stageC: conditions picker opens from the properties panel', openSheets().length === 1 && sheetHTML().indexOf('Design conditions') !== -1);
+  check('stageC: top bar has a Design conditions button with a member selected', !!cb.root.querySelector('[data-wb-act="design-conditions"]'));
+  cb.root.querySelector('[data-wb-act="design-conditions"]').click();
+  check('stageC: conditions picker opens from the top bar', openSheets().length === 1 && sheetHTML().indexOf('Design conditions') !== -1);
   closeTopSheet();
   check('stageC: picker closes', openSheets().length === 0);
   // Status bar shows the approach in force on a member page — in
@@ -1759,12 +1785,15 @@ console.log('\n== Stage C coverage (panel-first, report, export, samples) ==');
   const cbStatus = cb.html.slice(cb.html.indexOf('data-wb-status'));
   check('stageC: status bar keeps the fail count on the Beams page', cbStatus.indexOf('FAIL') !== -1 && cbStatus.indexOf('Beams 83/91') !== -1 && cbStatus.indexOf('data-wb-status-details') === -1);
   // Full-scan §3.15 — the Design tab has no Design conditions
-  // tool on Roof either; the picker opens from the panel (the
-  // Beams-page panel check above covers that path).
+  // tool on Roof either; the picker opens from the top bar (the
+  // Beams-page top-bar check above covers that path).
   const cr = renderRouteCtx('app/project/:id/roof', 'p-stagec-flag');
   cr.root.querySelector('[data-wb-tab="Design"]').click();
-  const rbtn = cr.root.querySelector('[data-wb-act="design-conditions"]');
-  check('stageC: Design tab has no Design conditions tool on Roof', !rbtn);
+  // Removal Worker A (1 Jan 2027, §5.1) — the top-bar
+  // Conditions button shares the data-wb-act, so scope this
+  // check to the ribbon tools row.
+  const rTools = cr.root.querySelector('[data-wb-tools]');
+  check('stageC: Design tab has no Design conditions tool on Roof', !!rTools && rTools.innerHTML.indexOf('Design conditions') === -1);
   // Clear the beam selection.
   const cb2 = renderRouteCtx('app/project/:id/beams', 'p-stagec-flag');
   cb2.root.querySelectorAll('[data-member]')[0].click();
@@ -2006,7 +2035,10 @@ console.log('\n== Stage D coverage (viewport tabs, Issue Report gate, Quick Fix)
   // removed (one member set, all trusses identical); the roof
   // route renders the truss elevation with the note, and its
   // members are tappable. The route defaults to T1.
-  rf.root.querySelector('[data-wb-tab="View"]').click();
+  // Removal Worker A (1 Jan 2027, §3.16) — the View tab itself
+  // is gone now, with the picker; no click is needed to prove
+  // the picker is absent.
+  check('stageD: no View tab on the roof route', !rf.root.querySelector('[data-wb-tab="View"]'));
   check('stageD: View tab has no truss picker (one member set)', !rf.root.querySelector('[data-wb-act="roof-truss:T1"]'));
   check('stageD: truss elevation says plainly the trusses share one member set', rf.html.indexOf('One member set') !== -1);
   check('stageD: truss members are selectable', rf.root.querySelectorAll('[data-roof-member]').length > 0, 'got ' + rf.root.querySelectorAll('[data-roof-member]').length);
@@ -2055,14 +2087,15 @@ console.log('\n== Stage D coverage (viewport tabs, Issue Report gate, Quick Fix)
   ov.analysis.designSettings = { bearingPressure: 150, bearingSource: 'soil-report', bearingSourceNote: 'TEST INPUT', pitchDeg: 30 };
   A2S.store.saveProject(ov);
   const ovEd = renderNavD('app/project/:id/editor', 'p-staged-ovl');
-  // Full-scan §3.15 — the picker opens from the panel's Design
-  // conditions button now (the Design-tab entry is removed). A
-  // stale selection from the earlier truss tap would show the
-  // member panel instead of the summary, so Escape clears it
-  // first and the editor re-renders on the summary.
+  // Full-scan §3.15 — the picker opens from the top-bar
+  // Conditions button now (the Design-tab entry is removed;
+  // Removal Worker A, 1 Jan 2027 §5.1, removed the panel entry
+  // too). A stale selection from the earlier truss tap would
+  // show the member panel instead of the summary, so Escape
+  // clears it first and the editor re-renders on the summary.
   (globalThis.document._listeners.keydown || []).slice().forEach(function (fn) { fn({ key: 'Escape', target: ovEd.root }); });
   const ovEd2 = renderNavD('app/project/:id/editor', 'p-staged-ovl');
-  ovEd2.root.querySelector('[data-wb-conditions]').click();
+  ovEd2.root.querySelector('[data-wb-act="design-conditions"]').click();
   check('stageD: conditions picker opens for the overlap run', openSheets().length === 1);
   sheetEl().querySelector('[data-cond-name]').value = 'B. K. Ayomide';
   sheetEl().querySelector('[data-cond-accept-all]').click();
@@ -2123,9 +2156,10 @@ console.log('\n== Stage D coverage (viewport tabs, Issue Report gate, Quick Fix)
   qf.root.querySelector('[data-wb-quick-fix]').click();
   check('stageD: Quick Fix without a name is blocked', qf.toasts.some(function (t) { return t.indexOf('Enter your name') !== -1; }) && !(A2S.store.getProject('p-staged-flag').analysis.designOverrides || {}).beams, qf.toasts.join(' | '));
   // Enter the name through the Design conditions picker (the real
-  // path), then apply the fix to B17 and to B12.
-  qf.root.querySelector('[data-wb-conditions]').click();
-  check('stageD: conditions picker opens from the panel', openSheets().length === 1);
+  // path — the top-bar Conditions button, 1 Jan 2027 §5.1), then
+  // apply the fix to B17 and to B12.
+  qf.root.querySelector('[data-wb-act="design-conditions"]').click();
+  check('stageD: conditions picker opens from the top bar', openSheets().length === 1);
   sheetEl().querySelector('[data-cond-name]').value = 'B. K. Ayomide';
   sheetEl().querySelector('[data-cond-apply-settings]').click();
   check('stageD: name saved through the picker', (A2S.store.getProject('p-staged-flag').analysis.designSettings || {}).engineerName === 'B. K. Ayomide');
@@ -2288,12 +2322,12 @@ console.log('\n== Stage E coverage (audit trail, Engineer/Checker role toggle) =
   tp.analysis.designSettings = { bearingPressure: 150, bearingSource: 'soil-report', bearingSourceNote: 'TEST INPUT', pitchDeg: 30, engineerName: 'B. K. Ayomide' };
   A2S.store.saveProject(tp);
   const tpEd = renderNavE('app/project/:id/editor', 'p-stageE-tp');
-  // Full-scan §3.15 — the picker opens from the panel's Design
-  // conditions button now (the Design-tab entry is removed);
+  // Removal Worker A (1 Jan 2027, §5.1) — the picker opens from
+  // the top-bar Conditions button now (the panel entry is gone);
   // Escape clears any stale selection so the summary shows.
   (globalThis.document._listeners.keydown || []).slice().forEach(function (fn) { fn({ key: 'Escape', target: tpEd.root }); });
   const tpEd2 = renderNavE('app/project/:id/editor', 'p-stageE-tp');
-  tpEd2.root.querySelector('[data-wb-conditions]').click();
+  tpEd2.root.querySelector('[data-wb-act="design-conditions"]').click();
   check('stageE: conditions picker opens for the transfer run', openSheets().length === 1);
   sheetEl().querySelector('[data-cond-accept-all]').click();
   const tpStored = A2S.store.getProject('p-stageE-tp');
@@ -2301,11 +2335,13 @@ console.log('\n== Stage E coverage (audit trail, Engineer/Checker role toggle) =
   check('stageE: transfer decision recorded in the audit trail', (tpStored.audit || []).some(function (e) { return e.kind === 'transfer' && e.text.indexOf('Accepted 19 transfer points') !== -1 && e.by === 'B. K. Ayomide'; }));
   if (openSheets().length) closeTopSheet();
 
-  // --- Dashboard Recent activity feed (across the user's projects, newest first).
+  // --- Dashboard Recent activity feed (removed 1 Jan 2027, §3.6)
+  // — the feed duplicated the audit page, so it is gone; the
+  // transfer decision lives in the audit trail, which is the one
+  // activity record.
   const dash = renderNavE('app', 'x');
-  check('stageE: dashboard shows the Recent activity feed', dash.html.indexOf('Recent activity') !== -1);
-  check('stageE: feed lists the transfer decision with the project name', dash.html.indexOf('Accepted 19 transfer points') !== -1 && dash.html.indexOf('#/app/project/p-stageE-tp/audit') !== -1);
-  check('stageE: feed rows carry who did it', dash.html.indexOf('B. K. Ayomide') !== -1);
+  check('stageE: dashboard has no Recent activity feed', dash.html.indexOf('Recent activity') === -1);
+  check('stageE: transfer decision is in the audit trail, not a feed', (A2S.store.getProject('p-stageE-tp').audit || []).some(function (e) { return e.text.indexOf('Accepted 19 transfer points') !== -1 && e.by === 'B. K. Ayomide'; }));
 
   // --- Opening a sample copy records its real import event.
   const ex2 = A2S.data.EXAMPLES[2];
@@ -2320,7 +2356,7 @@ console.log('\n== Stage E coverage (audit trail, Engineer/Checker role toggle) =
   const copyAud = (copies[0] && copies[0].audit) || [];
   check('stageE: the copy starts with its real import event only', copyAud.length === 1 && copyAud[0].kind === 'import' && copyAud[0].text.indexOf('Opened a copy of') !== -1, JSON.stringify(copyAud));
   const dash3 = renderNavE('app', 'x');
-  check('stageE: feed lists the sample-open import event', dash3.html.indexOf('Opened a copy of') !== -1);
+  check('stageE: dashboard shows no feed for the sample-open event', dash3.html.indexOf('Recent activity') === -1);
   A2S.store.deleteProject(copies[0].id);
 
   // --- (e) Role toggle: Engineer is the default, Checker flips the panel.
@@ -2350,7 +2386,7 @@ console.log('\n== Stage E coverage (audit trail, Engineer/Checker role toggle) =
   bmC.root.querySelector('[data-wb-review-reject]').click();
   check('stageE: Reject disables the button while it records', bmC.root.querySelector('[data-wb-review-reject]').disabled === true);
   // Conditions picker: Apply settings is disabled in Checker mode.
-  bmC.root.querySelector('[data-wb-conditions]').click();
+  bmC.root.querySelector('[data-wb-act="design-conditions"]').click();
   check('stageE: conditions picker opens in Checker mode', openSheets().length === 1);
   check('stageE: Apply settings is disabled in Checker mode', sheetEl().querySelector('[data-cond-apply-settings]').hasAttribute('disabled'));
   sheetEl().querySelector('[data-cond-apply-settings]').click();
@@ -2392,7 +2428,7 @@ console.log('\n== Stage E coverage (audit trail, Engineer/Checker role toggle) =
   const au390 = renderNavE('app/project/:id/audit', 'p-stageE-flag');
   check('stageE: audit renders at 390px with the role toggle', au390.root.querySelectorAll('[data-wb-role]').length === 2 && au390.html.length > 1000);
   const dash390 = renderNavE('app', 'x');
-  check('stageE: dashboard renders at 390px with the activity feed', dash390.html.indexOf('Recent activity') !== -1 && dash390.html.length > 1000);
+  check('stageE: dashboard renders at 390px without the activity feed', dash390.html.indexOf('Recent activity') === -1 && dash390.html.length > 1000);
 
   // --- Flagship + six samples: audit route + role toggle on every sample.
   A2S.data.EXAMPLES.forEach(function (sample, i) {
@@ -2449,10 +2485,12 @@ console.log('\n== Stage E coverage (audit trail, Engineer/Checker role toggle) =
     rowE(bmE2.root, 'beam:0:B17').click();
     check('stageE: Engineer panel shows the recorded checker decision', panelTextE(bmE2.root).indexOf('✓ ACCEPTED') !== -1 && panelTextE(bmE2.root).indexOf('B. K. Ayomide') !== -1);
     check('stageE: Engineer panel shows the decision without the comment box', !bmE2.root.querySelector('[data-wb-review-comment]'));
-    // Dashboard feed: newest first across projects.
+    // Dashboard feed is removed (§3.6, 1 Jan 2027) — the checker
+    // decision and the export live in the audit trail (asserted
+    // above from the stored project), and the dashboard shows no
+    // feed at all.
     var dashE = renderNavE('app', 'x');
-    check('stageE: dashboard feed lists the checker decision', dashE.html.indexOf('Checker accepted Beam B17') !== -1);
-    check('stageE: dashboard feed lists the export', dashE.html.indexOf('Exported IFC') !== -1);
+    check('stageE: dashboard shows no feed for the checker decision or export', dashE.html.indexOf('Recent activity') === -1 && dashE.html.indexOf('Checker accepted Beam B17') === -1);
     A2S.store.deleteProject('p-stageE-flag');
     A2S.store.deleteProject('p-stageE-tp');
   };
@@ -2728,9 +2766,11 @@ console.log('\n== Stage E coverage (audit trail, Engineer/Checker role toggle) =
     // --- Stage 1: the light-paper toggle is gone — the whole site
     // is light drafting paper. No paper-light tool, no paper span,
     // and both canvases render white by default.
+    // Removal Worker A (1 Jan 2027) — the toggle lived on the View
+    // tab, which is gone; assert the tab and the tool are both
+    // absent from the editor, with no click needed.
     var edL = renderNavF('app/project/:id/editor', 'p-stageF-flag');
-    edL.root.querySelector('[data-wb-tab="View"]').click();
-    check('stage1: no Light drafting paper toggle in the ribbon', !edL.root.querySelector('[data-wb-act="paper-light"]') && !edL.root.querySelector('[data-wb-paper]'));
+    check('stage1: no Light drafting paper toggle in the ribbon', !edL.root.querySelector('[data-wb-tab="View"]') && !edL.root.querySelector('[data-wb-act="paper-light"]') && !edL.root.querySelector('[data-wb-paper]'));
     check('stage1: plan canvas is white by default', (planSvgF(edL.root).getAttribute('class') || '') === 'a2s-plan-svg');
     var frL = renderNavF('app/project/:id/frame', 'p-stageF-flag');
     var frSvg = frL.root.querySelector('.a2s-frame-svg');
@@ -2926,22 +2966,21 @@ console.log('\n== Stage G coverage (page patterns: import steps + report, load-p
   function closeSheetsG() { for (var i = 0; i < 5 && openSheets().length; i++) closeTopSheet(); }
   closeSheetsG();
 
-  // ---------- G3 dashboard: Shared with you + Recent activity ----------
+  // ---------- G3 dashboard: Shared with you + Recent activity (both removed, §3.6, 1 Jan 2027) ----------
   var dashG = renderNavG('app', 'x');
-  check('stageG: dashboard has a Shared with you section', dashG.html.indexOf('Shared with you') !== -1);
-  check('stageG: Shared with you shows an honest empty state when nothing is shared', dashG.html.indexOf('No projects have been shared with you yet') !== -1);
-  check('stageG: dashboard keeps the Recent activity feed', dashG.html.indexOf('Recent activity') !== -1);
+  check('stageG: dashboard has no Shared with you section', dashG.html.indexOf('Shared with you') === -1);
+  check('stageG: dashboard has no Recent activity feed', dashG.html.indexOf('Recent activity') === -1);
   var sharedG = mkFlagG('p-stageG-shared');
   sharedG.sharedWithMe = true; sharedG.sharedBy = 'A. Tester';
   A2S.store.saveProject(sharedG);
   var dashG2 = renderNavG('app', 'x');
-  check('stageG: a project shared with the user is listed under Shared with you', dashG2.html.indexOf('Shared by A. Tester') !== -1);
+  check('stageG: a shared flag never surfaces a Shared-by line', dashG2.html.indexOf('Shared by A. Tester') === -1);
   A2S.store.deleteProject('p-stageG-shared');
 
-  // ---------- G1 wizard: the five import steps render, pending ----------
+  // ---------- G1 wizard: the import progress steps are removed (§3.7, 1 Jan 2027) — decoration, not status; the single status line stays ----------
   var wiz0 = renderNavG('app/new', 'x');
-  check('stageG: wizard shows the five import steps', ['Reading file', 'Parsing entities', 'Placing storeys', 'Cleaning geometry', 'Detecting rooms / columns / stairs'].every(function (l) { return wiz0.html.indexOf(l) !== -1; }));
-  check('stageG: wizard steps start pending', wiz0.root.querySelectorAll('[data-step-state="pending"]').length >= 5, 'got ' + wiz0.root.querySelectorAll('[data-step-state="pending"]').length);
+  check('stageG: wizard shows no import progress steps', ['Reading file', 'Parsing entities', 'Placing storeys', 'Cleaning geometry', 'Detecting rooms / columns / stairs'].every(function (l) { return wiz0.html.indexOf(l) === -1; }) && wiz0.root.querySelectorAll('[data-step-state]').length === 0);
+  check('stageG: wizard shows no status line before a file is chosen (it appears only while a DWG converts)', wiz0.root.querySelectorAll('[data-dwg-progress]').length === 0);
 
   // ---------- G1 sample Generate (no file, so no import report) ----------
   var wizS = renderNavG('app/new', 'x');
@@ -2992,7 +3031,7 @@ console.log('\n== Stage G coverage (page patterns: import steps + report, load-p
     if (!fiD) return;
     fiD.files = [{ name: 'sample-walls.dxf', size: dxfTextG.length, __text: dxfTextG }];
     fireEvent(fiD, 'change');
-    check('stageG: DXF upload marks Reading + Parsing + Cleaning done', wizD.root.querySelectorAll('[data-step-state="done"]').length >= 3, 'done ' + wizD.root.querySelectorAll('[data-step-state="done"]').length);
+    check('stageG: DXF upload shows no import-step decoration', wizD.root.querySelectorAll('[data-step-state]').length === 0);
     var confBtnG = null;
     wizD.root.querySelectorAll('[data-act="cleanup-confirm"]').forEach(function (b) { if (b.getAttribute('data-i') === '0') confBtnG = b; });
     check('stageG: DXF cleanup preview offers Go ahead', !!confBtnG);
@@ -3467,11 +3506,12 @@ console.log('\n== Stage 2 (in-workspace tools: sheets/drawers, tabs, tree, 3D wi
   check('stage2: no Regenerate / Layout settings / Rooms buttons on the worksheet', (function () { var ws = ed2.root.querySelector('.a2s-ws'); return ws && ws.querySelectorAll('[data-wb-act]').length === 0 && !ws.querySelector('[data-act="rooms-list"]') && !ws.querySelector('[data-act="regenerate"]'); })());
   // Full-scan §3.21 — the save indicator is removed from the
   // status bar (Stitch items only); saves still happen (every
-  // action traces a save) and the Save tool stays in Home.
+  // action traces a save) and the Save tool is gone from Home
+  // (1 Jan 2027 §3.12/H4 — every edit path saves synchronously).
   check('stage2: status bar has no save indicator (Stitch items only)', ed2.html.indexOf('data-wb-save') === -1 && ed2.html.indexOf('Saved ·') === -1);
   check('stage2: command line is in the shell footer, below the worksheet', !!ed2.root.querySelector('[data-wb-cmd-input]') && !!ed2.root.querySelector('[data-wb-status]'));
   var fr2 = renderNav2('app/project/:id/frame', 'p-stage2-flag');
-  check('stage2: frame has no toolbar row (ribbon View tab owns the toggles)', fr2.html.indexOf('a2s-frame-toolbar') === -1);
+  check('stage2: frame has no toolbar row (frame toggles live on the frame canvas corner cluster)', fr2.html.indexOf('a2s-frame-toolbar') === -1);
   check('stage2: frame worksheet holds the single top row + the sheet', fr2.root.querySelectorAll('.a2s-ws-top').length === 1 && (function () { var card = fr2.root.querySelector('.a2s-ws-sheet-card'); return !!(card && card.querySelector('[data-frame]')); })());
   var ft2 = renderNav2('app/project/:id/footings', 'p-stage2-flag');
   check('stage2: footings worksheet holds the single top row + the footing plan', ft2.root.querySelectorAll('.a2s-ws-top').length === 1 && ft2.html.indexOf('Footing plan') !== -1);
@@ -3508,22 +3548,28 @@ console.log('\n== Stage 2 (in-workspace tools: sheets/drawers, tabs, tree, 3D wi
 
   // ---------- Ribbon: every category, only its own tools ----------
   // Full-scan §3.12–§3.17 — the ribbon is trimmed to one entry
-  // per tool: Home is File [+ New, Save] + Edit [Undo, Redo];
-  // Model is Members + Storey stack + Regenerate; Loads is
-  // Takedown only; Design is Detailing/Report + Run analysis/
-  // Failures; View is Wireframe/Slabs/Stairs only; the whole
-  // Export tab is removed (top-bar Export is the single entry).
+  // per tool: Home is File [+ New] + Edit [Undo, Redo] (Save is
+  // removed — every edit path saves synchronously, 1 Jan 2027
+  // §3.12/H4); Model is Members + Storey stack + Regenerate;
+  // Loads is Takedown only; Design is Detailing/Report + Run
+  // analysis/Failures; View is removed (Wireframe/Slabs/Stairs
+  // moved onto the frame canvas, §5.1); the whole Export tab is
+  // removed (top-bar Export is the single entry).
   var edR = renderNav2('app/project/:id/editor', 'p-stage2-flag');
   edR.root.querySelector('[data-wb-tab="Home"]').click();
-  check('stage2: ribbon Home shows only Home tools', ['New', 'Save', 'Undo', 'Redo'].every(function (t) { return toolsHTML2(edR.root).indexOf(t) !== -1; }) && ['Switch project', 'Import plan', 'Keyboard shortcuts', 'Dashboard', 'Run analysis', 'Canvas loads'].every(function (t) { return toolsHTML2(edR.root).indexOf(t) === -1; }));
+  check('stage2: ribbon Home shows only Home tools', ['New', 'Undo', 'Redo'].every(function (t) { return toolsHTML2(edR.root).indexOf(t) !== -1; }) && ['Save', 'Switch project', 'Import plan', 'Keyboard shortcuts', 'Dashboard', 'Run analysis', 'Canvas loads'].every(function (t) { return toolsHTML2(edR.root).indexOf(t) === -1; }));
   edR.root.querySelector('[data-wb-tab="Model"]').click();
   check('stage2: ribbon Model shows only Model tools', ['Columns', 'Beams', 'Slabs', 'Stairs', 'Storey stack', 'Regenerate'].every(function (t) { return toolsHTML2(edR.root).indexOf(t) !== -1; }) && ['Walls', 'Grids', 'Layers', 'Layout settings', 'Reset layout', 'Run analysis', 'Canvas loads'].every(function (t) { return toolsHTML2(edR.root).indexOf(t) === -1; }));
   edR.root.querySelector('[data-wb-tab="Loads"]').click();
   check('stage2: ribbon Loads shows only Loads tools', toolsHTML2(edR.root).indexOf('Takedown') !== -1 && ['Canvas loads', 'Design conditions', 'Imposed', 'Finishes', 'Wall load', 'Confirm loads', 'Failures', 'Run analysis'].every(function (t) { return toolsHTML2(edR.root).indexOf(t) === -1; }));
   edR.root.querySelector('[data-wb-tab="Design"]').click();
   check('stage2: ribbon Design shows only Design tools', ['Run analysis', 'Failures', 'Detailing', 'Report'].every(function (t) { return toolsHTML2(edR.root).indexOf(t) !== -1; }) && ['Warnings', 'BBS', 'Design conditions', 'Canvas loads'].every(function (t) { return toolsHTML2(edR.root).indexOf(t) === -1; }));
-  edR.root.querySelector('[data-wb-tab="View"]').click();
-  check('stage2: ribbon View shows only View tools', ['Wireframe', 'Slabs', 'Stairs'].every(function (t) { return toolsHTML2(edR.root).indexOf(t) !== -1; }) && ['2D Plan', '3D Frame', 'Footings', 'Roof Truss', 'Grid', 'Dimensions', 'Top', 'Isometric', 'Front', 'Side', 'Fit', 'Zoom', 'Run analysis'].every(function (t) { return toolsHTML2(edR.root).indexOf(t) === -1; }));
+  // Removal Worker A (1 Jan 2027, §5.1) — the View tab is gone;
+  // its Wireframe/Slabs/Stairs toggles live on the frame canvas
+  // corner cluster (covered by verify-removal-a.cjs), not in the
+  // ribbon, so there is no View tab to open here.
+  check('stage2: ribbon has no View tab', !edR.root.querySelector('[data-wb-tab="View"]'));
+  check('stage2: ribbon carries no frame toggles', ['Wireframe', 'Slabs', 'Stairs'].every(function (t) { return toolsHTML2(edR.root).indexOf(t) === -1; }));
   check('stage2: ribbon has no Export tab (top-bar Export is the single entry)', !edR.root.querySelector('[data-wb-tab="Export"]'));
   check('stage2: viewport tab 2D Plan switches to the editor', (function () { var v = renderNav2('app/project/:id/frame', 'p-stage2-flag'); v.root.querySelector('[data-wb-vp-tab="plan"]').click(); return v.navs.some(function (r) { return r.indexOf('/editor') !== -1; }); })());
   check('stage2: panel layer Grid toggles the grid (aria-pressed flips)', (function () { var v = renderNav2('app/project/:id/editor', 'p-stage2-flag'); var b = v.root.querySelector('[data-wb-grid-toggle]'); var before = b.getAttribute('aria-pressed'); b.click(); return b.getAttribute('aria-pressed') !== before; })());
@@ -3586,16 +3632,17 @@ console.log('\n== Stage 2 (in-workspace tools: sheets/drawers, tabs, tree, 3D wi
   check('stage2: tree shows the real flagship counts (22C·27B ground, 26C·32B upper)', edTr.html.indexOf('22C·27B') !== -1 && edTr.html.indexOf('26C·32B') !== -1);
   // Full-scan §3.19 — the tree is for members only: the Materials
   // / Loads / Approach / Check status sections are removed. Their
-  // live data lives elsewhere — the grades in the ribbon materials
-  // line, the approach in the panel Conditions card, the pass
+  // live data lives elsewhere — the grades in the panel Conditions
+  // glance (the ribbon materials line is removed, 1 Jan 2027
+  // §3.11), the approach in the panel Conditions card, the pass
   // counts in the status bar.
   check('stage2: tree has no Materials / Loads / Approach / Check status sections', !edTr.root.querySelector('[data-wb-tree-children="materials"]') && !edTr.root.querySelector('[data-wb-tree-children="loads"]') && !edTr.root.querySelector('[data-wb-tree-children="approach"]') && !edTr.root.querySelector('[data-wb-tree-children="checks"]') && edTr.html.indexOf('Check status') === -1);
-  check('stage2: ribbon materials line shows the live grades', edTr.html.indexOf('C30') !== -1 && edTr.html.indexOf('fy 460') !== -1);
   // The B17 member-jump check above leaves a stale selection, so
   // this render shows the beam panel, not the summary — Escape
   // clears it and a fresh render shows the Conditions card.
   (globalThis.document._listeners.keydown || []).slice().forEach(function (fn) { fn({ key: 'Escape', target: edTr.root }); });
   var edTrA = renderNav2('app/project/:id/editor', 'p-stage2-flag');
+  check('stage2: panel Conditions glance shows the live grades', edTrA.html.indexOf('C30') !== -1 && edTrA.html.indexOf('fy 460') !== -1);
   check('stage2: panel Conditions card shows the live approach', edTrA.html.indexOf('Main frame only') !== -1);
   check('stage2: status bar shows the live pass counts', edTr.html.indexOf('Beams 83/91') !== -1 || edTr.html.indexOf('83/91') !== -1);
   check('stage2: tree lists the failing B17 row (failing groups open by default)', !!edTr.root.querySelector('[data-wb-member="beam:0:B17"]'));
@@ -3724,16 +3771,19 @@ console.log('\n== Stage 2 (in-workspace tools: sheets/drawers, tabs, tree, 3D wi
   clickRibbon2(edL2.root, 'Design', 'failures-sheet');
   check('stage2: Failures sheet opens', openSheets().length === 1 && sheetHTML().indexOf('Failing members') !== -1);
   closeSheets2();
-  edL2.root.querySelector('[data-wb-conditions]').click();
+  // Removal Worker A (1 Jan 2027, §5.1) — the picker opens from
+  // the top-bar Conditions button now (the panel entry is gone).
+  edL2.root.querySelector('[data-wb-act="design-conditions"]').click();
   check('stage2: Design conditions picker opens alone (one sheet at a time)', openSheets().length === 1 && sheetHTML().indexOf('Design conditions') !== -1);
   closeSheets2();
 
-  // ---------- Failures sheet: Trace, Accept, Reject ----------
+  // ---------- Failures sheet: Accept, Reject (Trace removed) ----------
+  // Removal Worker A (1 Jan 2027, §3.24) — the Trace button is
+  // gone with the clause-trace popover; the checks table in the
+  // panel/modal already shows formula + values + clause.
   var edF2 = renderNav2('app/project/:id/editor', 'p-stage2-fail');
   clickRibbon2(edF2.root, 'Design', 'failures-sheet');
-  check('stage2: Failures sheet lists B17 with Accept / Reject / Trace', sheetHTML().indexOf('Failing members') !== -1 && !!sheetEl().querySelector('[data-fail-row="beam:0:B17"]') && !!sheetEl().querySelector('[data-fail-accept="beam:0:B17"]') && !!sheetEl().querySelector('[data-fail-reject="beam:0:B17"]') && !!sheetEl().querySelector('[data-fail-trace="beam:0:B17"]'));
-  sheetEl().querySelector('[data-fail-trace="beam:0:B17"]').click();
-  check('stage2: Trace popover replaces the Failures sheet (still one sheet)', openSheets().length === 1 && sheetHTML().indexOf('Clause trace') !== -1 && sheetHTML().indexOf('BS 8110') !== -1);
+  check('stage2: Failures sheet lists B17 with Accept / Reject, no Trace', sheetHTML().indexOf('Failing members') !== -1 && !!sheetEl().querySelector('[data-fail-row="beam:0:B17"]') && !!sheetEl().querySelector('[data-fail-accept="beam:0:B17"]') && !!sheetEl().querySelector('[data-fail-reject="beam:0:B17"]') && !sheetEl().querySelector('[data-fail-trace="beam:0:B17"]'));
   closeTopSheet();
   check('stage2: Trace popover closes back to the worksheet', openSheets().length === 0);
   clickRibbon2(edF2.root, 'Design', 'failures-sheet');
@@ -3821,14 +3871,15 @@ console.log('\n== Stage 2 (in-workspace tools: sheets/drawers, tabs, tree, 3D wi
   // the way between projects.
   edSt.root.querySelector('[data-wb-tab="Home"]').click();
   check('stage2: Home tab has no Switch project tool', toolsHTML2(edSt.root).indexOf('Switch project') === -1);
-  // Full-scan §3.15 — the Design conditions picker opens from the
-  // panel now (the Design-tab entry is removed). A stale B17
-  // selection from the panel-edit section would show the beam
-  // panel, not the summary, so Escape clears it first.
+  // Removal Worker A (1 Jan 2027, §5.1) — the Design conditions
+  // picker opens from the top-bar Conditions button now (the
+  // panel entry is gone). A stale B17 selection from the
+  // panel-edit section would show the beam panel, not the
+  // summary, so Escape clears it first.
   key2('Escape');
   var edSt2 = renderNav2('app/project/:id/editor', 'p-stage2-flag');
-  var condBtn2 = edSt2.root.querySelector('[data-wb-conditions]');
-  check('stage2: panel has the Design conditions button', !!condBtn2);
+  var condBtn2 = edSt2.root.querySelector('[data-wb-act="design-conditions"]');
+  check('stage2: top bar has the Design conditions button', !!condBtn2);
   if (condBtn2) condBtn2.click();
   // The conditions body is painted by the modal's onOpen, so it is
   // read off the body element itself, not the sheet's stale string.
@@ -3847,14 +3898,16 @@ console.log('\n== Stage 2 (in-workspace tools: sheets/drawers, tabs, tree, 3D wi
   var edM2 = renderNav2('app/project/:id/editor', 'p-stage2-flag');
   check('stage2: member search lands on B17 in the panel (no edit form)', !!edM2.root.querySelector('[data-edit="B17:depthMm"]') === false && edM2.root.innerHTML.indexOf('Beam B17') !== -1);
   // Save indicator: removed from the status bar (§3.21). The Save
-  // tool stays in the ribbon Home tab and still saves.
+  // tool is gone from the ribbon Home tab too (§3.12/H4, 1 Jan
+  // 2027 — every edit path saves synchronously, so there is no
+  // Save tool left to stay).
   var edM3 = renderNav2('app/project/:id/editor', 'p-stage2-flag');
   check('stage2: no save indicator in the status bar', !edM3.root.querySelector('[data-wb-save]'));
   // The ribbon tab toggles when clicked twice — the previous
   // section left Home active, so switch away and back.
   edM3.root.querySelector('[data-wb-tab="Model"]').click();
   edM3.root.querySelector('[data-wb-tab="Home"]').click();
-  check('stage2: Save tool stays in the ribbon Home tab', toolsHTML2(edM3.root).indexOf('Save') !== -1);
+  check('stage2: no Save tool in the ribbon Home tab', toolsHTML2(edM3.root).indexOf('Save') === -1);
 
   // ---------- Import sheet: opener removed, sheet queued ----------
   // Full-scan §3.12/§3.24 — the Import plan tool is removed and
@@ -3979,8 +4032,11 @@ console.log('\n== Stage 1 (Stitch shell: tokens, top bar, ribbon, pipeline, rail
   check('stage1: breadcrumb names the real project (Stitch short name) + BS 8110 + real extents', ed1.html.indexOf('2-Storey Apartment Block · BS 8110 · 27.1 m × 9.01 m') !== -1 && ed1.html.indexOf('BS 8110') !== -1 && /[0-9.]+ m × [0-9.]+ m/.test(ed1.html));
   check('stage1: top bar nav has Dashboard / CAD Editor / Analysis / Detailing', ['Dashboard', 'CAD Editor', 'Analysis', 'Detailing'].every(function (t) { return ed1.html.indexOf('>' + t + '<') !== -1; }));
   check('stage1: top bar has the role toggle + red Export button', ed1.root.querySelectorAll('[data-wb-role]').length === 2 && ed1.html.indexOf('file_export') !== -1 && ed1.html.indexOf('/export') !== -1);
-  check('stage1: ribbon carries the real settings line', ed1.html.indexOf('a2s-ribbon-materials') !== -1 && ed1.html.indexOf('C30') !== -1 && ed1.html.indexOf('BS 8110 Table 3.3') !== -1);
-  check('stage1: ribbon settings line is not hardcoded Stitch copy', ed1.html.indexOf('cover 25 mm (Mild, BS 8110 Table 3.3)') !== -1);
+  // Removal Worker A (1 Jan 2027, §3.11) — the ribbon materials
+  // glance span is gone; the live settings line now lives in the
+  // panel Conditions glance (checked below, after the rail
+  // checks — it needs a selection-free summary render).
+  check('stage1: ribbon has no materials glance span', ed1.html.indexOf('a2s-ribbon-materials') === -1);
   // Pipeline strip: all 10 steps, with the LIVE pass counts — the
   // strip's Beams count is the same figure the status bar shows on
   // the same render (one run, never a second number). The Details
@@ -4007,6 +4063,30 @@ console.log('\n== Stage 1 (Stitch shell: tokens, top bar, ribbon, pipeline, rail
   var snapBefore1 = snapBtn1 ? snapBtn1.getAttribute('aria-pressed') : null;
   if (snapBtn1) snapBtn1.click();
   check('stage1: rail Snap toggles on click', snapBtn1 && snapBtn1.getAttribute('aria-pressed') !== snapBefore1, 'was ' + snapBefore1);
+  // Removal Worker A (1 Jan 2027, §3.11) — the live settings line
+  // (C30 · fy 460 · cover 25 mm, Mild, BS 8110 Table 3.3) lives
+  // in the panel Conditions glance now: real engine data, never
+  // Stitch copy. Read off a fresh flagship clone — the shared
+  // p-stageF-flag render carries stale selection/snapshot state
+  // from earlier stages, which would show a member panel instead
+  // of the summary with the glance. The selection is global
+  // (wbState.selection survives across projects), so Escape is
+  // dispatched twice before the clone renders: the first Escape
+  // only resets the draw tool the rail checks left on Draw Wall,
+  // the second clears the selection itself.
+  (globalThis.document._listeners.keydown || []).slice().forEach(function (fn) { fn({ key: 'Escape', target: ed1.root }); });
+  (globalThis.document._listeners.keydown || []).slice().forEach(function (fn) { fn({ key: 'Escape', target: ed1.root }); });
+  var gl = JSON.parse(JSON.stringify(A2S.data.EXAMPLES[0]));
+  gl.id = 'p-stage1-glance'; delete gl.builtin;
+  var glSt = A2S.analysis.defaultSettings(gl.storeys.length);
+  glSt.floorUses = gl.storeys.map(function () { return 'dwelling'; });
+  glSt.stairUse = 'shared-stair'; glSt.roof = { deadBuildUp: 4.6, access: false };
+  gl.analysis = { settings: glSt };
+  A2S.store.saveProject(gl);
+  var ed1g = renderNav1('app/project/:id/editor', 'p-stage1-glance');
+  check('stage1: panel Conditions glance carries the real settings line', ed1g.html.indexOf('C30') !== -1 && ed1g.html.indexOf('BS 8110 Table 3.3') !== -1);
+  check('stage1: panel settings line is not hardcoded Stitch copy', ed1g.html.indexOf('cover 25 mm (Mild, BS 8110 Table 3.3)') !== -1);
+  A2S.store.deleteProject('p-stage1-glance');
   // Panel head + no sign-in anywhere in the shell.
   check('stage1: properties panel head reads PROPERTIES · CONDITIONS', ed1.html.indexOf('Properties · Conditions') !== -1);
   check('stage1: no sign-in in the workbench shell', ed1.html.indexOf('Sign in') === -1 && ed1.html.indexOf('password') === -1);
@@ -4033,9 +4113,14 @@ console.log('\n== Stage 1 (Stitch shell: tokens, top bar, ribbon, pipeline, rail
     A2S.store.deleteProject(c.id);
   });
   // Dashboard (no workbench shell there) still reaches Settings
-  // now the sidebar is gone, and the wizard still renders.
+  // now the sidebar is gone — via the mobile bottom nav, whose
+  // Settings stage opens the project settings (conditions modal)
+  // at #/app/project-settings (1 Jan 2027 §3.6: the desktop header
+  // Settings link is removed as the 3rd copy). The global
+  // #/app/settings page (profile + saved defaults) is URL-only
+  // now — recorded as a gap in the build log.
   var dash1 = renderNav1('app', 'x');
-  check('stage1: dashboard reaches Settings without the sidebar', dash1.html.indexOf('#/app/settings') !== -1);
+  check('stage1: dashboard reaches Settings without the sidebar', dash1.html.indexOf('#/app/project-settings') !== -1);
   var wiz1 = renderNav1('app/new', 'x');
   check('stage1: new-project wizard renders', wiz1.html.length > 1000 && wiz1.html.indexOf('New project') !== -1);
 }
@@ -4089,9 +4174,11 @@ console.log('\n== Stage 3 (worksheet visible on first load: collapsed chrome, co
   // — it is a Stitch element, not a ribbon detail): collapsed
   // ribbon = tabs row + pipeline row, both one line.
   check('stage3: ribbon collapsed does NOT hide the pipeline strip', styleText3.indexOf('.a2s-ribbon-collapsed .a2s-pipeline{display:none') === -1);
-  // The material line moved into the tabs row (right side) — it is
-  // never hidden by the collapse either.
-  check('stage3: ribbon collapsed does NOT hide the material line', styleText3.indexOf('.a2s-ribbon-collapsed .a2s-ribbon-settings{display:none') === -1 && styleText3.indexOf('.a2s-ribbon-materials{') !== -1);
+  // Removal Worker A (1 Jan 2027, §3.11) — the ribbon materials
+  // line is gone entirely, so there is nothing for the collapse
+  // to hide; the pipeline strip is still never hidden.
+  check('stage3: ribbon collapsed does NOT hide the pipeline strip', styleText3.indexOf('.a2s-ribbon-collapsed .a2s-pipeline{display:none') === -1);
+  check('stage3: ribbon materials line is gone (no .a2s-ribbon-materials rule)', styleText3.indexOf('.a2s-ribbon-materials{') === -1);
   // The Tools/Details toggle buttons are removed (§3.11) — the
   // ribbon opens by tapping a category tab, nothing else.
   check('stage3: no ribbon toggle button (Tools/Details removed)', styleText3.indexOf('.a2s-ribbon-toggle{') === -1);
@@ -4144,12 +4231,14 @@ console.log('\n== Stage 3 (worksheet visible on first load: collapsed chrome, co
   // The panel body is the route summary on a fresh render (the
   // Conditions card lives there); a FAB refresh fills it with the
   // plain summary instead, so use a fresh render here.
+  // Removal Worker A (1 Jan 2027, §5.1) — the picker opens from
+  // the top-bar Conditions button now (the panel entry is gone).
   key3('Escape');
   var edC3x = renderNav3('app/project/:id/editor', 'p-stageF-flag');
-  var condBtn3 = edC3x.root.querySelector('[data-wb-conditions]');
+  var condBtn3 = edC3x.root.querySelector('[data-wb-act="design-conditions"]');
   var sheetsBefore3 = openSheets().length;
   if (condBtn3) condBtn3.click();
-  check('stage3: Design conditions opens from the panel', !!condBtn3 && openSheets().length === sheetsBefore3 + 1 && sheetHTML().indexOf('Design conditions') !== -1);
+  check('stage3: Design conditions opens from the top bar', !!condBtn3 && openSheets().length === sheetsBefore3 + 1 && sheetHTML().indexOf('Design conditions') !== -1);
   closeTopSheet(); // close only this one — the lingering Failures sheet belongs to the Stage 2 deferred check
   // The ribbon toggle button is removed (§3.11) — the category
   // tab itself is the toggle now.
@@ -4515,20 +4604,27 @@ console.log('\n== Stage 3c (Frame audit + navigation: cube drag, Details, back b
   (headEl.children || []).forEach(function (c) { if (c.tagName === 'STYLE') styleText3c += c.textContent || ''; });
 
   // --- CSS: back bar, frame controls, cube label, status rows, ribbon tabs.
-  // The Details toggle is removed (§3.11) — materials (in the
-  // tabs row) and the pipeline strip are always visible, never
-  // hidden behind a toggle.
-  check('stage3c: materials + pipeline are always visible (no Details toggle)', styleText3c.indexOf('.a2s-ribbon:not(.a2s-ribbon-details)') === -1 && styleText3c.indexOf('[data-wb-ribbon-details]') === -1);
+  // The Details toggle is removed (§3.11) — the pipeline strip is
+  // always visible, never hidden behind a toggle. (The materials
+  // line it used to sit beside is removed too, 1 Jan 2027 §3.11 —
+  // the grades live in the panel Conditions glance now.)
+  check('stage3c: pipeline is always visible (no Details toggle)', styleText3c.indexOf('.a2s-ribbon:not(.a2s-ribbon-details)') === -1 && styleText3c.indexOf('[data-wb-ribbon-details]') === -1);
   check('stage3c: back bar is a compact flex row (CSS)', styleText3c.indexOf('.a2s-wb-back{display:flex') !== -1);
   check('stage3c: frame controls cluster is a compact corner toolbar (CSS)', styleText3c.indexOf('.a2s-frame-controls{position:absolute;left:12px;bottom:12px') !== -1);
   check('stage3c: cube label shows on hover/tap only, never stuck (CSS)', styleText3c.indexOf('.a2s-navcube-label{display:none') !== -1 && styleText3c.indexOf('.a2s-navcube:hover .a2s-navcube-label{display:block}') !== -1);
-  check('stage3c: status details are labelled rows (CSS)', styleText3c.indexOf('.a2s-status-row{display:flex') !== -1);
+  // Removal Worker A (1 Jan 2027, §3.24) — the Status details
+  // sheet is gone, so its labelled-row CSS is gone with it; the
+  // counts live in the status bar itself (checked below).
+  check('stage3c: status details sheet CSS is gone', styleText3c.indexOf('.a2s-status-row{display:flex') === -1);
   check('stage3c: ribbon tabs scroll horizontally (CSS)', styleText3c.indexOf('.a2s-ribbon-tabs{display:flex;gap:2px;overflow-x:auto') !== -1);
 
   // --- Ribbon tabs carry an icon each (Frame audit #2: no tall text-only tabs).
   var edIco3c = firstLoad3c('app/project/:id/editor', 'p-stageF-flag');
   var tabs3c = edIco3c.root.querySelectorAll('[data-wb-tab]');
-  check('stage3c: all five ribbon tabs carry a Material Symbol icon', tabs3c.length === 5 && (function () { for (var i = 0; i < tabs3c.length; i++) if (descIcons3c(tabs3c[i]) < 1) return false; return true; })(), 'tabs ' + tabs3c.length);
+  // Removal Worker A (1 Jan 2027) — four tabs now (Home / Model /
+  // Loads / Design); the View tab is gone with its toggles moved
+  // onto the frame canvas.
+  check('stage3c: all four ribbon tabs carry a Material Symbol icon', tabs3c.length === 4 && (function () { for (var i = 0; i < tabs3c.length; i++) if (descIcons3c(tabs3c[i]) < 1) return false; return true; })(), 'tabs ' + tabs3c.length);
 
   // --- Navigation: EVERY ribbon category stays in the workspace.
   // Clicking a category swaps only that category's tools in the
@@ -4542,8 +4638,10 @@ console.log('\n== Stage 3c (Frame audit + navigation: cube drag, Details, back b
     { tab: 'Home', present: 'File', absent: 'BS 6399-1' },
     { tab: 'Model', present: 'Drawing', absent: 'Documents' },
     { tab: 'Loads', present: 'Takedown', absent: 'Detailing' },
-    { tab: 'Design', present: 'Detailing', absent: 'BS 6399-1' },
-    { tab: 'View', present: 'Wireframe', absent: 'Documents' }
+    { tab: 'Design', present: 'Detailing', absent: 'BS 6399-1' }
+    // Removal Worker A (1 Jan 2027) — no View entry: the tab is
+    // gone; its Wireframe/Slabs/Stairs toggles live on the frame
+    // canvas corner cluster (verify-removal-a.cjs covers them).
   ];
   cats3c.forEach(function (c) {
     edCat3c.root.querySelector('[data-wb-tab="' + c.tab + '"]').click();
@@ -4555,10 +4653,12 @@ console.log('\n== Stage 3c (Frame audit + navigation: cube drag, Details, back b
   });
   check('stage3c: the ribbon is open after the last category', (edCat3c.root.querySelector('.a2s-ribbon') || { className: '' }).className.indexOf('a2s-ribbon-collapsed') === -1);
 
-  // --- Details toggle removed (§3.11): materials + pipeline are
-  // always visible — there is no toggle and no details class.
+  // --- Details toggle removed (§3.11): the pipeline is always
+  // visible — there is no toggle and no details class. (The
+  // materials line is gone too, 1 Jan 2027 §3.11 — the grades
+  // live in the panel Conditions glance.)
   check('stage3c: no Details toggle button', !edCat3c.root.querySelector('[data-wb-ribbon-details]'));
-  check('stage3c: materials + pipeline visible without a toggle', !!edCat3c.root.querySelector('.a2s-ribbon-materials') && !!edCat3c.root.querySelector('.a2s-pipeline'));
+  check('stage3c: pipeline visible without a toggle, materials line gone', !edCat3c.root.querySelector('.a2s-ribbon-materials') && !!edCat3c.root.querySelector('.a2s-pipeline'));
 
   // --- Status bar is condensed to the Stitch items; the Details
   // button and its popover are removed (§3.21) — the counts live
@@ -4867,12 +4967,15 @@ console.log('\n== Stage 3 Item 1 (2D zoom/pan/origin + Fix 1 frame fit, Fix 2 ed
   // --- Fix 2: Fit fits in place, never navigates. The View
   // tab's Fit tool is removed (§3.16 — it duplicated the corner
   // control); Fit lives in the corner control now.
+  // Removal Worker A (1 Jan 2027) — the View tab itself is gone,
+  // so there is no tab to open; assert the tab and the ribbon Fit
+  // tool are both absent, then exercise the corner Fit.
   var edV1 = renderNav1('app/project/:id/editor', 'p-stageF-flag');
   var svgV1 = planSvg1(edV1.root);
   edV1.root.querySelector('[data-plan-zoom-in]').click();
   edV1.root.querySelector('[data-plan-zoom-in]').click();
   var navsBeforeV = edV1.navs.length;
-  edV1.root.querySelector('[data-wb-tab="View"]').click();
+  check('item1: no View tab on the editor', !edV1.root.querySelector('[data-wb-tab="View"]'));
   check('item1: View ribbon has no Fit tool (Fit lives in the corner control)', !edV1.root.querySelector('[data-wb-act="frame-view:fit"]'));
   var fitTool1 = edV1.root.querySelector('[data-plan-fit]');
   check('item1: corner Fit button is present', !!fitTool1);
@@ -5447,7 +5550,7 @@ console.log('\n== Stage 3 Item 2 (member click pop-up + finding 5 ribbon/tabs + 
   check('item2: ribbon tool rows do NOT wrap at <=899px (one line, nowrap + scroll)', styleTextP.indexOf('.a2s-ribbon-tools{flex-wrap:nowrap;overflow-x:auto') !== -1);
   globalThis.innerWidth = 546;
   var edLapP = renderNavP('app/project/:id/editor', 'p-stageF-flag');
-  check('item2: at 546px all five ribbon tabs are in the DOM (Home, Model, Loads, Design, View — Export removed)', ['Home', 'Model', 'Loads', 'Design', 'View'].every(function (t) { return edLapP.root.querySelectorAll('[data-wb-tab]').length === 5 && edLapP.html.indexOf('>' + t + '<') !== -1; }), 'tabs ' + edLapP.root.querySelectorAll('[data-wb-tab]').length);
+  check('item2: at 546px all four ribbon tabs are in the DOM (Home, Model, Loads, Design — View removed, Export removed)', ['Home', 'Model', 'Loads', 'Design'].every(function (t) { return edLapP.root.querySelectorAll('[data-wb-tab]').length === 4 && edLapP.html.indexOf('>' + t + '<') !== -1; }), 'tabs ' + edLapP.root.querySelectorAll('[data-wb-tab]').length);
   check('item2: at 546px the drawing tabs use short labels (Ground, 2nd, 3D Frame)', edLapP.html.indexOf('a2s-tab-short') !== -1 && edLapP.html.indexOf('>Ground<') !== -1, edLapP.html.slice(edLapP.html.indexOf('a2s-tab-short') - 40, edLapP.html.indexOf('a2s-tab-short') + 60));
   check('item2: at 546px the plan is still drawn on first load', planHTMLP(edLapP.root).indexOf('pv-col') !== -1);
   check('item2: the Run button is icon-only at <=899px (command line gets the room)', styleTextP.indexOf('.a2s-wb-cmd-row .a2s-btn-label{display:none') !== -1);
@@ -5706,9 +5809,13 @@ console.log('\n== Stage 3 Item 4 (Push 3: mobile screens re-skin + finding 7) ==
   // The shared (non-project) nav in main.css resolves the same way.
   eq('item4: cascade at 390px — shared mobile nav shows (grid)', cascadeProp4(mainCss4, '.a2s-mnav', 390, 'display'), 'grid');
   eq('item4: cascade at 1280px — shared mobile nav hides (none)', cascadeProp4(mainCss4, '.a2s-mnav', 1280, 'display'), 'none');
-  eq('item4: cascade at 390px — retired .bottombar never shows', cascadeProp4(mainCss4, '.bottombar', 390, 'display'), 'none');
-  eq('item4: cascade at 390px — mobile header Dashboard button shows', cascadeProp4(mainCss4, '.topbar-dash', 390, 'display'), 'inline-flex');
-  eq('item4: cascade at 1280px — mobile header Dashboard button hides', cascadeProp4(mainCss4, '.topbar-dash', 1280, 'display'), 'none');
+  // Removal Worker A (1 Jan 2027, §3.1) — the retired .bottombar
+  // and the phone Dashboard button (.topbar-dash) are gone
+  // entirely, markup and CSS, so the cascade lookup finds no
+  // rule at all (null), not a hiding rule.
+  check('item4: cascade at 390px — retired .bottombar rule is gone', cascadeProp4(mainCss4, '.bottombar', 390, 'display') === null);
+  check('item4: cascade at 390px — retired .topbar-dash rule is gone', cascadeProp4(mainCss4, '.topbar-dash', 390, 'display') === null);
+  check('item4: cascade at 1280px — retired .topbar-dash rule is gone', cascadeProp4(mainCss4, '.topbar-dash', 1280, 'display') === null);
 
   // --- 2. Sheets/modals are compact (42vh) at 390px — the Item 2
   // member pop-up is the size reference for every sheet.
@@ -5777,7 +5884,11 @@ console.log('\n== Stage 3 Item 4 (Push 3: mobile screens re-skin + finding 7) ==
 
   // --- 4. Dashboard mobile re-skin: header, live search, real counts.
   const dash4 = renderNav4('app', null);
-  check('item4: dashboard mobile header (Projects + Import + + New)', dash4.html.indexOf('a2s-m-head') !== -1 && dash4.html.indexOf('>Projects<') !== -1 && dash4.html.indexOf('href="#/app/import">Import</a>') !== -1 && dash4.html.indexOf('href="#/app/new">+ New</a>') !== -1);
+  // Removal Worker A (1 Jan 2027, §3.6) — the mobile dashboard
+  // header is the Projects logo only; the Import and + New
+  // duplicates are gone (they live in the desktop row, one tap
+  // away in the bottom nav).
+  check('item4: dashboard mobile header (Projects logo only, no Import / + New duplicates)', dash4.html.indexOf('a2s-m-head') !== -1 && dash4.html.indexOf('>Projects<') !== -1 && (function () { var h = dash4.html.slice(dash4.html.indexOf('a2s-m-head'), dash4.html.indexOf('a2s-m-dash-top')); return h.indexOf('Import') === -1 && h.indexOf('+ New') === -1; })());
   check('item4: dashboard mobile search input', !!dash4.root.querySelector('[data-m-dash-search]'));
   check('item4: dashboard card counts are real layout figures (74 cols · 91 beams · 27.1 × 9.01 m)', dash4.html.indexOf('74 cols · 91 beams · 27.1 × 9.01 m') !== -1);
   check('item4: dashboard shows no Stitch fake figures', dash4.html.indexOf('48/48 Pass') === -1 && dash4.html.indexOf('91 spans') === -1);
@@ -5795,10 +5906,16 @@ console.log('\n== Stage 3 Item 4 (Push 3: mobile screens re-skin + finding 7) ==
 
   // --- 5. Wizard + settings + import mobile re-skins.
   const wiz4 = renderNav4('app/new', null);
-  check('item4: wizard mobile header (back + New Project + Try sample)', wiz4.html.indexOf('a2s-m-head') !== -1 && wiz4.html.indexOf('>New Project<') !== -1 && wiz4.html.indexOf('Try sample') !== -1);
+  // Removal Worker A (1 Jan 2027, §3.7) — the wizard mobile
+  // header is back + New Project; the "Try sample" duplicate is
+  // gone (the card's "Try a sample bungalow" stays).
+  check('item4: wizard mobile header (back + New Project, no Try sample)', wiz4.html.indexOf('a2s-m-head') !== -1 && wiz4.html.indexOf('>New Project<') !== -1 && wiz4.html.indexOf('Try sample') === -1);
   const set4 = renderNav4('app/settings', null);
   check('item4: settings mobile header (Settings + Reset) + no-account note', set4.html.indexOf('a2s-m-head') !== -1 && set4.html.indexOf('data-act="reset"') !== -1 && set4.html.indexOf('No account or sign-in required') !== -1);
-  check('item4: settings defaults + room weights use the 2-col compact grids', (set4.html.match(/a2s-m-set-grid/g) || []).length === 2);
+  // Removal Worker A (1 Jan 2027, §3.9) — the Room weights
+  // section is gone from Settings, so only the Saved defaults
+  // grid uses the 2-col compact grid now.
+  check('item4: settings defaults use the 2-col compact grid (room weights removed)', (set4.html.match(/a2s-m-set-grid/g) || []).length === 1);
   check('item4: settings Settings stage is active', (set4.root.querySelector('[data-wb-mnav="settings"]') || { getAttribute: function () { return ''; } }).getAttribute('aria-current') === 'page');
   // Reset flow (async confirm): change a default off-standard, Reset,
   // confirm, then the deferred check reads the saved value back.

@@ -426,7 +426,11 @@ console.log('\n== fix round W5: defect 6 (bottom nav clearance) ==');
   // resolver cannot parse calc() values (it captures one token),
   // so these are raw-text assertions on main.css.
   check('d6: #view clearance is calc(88px + safe-area inset) at <=899px', mainCssW5.indexOf('body:not(.project-page) #view { padding-bottom: calc(88px + env(safe-area-inset-bottom)); }') !== -1);
-  check('d6: signed-in internal #view repeats the same calc clearance (it outranks the 899px rule)', mainCssW5.indexOf('body.signed-in.internal #view { padding-bottom: calc(88px + env(safe-area-inset-bottom)); }') !== -1);
+  // Removal Worker A (1 Jan 2027, §3.1) — the sign-in remnant
+  // body.signed-in.internal rule is gone with the sign-in
+  // remnants; the same calc clearance now lives on
+  // body:not(.project-page) in the 899px .a2s-mnav block.
+  check('d6: non-project #view repeats the same calc clearance (it outranks the 899px rule)', mainCssW5.indexOf('body:not(.project-page) #view { padding-bottom: calc(88px + env(safe-area-inset-bottom)); }') !== -1);
   check('d6: footer clearance is calc(72px + safe-area inset)', mainCssW5.indexOf('body:not(.project-page) .site-footer { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }') !== -1);
   eq('d6: fixed bottom nav is 56px tall at 390px', cascadeProp(mainCssW5, '.a2s-mnav', 390, 'height'), '56px');
   check('d6: fixed bottom nav grows with the safe-area inset', mainCssW5.indexOf('.a2s-mnav {') !== -1 && mainCssW5.indexOf('padding-bottom: env(safe-area-inset-bottom);') !== -1);

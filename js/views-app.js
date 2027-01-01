@@ -255,8 +255,6 @@
     var selected = null;
     if (current && current.type && current.type !== 'Unlabelled') selected = current.type;
     else if (room.type && room.type !== 'Unlabelled') selected = room.type;
-    var customInit = (current && current.custom) ||
-      ((room.name && room.type && room.name !== room.type) ? room.name : '');
 
     var host = document.getElementById('modal-root') || document.body;
     var overlay = document.createElement('div');
@@ -267,9 +265,11 @@
       '<p class="a2s-muted" style="font-size:13px;margin:0 0 12px">Room now: <strong>' + esc(room.name || 'Unlabelled') + '</strong>' +
       (room.type && room.type !== 'Unlabelled' ? ' (' + esc(room.type) + ')' : ' (unlabelled)') +
       '. Pick its use — the imposed load and weight it will set are shown before you save. Tap the room again later to change it.</p>' +
-      '<div class="a2s-field"><label for="a2s-label-custom">Name on the drawing (optional)</label>' +
-      '<input id="a2s-label-custom" type="text" value="' + esc(customInit) + '" placeholder="e.g. Mum\u2019s room" autocomplete="off">' +
-      '<p class="a2s-std">Leave blank to use the use as the name. A typed name is only what the drawings show — the use still comes from the list below. If the name is itself a use word (e.g. “Kitchen”), that use is picked.</p></div>' +
+      // Full-scan §3.7 — the custom-name input is removed (the
+      // typed name added a second naming path for the same room;
+      // the use from the list below is the name). The picker
+      // still passes custom='' to onPick, so the signature is
+      // unchanged for the editor.
       '<div role="group" aria-label="Room use">' +
       types.map(function (t) {
         var info = LB.typeInfo(t);
@@ -278,14 +278,16 @@
       }).join('') + '</div>' +
       '<p class="a2s-formula" data-detail aria-live="polite"></p>' +
       '<div class="a2s-confirm-actions">' +
+      // Full-scan §3.7 — two exits become one: "Leave unlabelled"
+      // stays (it clears the label AND closes); "Cancel" is
+      // removed (tap outside the sheet to dismiss without
+      // changing anything).
       '<button type="button" class="a2s-btn" data-act="clear">Leave unlabelled</button>' +
-      '<button type="button" class="a2s-btn" data-act="cancel">Cancel</button>' +
       '<button type="button" class="a2s-btn a2s-btn-primary" data-act="save">Save label</button>' +
       '</div></div>';
     function close() { if (overlay.parentNode) overlay.parentNode.removeChild(overlay); }
     var detailEl = overlay.querySelector('[data-detail]');
     var saveBtn = overlay.querySelector('[data-act="save"]');
-    var customInput = overlay.querySelector('#a2s-label-custom');
     function refresh() {
       overlay.querySelectorAll('[data-type]').forEach(function (b) {
         b.setAttribute('aria-pressed', String(b.getAttribute('data-type') === selected));
@@ -299,21 +301,12 @@
         refresh();
       });
     });
-    customInput.addEventListener('input', function () {
-      // A typed name that is a use word picks that use, live.
-      var derived = LB.typeFromName(customInput.value);
-      if (derived && derived !== 'Unlabelled') { selected = derived; refresh(); }
-    });
     saveBtn.addEventListener('click', function () {
       if (!selected) return;
       if (saveBtn._a2sBusy) return; // no double-tap while saving
       setBusy(saveBtn, true, 'Saving…');
-      var custom = customInput.value.trim();
-      // The typed name wins as the type when it is a use word.
-      var derived = LB.typeFromName(custom);
-      var finalType = (derived && derived !== 'Unlabelled') ? derived : selected;
       close();
-      if (opts.onPick) opts.onPick(finalType, custom);
+      if (opts.onPick) opts.onPick(selected, '');
       setBusy(saveBtn, false);
     });
     var clearBtn = overlay.querySelector('[data-act="clear"]');
@@ -324,7 +317,6 @@
       if (opts.onClear) opts.onClear();
       setBusy(clearBtn, false);
     });
-    overlay.querySelector('[data-act="cancel"]').addEventListener('click', close);
     overlay.addEventListener('click', function (e) { if (e.target === overlay) close(); });
     host.appendChild(overlay);
     refresh();
@@ -583,119 +575,6 @@
     return out + '</div>';
   }
 
-  /* ---------- shared Layout settings modal (spec §3.5, Q2) ----------
-   * ONE component for the five layout fields (max/min span, column
-   * size, beam size, design code) — the same fields, the same
-   * standards text, the same deviation warnings wherever they are
-   * edited. Called from the Editor toolbar now; later from Settings
-   * and the design pages. Lives at top level in this IIFE, NOT nested
-   * inside the editor route, so later pieces can call it too.
-   *   prefs: the prefs object to edit (cloned inside — Cancel leaves
-   *     the caller's copy untouched; nothing re-runs on open).
-   *   opts.onApply(newPrefs): runs on Apply only. The caller owns
-   *     what Apply does (the Editor re-runs Regenerate once).
-   * Deviation warnings update live as fields change, and use the same
-   * wording as the old inline card. Apply is disabled (setBusy) while
-   * the caller's onApply runs, so it cannot be double-tapped.
-   */
-  function layoutSettingsModal(project, prefs, opts) {
-    if (typeof document === 'undefined') return;
-    opts = opts || {};
-    var p = clone(prefs || {});
-    function fieldWarn(id) { return '<p class="a2s-field-warn" data-warn="' + id + '"></p>'; }
-    var bodyHTML =
-      '<div class="a2s-field"><label for="a2s-ls-maxspan">Max span (m)</label>' +
-      '<input id="a2s-ls-maxspan" type="number" step="0.1" min="0" value="' + fmtNum(p.maxSpan, 1) + '">' +
-      '<p class="a2s-std">Standard: 6.0 m (BS 8110).</p>' + fieldWarn('maxSpan') + '</div>' +
-      '<div class="a2s-field"><label for="a2s-ls-minspan">Min span (m)</label>' +
-      '<input id="a2s-ls-minspan" type="number" step="0.1" min="0" value="' + fmtNum(p.minSpan, 1) + '">' +
-      '<p class="a2s-std">Standard: 2.5 m.</p>' + fieldWarn('minSpan') + '</div>' +
-      '<div class="a2s-field"><label>Column size (mm)</label><div class="a2s-size-row">' +
-      '<input type="number" min="0" value="' + (p.colSize ? p.colSize[0] : 225) + '" data-ls="colSize0" aria-label="Column width in millimetres"> × ' +
-      '<input type="number" min="0" value="' + (p.colSize ? p.colSize[1] : 225) + '" data-ls="colSize1" aria-label="Column depth in millimetres"></div>' +
-      '<p class="a2s-std">Standard: 225×225 mm.</p>' + fieldWarn('colSize') + '</div>' +
-      '<div class="a2s-field"><label>Beam size (mm)</label><div class="a2s-size-row">' +
-      '<input type="number" min="0" value="' + (p.beamSize ? p.beamSize[0] : 225) + '" data-ls="beamSize0" aria-label="Beam width in millimetres"> × ' +
-      '<input type="number" min="0" value="' + (p.beamSize ? p.beamSize[1] : 450) + '" data-ls="beamSize1" aria-label="Beam depth in millimetres"></div>' +
-      '<p class="a2s-std">Standard: 225×450 mm.</p>' + fieldWarn('beamSize') + '</div>' +
-      '<div class="a2s-field"><label for="a2s-ls-code">Design code</label>' +
-      '<select id="a2s-ls-code">' +
-      ['BS 8110', 'Eurocode 2', 'ACI 318'].map(function (c) {
-        return '<option' + (p.code === c ? ' selected' : '') + '>' + c + '</option>';
-      }).join('') + '</select>' +
-      '<p class="a2s-std">Standard: BS 8110 (Nigeria).</p>' + fieldWarn('code') + '</div>' +
-      '<p class="a2s-muted" style="font-size:13px">Span/depth guidance (BS 8110): cantilever 7, simply supported 20, continuous 26.</p>';
-    function readValues(sheet) {
-      var v = clone(p);
-      function num(sel, fallback) {
-        var el = sheet.querySelector(sel);
-        var n = el ? parseFloat(el.value) : NaN;
-        return isFinite(n) ? n : fallback;
-      }
-      function intVal(sel, fallback) {
-        var el = sheet.querySelector(sel);
-        var n = el ? parseInt(el.value, 10) : NaN;
-        return isFinite(n) ? n : fallback;
-      }
-      v.maxSpan = num('#a2s-ls-maxspan', v.maxSpan);
-      v.minSpan = num('#a2s-ls-minspan', v.minSpan);
-      v.colSize = [intVal('[data-ls="colSize0"]', v.colSize[0]), intVal('[data-ls="colSize1"]', v.colSize[1])];
-      v.beamSize = [intVal('[data-ls="beamSize0"]', v.beamSize[0]), intVal('[data-ls="beamSize1"]', v.beamSize[1])];
-      var codeEl = sheet.querySelector('#a2s-ls-code');
-      if (codeEl) v.code = codeEl.value;
-      return v;
-    }
-    function refreshWarns(sheet) {
-      var v = readValues(sheet);
-      function setWarn(id, msg) {
-        var el = sheet.querySelector('[data-warn="' + id + '"]');
-        if (el) el.textContent = msg || '';
-      }
-      setWarn('maxSpan', v.maxSpan > STANDARDS.maxSpan ? 'Beyond the BS 8110 standard of 6.0 m — still allowed.' : '');
-      setWarn('minSpan', v.minSpan < STANDARDS.minSpan ? 'Below the standard of 2.5 m — still allowed.' : '');
-      setWarn('colSize', (v.colSize[0] < 225 || v.colSize[1] < 225) ? 'Smaller than the standard 225×225 mm — still allowed.' : '');
-      setWarn('beamSize', (v.beamSize[0] < 225 || v.beamSize[1] < 450) ? 'Smaller than the standard 225×450 mm — still allowed.' : '');
-      setWarn('code', v.code !== STANDARDS.code ? 'Differs from the standard BS 8110 — still allowed.' : '');
-    }
-    openA2sModal({
-      title: 'Layout settings',
-      bodyHTML: bodyHTML,
-      actions: [
-        { label: 'Cancel' },
-        // Apply is wired in onOpen below (it must read the live field
-        // values, go busy while the caller re-runs, and close only
-        // when that run is done) — close:false here so the generic
-        // action handler never closes it first.
-        { label: 'Apply', kind: 'primary', close: false }
-      ],
-      onOpen: function (sheet, close) {
-        refreshWarns(sheet);
-        sheet.querySelectorAll('input,select').forEach(function (el) {
-          el.addEventListener('input', function () { refreshWarns(sheet); });
-          el.addEventListener('change', function () { refreshWarns(sheet); });
-        });
-        // The Apply button is wired here (not in the actions array)
-        // because it must read the live field values, go busy while
-        // the caller re-runs, and close only when that run is done.
-        var applyBtn = sheet.querySelector('[data-modal-act="1"]');
-        if (applyBtn) applyBtn.addEventListener('click', function () {
-          if (applyBtn._a2sBusy) return;
-          setBusy(applyBtn, true, 'Applying…');
-          var next = readValues(sheet);
-          try {
-            if (opts.onApply) opts.onApply(next);
-          } catch (e) {
-            setBusy(applyBtn, false);
-            throw e;
-          }
-          // The caller's onApply re-renders the page (and closes this
-          // modal by removing it); if it did not, restore the button.
-          setBusy(applyBtn, false);
-          close();
-        });
-      }
-    });
-  }
 
   function downloadFile(name, text, mime) {
     var blob = new Blob([text], { type: mime || 'text/plain;charset=utf-8' });
@@ -995,17 +874,14 @@
       // The materials glance at the right of the tabs row (real
       // grades/cover/finishes, never hardcoded): pushed right,
       // one line, scrolls with the tabs if it must.
-      '.a2s-ribbon-materials{margin-left:auto;flex:0 0 auto;align-self:center;font-family:"Space Mono",ui-monospace,monospace;font-size:12px;color:#5B403D;white-space:nowrap;padding:0 4px 0 12px}' +
       // Navigation (31 Dec) — the way back to the workspace, on
       // every non-workspace view: one compact line under the ribbon.
       '.a2s-wb-back{display:flex;align-items:center;gap:8px;padding:6px 12px;background:#FFF8F5;border-bottom:1px solid #E4BEB9}' +
       '.a2s-wb-back a{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:#93000B;text-decoration:none;min-height:32px}' +
       '.a2s-wb-back a .material-symbols-outlined{font-size:16px}' +
-      // Frame audit #5 — the status details sheet: labelled rows.
-      '.a2s-status-details{display:flex;flex-direction:column;gap:4px}' +
-      '.a2s-status-row{display:flex;justify-content:space-between;gap:16px;font-size:12px;padding:4px 0;border-bottom:1px solid #F3E3DF}' +
-      '.a2s-status-row span:first-child{color:#5B403D}' +
-      '.a2s-status-row span:last-child{font-weight:600;text-align:right}' +
+      // Frame audit #5 — the status details sheet's CSS
+      // (.a2s-status-details / .a2s-status-row) was deleted with
+      // the sheet (1 Jan 2027, §3.24) — nothing uses it now.
       '.a2s-ribbon-tools{display:flex;flex-wrap:nowrap;gap:4px 20px;align-items:stretch;background:#FAF2EE;padding:4px 12px;overflow-x:auto;-webkit-overflow-scrolling:touch}' +
       '.a2s-ribbon-group{display:flex;flex-direction:column;gap:4px;padding:0 16px 0 0;border-right:1px solid #E4BEB9}' +
       '.a2s-ribbon-group:last-child{border-right:none;padding-right:0}' +
@@ -1260,14 +1136,9 @@
       // chips, slab trial, export progress + stamp, check dock,
       // storey stack. Every control is a 44px target; the report
       // boxes stack and the chain wraps at phone width, and nothing
-      // here scrolls the page sideways.
-      '.a2s-import-steps{list-style:none;margin:8px 0;padding:0}' +
-      '.a2s-import-steps li{display:flex;gap:8px;align-items:baseline;padding:4px 0;font-size:13px}' +
-      '.a2s-import-steps li .a2s-step-mark{flex:0 0 20px;font-weight:700}' +
-      '.a2s-import-steps li[data-step-state="done"] .a2s-step-mark{color:#15803D}' +
-      '.a2s-import-steps li[data-step-state="active"]{font-weight:700}' +
-      '.a2s-import-steps li[data-step-state="active"] .a2s-step-mark{color:#93000B}' +
-      '.a2s-import-steps li[data-step-state="pending"]{color:#5B403D}' +
+      // here scrolls the page sideways. The import progress
+      // steps' CSS (.a2s-import-steps) was deleted with the steps
+      // (1 Jan 2027, §3.7).
       '.a2s-import-boxes{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}' +
       '.a2s-import-box{border:1px solid #E4BEB9;border-radius:4px;padding:12px}' +
       '.a2s-import-box h3{margin:0 0 8px;font-size:14px}' +
@@ -1643,7 +1514,14 @@
       var raw = localStorage.getItem(PROFILE_KEY);
       if (raw) return JSON.parse(raw);
     } catch (e) { /* corrupt — defaults */ }
-    return { name: '', email: '' };
+    return { name: '' };
+    // Removal Worker A (1 Jan 2027, H4 VERIFY FIRST — Profile
+    // Email): verified — nothing sends email with it (no mailto:,
+    // no fetch/email API anywhere; it was only written by the
+    // Settings input and read back to pre-fill it). The field,
+    // its handler and this default are gone; profile.name stays
+    // (the checker-decision gate). A stored email from an older
+    // version just sits unread in localStorage.
   }
   function saveProfile(p) {
     try { localStorage.setItem(PROFILE_KEY, JSON.stringify(p)); } catch (e) { /* storage unavailable */ }
@@ -1665,9 +1543,10 @@
     if (prefs.beamSize && (prefs.beamSize[0] < 225 || prefs.beamSize[1] < 450)) {
       w.push('Beam size ' + prefs.beamSize[0] + '×' + prefs.beamSize[1] + ' mm is smaller than the standard 225×450 mm.');
     }
-    if (prefs.code && prefs.code !== STANDARDS.code) {
-      w.push('Design code ' + prefs.code + ' differs from the standard BS 8110 (Nigeria).');
-    }
+    // Removal Worker A (1 Jan 2027, H4) — the design-code branch
+    // is gone with the select: the engine is BS 8110-only, so
+    // prefs.code is always the standard and the warning could
+    // never fire honestly.
     var rw = prefs.roomWeights || {};
     ROOM_TYPES.forEach(function (rt) {
       var std = STANDARDS.roomWeights[rt];
@@ -2320,7 +2199,7 @@
     if (active === 'editor') return 'Model';
     if (active === 'loads') return 'Loads';
     if (active === 'beams' || active === 'columns' || active === 'slabs' || active === 'footings' || active === 'stairs' || active === 'roof' || active === 'lateral') return 'Design';
-    if (active === 'frame') return 'View';
+    if (active === 'frame') return 'Design';
     // Full-scan §3.17 — the Export tab is removed, so its old
     // routes default elsewhere: detailing / report to Design
     // (its Detailing + Report links), export / issue / audit to
@@ -2621,13 +2500,24 @@
       // Project group (one duplicate Dashboard link) and the whole
       // Workspace group (Switch project / Import plan open hidden
       // sheets, §3.24; Keyboard shortcuts duplicates the
-      // status-bar Keys hint) are removed. Save stays: VERIFY
-      // FIRST (§3.12 — the removal workers confirm no edit path
-      // leaves unsaved state before removing it).
+      // status-bar Keys hint) are removed.
+      // Removal Worker A (1 Jan 2027, H4 VERIFY FIRST — Save):
+      // verified before removal — every edit path saves
+      // synchronously at the point of mutation (panel / pop-up
+      // edits via saveDesignOverrides, fix-it via the same,
+      // hand place / remove, room labels, loads + conditions
+      // applies via saveLoadsSettings / saveDesignSettings,
+      // transfer decisions via wbSaveTransferProposal, checker
+      // reviews, the issue stamp, storey-stack changes, undo /
+      // redo, slab trial + stair waist, import fixes, wizard
+      // Generate, dashboard rename / open-copy — all call
+      // saveProject; the rest is session-only state that is
+      // never project data). No edit path leaves unsaved state,
+      // so the ribbon Save button goes with it.
       // Project scoping (1 Jan 2027) — Close project lives here
       // too (the project menu): it clears the open record and
       // lands on the Projects list. Close is not delete.
-      { label: 'File', tools: [nav('＋ New', '#/app/new'), act('Save', 'save'), act('Close project', 'close-project')] },
+      { label: 'File', tools: [nav('＋ New', '#/app/new'), act('Close project', 'close-project')] },
       // The Worksheet Rule — Undo / Redo moved off the canvas
       // toolbar into the ribbon (the same undo stack, the same
       // Ctrl+Z / Ctrl+Shift+Z shortcuts).
@@ -2641,15 +2531,15 @@
         // Stage G — the storey stack dock (heights + Add storey above).
         { label: 'Drawing', tools: [act('Storey stack', 'storey-stack')] }
       ];
-      // Stitch (31 Dec): Regenerate, Layout settings and Reset
-      // layout live in the ribbon (editor only; they run through
-      // the editor's delegate registry, same handlers as before).
-      // "Rooms" is NOT a button here — it is text in the right
-      // panel ("Rooms Labelled — X of Y") and a layer toggle.
-      // Full-scan §3.13 — Layout settings is a second settings
-      // modal (merge into Design conditions, §3.24) and Reset
-      // layout is a foot-gun (Undo + Regenerate already cover
-      // mistakes); Regenerate alone stays.
+      // Stitch (31 Dec): Regenerate lives in the ribbon (editor
+      // only; it runs through the editor's delegate registry,
+      // same handler as before). "Rooms" is NOT a button here —
+      // it is text in the right panel ("Rooms Labelled — X of Y")
+      // and a layer toggle. Full-scan §3.13 — Layout settings
+      // is a second settings modal (merged into Design
+      // conditions, §3.24, 1 Jan 2027) and Reset layout is a
+      // foot-gun (Undo + Regenerate already cover mistakes);
+      // Regenerate alone stays.
       if (active === 'editor') {
         modelGroups.push({ label: 'Layout', tools: [act('Regenerate', 'regenerate')] });
       }
@@ -2659,9 +2549,10 @@
       // Full-scan §3.14 — Imposed / Finishes / Wall load / Confirm
       // loads are four buttons for one action (go to the Loads
       // inputs); Canvas loads opens the hidden Loads sheet
-      // (§3.24); the Design conditions entry here is duplicate #1
-      // (the panel entry is the keeper). Takedown alone stays —
-      // the only entry to the load-path proof.
+      // (§3.24); the Design conditions entry here is gone (the
+      // top-bar Conditions button is the single entry, 1 Jan
+      // 2027 §5.1). Takedown alone stays — the only entry to
+      // the load-path proof.
       { label: 'Analysis', tools: [act('Takedown', 'loads-takedown')] }
     ];
     if (tab === 'Design') return [
@@ -2669,31 +2560,23 @@
       // the Model tab one tab away; BBS duplicates the Detailing
       // link next to it; Warnings opens the Warnings sheet
       // (§3.24, third surface for one list); the Design conditions
-      // entry here is duplicate #2 (the panel entry is the keeper).
+      // entry here is gone (the top-bar Conditions button is the
+      // single entry, 1 Jan 2027 §5.1).
       { label: 'Detailing', tools: [nav('Detailing', P + 'detailing'), nav('Report', P + 'report')] },
       // Stage 2 — run the analysis in the workspace and open the
       // Failures sheet (proposals, not decisions — nothing is
-      // auto-fixed). The conditions picker stays on this tab too.
+      // auto-fixed). The conditions picker is NOT on this tab —
+      // the top-bar Conditions button is the single entry.
       { label: 'Analysis', tools: [act('Run analysis', 'run-analysis'), act('Failures', 'failures-sheet')] }
     ];
-    if (tab === 'View') {
-      // Full-scan §3.16 — the Views group duplicates the
-      // always-visible viewport tab row; Projection duplicates the
-      // nav-cube faces; Fit / Zoom duplicate the corner clusters;
-      // the Layers group duplicates the panel layer list (the
-      // single surface); the Truss picker shows N buttons for one
-      // identical member set. Only the frame display toggles stay.
-      return [
-        // The Worksheet Rule — the 3D frame's own toolbar row is
-        // gone; its toggles live here (pressed state from the
-        // live frame handle via wbState).
-        { label: 'Display', tools: [act('Wireframe', 'frame-view:wireframe', wbState.frameWireframe === true), act('Slabs', 'frame-view:slabs', wbState.frameSlabsOn !== false), act('Stairs', 'frame-view:stairs', wbState.frameStairsOn !== false)] }
-      ];
-    }
     // Full-scan §3.17 — the whole Export tab is removed (its ten
     // tools all link to pages already reached elsewhere; the
-    // top-bar Export button is the single export entry). An
-    // unknown tab renders no tools.
+    // top-bar Export button is the single export entry). The View
+    // tab is removed the same way (Removal Worker A, 1 Jan 2027,
+    // §3.16 + §5.1 SURFACE): its only remaining group was the
+    // frame display toggles, which now live on the frame canvas
+    // itself, in the corner cluster with Fit / Zoom — so the tab
+    // would render no tools. An unknown tab renders no tools.
     return [];
   }
   // Ribbon tool icons (31 Dec, owner — AutoCAD / ProtaStructure
@@ -2702,7 +2585,7 @@
   // (crop_square, horizontal_rule, grid_on, straighten,
   // file_export). No text-only tool button remains.
   var WB_RIBBON_ICONS = {
-    '＋ New': 'note_add', 'Open': 'folder_open', 'Save': 'save',
+    '＋ New': 'note_add', 'Open': 'folder_open',
     'Close project': 'close',
     'Dashboard': 'dashboard', 'Switch project': 'swap_horiz',
     'Import plan': 'upload_file', 'Keyboard shortcuts': 'keyboard',
@@ -2710,12 +2593,11 @@
     'Columns': 'crop_square', 'Beams': 'horizontal_rule',
     'Walls': 'fence', 'Slabs': 'grid_on', 'Stairs': 'stairs',
     'Grids': 'grid_on', 'Layers': 'layers', 'Storey stack': 'stacks',
-    'Regenerate': 'autorenew', 'Layout settings': 'settings',
-    'Reset layout': 'restart_alt',
+    'Regenerate': 'autorenew',
     'Imposed': 'weight', 'Finishes': 'format_paint',
     'Wall load': 'crop_square', 'Canvas loads': 'analytics',
     'Takedown': 'account_tree', 'Confirm loads': 'check',
-    'Design conditions': 'tune', 'Footings': 'foundation',
+    'Footings': 'foundation',
     'Lateral': 'air', 'Roof': 'roofing',
     'Run analysis': 'play_arrow', 'Failures': 'warning',
     'Warnings': 'report', 'Detailing': 'architecture',
@@ -2865,18 +2747,34 @@
       // stays visible on desktop — it is not hidden there.
       '<button type="button" class="a2s-btn" data-wb-tree-pill title="Project tree" aria-label="Project tree"><span class="material-symbols-outlined" aria-hidden="true">menu</span></button>' +
       '<button type="button" class="a2s-btn a2s-wb-panel-fab" data-wb-panel-open' + wbPanelFabStyle() + ' title="Properties" aria-label="Properties"><span class="material-symbols-outlined" aria-hidden="true">tune</span></button>' +
+      // Removal Worker A (1 Jan 2027, §5.1 SURFACE) — Run analysis
+      // and Design conditions live here now, always visible next
+      // to Export: Run analysis was buried in the collapsed
+      // ribbon's 4th tab, and Design conditions had three entries
+      // none of which was obvious (the ribbon entries are gone,
+      // §3.14/§3.15; the panel entry is gone too — the panel is
+      // hidden until a member is selected). Both are plain
+      // data-wb-act buttons, so the shell's existing ribbon
+      // binding runs them; on the phone they sit in the top
+      // bar's horizontal scroll, like Export, and the mobile
+      // bottom nav's Settings stage still opens conditions.
+      '<button type="button" class="a2s-btn" data-wb-act="run-analysis" title="Run analysis"><span class="material-symbols-outlined" aria-hidden="true">play_arrow</span>Run analysis</button>' +
+      '<button type="button" class="a2s-btn" data-wb-act="design-conditions" title="Design conditions"><span class="material-symbols-outlined" aria-hidden="true">settings</span>Conditions</button>' +
       '<a class="a2s-btn a2s-btn-primary" href="' + P + 'export"><span class="material-symbols-outlined" aria-hidden="true">file_export</span>Export</a>' +
       '</header>';
   }
   function wbRibbonHTML(project, active) {
     // Full-scan §3.17 — the whole Export tab is removed: its ten
     // tools all link to pages already reached elsewhere (the
-    // top-bar Export button is the single export entry). The tab
-    // row is Home / Model / Loads / Design / View only.
-    var tabs = ['Home', 'Model', 'Loads', 'Design', 'View'];
+    // top-bar Export button is the single export entry). The View
+    // tab is removed the same way (Removal Worker A, 1 Jan 2027,
+    // §3.16 + §5.1 SURFACE — the frame toggles live on the frame
+    // canvas now, so the tab would render no tools). The tab row
+    // is Home / Model / Loads / Design only.
+    var tabs = ['Home', 'Model', 'Loads', 'Design'];
     // Frame audit #2 — the ribbon tabs are compact icon + short
     // label (Stitch sizes), never tall text-only tabs.
-    var tabIcons = { Home: 'home', Model: 'architecture', Loads: 'weight', Design: 'tune', View: 'visibility' };
+    var tabIcons = { Home: 'home', Model: 'architecture', Loads: 'weight', Design: 'tune' };
     // Stitch (31 Dec): the viewport tabs (2D Plan / 3D Frame /
     // Footings / Roof Truss) live in the worksheet's single compact
     // top row, above the drawing — NOT in the ribbon.
@@ -2885,13 +2783,13 @@
         return '<button type="button" class="a2s-ribbon-tab" role="tab" data-wb-tab="' + t + '" aria-selected="' + (t === wbState.ribbonTab) + '"><span class="material-symbols-outlined" aria-hidden="true">' + tabIcons[t] + '</span>' + t + '</button>';
       }).join('') +
       // Clean pass (1 Jan 2027) + full-scan §3.11 — the Tools and
-      // Details toggles are removed (a tab click opens the tools;
-      // the materials line and the pipeline strip are always
-      // visible now, never behind a toggle). The real
-      // design-settings line lives at the right of the tabs row —
-      // Stitch shows the materials there — from the live settings,
-      // never hardcoded.
-      '<span class="a2s-ribbon-materials">' + esc(wbSettingsGlance(project)) + '</span></div>' +
+      // Details toggles are removed (a tab click opens the tools).
+      // Removal Worker A (1 Jan 2027, §3.11) — the settings
+      // glance line goes too: read-only fine print duplicating
+      // the Conditions card, the tree Materials section and the
+      // conditions modal; Stitch has no such line. The tabs row
+      // is the tabs only now.
+      '</div>' +
       '<div class="a2s-ribbon-tools" data-wb-tools>' + wbRibbonToolsHTML(project, wbState.ribbonTab, active) + '</div>';
   }
 
@@ -3094,12 +2992,14 @@
   function wbPanelButtons(showInPlan) {
     var h = '';
     if (showInPlan) h += '<p style="margin:12px 0 0"><button type="button" class="a2s-btn" data-wb-show-plan>Show in plan</button></p>';
-    h += '<p style="margin:8px 0 0"><button type="button" class="a2s-btn a2s-btn-primary" data-wb-open-member>Open full calculation</button></p>' +
+    h += '<p style="margin:8px 0 0"><button type="button" class="a2s-btn a2s-btn-primary" data-wb-open-member>Open full calculation</button></p>';
       // Full-scan §3.20 — Trace and BBS preview are removed: the
       // panel already shows the checks table (formula + values +
-      // clause), and the BBS lives on the Detailing page. Design
-      // conditions stays — the panel entry is the keeper (§3.14).
-      '<p style="margin:8px 0 0"><button type="button" class="a2s-btn" data-wb-conditions>Design conditions…</button></p>';
+      // clause), and the BBS lives on the Detailing page.
+      // Removal Worker A (1 Jan 2027, §5.1 SURFACE) — the Design
+      // conditions entry moves to the top bar, the one
+      // always-visible home; the panel is hidden until a member
+      // is selected, so a panel-only entry is never obvious.
     return h;
   }
 
@@ -3572,8 +3472,12 @@
       (cond.run
         ? '<p class="a2s-muted" style="font-size:13px;margin:0 0 8px">Footing service ' + fmtNum(cond.serviceNow, 1) + ' kN now · ' + fmtNum(cond.serviceWith, 1) + ' kN with the proposal accepted · ' + fmtNum(cond.remaining, 1) + ' kN transfer still unresolved</p>'
         : '<p class="a2s-muted" style="font-size:13px;margin:0 0 8px">The design has not run yet — open the Loads page to run it.</p>') +
-      '<p class="a2s-muted" style="font-size:13px;margin:0 0 8px">' + wbSettingsGlance(project) + '</p>' +
-      '<p style="margin:8px 0 0"><button type="button" class="a2s-btn" data-wb-conditions>Design conditions…</button></p></div>';
+      '<p class="a2s-muted" style="font-size:13px;margin:0 0 8px">' + wbSettingsGlance(project) + '</p></div>';
+      // Removal Worker A (1 Jan 2027, §5.1 SURFACE) — the Design
+      // conditions button lived here; the single entry is now the
+      // top-bar Conditions button, always visible. The glance
+      // above stays: approach + footing totals + settings, in
+      // context, with no second entry.
   }
   function wbPanelContent(project, active, ctx, opts) {
     opts = opts || {};
@@ -4127,8 +4031,8 @@
 
   // ---- status bar (R10, mockup monospace form) ----
   // Status bar data (31 Dec, Frame audit #5): the live design run
-  // + the live cursor/zoom, computed once for the bar and the
-  // details sheet alike — never two sources of the same numbers.
+  // + the live cursor/zoom, computed once for the bar — never two
+  // sources of the same numbers.
   function wbStatusData(project, statusExtra) {
     var cached = wbDesignRun(project);
     var run = cached.run, sum = run ? run.design.summary : null;
@@ -4165,21 +4069,10 @@
     } catch (e) { saved = 'Not saved yet'; }
     return { storey: storeyLabel(project), saved: saved, xy: xy, zoom: zoom, verdict: verdict, counts: counts, unres: unres, approach: approach, extra: statusExtra || '' };
   }
-  // The status details sheet (Frame audit #5): every metric the
-  // bar used to cram into one truncated line, as labelled rows —
-  // recomputed at click time, so the numbers are live.
-  function wbStatusMetricsHTML(project, statusExtra) {
-    var d = wbStatusData(project, statusExtra);
-    function row(label, value) {
-      if (!value) return '';
-      return '<div class="a2s-status-row"><span>' + esc(label) + '</span><span>' + esc(value) + '</span></div>';
-    }
-    return '<div class="a2s-status-details">' +
-      row('Storeys', d.storey) + row('Saved', d.saved) + row('Cursor', d.xy) + row('Zoom', d.zoom) +
-      row('Units', 'mm') + row('Design', d.verdict) + row('Members', d.counts) +
-      row('Unresolved', d.unres) + row('Approach', d.approach) + row('Worksheet', d.extra) +
-      '</div>';
-  }
+  // Removal Worker A (1 Jan 2027, §3.24) — the status details
+  // sheet is gone: wbStatusMetricsHTML (its content builder) is
+  // deleted with its CSS; the bar itself carries the FAIL verdict,
+  // member counts and unresolved load now.
   // Clean pass (1 Jan 2027) + full-scan §3.21 — the status bar is
   // the Stitch items in ONE line only: the FAIL verdict, the member
   // counts, the unresolved load, the Keys hint as TEXT, and the
@@ -4455,30 +4348,6 @@
       }
     }, 60);
   }
-  // Recent activity across the user's own projects (never the
-  // built-in examples), newest first, capped at 10 — the
-  // Dashboard feed. Every row links to that project's audit trail.
-  function wbActivityFeedHTML(userProjects) {
-    var items = [];
-    (userProjects || []).forEach(function (p) {
-      wbAuditOf(p).forEach(function (e) {
-        items.push({ project: p, e: e });
-      });
-    });
-    items.sort(function (a, b) {
-      var x = a.e.at || '', y = b.e.at || '';
-      return x < y ? 1 : (x > y ? -1 : 0);
-    });
-    items = items.slice(0, 10);
-    var h = '<h2 style="margin-top:24px">Recent activity</h2>';
-    if (!items.length) return h + '<p class="a2s-muted">No activity yet — import a plan or open a sample to start a project.</p>';
-    h += '<div class="a2s-card"><ul style="margin:0;padding-left:18px">';
-    items.forEach(function (it) {
-      h += '<li data-audit-feed-item><strong>' + esc(wbAuditWhen(it.e.at)) + '</strong> — <a href="#/app/project/' + esc(it.project.id) + '/audit">' + esc(it.project.name) + '</a> — ' + esc(it.e.text || '') + ' <span class="a2s-muted">(' + esc(it.e.by || 'engineer') + ')</span></li>';
-    });
-    return h + '</ul></div>';
-  }
-
   // ---- Stage G — check-dock writers + badges (shared by the
   // properties panel and the Issue Report check dock) ----
   // One checker decision on one member, written the same way from
@@ -4556,41 +4425,7 @@
     return '';
   }
 
-  // ---- Stage G — Dashboard: "Shared with you" ----
-  // Projects shared with the user. There is no sharing mechanism
-  // in this version, so the section is an honest empty state unless
-  // a stored project actually carries sharedWithMe — never a fake
-  // project.
-  function wbSharedWithYouHTML(projects) {
-    var shared = (projects || []).filter(function (p) { return !!p.sharedWithMe; });
-    var h = '<h2 style="margin-top:24px">Shared with you</h2>';
-    if (!shared.length) return h + '<p class="a2s-muted">No projects have been shared with you yet. Sharing is not available in this version — projects you open live under My projects above.</p>';
-    h += '<div class="a2s-project-grid" style="margin-top:16px">';
-    shared.forEach(function (p) {
-      h += '<article class="a2s-card"><h2 style="margin:12px 0 4px;font-size:18px">' + esc(p.name) + '</h2>' +
-        '<p class="a2s-muted" style="margin:0 0 8px">' + esc(p.sharedBy ? ('Shared by ' + p.sharedBy) : 'Shared with you') + ' · ' + esc(storeyLabel(p)) + '</p>' +
-        '<div style="display:flex;flex-wrap:wrap;gap:8px"><a class="a2s-btn a2s-btn-primary" href="#/app/project/' + esc(p.id) + '/editor">Open editor</a></div></article>';
-    });
-    return h + '</div>';
-  }
-
   // ---- Stage G — import progress steps + 3-box report ----
-  var WB_IMPORT_STEPS = ['Reading file', 'Parsing entities', 'Placing storeys', 'Cleaning geometry', 'Detecting rooms / columns / stairs'];
-  function wbSetImportStep(f, i, state) {
-    if (!f) return;
-    f.importSteps = f.importSteps || WB_IMPORT_STEPS.map(function () { return 'pending'; });
-    f.importSteps[i] = state;
-  }
-  function wbImportStepsHTML(f, idx) {
-    var steps = (f && f.importSteps) || WB_IMPORT_STEPS.map(function () { return 'pending'; });
-    var h = '<ol class="a2s-import-steps" data-import-steps="' + (idx == null ? '' : idx) + '" aria-label="Import progress">';
-    WB_IMPORT_STEPS.forEach(function (label, i) {
-      var st = steps[i] || 'pending';
-      var mark = st === 'done' ? '✓' : st === 'active' ? '…' : '·';
-      h += '<li data-step-state="' + st + '"><span class="a2s-step-mark" aria-hidden="true">' + mark + '</span><span>' + esc(label) + (st === 'active' ? ' — in progress' : st === 'pending' ? ' — waiting' : '') + '</span></li>';
-    });
-    return h + '</ol>';
-  }
   // The reason a skipped entity type could not be read — the parser
   // counts skipped entities by type, and these are the real reasons
   // from the parser's own warnings, never invented per file.
@@ -5189,6 +5024,12 @@
       var a = st.approach;
       var s = loadsSettings(project) || AN.normalizeSettings(null, project.storeys.length);
       var ds = designSettingsFor(project) || {};
+      // Removal Worker A (1 Jan 2027, §3.13/§3.24 MERGE) — the
+      // Layout settings modal is gone; its fields live here, in
+      // the one settings surface. No design-code select: the
+      // engine is BS 8110-only (H4 verified), so the fake
+      // Eurocode 2 / ACI 318 choice is not merged.
+      var lp = normPrefs(project.prefs);
       function coverLine(fcu, exposure) {
         var c = AN.coverFor(exposure, fcu);
         if (c.permitted) return 'Nominal cover: <strong>' + c.coverMm + ' mm</strong> for C' + fcu + ' / ' + esc(exposure) + ' exposure (BS 8110 Table 3.3).';
@@ -5258,6 +5099,20 @@
         '<div class="a2s-field"><label for="a2s-cond-bearing">Allowable bearing pressure (kN/m²)</label>' +
         '<input id="a2s-cond-bearing" type="number" step="any" data-cond-bearing value="' + ((ds && ds.bearingPressure != null) ? ds.bearingPressure : '') + '" inputmode="decimal" placeholder="e.g. 150">' +
         '<div class="a2s-std">Standard: from the soil report — no default is assumed. Footings stay blocked until this is entered.</div></div>' +
+        '<div class="a2s-field"><label for="a2s-cond-maxspan">Max span (m)</label>' +
+        '<input id="a2s-cond-maxspan" type="number" step="0.1" min="0" data-cond-layout="maxSpan" value="' + fmtNum(lp.maxSpan, 1) + '" inputmode="decimal">' +
+        '<div class="a2s-std">Standard: 6.0 m (BS 8110).</div></div>' +
+        '<div class="a2s-field"><label for="a2s-cond-minspan">Min span (m)</label>' +
+        '<input id="a2s-cond-minspan" type="number" step="0.1" min="0" data-cond-layout="minSpan" value="' + fmtNum(lp.minSpan, 1) + '" inputmode="decimal">' +
+        '<div class="a2s-std">Standard: 2.5 m.</div></div>' +
+        '<div class="a2s-field"><label>Column size (mm)</label><div class="a2s-size-row">' +
+        '<input type="number" min="0" data-cond-layout="colSize0" value="' + (lp.colSize ? lp.colSize[0] : 225) + '" aria-label="Column width in millimetres"> × ' +
+        '<input type="number" min="0" data-cond-layout="colSize1" value="' + (lp.colSize ? lp.colSize[1] : 225) + '" aria-label="Column depth in millimetres"></div>' +
+        '<div class="a2s-std">Standard: 225×225 mm.</div></div>' +
+        '<div class="a2s-field"><label>Beam size (mm)</label><div class="a2s-size-row">' +
+        '<input type="number" min="0" data-cond-layout="beamSize0" value="' + (lp.beamSize ? lp.beamSize[0] : 225) + '" aria-label="Beam width in millimetres"> × ' +
+        '<input type="number" min="0" data-cond-layout="beamSize1" value="' + (lp.beamSize ? lp.beamSize[1] : 450) + '" aria-label="Beam depth in millimetres"></div>' +
+        '<div class="a2s-std">Standard: 225×450 mm.</div></div>' +
         '</div>' +
         '<h3 style="margin-top:12px">Imposed load by floor — BS 6399-1 Table 1</h3>' +
         (project.storeys || []).map(function (f, i) {
@@ -5281,7 +5136,7 @@
         }).join('') +
         '<div data-cond-warnings></div>' +
         '<p><button type="button" class="a2s-btn a2s-btn-primary" data-cond-apply-settings' + ((wbState.role || 'engineer') === 'checker' ? ' disabled' : '') + '>Apply settings</button> ' +
-        '<button type="button" class="a2s-btn" data-cond-reset>Reset Defaults</button> <span class="a2s-muted" style="font-size:13px">' + ((wbState.role || 'engineer') === 'checker' ? 'Checker is review-only — switch back to Engineer to change settings.' : 'Saves once and re-runs the design once. Reset restores the standard grades, cover, loads, bearing pressure and room weights.') + '</span></p>';
+        '<button type="button" class="a2s-btn" data-cond-reset>Reset Defaults</button> <span class="a2s-muted" style="font-size:13px">' + ((wbState.role || 'engineer') === 'checker' ? 'Checker is review-only — switch back to Engineer to change settings.' : 'Saves once and re-runs the design once. Reset restores the standard grades, cover, loads, bearing pressure, room weights and layout (spans, sizes).') + '</span></p>';
       return html;
     }
 
@@ -5338,6 +5193,22 @@
       var s = readStaged(sheet);
       var warns = [];
       try { warns = AN.validateSettings(s) || []; } catch (e) { warns = []; }
+      // Layout deviations (merged from the removed Layout settings
+      // modal): same wording as the old modal, flagged by name.
+      function layNum(key) {
+        var el = sheet.querySelector('[data-cond-layout="' + key + '"]');
+        if (!el || el.value === '') return undefined;
+        var v = parseFloat(el.value);
+        return isNaN(v) ? undefined : v;
+      }
+      var lmax = layNum('maxSpan');
+      if (lmax !== undefined && lmax > STANDARDS.maxSpan) warns.push('Max span ' + fmtNum(lmax) + ' m is beyond the BS 8110 standard of 6.0 m.');
+      var lmin = layNum('minSpan');
+      if (lmin !== undefined && lmin < STANDARDS.minSpan) warns.push('Min span ' + fmtNum(lmin) + ' m is below the standard of 2.5 m.');
+      var lc0 = layNum('colSize0'), lc1 = layNum('colSize1');
+      if ((lc0 !== undefined && lc0 < 225) || (lc1 !== undefined && lc1 < 225)) warns.push('Column size is smaller than the standard 225×225 mm.');
+      var lb0 = layNum('beamSize0'), lb1 = layNum('beamSize1');
+      if ((lb0 !== undefined && lb0 < 225) || (lb1 !== undefined && lb1 < 450)) warns.push('Beam size is smaller than the standard 225×450 mm.');
       var coverEl = sheet.querySelector('[data-cond-cover]');
       if (coverEl) {
         var c = AN.coverFor(s.exposure, s.fcu);
@@ -5365,6 +5236,11 @@
         function bindBody() {
           if (!body) return;
           body.querySelectorAll('[data-cond-set]').forEach(function (el) {
+            el.addEventListener('change', function () { refreshWarnings(sheet); });
+            el.addEventListener('input', function () { refreshWarnings(sheet); });
+          });
+          // Layout fields (merged in) refresh the same warnings.
+          body.querySelectorAll('[data-cond-layout]').forEach(function (el) {
             el.addEventListener('change', function () { refreshWarnings(sheet); });
             el.addEventListener('input', function () { refreshWarnings(sheet); });
           });
@@ -5448,7 +5324,33 @@
             var next = readStaged(sheet);
             setBusy(applyBtn, true, 'Applying…');
             try {
-              wbRecordAudit(project, 'setting', 'Design settings applied — C' + next.fcu + ', fy ' + next.fy + ' N/mm², ' + next.exposure + ' exposure, slab ' + next.slabThicknessMm + ' mm');
+              // Layout fields (merged in from the removed Layout
+              // settings modal): staged here with the room
+              // weights, in the same prefs write. An empty field
+              // keeps the stored value — nothing is clobbered.
+              var prefs2 = normPrefs(project.prefs);
+              var prefsChanged = false;
+              function readLay(key) {
+                var el = sheet.querySelector('[data-cond-layout="' + key + '"]');
+                if (!el || el.value === '') return undefined;
+                var v = parseFloat(el.value);
+                return isNaN(v) ? undefined : v;
+              }
+              var lmax = readLay('maxSpan');
+              if (lmax !== undefined && lmax !== prefs2.maxSpan) { prefs2.maxSpan = lmax; prefsChanged = true; }
+              var lmin = readLay('minSpan');
+              if (lmin !== undefined && lmin !== prefs2.minSpan) { prefs2.minSpan = lmin; prefsChanged = true; }
+              var lc0 = readLay('colSize0'), lc1 = readLay('colSize1');
+              if ((lc0 !== undefined && lc0 !== prefs2.colSize[0]) || (lc1 !== undefined && lc1 !== prefs2.colSize[1])) {
+                prefs2.colSize = [lc0 !== undefined ? lc0 : prefs2.colSize[0], lc1 !== undefined ? lc1 : prefs2.colSize[1]];
+                prefsChanged = true;
+              }
+              var lb0 = readLay('beamSize0'), lb1 = readLay('beamSize1');
+              if ((lb0 !== undefined && lb0 !== prefs2.beamSize[0]) || (lb1 !== undefined && lb1 !== prefs2.beamSize[1])) {
+                prefs2.beamSize = [lb0 !== undefined ? lb0 : prefs2.beamSize[0], lb1 !== undefined ? lb1 : prefs2.beamSize[1]];
+                prefsChanged = true;
+              }
+              wbRecordAudit(project, 'setting', 'Design settings applied — C' + next.fcu + ', fy ' + next.fy + ' N/mm², ' + next.exposure + ' exposure, slab ' + next.slabThicknessMm + ' mm' + (prefsChanged ? ', layout max ' + fmtNum(prefs2.maxSpan, 1) + ' m / min ' + fmtNum(prefs2.minSpan, 1) + ' m, columns ' + prefs2.colSize[0] + '×' + prefs2.colSize[1] + ', beams ' + prefs2.beamSize[0] + '×' + prefs2.beamSize[1] : ''));
               // Stage 2 — the bearing pressure (design settings)
               // and the room weights (project prefs) are staged in
               // this modal too, and saved with the same Apply.
@@ -5460,7 +5362,6 @@
                 saveDesignSettings(project, ds2);
               }
               var rwChanged = false;
-              var prefs2 = normPrefs(project.prefs);
               sheet.querySelectorAll('[data-cond-room-weight]').forEach(function (sel) {
                 var rt = sel.getAttribute('data-cond-room-weight');
                 var v = parseInt(sel.value, 10);
@@ -5469,7 +5370,7 @@
                   if (prefs2.roomWeights[rt] !== v) { prefs2.roomWeights[rt] = v; rwChanged = true; }
                 }
               });
-              if (rwChanged) project.prefs = prefs2;
+              if (prefsChanged || rwChanged) project.prefs = prefs2;
               saveLoadsSettings(project, next);
             } finally { setBusy(applyBtn, false); }
             toast(ctx, 'Design settings applied by ' + name + ' — design re-run.');
@@ -5494,6 +5395,13 @@
               saveDesignSettings(project, ds3);
               project.prefs = normPrefs(project.prefs);
               project.prefs.roomWeights = clone(STANDARDS.roomWeights || {});
+              // Layout fields (merged in): normPrefs alone keeps
+              // the stored values, so reset them explicitly to
+              // the standards — the old layout modal's Reset did.
+              project.prefs.maxSpan = STANDARDS.maxSpan;
+              project.prefs.minSpan = STANDARDS.minSpan;
+              project.prefs.colSize = clone(STANDARDS.colSize);
+              project.prefs.beamSize = clone(STANDARDS.beamSize);
               saveLoadsSettings(project, def);
             } finally { setBusy(resetBtn, false); }
             toast(ctx, 'Settings reset to the standards — design re-run.');
@@ -5854,8 +5762,9 @@
   }
   function wbShellClose(project, active, ctx, opts) {
     opts = opts || {};
-    // Frame audit #5 — the status details sheet reads the same
-    // statusExtra the bar used to carry (continuity chip).
+    // Frame audit #5 — the status bar carries statusExtra
+    // (the continuity chip) directly now; the status details
+    // sheet that used to read it is gone (1 Jan 2027, §3.24).
     wbState.statusExtra = opts.statusExtra || '';
     // Stage 3 — the panel is hidden by default (no selection, or
     // the user collapsed it); it opens on demand only — the
@@ -5887,11 +5796,13 @@
   }
   // ---- binding ----
   function wbApplyFrameView(project, active, ctx, mode) {
-    // The Worksheet Rule — the ribbon View tab drives the frame:
-    // presets, wireframe/slabs/stairs toggles, fit, zoom. Toggles
-    // flip (the old frame-toolbar buttons toggled too) and the
-    // state lives in wbState so the ribbon's aria-pressed stays
-    // honest. Returns the new toggle state, or null.
+    // The Worksheet Rule — the frame canvas corner cluster drives
+    // the frame: wireframe/slabs/stairs toggles, fit, zoom (the
+    // ribbon View tab is gone, 1 Jan 2027 §5.1 SURFACE). The nav
+    // cube drives the presets. Toggles flip (the old
+    // frame-toolbar buttons toggled too) and the state lives in
+    // wbState so the canvas buttons' aria-pressed stays honest.
+    // Returns the new toggle state, or null.
     // Fix 2 (1 Jan, live browser): on the EDITOR, Fit and Zoom
     // are PLAN actions — they fit / zoom the plan in place and
     // NEVER navigate to the frame (the old code fell through to
@@ -6063,9 +5974,10 @@
       try { wbState.planHandle.setLayers(layers); } catch (e) { /* the next render picks it up */ }
     }
     // The Worksheet Rule — the layer toggles live in the
-    // properties panel now (and in the More tools sheet): keep
-    // every [data-layer] button for this layer honest when the
-    // layer changes from anywhere (panel, sheet, shortcut).
+    // properties panel now (the More tools sheet that also held
+    // them is gone, 1 Jan 2027 §3.24): keep every [data-layer]
+    // button for this layer honest when the layer changes from
+    // anywhere (panel, shortcut).
     if (wbState.wbRootEl && wbState.wbRootEl.querySelectorAll) {
       wbState.wbRootEl.querySelectorAll('[data-layer="' + key + '"]').forEach(function (lb) {
         lb.setAttribute('aria-pressed', String(layers[key]));
@@ -6402,127 +6314,6 @@
   }
 
   // ---- Stage 2 — Loads sheet (on the canvas) ----
-  // Per-room live loads from the real room uses, wall / stair /
-  // transfer loads from the live takedown totals, the 1.4Gk+1.6Qk
-  // combination (BS 8110 Table 2.1) with its substituted figures,
-  // and per-floor imposed-use selects staged until Apply — which
-  // saves through the same saveLoadsSettings path as the Loads
-  // page and re-runs. "Re-run loads" drops the cache and reopens
-  // the sheet on the fresh run.
-  function wbOpenLoadsSheet(project, ctx, active) {
-    var cached = wbDesignRun(project);
-    var run = cached.run;
-    var AN = A2S.analysis;
-    var s = null;
-    try { s = loadsSettings(project); } catch (e) { s = null; }
-    var floor = 0;
-    try {
-      var st = (project.storeys || []).length;
-      floor = Math.max(0, Math.min(st - 1, 0));
-    } catch (e) { floor = 0; }
-    function bodyHTML() {
-      var html = '';
-      if (!run) html += '<div class="a2s-error">The design has not run yet — open the Loads page to run it, then come back here.</div>';
-      var rooms = wbRoomLoads(project, floor);
-      html += '<div class="a2s-field"><label for="a2s-loads-floor">Floor</label><select id="a2s-loads-floor" data-loads-floor>' +
-        (project.storeys || []).map(function (f, i) {
-          return '<option value="' + i + '"' + (i === floor ? ' selected' : '') + '>' + esc(f.name || floorName(i)) + '</option>';
-        }).join('') + '</select></div>';
-      html += '<h3 style="margin:12px 0 8px">Live loads — ' + esc((project.storeys[floor] || {}).name || floorName(floor)) + '</h3>';
-      if (!rooms.length) html += '<p class="a2s-muted">No labelled rooms on this floor — label a room on the plan to give it a use and a load.</p>';
-      else html += '<ul style="margin:0;padding-left:18px">' + rooms.map(function (r) {
-        return '<li>' + esc(r.text) + '</li>';
-      }).join('') + '</ul>';
-      if (run && run.loads && run.loads.totals) {
-        var t = run.loads.totals;
-        function tr(v) { try { return fmtNum(v.value, 1) + ' kN'; } catch (e) { return '—'; } }
-        html += '<h3 style="margin:16px 0 8px">Load path totals</h3><ul style="margin:0;padding-left:18px">' +
-          '<li>Wall load with no beam below: ' + tr(t.unresolvedWall) + ' — excluded from the column totals</li>' +
-          '<li>Stair load unresolved: ' + tr(t.unresolvedStair) + ' — no beam within 0.6 m of the stair end</li>' +
-          '<li>Transfer load unresolved: ' + tr(t.unresolvedTransfer) + ' — new-column load with no beam below</li>' +
-          '<li>Footing service total: ' + tr(t.footingService) + '</li>' +
-          '</ul>';
-        html += '<h3 style="margin:16px 0 8px">Combination — 1.4Gk + 1.6Qk (BS 8110 Table 2.1)</h3>' +
-          '<p style="margin:0">Ultimate load = 1.4 × dead + 1.6 × imposed, on the same buckets the takedown uses. The takedown table on the Loads page carries the substituted figures per panel, beam and column.</p>';
-      }
-      if (s && AN && AN.FLOOR_USES) {
-        html += '<h3 style="margin:16px 0 8px">Imposed load by floor — BS 6399-1 Table 1</h3>';
-        (project.storeys || []).forEach(function (f, i) {
-          var u = (s.floorUses || [])[i] || 'dwelling';
-          html += '<div class="a2s-field"><label for="a2s-loads-use-' + i + '">' + esc(f.name || floorName(i)) + ' use</label>' +
-            '<select id="a2s-loads-use-' + i + '" data-loads-use="' + i + '">' +
-            AN.FLOOR_USES.map(function (uu) {
-              var d = AN.IMPOSED[uu];
-              return '<option value="' + esc(uu) + '"' + (uu === u ? ' selected' : '') + '>' + esc(d.label) + ' — ' + (d.qk == null ? 'to be determined' : d.qk + ' kN/m²') + '</option>';
-            }).join('') + '</select></div>';
-        });
-        html += '<p><button type="button" class="a2s-btn a2s-btn-primary" data-loads-apply>Apply loads</button> ' +
-          '<button type="button" class="a2s-btn" data-loads-rerun>Re-run loads</button></p>' +
-          '<p class="a2s-muted" data-loads-status style="font-size:13px"></p>';
-      }
-      return html;
-    }
-    wbOpenStage2Sheet({
-      title: 'Loads — live on the canvas',
-      wide: true,
-      bodyHTML: '<div data-loads-body>' + bodyHTML() + '</div>',
-      actions: [{ label: 'Close' }],
-      onOpen: function (sheet, close) {
-        var body = sheet.querySelector('[data-loads-body]');
-        function bind() {
-          var floorSel = body.querySelector('[data-loads-floor]');
-          if (floorSel) floorSel.addEventListener('change', function () {
-            floor = parseInt(floorSel.value, 10) || 0;
-            body.innerHTML = bodyHTML();
-            bind();
-          });
-          var applyBtn = body.querySelector('[data-loads-apply]');
-          if (applyBtn) applyBtn.addEventListener('click', function () {
-            if (wbCheckerBlocksEdit(ctx)) return;
-            var name = wbEngineerName(project);
-            if (!name) { toast(ctx, 'Enter your name in Design settings first — every change is recorded with the engineer\u2019s name.'); return; }
-            var statusEl = body.querySelector('[data-loads-status]');
-            if (statusEl) statusEl.textContent = 'Applying loads…';
-            setBusy(applyBtn, true, 'Applying…');
-            setTimeout(function () {
-              try {
-                project = wbFreshProject(project);
-                var next = clone(loadsSettings(project) || {});
-                var changed = false;
-                body.querySelectorAll('[data-loads-use]').forEach(function (sel) {
-                  var i = parseInt(sel.getAttribute('data-loads-use'), 10);
-                  if (!isFinite(i)) return;
-                  next.floorUses = next.floorUses || [];
-                  if (next.floorUses[i] !== sel.value) { next.floorUses[i] = sel.value; changed = true; }
-                });
-                if (!changed) { toast(ctx, 'Loads unchanged — pick a different floor use first.'); return; }
-                wbRecordAudit(project, 'setting', 'Loads applied — floor uses changed by ' + name);
-                saveLoadsSettings(project, next);
-                toast(ctx, 'Loads applied by ' + name + ' — design re-run.');
-                close();
-                wbOpenLoadsSheet(project, ctx, active);
-              } finally { setBusy(applyBtn, false); }
-            }, 60);
-          });
-          var rerunBtn = body.querySelector('[data-loads-rerun]');
-          if (rerunBtn) rerunBtn.addEventListener('click', function () {
-            var statusEl = body.querySelector('[data-loads-status]');
-            if (statusEl) statusEl.textContent = 'Re-running loads…';
-            setBusy(rerunBtn, true, 'Re-running…');
-            setTimeout(function () {
-              try {
-                wbCache = { key: '', run: null };
-                wbDesignRun(project);
-                close();
-                wbOpenLoadsSheet(project, ctx, active);
-              } finally { setBusy(rerunBtn, false); }
-            }, 60);
-          });
-        }
-        bind();
-      }
-    });
-  }
 
   // ---- Stage 2 — Failures sheet ----
   // The failing members with a fix proposal each and Accept /
@@ -6557,11 +6348,9 @@
           h += '<p style="margin:0 0 8px"><strong>Proposal:</strong> ' + esc(m.fix.label) + ' — ' + esc(m.fix.detail) + '</p>' +
             '<p style="margin:0"><label><input type="checkbox" data-fail-check="' + esc(m.key) + '"> Select</label> ' +
             '<button type="button" class="a2s-btn a2s-btn-primary" data-fail-accept="' + esc(m.key) + '" data-fix-id="' + esc(m.fix.id) + '">Accept fix</button> ' +
-            '<button type="button" class="a2s-btn" data-fail-reject="' + esc(m.key) + '" data-fix-id="' + esc(m.fix.id) + '">Reject</button> ' +
-            '<button type="button" class="a2s-btn" data-fail-trace="' + esc(m.key) + '">Trace</button></p>';
+            '<button type="button" class="a2s-btn" data-fail-reject="' + esc(m.key) + '" data-fix-id="' + esc(m.fix.id) + '">Reject</button></p>';
         } else {
-          h += '<p style="margin:0">No fix proposal applies to this member — open the full calculation for the Fix-it options.</p>' +
-            '<p style="margin:8px 0 0"><button type="button" class="a2s-btn" data-fail-trace="' + esc(m.key) + '">Trace</button></p>';
+          h += '<p style="margin:0">No fix proposal applies to this member — open the full calculation for the Fix-it options.</p>';
         }
         h += '</div>';
       });
@@ -6622,11 +6411,6 @@
             reopen();
           });
         });
-        body.querySelectorAll('[data-fail-trace]').forEach(function (b) {
-          b.addEventListener('click', function () {
-            wbOpenTracePopover(project, ctx, active, b.getAttribute('data-fail-trace'));
-          });
-        });
         var bulkBtn = body.querySelector('[data-fail-bulk]');
         if (bulkBtn) bulkBtn.addEventListener('click', function () {
           var checked = body.querySelectorAll('[data-fail-check]');
@@ -6662,176 +6446,6 @@
     });
   }
 
-  // ---- Stage 2 — Checker drawer ----
-  // Member-by-member Accept / Under review / Waitlist / Reject,
-  // comment, and the sign-off log — writing the SAME
-  // checkerReviews mechanism as the panel and the check dock
-  // (wbWriteMemberReview / wbWriteTransferReview) and respecting
-  // the SAME Stage D gate. The drawer is a right-side drawer on
-  // desktop and a bottom sheet on the phone. In Engineer mode the
-  // list is read-only (the checker decides); in Checker mode each
-  // row records a decision. Multi-select applies one status +
-  // comment to every ticked member. Export stays blocked until
-  // every failure is accepted or resolved — the gate line at the
-  // top of the drawer says so, with the live counts.
-  function wbOpenCheckerDrawer(project, ctx, active) {
-    var cached = wbDesignRun(project);
-    var run = cached.run;
-    var isChecker = (wbState.role || 'engineer') === 'checker';
-    var list = wbFailingList(project, run);
-    var reviews = wbCheckerReviews(project);
-    function gateLine() {
-      if (!run) return '<p style="margin-top:0">The design has not run yet — the gate cannot be checked.</p>';
-      var gate = wbIssueGate(project, run, null);
-      return '<p style="margin-top:0"><strong>' + (gate.ready ? '✓ Ready to submit' : '✗ Export blocked') + '</strong> — ' +
-        gate.critical.length + ' critical issue' + (gate.critical.length === 1 ? '' : 's') + ' · ' +
-        gate.checkerOpen + ' checker item' + (gate.checkerOpen === 1 ? '' : 's') + ' open. ' +
-        (isChecker ? 'Record a decision per member below.' : 'Switch to the Checker role to record decisions — this list is read-only in Engineer mode.') + '</p>';
-    }
-    function bodyHTML() {
-      var h = gateLine();
-      h += '<p style="margin:0 0 12px"><button type="button" class="a2s-btn" data-check-bulk>Apply status to selected</button> ' +
-        '<select data-check-bulk-status aria-label="Status for selected members">' +
-        WB_CHECK_STATUSES.map(function (s) { return '<option value="' + s + '">' + WB_CHECK_STATUS_WORDS[s] + '</option>'; }).join('') +
-        '</select> <input type="text" data-check-bulk-comment placeholder="Comment (a rejection needs a reason)" aria-label="Comment for selected members" style="min-height:44px;padding:8px 10px;border:1px solid #E4BEB9;border-radius:4px"></p>' +
-        '<p class="a2s-muted" data-check-status style="font-size:13px"></p>';
-      if (!run) return h + '<div class="a2s-error">The design has not run yet.</div>';
-      if (!list.length) h += '<div class="a2s-info"><strong>✓ No failing members.</strong> Nothing awaits a checker decision on the design — transfer points below still may.</div>';
-      list.forEach(function (m) {
-        var r = reviews[m.key] || null;
-        h += '<div class="a2s-stage2-row" data-check-row="' + esc(m.key) + '">' +
-          '<h3>' + esc(m.label) + '</h3>' +
-          '<p style="margin:0 0 8px">' + esc(m.why) + '</p>' +
-          (r ? '<p style="margin:0 0 8px">' + wbCheckStatusBadge(r.status) + ' by ' + esc(r.by || 'checker') + ' · ' + esc(wbAuditWhen(r.at)) + (r.comment ? ' — ' + esc(r.comment) : '') + '</p>' : '<p style="margin:0 0 8px">' + wbCheckStatusBadge('') + '</p>');
-        if (isChecker) {
-          h += '<p style="margin:0"><label><input type="checkbox" data-check-pick="' + esc(m.key) + '"> Select</label> ' +
-            '<select data-check-status-sel="' + esc(m.key) + '" aria-label="Review status for ' + esc(m.label) + '">' +
-            WB_CHECK_STATUSES.map(function (s) { return '<option value="' + s + '"' + (r && r.status === s ? ' selected' : '') + '>' + WB_CHECK_STATUS_WORDS[s] + '</option>'; }).join('') +
-            '</select></p>' +
-            '<p style="margin:8px 0"><label>Comment<br><textarea data-check-comment="' + esc(m.key) + '" rows="2" placeholder="What did you check? A rejection needs a reason.">' + esc(r ? (r.comment || '') : '') + '</textarea></label></p>' +
-            '<p style="margin:0"><button type="button" class="a2s-btn a2s-btn-primary" data-check-save="' + esc(m.key) + '">Save review</button></p>';
-        }
-        h += '</div>';
-      });
-      // Transfer points awaiting a decision — the same rows the
-      // Issue Report checklist carries, with the same statuses.
-      var tp = run.design.transferProposal;
-      if (tp && tp.points) {
-        var open = tp.points.filter(function (p) { return wbTransferDisplayStatus(project, p) !== 'accepted'; });
-        if (open.length) {
-          h += '<h3 style="margin:16px 0 8px">Transfer points awaiting a decision (' + open.length + ')</h3>';
-          open.forEach(function (p) {
-            var st = wbTransferDisplayStatus(project, p);
-            var cm = wbTransferDisplayComment(project, p);
-            h += '<div class="a2s-stage2-row"><h3>Transfer point ' + esc(p.id) + ' — new column ' + esc(p.colId) + '</h3>' +
-              '<p style="margin:0 0 8px">Service ' + fmtNum(p.serviceN, 1) + ' kN · ' + wbCheckStatusBadge(st === 'accepted' ? 'accepted' : st === 'rejected' ? 'rejected' : st === 'under-review' ? 'under-review' : st === 'waitlisted' ? 'waitlisted' : '') + (cm ? ' — ' + esc(cm) : '') + '</p>';
-            if (isChecker) {
-              h += '<p style="margin:0"><select data-check-tp-status="' + esc(p.id) + '" aria-label="Review status for transfer point ' + esc(p.id) + '">' +
-                WB_CHECK_STATUSES.map(function (s) { return '<option value="' + s + '"' + (st === s ? ' selected' : '') + '>' + WB_CHECK_STATUS_WORDS[s] + '</option>'; }).join('') +
-                '</select> <input type="text" data-check-tp-comment="' + esc(p.id) + '" value="' + esc(cm) + '" placeholder="Comment (a rejection needs a reason)" aria-label="Comment for transfer point ' + esc(p.id) + '" style="min-height:44px;padding:8px 10px;border:1px solid #E4BEB9;border-radius:4px"></p>' +
-                '<p style="margin:8px 0 0"><button type="button" class="a2s-btn a2s-btn-primary" data-check-tp-save="' + esc(p.id) + '">Save review</button></p>';
-            }
-            h += '</div>';
-          });
-        }
-      }
-      // Sign-off log — the checker's own decisions, newest first.
-      var log = (wbAuditOf(project) || []).filter(function (e) { return e.kind === 'checker'; }).slice(-10).reverse();
-      h += '<h3 style="margin:16px 0 8px">Sign-off log</h3>';
-      if (!log.length) h += '<p class="a2s-muted">No checker decisions recorded yet.</p>';
-      else h += '<ul style="margin:0;padding-left:18px">' + log.map(function (e) {
-        return '<li><strong>' + esc(wbAuditWhen(e.at)) + '</strong> — ' + esc(e.text || '') + ' <span class="a2s-muted">(' + esc(e.by || 'checker') + ')</span></li>';
-      }).join('') + '</ul>';
-      return h;
-    }
-    wbOpenStage2Sheet({
-      title: 'Checker review',
-      drawer: true,
-      bodyHTML: '<div data-check-body>' + bodyHTML() + '</div>',
-      actions: [{ label: 'Close' }],
-      onOpen: function (sheet, close) {
-        var body = sheet.querySelector('[data-check-body]');
-        function status(text) {
-          var el = body.querySelector('[data-check-status]');
-          if (el) el.textContent = text;
-        }
-        function repaint() {
-          body.innerHTML = bodyHTML();
-          bind();
-        }
-        function saveMember(key, btn) {
-          var name = wbEngineerName(project);
-          var sel = body.querySelector('[data-check-status-sel="' + key + '"]');
-          var com = body.querySelector('[data-check-comment="' + key + '"]');
-          var st = sel ? sel.value : 'accepted';
-          var comment = com ? (com.value || '').trim() : '';
-          status(st === 'accepted' ? 'Recording acceptance…' : 'Recording review…');
-          if (btn) setBusy(btn, true, 'Saving…');
-          setTimeout(function () {
-            try {
-              var err = wbWriteMemberReview(project, key, st, comment, name);
-              if (err) { toast(ctx, err); return; }
-              toast(ctx, 'Checker ' + st + ' ' + wbMemberLabel(key) + ' — recorded.');
-              repaint();
-            } finally { if (btn) setBusy(btn, false); }
-          }, 60);
-        }
-        function bind() {
-          body.querySelectorAll('[data-check-save]').forEach(function (b) {
-            b.addEventListener('click', function () { saveMember(b.getAttribute('data-check-save'), b); });
-          });
-          body.querySelectorAll('[data-check-tp-save]').forEach(function (b) {
-            b.addEventListener('click', function () {
-              var pid = b.getAttribute('data-check-tp-save');
-              var name = wbEngineerName(project);
-              var sel = body.querySelector('[data-check-tp-status="' + pid + '"]');
-              var com = body.querySelector('[data-check-tp-comment="' + pid + '"]');
-              var st = sel ? sel.value : 'accepted';
-              var comment = com ? (com.value || '').trim() : '';
-              status('Recording review…');
-              setBusy(b, true, 'Saving…');
-              setTimeout(function () {
-                try {
-                  var err = wbWriteTransferReview(project, pid, st, comment, name);
-                  if (err) { toast(ctx, err); return; }
-                  toast(ctx, 'Checker ' + st + ' transfer point ' + pid + ' — recorded.');
-                  repaint();
-                } finally { setBusy(b, false); }
-              }, 60);
-            });
-          });
-          var bulkBtn = body.querySelector('[data-check-bulk]');
-          if (bulkBtn) bulkBtn.addEventListener('click', function () {
-            var name = wbEngineerName(project);
-            if (!name) { toast(ctx, 'Enter your name in Design settings first — every checker decision is recorded with your name.'); return; }
-            var stSel = body.querySelector('[data-check-bulk-status]');
-            var comEl = body.querySelector('[data-check-bulk-comment]');
-            var st = stSel ? stSel.value : 'accepted';
-            var comment = comEl ? (comEl.value || '').trim() : '';
-            var keys = [];
-            body.querySelectorAll('[data-check-pick]').forEach(function (c) { if (c.checked) keys.push(c.getAttribute('data-check-pick')); });
-            if (!keys.length) { toast(ctx, 'Tick at least one member first.'); return; }
-            if (st === 'rejected' && !comment) { toast(ctx, 'Give a reason for rejecting — the members stay blocked until fixed and accepted.'); return; }
-            status('Recording ' + keys.length + ' review' + (keys.length === 1 ? '' : 's') + '…');
-            setBusy(bulkBtn, true, 'Saving…');
-            setTimeout(function () {
-              try {
-                var bad = null;
-                keys.forEach(function (k) {
-                  if (bad) return;
-                  bad = wbWriteMemberReview(project, k, st, comment, name);
-                });
-                if (bad) { toast(ctx, bad); return; }
-                toast(ctx, keys.length + ' checker review' + (keys.length === 1 ? '' : 's') + ' recorded — ' + st + '.');
-                repaint();
-              } finally { setBusy(bulkBtn, false); }
-            }, 60);
-          });
-        }
-        bind();
-      }
-    });
-  }
 
   // ---- Stage 2 — Export modal (whole-project downloads) ----
   // The pre-export checklist first, then the five formats as
@@ -6894,466 +6508,13 @@
       if (btn) setBusy(btn, false);
     }, 60);
   }
-  function wbOpenExportModal(project, ctx, active) {
-    var cached = wbDesignRun(project);
-    var run = cached.run;
-    var kinds = [
-      { kind: 'ifc', label: 'IFC2x3', desc: 'IFC model for BIM tools.' },
-      { kind: 'saf', label: 'SAF .xlsx', desc: 'Structural Analysis Format — the analytical handoff for ProtaStructure.' },
-      { kind: 'prota', label: 'Prota DXF', desc: 'Axes + column rectangles, ready for ProtaStructure import.' },
-      { kind: 'bbs', label: 'BBS CSV', desc: 'The bar bending schedule — bar mark, member, shape, size, length, count and weight.' }
-    ];
-    var bodyHTML = wbChecklistHTML(project, run) +
-      '<h3 style="margin:16px 0 8px">Whole-project downloads</h3>' +
-      kinds.map(function (k) {
-        return '<div class="a2s-stage2-row"><h3>' + esc(k.label) + '</h3>' +
-          '<p style="margin:0 0 8px">' + esc(k.desc) + '</p>' +
-          '<p style="margin:0"><button type="button" class="a2s-btn a2s-btn-primary" data-export-whole="' + k.kind + '">Download whole project</button></p>' +
-          '<p class="a2s-muted" data-export-status="' + k.kind + '" style="font-size:13px"></p></div>';
-      }).join('') +
-      '<div class="a2s-stage2-row"><h3>Report PDF</h3>' +
-      '<p style="margin:0 0 8px">The full traced report, saved as PDF from the browser’s print dialog on the Report page — no HTML file is ever served with a .pdf name.</p>' +
-      '<p style="margin:0"><a class="a2s-btn a2s-btn-primary" href="#/app/project/' + project.id + '/report">Open the Report page →</a></p></div>' +
-      '<p class="a2s-muted" style="font-size:13px">Per-floor downloads (one floor on its own) live on the <a href="#/app/project/' + project.id + '/export">Export page</a> — the ProtaStructure workflow is floor by floor.</p>';
-    wbOpenStage2Sheet({
-      title: 'Export — checklist first',
-      wide: true,
-      bodyHTML: bodyHTML,
-      actions: [{ label: 'Close' }],
-      onOpen: function (sheet, close) {
-        sheet.querySelectorAll('[data-export-whole]').forEach(function (b) {
-          b.addEventListener('click', function () {
-            var kind = b.getAttribute('data-export-whole');
-            var statusEl = sheet.querySelector('[data-export-status="' + kind + '"]');
-            wbRunExportWhole(project, kind, ctx, b, statusEl);
-          });
-        });
-      }
-    });
-  }
 
-  // ---- Stage 2 — Trace popover ----
-  // The clause trace for one member, reachable from the panel,
-  // the Failures sheet and the Checker drawer: the checks table
-  // (demand / capacity / ratio / result / clause) plus the full
-  // steps — formula, substituted values, clause, source — the same
-  // content the member modal shows, in a popover over the canvas.
-  function wbOpenTracePopover(project, ctx, active, key) {
-    var cached = wbDesignRun(project);
-    var run = cached.run;
-    var parts = String(key || '').split(':');
-    var sel = { kind: parts[0], floorIndex: parseInt(parts[1], 10), id: parts.slice(2).join(':') };
-    var member = null;
-    try { member = wbFindPanelMember(sel, run); } catch (e) { member = null; }
-    var bodyHTML = '';
-    if (!member || !member.design) {
-      bodyHTML = '<p class="a2s-muted">No design result for ' + esc(wbMemberLabel(key)) + ' on the current run — run the analysis first.</p>';
-    } else {
-      var d = member.design;
-      bodyHTML = '<p style="margin-top:0"><strong>' + esc(wbMemberLabel(key)) + '</strong> · ' +
-        (sel.kind === 'beam' || sel.kind === 'transfer' ? 'Section ' + d.b + ' × ' + d.h + ' mm' : sel.kind === 'column' ? 'Section ' + d.b + ' × ' + d.h + ' mm' : 'BS 8110') + '</p>' +
-        (d.checks && d.checks.length ? checksTable(d.checks) : '<p class="a2s-muted">No traced checks for this member.</p>') +
-        stepsDetails(allSteps(d), A2S.analysis) +
-        '<p class="a2s-muted" style="font-size:13px">Source: the live design run — formula, substituted values, clause and inputs beside every number. Nothing here is typed by hand.</p>';
-    }
-    wbOpenStage2Sheet({
-      title: 'Clause trace — ' + wbMemberLabel(key),
-      wide: true,
-      bodyHTML: bodyHTML,
-      actions: [{ label: 'Close', kind: 'primary' }]
-    });
-  }
 
-  // ---- Stage 2 — BBS / detail preview ----
-  // The member's own bar schedule in a sheet, from the same BBS
-  // the Detailing page and the BBS CSV are built from — never
-  // re-typed, never a separate page. The full 225-row sheet list
-  // stays on the Detailing page; this is the one member, here.
-  function wbOpenBBSPreview(project, ctx, active, key) {
-    var cached = wbDesignRun(project);
-    var run = cached.run;
-    var parts = String(key || '').split(':');
-    var kind = parts[0], fi = parseInt(parts[1], 10), id = parts.slice(2).join(':');
-    var bodyHTML = '';
-    var bbs = null;
-    try { bbs = run ? buildBBSForRun(run) : null; } catch (e) { bbs = null; }
-    if (!bbs) {
-      bodyHTML = '<p class="a2s-muted">The BBS could not be built from this design — run the analysis first.</p>';
-    } else {
-      var kindWord = { beam: 'beam', column: 'column', slab: 'slab', footing: 'footing', stair: 'stair' }[kind] || kind;
-      var lines = (bbs.lines || []).filter(function (l) { return l.memberId === id && l.floorIndex === fi && (l.memberKind === kindWord || kind === 'beam' && l.memberKind === 'beam'); });
-      if (!lines.length) {
-        bodyHTML = '<p class="a2s-muted">No BBS lines for ' + esc(wbMemberLabel(key)) + ' — this member carries no reinforcement in the schedule (ground-bearing panels and undesigned members have none).</p>';
-      } else {
-        var total = 0;
-        lines.forEach(function (l) { total += l.weightKg || 0; });
-        bodyHTML = '<p style="margin-top:0"><strong>' + esc(wbMemberLabel(key)) + '</strong> — ' + lines.length + ' bar line' + (lines.length === 1 ? '' : 's') + ' · ' + fmtNum(total, 2) + ' kg</p>' +
-          '<div class="a2s-table-wrap"><table class="a2s-checks"><thead><tr><th>Mark</th><th>Size</th><th>Length</th><th>Count</th><th>Weight</th></tr></thead><tbody>' +
-          lines.map(function (l) {
-            return '<tr><td>' + esc(l.mark || '') + '</td><td>' + esc(l.sizeLabel || '') + '</td><td>' + fmtNum(l.lengthMm, 0) + ' mm</td><td>' + (l.count || '') + '</td><td>' + fmtNum(l.weightKg || 0, 2) + ' kg</td></tr>';
-          }).join('') + '</tbody></table></div>' +
-          '<p class="a2s-muted" style="font-size:13px">From the live BBS — the same schedule the Detailing page and the BBS CSV carry. Full sheet list: <a href="#/app/project/' + project.id + '/detailing">Detailing →</a></p>';
-      }
-    }
-    wbOpenStage2Sheet({
-      title: 'BBS preview — ' + wbMemberLabel(key),
-      wide: true,
-      bodyHTML: bodyHTML,
-      actions: [{ label: 'Close', kind: 'primary' }]
-    });
-  }
 
-  // ---- Stage 2 — in-canvas warnings list ----
-  // The live warnings, in the workspace: the engine's layout
-  // warnings, the settings deviations, the unresolved wall/panel
-  // loads and the footing overlaps — the SAME warnings the Issue
-  // Report lists, without leaving the canvas.
-  function wbOpenWarningsSheet(project, ctx, active) {
-    var cached = wbDesignRun(project);
-    var run = cached.run;
-    var gate = run ? wbIssueGate(project, run, null) : null;
-    var bodyHTML = '';
-    if (!run) bodyHTML = '<div class="a2s-error">The design has not run yet — tap Run analysis to run it.</div>';
-    else if (!gate.warnings.length) bodyHTML = '<div class="a2s-info"><strong>✓ No warnings.</strong> Nothing to flag on this run.</div>';
-    else bodyHTML = '<p style="margin-top:0"><strong>' + gate.warnings.length + ' warning' + (gate.warnings.length === 1 ? '' : 's') + '</strong> — live, from the engine and the settings.</p>' +
-      '<ul style="margin:0;padding-left:18px">' + gate.warnings.map(function (w) {
-        return '<li>' + (w.level === 'fail' ? '✗ ' : '⚠ ') + esc(w.text) + '</li>';
-      }).join('') + '</ul>';
-    wbOpenStage2Sheet({
-      title: 'Warnings — live',
-      wide: true,
-      bodyHTML: bodyHTML,
-      actions: [{ label: 'Close', kind: 'primary' }]
-    });
-  }
 
-  // ---- Stage 2 — keyboard-shortcut help ----
-  // Every shortcut the status bar lists, with the visible
-  // on-screen equivalent beside it — the help beyond the
-  // status-bar key list.
-  function wbOpenShortcutsSheet(project, ctx, active) {
-    var rows = [
-      ['V', 'Select tool', 'Rail — Select'],
-      ['H', 'Pan tool', 'Rail — Pan'],
-      ['W', 'Draw wall', 'Rail — Draw wall'],
-      ['C', 'Add column', 'Rail — Add column'],
-      ['B', 'Beams page', 'Tree / ribbon — Beams'],
-      ['S', 'Slabs page', 'Tree / ribbon — Slabs'],
-      ['T', 'Stairs page', 'Tree / ribbon — Stairs'],
-      ['R', 'Label a room', 'Tap a room on the plan'],
-      ['D', 'Dimensions layer', 'Rail — Measure / Layers'],
-      ['G', 'Grid on / off', 'More tools — Grid'],
-      ['+', 'Zoom in', 'Mouse wheel / pinch / corner zoom control'],
-      ['−', 'Zoom out', 'Mouse wheel / pinch / corner zoom control'],
-      ['Esc', 'Cancel the tool / clear the selection', 'Close button / tap empty canvas'],
-      ['Ctrl+Z', 'Undo the last model change', 'Ribbon — Home · Edit'],
-      ['Ctrl+Shift+Z / Ctrl+Y', 'Redo', 'Ribbon — Home · Edit']
-    ];
-    wbOpenStage2Sheet({
-      title: 'Keyboard shortcuts',
-      bodyHTML: '<p style="margin-top:0">Shortcuts never fire while you are typing in a field, while a sheet is open, or with Ctrl / Alt held (except Ctrl+Z / Ctrl+Y for undo / redo).</p>' +
-        '<div class="a2s-table-wrap"><table class="a2s-checks"><thead><tr><th>Keys</th><th>Does</th><th>On-screen equivalent</th></tr></thead><tbody>' +
-        rows.map(function (r) { return '<tr><td><strong>' + esc(r[0]) + '</strong></td><td>' + esc(r[1]) + '</td><td>' + esc(r[2]) + '</td></tr>'; }).join('') +
-        '</tbody></table></div>',
-      actions: [{ label: 'Close', kind: 'primary' }]
-    });
-  }
 
-  // ---- Stage 2 — More tools (rail overflow) ----
-  // The tools that do not fit the 7-button rail, behind one
-  // "More tools" rail button: grid, snap, zoom, the plan layers,
-  // and the stairs / footings pages. Every toggle is the real
-  // one (the same state the shortcuts and the plan toolbar
-  // write), never a stub. Wall openings have no engine path in
-  // this version — the sheet says so plainly instead of offering
-  // a button that does nothing.
-  function wbOpenMoreToolsSheet(project, ctx, active) {
-    var layers = Object.assign({}, wbState.planLayers || wbDefaultPlanLayers());
-    function layerRow(key, label) {
-      return '<p style="margin:0 0 8px"><button type="button" class="a2s-btn" data-more-layer="' + key + '" aria-pressed="' + !!layers[key] + '">' + esc(label) + ': ' + (layers[key] ? 'On' : 'Off') + '</button></p>';
-    }
-    var bodyHTML = '<h3 style="margin-top:0">Canvas</h3>' +
-      '<p style="margin:0 0 8px"><button type="button" class="a2s-btn" data-more-grid aria-pressed="' + (wbState.gridOn !== false) + '">Grid: ' + (wbState.gridOn !== false ? 'On' : 'Off') + '</button> ' +
-      '<button type="button" class="a2s-btn" data-more-snap aria-pressed="' + (wbState.snapOn !== false) + '">Snap: ' + (wbState.snapOn !== false ? 'On' : 'Off') + '</button></p>' +
-      '<p style="margin:0 0 8px"><button type="button" class="a2s-btn" data-more-zoom-in>Zoom in</button> ' +
-      '<button type="button" class="a2s-btn" data-more-zoom-out>Zoom out</button> ' +
-      '<button type="button" class="a2s-btn" data-more-fit>Fit</button></p>' +
-      '<h3 style="margin:16px 0 8px">Layers</h3>' +
-      layerRow('dimensions', 'Dimensions') + layerRow('gridlabels', 'Grid labels') +
-      layerRow('roomloads', 'Room loads') + layerRow('momentcurves', 'Moment curves') +
-      layerRow('walls', 'Walls') + layerRow('beams', 'Beams') +
-      layerRow('rooms', 'Rooms') + layerRow('stairs', 'Stairs') + layerRow('ghosts', 'Ghosts') +
-      '<h3 style="margin:16px 0 8px">More members</h3>' +
-      '<p style="margin:0 0 8px"><a class="a2s-btn" href="#/app/project/' + project.id + '/stairs">Stairs →</a> ' +
-      '<a class="a2s-btn" href="#/app/project/' + project.id + '/footings">Footings →</a></p>' +
-      '<p class="a2s-muted" style="font-size:13px">Wall openings are not drawn in this version — openings come from the DWG/DXF plan itself, not from a tool. Stairs and footings are designed on their own pages, reached from here without leaving the workspace shell.</p>';
-    wbOpenStage2Sheet({
-      title: 'More tools',
-      bodyHTML: bodyHTML,
-      actions: [{ label: 'Close' }],
-      onOpen: function (sheet, close) {
-        function repaint() { close(); wbOpenMoreToolsSheet(project, ctx, active); }
-        var gridBtn = sheet.querySelector('[data-more-grid]');
-        if (gridBtn) gridBtn.addEventListener('click', function () { wbApplyGrid(ctx); repaint(); });
-        var snapBtn = sheet.querySelector('[data-more-snap]');
-        if (snapBtn) snapBtn.addEventListener('click', function () {
-          wbState.snapOn = !(wbState.snapOn !== false);
-          toast(ctx, wbState.snapOn ? 'Snap on — taps pull to wall ends and intersections.' : 'Snap off — taps place exactly where you tap (0.05 m grid only).');
-          repaint();
-        });
-        var zin = sheet.querySelector('[data-more-zoom-in]');
-        if (zin) zin.addEventListener('click', function () { wbZoomStep(1.25, { project: project, ctx: ctx }); });
-        var zout = sheet.querySelector('[data-more-zoom-out]');
-        if (zout) zout.addEventListener('click', function () { wbZoomStep(1 / 1.25, { project: project, ctx: ctx }); });
-        var fitBtn = sheet.querySelector('[data-more-fit]');
-        if (fitBtn) fitBtn.addEventListener('click', function () {
-          if (wbState.planHandle && wbState.planHandle.fit) { try { wbState.planHandle.fit(); } catch (e) { /* next render fits */ } }
-          else go(ctx, '#/app/project/' + project.id + '/editor');
-        });
-        sheet.querySelectorAll('[data-more-layer]').forEach(function (b) {
-          b.addEventListener('click', function () {
-            wbApplyPlanLayer(b.getAttribute('data-more-layer'), ctx);
-            repaint();
-          });
-        });
-      }
-    });
-  }
 
-  // ---- Stage 2 — project switcher (inside the editor) ----
-  // The user's own projects, in the workspace — no trip back to
-  // the Dashboard to change project.
-  function wbOpenProjectSwitcher(project, ctx, active) {
-    var list = [];
-    try { list = (storeAPI().listProjects() || []).filter(function (p) { return !p.builtin; }); } catch (e) { list = []; }
-    var bodyHTML = '';
-    if (!list.length) bodyHTML = '<p class="a2s-muted">No projects yet — start one from the Dashboard.</p>';
-    else bodyHTML = '<ul style="margin:0;padding-left:18px">' + list.map(function (p) {
-      return '<li style="margin-bottom:8px">' + (p.id === project.id ? '<strong>' + esc(p.name) + ' — this project</strong>' : '<a href="#/app/project/' + esc(p.id) + '/editor">' + esc(p.name) + '</a>') + ' <span class="a2s-muted">(' + esc(p.status || 'Draft') + ')</span></li>';
-    }).join('') + '</ul>';
-    bodyHTML += '<p style="margin:16px 0 0"><a class="a2s-btn a2s-btn-primary" href="#/app/new">＋ New project</a></p>';
-    wbOpenStage2Sheet({
-      title: 'Switch project',
-      bodyHTML: bodyHTML,
-      actions: [{ label: 'Close' }]
-    });
-  }
 
-  // ---- Stage 2 — Import sheet (over the canvas) ----
-  // A DXF file dropped here is parsed and cleaned with the SAME
-  // functions the wizard uses (parseDXF → cleanupWalls →
-  // removalReport), on the SAME wall layer the wizard would
-  // default to — then the engineer picks the wall layer, the
-  // storeys and the room-importance weights, reads the cleanup
-  // report (found / what changed / could not read), and Generate
-  // framing builds the project with the SAME buildFloorFromWalls
-  // + wbBuildImportReport + audit trail the wizard's Generate
-  // uses. DWG files go through the wizard (the converter needs
-  // its own setup step); the sheet says so instead of failing.
-  // `state` is the sheet's own working state, kept on wbState
-  // only while the sheet is open, so a re-render never loses the
-  // parsed file.
-  function wbParseImportDXF(text, fileName) {
-    if (!A2S.dxf || !A2S.dxf.parseDXF) throw new Error('The DXF parser is not loaded.');
-    var parsed = A2S.dxf.parseDXF(String(text || ''));
-    var layer = defaultWallLayer(parsed);
-    var cleanup = null;
-    if (A2S.cleanup && A2S.cleanup.cleanupWalls && parsed.walls && parsed.walls.length && layer) {
-      var walls = parsed.walls.filter(function (w) { return (w.layer || '') === layer; })
-        .map(function (w) { return { x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2 }; });
-      if (walls.length) {
-        var result = A2S.cleanup.cleanupWalls(walls, parsed.texts || []);
-        var removal = A2S.cleanup.removalReport ? A2S.cleanup.removalReport(parsed, result) : null;
-        cleanup = { walls: result.walls, stairs: result.stairs, roomLabels: result.roomLabels || [], report: result.report, removal: removal, layer: layer };
-      }
-    }
-    var layers = [];
-    (parsed.walls || []).forEach(function (w) { if (w.layer && layers.indexOf(w.layer) === -1) layers.push(w.layer); });
-    return { fileName: fileName || 'plan.dxf', parsed: parsed, layer: layer, layers: layers, cleanup: cleanup };
-  }
-  function wbOpenImportSheet(project, ctx, active) {
-    var st = wbState.importSheet || (wbState.importSheet = { fileName: '', data: null, storeys: 0, reuse: false, roomWeights: {} });
-    function weightsHTML() {
-      var types = Object.keys(STANDARDS.roomWeights || {});
-      if (!types.length) return '';
-      return '<h3 style="margin:16px 0 8px">Room-importance weights</h3>' +
-        '<p class="a2s-muted" style="font-size:13px">How much each room type matters when the framing is proposed — the same weights as Settings (High 3 / Medium 2 / Low 1).</p>' +
-        types.map(function (t) {
-          var cur = (st.roomWeights && st.roomWeights[t] != null) ? st.roomWeights[t] : STANDARDS.roomWeights[t];
-          return '<div class="a2s-field"><label>' + esc(t) + '</label><select data-import-weight="' + esc(t) + '">' +
-            [3, 2, 1].map(function (v) { return '<option value="' + v + '"' + (v === cur ? ' selected' : '') + '>' + (v === 3 ? 'High (3)' : v === 2 ? 'Medium (2)' : 'Low (1)') + '</option>'; }).join('') +
-            '</select></div>';
-        }).join('');
-    }
-    function reportHTML() {
-      if (!st.data) return '<p class="a2s-muted">No file yet — drop a .dxf plan below. A DWG needs the wizard’s converter setup, so DWG files go through New project → Import.</p>';
-      var d = st.data, c = d.cleanup;
-      var h = '<p style="margin:0 0 8px"><strong>' + esc(d.fileName) + '</strong> — ' + (d.parsed.walls || []).length + ' wall segments parsed · ' + (d.parsed.texts || []).length + ' texts · ' + (d.parsed.skipped ? Object.keys(d.parsed.skipped).length : 0) + ' skipped types.</p>';
-      h += '<div class="a2s-field"><label for="a2s-import-layer">Wall layer</label><select id="a2s-import-layer" data-import-layer>' +
-        d.layers.map(function (l) { return '<option value="' + esc(l) + '"' + (l === d.layer ? ' selected' : '') + '>' + esc(l) + '</option>'; }).join('') +
-        '</select><div class="a2s-std">The layer the wall lines live on — change it and the cleanup re-runs.</div></div>';
-      if (!c) h += '<p class="a2s-warn">No walls on layer “' + esc(d.layer) + '” — pick the layer with the wall lines.</p>';
-      else {
-        var rep = c.report, rem = c.removal;
-        var cat = rem ? rem.categories : null;
-        var removed = cat ? (cat.blocks + cat.dimensions + cat.hatches + cat.curves + cat.otherEntities + cat.annotations + cat.nonWallLines) : 0;
-        h += '<h3 style="margin:16px 0 8px">Cleanup report</h3><ul style="margin:0;padding-left:18px">' +
-          '<li>Found on drawing: ' + rep.inputWalls + ' wall segments in → ' + rep.outputWalls + ' walls out</li>' +
-          '<li>' + rep.mergedPairs + ' face pair(s) merged · ' + rep.bridgedGaps + ' gap(s) bridged</li>' +
-          '<li>' + removed + ' entit' + (removed === 1 ? 'y' : 'ies') + ' removed (blocks ' + (cat ? cat.blocks : 0) + ' · dimensions ' + (cat ? cat.dimensions : 0) + ' · hatches ' + (cat ? cat.hatches : 0) + ' · curves ' + (cat ? cat.curves : 0) + ')</li>' +
-          '<li>' + c.stairs.length + ' stair flight(s) kept · ' + (c.roomLabels || []).length + ' room label(s) kept</li>' +
-          '</ul>';
-        if (d.parsed.warnings && d.parsed.warnings.length) {
-          h += '<h3 style="margin:16px 0 8px">Could not read</h3><ul style="margin:0;padding-left:18px">' +
-            d.parsed.warnings.map(function (w) { return '<li>' + esc(String(w)) + '</li>'; }).join('') + '</ul>';
-        }
-      }
-      return h;
-    }
-    function bodyHTML() {
-      return '<div class="a2s-field"><label for="a2s-import-file">DXF plan file</label>' +
-        '<input id="a2s-import-file" type="file" accept=".dxf" data-import-file style="min-height:44px">' +
-        '<div class="a2s-std">Drop a .dxf plan — it is parsed and cleaned here, before any framing is generated.</div></div>' +
-        '<div data-import-report>' + reportHTML() + '</div>' +
-        '<div class="a2s-field"><label for="a2s-import-storeys">Storeys above the ground floor (0–2)</label>' +
-        '<input id="a2s-import-storeys" type="number" min="0" max="2" step="1" value="' + st.storeys + '" data-import-storeys style="width:88px;min-height:44px">' +
-        '<div class="a2s-std">Ground + first + second is a 2-storey building (3 floors).</div></div>' +
-        '<p style="margin:0 0 8px"><label><input type="checkbox" data-import-reuse' + (st.reuse ? ' checked' : '') + '> Reuse the same plan for the repeated floors</label></p>' +
-        weightsHTML() +
-        '<p><button type="button" class="a2s-btn a2s-btn-primary" data-import-generate>Generate framing</button></p>' +
-        '<p class="a2s-muted" data-import-status style="font-size:13px"></p>' +
-        '<p class="a2s-muted" data-import-error style="font-size:13px;color:#BA1A1A"></p>';
-    }
-    wbOpenStage2Sheet({
-      title: 'Import plan — over the canvas',
-      wide: true,
-      bodyHTML: '<div data-import-body>' + bodyHTML() + '</div>',
-      actions: [{ label: 'Close' }],
-      onOpen: function (sheet, close) {
-        var body = sheet.querySelector('[data-import-body]');
-        function repaint() {
-          body.innerHTML = bodyHTML();
-          bind();
-        }
-        function bind() {
-          var fileEl = body.querySelector('[data-import-file]');
-          if (fileEl) fileEl.addEventListener('change', function () {
-            var file = fileEl.files && fileEl.files[0];
-            if (!file) return;
-            var statusEl = body.querySelector('[data-import-status]');
-            var errEl = body.querySelector('[data-import-error]');
-            if (statusEl) statusEl.textContent = 'Reading ' + file.name + '…';
-            if (errEl) errEl.textContent = '';
-            var reader = new FileReader();
-            reader.onload = function () {
-              try {
-                st.data = wbParseImportDXF(String(reader.result || ''), file.name);
-                st.fileName = file.name;
-                repaint();
-              } catch (e) {
-                if (errEl) errEl.textContent = 'Could not parse ' + file.name + ': ' + e.message;
-                if (statusEl) statusEl.textContent = '';
-              }
-            };
-            reader.onerror = function () {
-              if (errEl) errEl.textContent = 'Could not read ' + file.name + '.';
-            };
-            reader.readAsText(file);
-          });
-          var layerSel = body.querySelector('[data-import-layer]');
-          if (layerSel) layerSel.addEventListener('change', function () {
-            if (!st.data) return;
-            st.data.layer = layerSel.value;
-            var d = st.data;
-            if (A2S.cleanup && A2S.cleanup.cleanupWalls) {
-              var walls = d.parsed.walls.filter(function (w) { return (w.layer || '') === d.layer; })
-                .map(function (w) { return { x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2 }; });
-              if (walls.length) {
-                var result = A2S.cleanup.cleanupWalls(walls, d.parsed.texts || []);
-                var removal = A2S.cleanup.removalReport ? A2S.cleanup.removalReport(d.parsed, result) : null;
-                d.cleanup = { walls: result.walls, stairs: result.stairs, roomLabels: result.roomLabels || [], report: result.report, removal: removal, layer: d.layer };
-              } else d.cleanup = null;
-            }
-            repaint();
-          });
-          var storeysEl = body.querySelector('[data-import-storeys]');
-          if (storeysEl) storeysEl.addEventListener('change', function () {
-            var v = parseInt(storeysEl.value, 10);
-            st.storeys = isFinite(v) ? Math.max(0, Math.min(2, v)) : 0;
-          });
-          var reuseEl = body.querySelector('[data-import-reuse]');
-          if (reuseEl) reuseEl.addEventListener('change', function () { st.reuse = !!reuseEl.checked; });
-          body.querySelectorAll('[data-import-weight]').forEach(function (sel) {
-            sel.addEventListener('change', function () {
-              st.roomWeights = st.roomWeights || {};
-              st.roomWeights[sel.getAttribute('data-import-weight')] = Number(sel.value);
-            });
-          });
-          var genBtn = body.querySelector('[data-import-generate]');
-          if (genBtn) genBtn.addEventListener('click', function () {
-            var errEl = body.querySelector('[data-import-error]');
-            var statusEl = body.querySelector('[data-import-status]');
-            if (errEl) errEl.textContent = '';
-            if (!st.data || !st.data.cleanup || !st.data.cleanup.walls || !st.data.cleanup.walls.length) {
-              if (errEl) errEl.textContent = 'Import a DXF plan first — the wall layer must hold wall lines.';
-              return;
-            }
-            setBusy(genBtn, true, 'Generating…');
-            if (statusEl) statusEl.textContent = 'Generating framing…';
-            var prog = openProgressModal({ title: 'Generating framing', status: 'Building floors…' });
-            setTimeout(function () {
-              try {
-                var d = st.data;
-                var name = (d.fileName || 'plan.dxf').replace(/\.dxf$/i, '').replace(/[^A-Za-z0-9 _-]+/g, ' ').trim() || 'Imported plan';
-                var floors = [];
-                var n = floorCountForStoreys(st.storeys);
-                for (var i = 0; i < n; i++) {
-                  if (i > 0 && st.reuse) {
-                    var copy = clone(floors[0]);
-                    copy.name = floorName(i);
-                    copy.level = i;
-                    floors.push(copy);
-                    continue;
-                  }
-                  floors.push(buildFloorFromWalls(d.cleanup.walls, d.parsed.texts || [], i, { stairs: d.cleanup.stairs, cleanup: d.cleanup.report }));
-                }
-                var prefs = getSavedPrefs();
-                prefs.roomWeights = Object.assign({}, prefs.roomWeights || {}, st.roomWeights || {});
-                var proj = {
-                  id: uid(), name: name, createdAt: nowISO(), updatedAt: nowISO(), status: 'Draft',
-                  storeys: floors, prefs: prefs, overrides: {}
-                };
-                prog.setStatus('Detecting rooms, columns and stairs…');
-                var lays0 = computeLayouts(proj);
-                var report = wbBuildImportReport([{ fileName: d.fileName, parsed: d.parsed, layer: d.layer, cleanup: d.cleanup }], { 1: st.reuse, 2: st.reuse }, null, proj, lays0);
-                if (report) proj.importReport = report;
-                var totC = 0, totB = 0;
-                (lays0 || []).forEach(function (l) {
-                  var s2 = l.stats || computeStats(l.columns || [], l.beams || []);
-                  totC += s2.columns; totB += s2.beams;
-                });
-                wbRecordAudit(proj, 'import', 'Imported ' + d.fileName + ' — ' + ((floors[0].walls || []).length) + ' walls, ' + ((floors[0].rooms || []).length) + ' rooms on ' + floorName(0));
-                wbRecordAudit(proj, 'frame', 'Frame generated — ' + totC + ' columns, ' + totB + ' beams');
-                storeAPI().saveProject(proj);
-                wbState.importSheet = null;
-                prog.close();
-                close();
-                toast(ctx, 'Project created — layout generated.');
-                go(ctx, '#/app/project/' + proj.id + '/editor');
-              } catch (e) {
-                prog.close();
-                if (errEl) errEl.textContent = e.message;
-                if (statusEl) statusEl.textContent = '';
-              } finally {
-                setBusy(genBtn, false);
-              }
-            }, 60);
-          });
-        }
-        bind();
-      }
-    });
-  }
 
   // ---- Stage F — keyboard shortcuts ----
   // V select · H pan · W wall · C column · B beams · S slabs ·
@@ -7476,8 +6637,6 @@
           wbUndoRedo(project, ctx, active, -1);
         } else if (act === 'redo') {
           wbUndoRedo(project, ctx, active, 1);
-        } else if (act === 'warnings-sheet') {
-          wbOpenWarningsSheet(project, ctx, active);
         } else if (act && act.indexOf('roof-truss:') === 0) {
           // The Worksheet Rule — the truss picker lives in the
           // ribbon View tab now; picking re-renders the roof route
@@ -7506,9 +6665,6 @@
           // layer (the same toggle the panel and the D key drive).
           wbApplyPlanLayer('dimensions', ctx);
           b.setAttribute('aria-pressed', String(!!(wbState.planLayers && wbState.planLayers.dimensions)));
-        } else if (act === 'save') {
-          saveProject(project);
-          toast(ctx, 'Project saved.');
         } else if (act === 'close-project') {
           // Project scoping (1 Jan 2027) — the File menu's Close:
           // clears the open record, lands on the Projects list.
@@ -7531,18 +6687,6 @@
           wbRunAnalysis(project, ctx, active, b);
         } else if (act === 'failures-sheet') {
           wbOpenFailuresSheet(project, ctx, active);
-        } else if (act === 'loads-sheet') {
-          wbOpenLoadsSheet(project, ctx, active);
-        } else if (act === 'checker-drawer') {
-          wbOpenCheckerDrawer(project, ctx, active);
-        } else if (act === 'export-modal') {
-          wbOpenExportModal(project, ctx, active);
-        } else if (act === 'import-sheet') {
-          wbOpenImportSheet(project, ctx, active);
-        } else if (act === 'switch-project') {
-          wbOpenProjectSwitcher(project, ctx, active);
-        } else if (act === 'shortcuts') {
-          wbOpenShortcutsSheet(project, ctx, active);
         } else if (act && act.indexOf('frame-view:') === 0) {
           var fv = wbApplyFrameView(project, active, ctx, act.slice('frame-view:'.length));
           // Toggles report their new state — keep the ribbon
@@ -7552,9 +6696,8 @@
       });
     });
   }
-  // Panel buttons: "Show in plan", "Open full calculation" and
-  // "Design conditions…". Bound separately so wbRefreshPanel can
-  // rebind a refreshed panel.
+  // Panel buttons: "Show in plan" and "Open full calculation".
+  // Bound separately so wbRefreshPanel can rebind a refreshed panel.
   function bindWorkbenchPanel(rootEl, project, active, ctx) {
     if (!rootEl || !rootEl.querySelectorAll) return;
     rootEl.querySelectorAll('[data-wb-show-plan]').forEach(function (b) {
@@ -7576,54 +6719,12 @@
         go(ctx, '#/app/project/' + project.id + '/' + (WB_MEMBER_ROUTE[sel.kind] || 'beams'));
       });
     });
-    // Stage B — the picker's other front door: the Conditions
-    // section in the properties panel.
-    rootEl.querySelectorAll('[data-wb-conditions]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        openConditionsModal(project, ctx, active);
-      });
-    });
     // Stage D — Quick Fix: the one-tap Fix-it shortcut in the
     // properties panel. Bound here (with the other panel buttons)
     // so wbRefreshPanel rebinds it on every panel refresh.
     rootEl.querySelectorAll('[data-wb-quick-fix]').forEach(function (b) {
       b.addEventListener('click', function () {
         wbApplyQuickFix(rootEl, project, active, ctx, b);
-      });
-    });
-    // Stage 2 — the panel's editable section: Apply writes the
-    // staged width/depth through the same override path as the
-    // member modal; Revert re-renders the panel, discarding the
-    // staged values. Trace opens the clause-trace popover for the
-    // selected member; BBS preview shows its bar schedule in a
-    // sheet, without leaving the workspace.
-    rootEl.querySelectorAll('[data-wb-apply-edit]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        // Stage 3 Item 2 — a pop-up Apply is bound by
-        // wbBindMemberPop (it reads the pop-up's inputs); this
-        // binding would read the panel body's stale values instead.
-        if (b.closest && b.closest('[data-wb-member-pop]')) return;
-        wbApplyPanelEdit(rootEl, project, active, ctx, b);
-      });
-    });
-    rootEl.querySelectorAll('[data-wb-revert-edit]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        wbRefreshPanel(rootEl, project, active, ctx);
-        toast(ctx, 'Staged edit discarded — the design is unchanged.');
-      });
-    });
-    rootEl.querySelectorAll('[data-wb-trace]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        var sel = wbState.selection;
-        if (!sel) return;
-        wbOpenTracePopover(project, ctx, active, wbMemberKey(sel));
-      });
-    });
-    rootEl.querySelectorAll('[data-wb-detail-preview]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        var sel = wbState.selection;
-        if (!sel) return;
-        wbOpenBBSPreview(project, ctx, active, wbMemberKey(sel));
       });
     });
     // Stage E — Checker review: Accept / Reject on the selected
@@ -7649,7 +6750,7 @@
     // corner control's [data-plan-zoom] (syncPlanZoom); the status
     // bar carries no zoom span any more, so statusEls.zoom is null
     // and wbSetZoom's element write is a no-op (it still records
-    // wbState.zoomPct for the details sheet).
+    // wbState.zoomPct for the status bar readouts).
     wbState.statusEls = {
       cursor: rootEl.querySelector('[data-plan-cursor]'),
       zoom: rootEl.querySelector('[data-wb-zoom]'),
@@ -8300,8 +7401,10 @@
         '<p style="margin:0 0 12px"><span class="a2s-badge a2s-badge-' + esc(p.status || 'Draft') + '">' + esc(p.status || 'Draft') + '</span>' + ((!isBuiltin && p.id === openId) ? ' <span class="a2s-badge" style="background:#E6EEF5;color:#00497F">Current</span>' : '') + '</p>' +
         '<div style="display:flex;flex-wrap:wrap;gap:8px">';
       if (isBuiltin) {
-        card += '<button type="button" class="a2s-btn a2s-btn-primary" data-act="open-sample" data-id="' + esc(p.id) + '">Open a copy</button>' +
-          '<button type="button" class="a2s-btn" data-act="open-sample-frame" data-id="' + esc(p.id) + '">Frame view</button>';
+        card += '<button type="button" class="a2s-btn a2s-btn-primary" data-act="open-sample" data-id="' + esc(p.id) + '">Open a copy</button>';
+        // Full-scan §3.6 — the example card's "Frame view" button
+        // is removed (two near-identical buttons; "Open a copy"
+        // is the one). The frame is one tap away inside the copy.
       } else {
         card += '<a class="a2s-btn a2s-btn-primary" href="#/app/project/' + esc(p.id) + '/editor">Open editor</a>' +
           '<a class="a2s-btn" href="#/app/project/' + esc(p.id) + '/frame">Frame view</a>' +
@@ -8316,15 +7419,21 @@
 
     var html = '<div class="a2s-wrap">' +
       // Stage 3 Item 4 — the Stitch mobile dashboard header (logo +
-      // "Projects" + Import + "+ New") and the project search. The
-      // desktop top row below is hidden at phone width (CSS); the
-      // search filters the cards by name in the DOM, live.
-      '<div class="a2s-m-head"><a class="a2s-m-head-logo" href="#/"><span class="material-symbols-outlined" aria-hidden="true">architecture</span><span>Projects</span></a>' +
-      '<span class="a2s-m-head-actions"><a class="a2s-btn" href="#/app/import">Import</a><a class="a2s-btn a2s-btn-primary" href="#/app/new">+ New</a></span></div>' +
+      // "Projects" + the project search). The logo is a span, not
+      // a link — it is not a way home (the bottom nav has Home).
+      // Full-scan §3.6 — the mobile Import + "+ New" actions are
+      // removed (duplicates of the desktop row, one tap away in
+      // the bottom nav). The desktop top row below is hidden at
+      // phone width (CSS); the search filters the cards by name
+      // in the DOM, live.
+      '<div class="a2s-m-head"><span class="a2s-m-head-logo"><span class="material-symbols-outlined" aria-hidden="true">architecture</span><span>Projects</span></span></div>' +
       '<label class="a2s-m-search"><span class="material-symbols-outlined" aria-hidden="true">search</span><input type="search" data-m-dash-search placeholder="Search projects" aria-label="Search projects"></label>' +
       '<div class="a2s-m-dash-top" style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between">' +
       '<h1 style="margin:0">My projects</h1>' +
-      '<div style="display:flex;flex-wrap:wrap;gap:8px"><a class="a2s-btn" href="#/app/import">Import from ProtaStructure</a><a class="a2s-btn" href="#/app/settings">Settings</a><a class="a2s-btn a2s-btn-primary" href="#/app/new">+ New project</a></div></div>';
+      // Full-scan §3.6 — the desktop "Settings" link is removed
+      // (3rd copy; Settings lives in the top nav and the mobile
+      // bottom nav). Import + "+ New project" stay.
+      '<div style="display:flex;flex-wrap:wrap;gap:8px"><a class="a2s-btn" href="#/app/import">Import from ProtaStructure</a><a class="a2s-btn a2s-btn-primary" href="#/app/new">+ New project</a></div></div>';
     if (loadError) html += '<div class="a2s-error">' + esc(loadError) + '</div>';
     if (!userProjects.length) {
       html += '<div class="a2s-info">No projects yet. Start a new project from a DXF plan, or open a sample below.</div>';
@@ -8332,14 +7441,10 @@
     html += '<div class="a2s-project-grid" style="margin-top:16px">';
     userProjects.forEach(function (p) { html += projectCardHTML(p); });
     html += '</div>' +
-      // Stage G — "Shared with you": projects shared with the user
-      // (none in this version — the section says so plainly rather
-      // than inventing a project).
-      wbSharedWithYouHTML(projects) +
-      // Stage E — Recent activity: the newest real events across
-      // the user's own projects, each linking to that project's
-      // audit trail.
-      wbActivityFeedHTML(userProjects) +
+      // Full-scan §3.6 — "Shared with you" and "Recent activity"
+      // are removed (a feature that does not exist; a feed
+      // duplicating the audit page). The audit trail is the one
+      // activity record, linked from each project card's route.
       '<h2 style="margin-top:24px">Examples</h2>' +
       '<p class="a2s-muted">Templates — opening one creates your own copy to edit. They are not your projects, and they never change when you edit a copy.</p>' +
       '<div class="a2s-project-grid" style="margin-top:16px">';
@@ -8415,16 +7520,10 @@
         go(ctx, '#/app/project/' + opened.id + '/editor');
       });
     });
-    rootEl.querySelectorAll('[data-act="open-sample-frame"]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var id = btn.getAttribute('data-id');
-        var opened = null;
-        try { opened = openExampleOnce(id); } catch (e) { opened = null; }
-        if (!opened) { toast(ctx, 'Could not open the sample.'); return; }
-        if (opened.existing) toast(ctx, 'Already open — opened your existing copy.');
-        go(ctx, '#/app/project/' + opened.id + '/frame');
-      });
-    });
+    // Full-scan §3.6 — the example card's "Frame view" button is
+    // removed with its handler (the button above is the one way
+    // to open a sample); its handler opened the frame of the
+    // same copy.
   };
 
   /* ---------- DXF -> floor ---------- */
@@ -8634,8 +7733,10 @@
       ' · layers ' + esc(a.layers.join(', ')) + ' · ' + a.walls.length + ' walls · ' +
       fmtNum(w, 1) + ' × ' + fmtNum(h, 1) + ' m (origin at 0,0) · trimmed DXF ' + esc(A2S.dwg.fmtMB(a.dxfBytes)) + '.' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">' +
-      '<button type="button" class="a2s-btn" data-act="dwg-download" data-i="' + i + '">Download converted DXF</button>' +
       '<button type="button" class="a2s-btn" data-act="dwg-change" data-i="' + i + '">Change selection</button></div></div>';
+      // Full-scan §3.7 — the "Download converted DXF" button is
+      // removed with its handler (a dead end: the converted file
+      // is an intermediate, and the flow continues in-app).
   }
 
   function freeDwgSession(f) {
@@ -8649,7 +7750,7 @@
       name: '', storeys: 1, // storeys ABOVE the ground; default 1 (Ground + First)
       floors: [], // { fileName, parsed, layer, error } — grows with floors (storeys + 1)
       reuse: [], // grows with floors (storeys + 1); see ensureFloorSlots
-      labels: {}, // { floorIndex: { roomIndex: { type, custom } } } — room labels picked on the cleaned plan, applied to the project in buildProject
+      labels: {}, // { floorIndex: { roomIndex: { type, custom } } } — applied to the project in buildProject. The wizard labelling step is gone (1 Jan 2027, §3.7), so this stays empty here; drawing-derived labels flow via cleanup.roomLabels, and rooms are labelled in the editor.
       sampleId: null
     };
     var samples = getSamples();
@@ -8671,8 +7772,6 @@
       var f = state.floors[idx];
       if (!f) return;
       if (!A2S.cleanup || !A2S.cleanup.cleanupWalls) { f.cleanup = null; return; }
-      // Stage G — Cleaning geometry is step 4 of the import flow.
-      wbSetImportStep(f, 3, 'active');
       try {
         var walls, texts, parsedForReport;
         if (f.kind === 'dwg') {
@@ -8698,10 +7797,8 @@
           walls: result.walls, stairs: result.stairs, roomLabels: result.roomLabels || [],
           report: result.report, removal: removal, confirmed: false, layer: f.layer || null
         };
-        wbSetImportStep(f, 3, 'done');
       } catch (e) {
         f.cleanup = null;
-        wbSetImportStep(f, 3, 'pending');
         f.error = 'Cleanup failed for ' + floorName(idx) + ': ' + e.message;
       }
     }
@@ -8735,171 +7832,17 @@
       return html;
     }
 
-    // --- Room labelling (after cleanup, before Generate) -------------
-    // Rooms for the labelling step: derived once from the cleaned
-    // walls + texts, cached on the floor entry so the preview, the
-    // picker and buildProject all see the same rooms (same indices).
-    // Only the cleaned walls are used — a room that does not close
-    // on the cleaned plan has no room to label (that is the panel
-    // fix, not this step), and the UI says so plainly.
-    function labelRoomsFor(i) {
-      var f = state.floors[i];
-      if (!f) return [];
-      if (f.labelRooms) return f.labelRooms;
-      var walls = null, texts = [];
-      if (f.kind === 'dwg') {
-        if (!f.applied) return [];
-        walls = (f.cleanup && f.cleanup.walls) ? f.cleanup.walls : f.applied.walls;
-        texts = f.applied.texts || [];
-      } else {
-        if (!f.parsed) return [];
-        walls = (f.cleanup && f.cleanup.walls) ? f.cleanup.walls : null;
-        texts = f.parsed.texts || [];
-      }
-      if (!walls || !walls.length) return [];
-      try {
-        f.labelRooms = deriveRooms(walls, texts);
-        // Stage G — rooms are detected: step 5 of the import flow
-        // is under way (columns and stairs finish at Generate).
-        wbSetImportStep(f, 4, 'active');
-      } catch (e) { f.labelRooms = []; }
-      return f.labelRooms;
-    }
-
-    // The labelling plan: the same cleaned walls + stairs as the
-    // cleanup preview, plus the room polygons (tappable) and their
-    // names. Labelled rooms draw solid with their name; unlabelled
-    // rooms draw dashed with the word "Unlabelled" — never colour
-    // alone. The room name text never intercepts the tap.
-    function labelPlanSVG(i) {
-      var f = state.floors[i];
-      var c = f && f.cleanup;
-      if (!c || !c.walls || !c.walls.length) return '';
-      var rooms = labelRoomsFor(i);
-      var labs = state.labels[i] || {};
-      var walls = c.walls, stairs = c.stairs || [];
-      var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-      walls.forEach(function (w) {
-        minX = Math.min(minX, w.x1, w.x2); maxX = Math.max(maxX, w.x1, w.x2);
-        minY = Math.min(minY, w.y1, w.y2); maxY = Math.max(maxY, w.y1, w.y2);
-      });
-      rooms.forEach(function (r) {
-        (r.polygon || []).forEach(function (p) {
-          minX = Math.min(minX, p[0]); maxX = Math.max(maxX, p[0]);
-          minY = Math.min(minY, p[1]); maxY = Math.max(maxY, p[1]);
-        });
-      });
-      if (!isFinite(minX)) return '';
-      var pad = Math.max(1, (maxX - minX) * 0.05, (maxY - minY) * 0.05);
-      var vbW = (maxX - minX) + pad * 2, vbH = (maxY - minY) + pad * 2;
-      var sw = Math.max(0.05, (maxX - minX) * 0.004);
-      var wallLines = walls.map(function (w) {
-        return '<line x1="' + w.x1.toFixed(2) + '" y1="' + w.y1.toFixed(2) + '" x2="' + w.x2.toFixed(2) + '" y2="' + w.y2.toFixed(2) + '" stroke="#1a1a1a" stroke-width="' + sw.toFixed(3) + '" stroke-linecap="round"/>';
-      }).join('');
-      var stairLines = '';
-      stairs.forEach(function (fl) {
-        (fl.lines || []).forEach(function (l) {
-          stairLines += '<line x1="' + l.x1.toFixed(2) + '" y1="' + l.y1.toFixed(2) + '" x2="' + l.x2.toFixed(2) + '" y2="' + l.y2.toFixed(2) + '" stroke="#2563eb" stroke-width="' + sw.toFixed(3) + '" stroke-linecap="round"/>';
-        });
-      });
-      var roomPolys = rooms.map(function (r, ri) {
-        var lab = labs[String(ri)];
-        var poly = (r.polygon || []).map(function (p) { return p[0].toFixed(2) + ',' + p[1].toFixed(2); }).join(' ');
-        if (!poly) return '';
-        var dash = lab ? '' : ' stroke-dasharray="' + (sw * 4).toFixed(3) + ' ' + (sw * 3).toFixed(3) + '"';
-        return '<polygon points="' + poly + '" fill="#EEF2FF" fill-opacity="0.55" stroke="#2563EB" stroke-width="' + sw.toFixed(3) + '"' + dash + ' data-label-room="' + ri + '" data-i="' + i + '" style="cursor:pointer"><title>' + esc((lab ? (lab.custom || lab.type) : 'Unlabelled') + ' — tap to label') + '</title></polygon>';
-      }).join('');
-      var labels = '';
-      stairs.forEach(function (fl) {
-        var lx, ly;
-        if (fl.orientation === 'h') {
-          lx = (fl.x0 + fl.x1) / 2;
-          ly = fl.direction === '-y' ? fl.y0 : fl.y1;
-        } else {
-          lx = fl.direction === '-x' ? fl.x0 : fl.x1;
-          ly = (fl.y0 + fl.y1) / 2;
-        }
-        labels += '<text x="' + lx.toFixed(2) + '" y="' + (minY + maxY - ly).toFixed(2) + '" font-size="' + (sw * 4).toFixed(2) + '" fill="#2563eb" text-anchor="middle" pointer-events="none">UP</text>';
-      });
-      rooms.forEach(function (r, ri) {
-        var lab = labs[String(ri)];
-        var label = lab ? (lab.custom || lab.type) : 'Unlabelled';
-        if (!r.labelAt) return;
-        labels += '<text x="' + r.labelAt[0].toFixed(2) + '" y="' + (minY + maxY - r.labelAt[1]).toFixed(2) + '" font-size="' + (sw * 4).toFixed(2) + '" fill="#334155" text-anchor="middle" pointer-events="none">' + esc(label) + '</text>';
-      });
-      return '<svg viewBox="' + (minX - pad).toFixed(2) + ' ' + (minY - pad).toFixed(2) + ' ' + vbW.toFixed(2) + ' ' + vbH.toFixed(2) + '" style="width:100%;height:auto;display:block;background:#fff;border:1px solid #ddd;border-radius:6px" role="img" aria-label="Label rooms on the cleaned plan">' +
-        '<g transform="translate(0,' + (2 * (minY - pad) + vbH).toFixed(2) + ') scale(1,-1)">' + wallLines + stairLines + roomPolys + '</g>' + labels + '</svg>';
-    }
-
-    function labelStepHTML(i, f) {
-      var rooms = labelRoomsFor(i);
-      var labs = state.labels[i] || {};
-      // A room counts as labelled when the engineer picked a label
-      // OR the drawing already named it (name from the DWG/DXF).
-      var labelled = rooms.filter(function (r, ri) { return labs[String(ri)] || (r.name && r.name !== 'Unlabelled'); }).length;
-      var html = '<div class="a2s-card" data-label-card="' + i + '" style="margin-top:8px"><h2 style="margin-top:0;font-size:16px">Label rooms — ' + esc(floorName(i)) + '</h2>';
-      if (!rooms.length) {
-        html += '<p class="a2s-muted">No closed rooms found on this floor yet — areas that don\u2019t form a closed room (like the open parking band) can\u2019t be labelled. You can label rooms later in the editor, after the panel fix.</p></div>';
-        return html;
-      }
-      html += labelPlanSVG(i);
-      html += '<p class="a2s-std" style="margin:8px 0 4px"><strong>Labelled ' + labelled + ' of ' + rooms.length + ' rooms.</strong> Tap a room on the plan to label it — tap it again to change it. Rooms the drawing already named (e.g. SITTING ROOM, KITCHEN) are labelled from the drawing — tap one to change its label. Labelling is optional: an unlabelled room follows this floor\u2019s use, and you can label it later in the editor.</p>';
-      html += '<p class="a2s-std" style="margin:0 0 8px">Only closed rooms can be labelled. An area with no closed room yet (like the open parking band) has no room to tap — that comes with the panel fix, not here. A label sets the room\u2019s imposed load, its column weight, and its name on the drawings.</p>';
-      html += '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="a2s-btn" data-act="label-list" data-i="' + i + '">See all rooms</button></div>';
-      html += '</div>';
-      return html;
-    }
-
-    // Open the picker sheet for one room on one floor of the new
-    // project. No Loads settings exist yet, so the stair use is the
-    // dwelling value and the sheet states the shared-stair note.
-    function openLabelFor(fi, ri) {
-      var rooms = labelRoomsFor(fi);
-      var room = rooms[ri];
-      if (!room) return;
-      var labs = state.labels[fi] || {};
-      openLabelPicker({
-        room: room,
-        current: labs[String(ri)] || null,
-        stairUse: 'dwelling',
-        onPick: function (type, custom) {
-          state.labels[fi] = state.labels[fi] || {};
-          state.labels[fi][String(ri)] = { type: type, custom: custom || '' };
-          render();
-          toast(ctx, 'Room labelled ' + (custom || type) + ' on ' + floorName(fi) + '.');
-        },
-        onClear: function () {
-          if (state.labels[fi]) delete state.labels[fi][String(ri)];
-          render();
-          toast(ctx, 'Room label removed on ' + floorName(fi) + '.');
-        }
-      });
-    }
-
-    function openRoomListFor(fi) {
-      var rooms = labelRoomsFor(fi);
-      openRoomListModal({
-        title: 'Rooms — ' + floorName(fi),
-        note: 'Tap a room to label it. Only closed rooms are listed — an area with no closed room yet can\u2019t be labelled.',
-        rooms: rooms.map(function (r, ri) { return { index: ri, name: r.name, type: r.type }; }),
-        stairUse: 'dwelling',
-        currentLabel: function (ri) {
-          var labs = state.labels[fi] || {};
-          return labs[String(ri)] || null;
-        },
-        onSelect: function (ri) { openLabelFor(fi, ri); }
-      });
-    }
 
     function render() {
       ensureFloorSlots(state);
       // Stage 3 Item 4 — the Stitch mobile wizard header (back to
-      // Projects + "New Project" + "Try sample"). The desktop h1
-      // below is hidden at phone width (CSS class a2s-m-wiz-h1);
-      // the header carries the title on the phone instead.
+      // Projects + "New Project"). The desktop h1 below is hidden
+      // at phone width (CSS class a2s-m-wiz-h1); the header
+      // carries the title on the phone instead. Full-scan §3.7 —
+      // the header "Try sample" button is removed (duplicate of
+      // the card's "Try a sample bungalow" below).
       var html = '<div class="a2s-wrap">' +
-        '<div class="a2s-m-head"><a class="a2s-m-head-logo" href="#/app"><span class="material-symbols-outlined" aria-hidden="true">arrow_back</span><span>New Project</span></a>' +
-        '<span class="a2s-m-head-actions"><button type="button" class="a2s-btn" data-act="sample">Try sample</button></span></div>' +
+        '<div class="a2s-m-head"><a class="a2s-m-head-logo" href="#/app"><span class="material-symbols-outlined" aria-hidden="true">arrow_back</span><span>New Project</span></a></div>' +
         '<h1 class="a2s-m-wiz-h1">New project</h1>' +
         '<div class="a2s-card">' +
         '<div class="a2s-field"><label for="np-name">Project name</label>' +
@@ -8910,9 +7853,9 @@
         '<button type="button" class="a2s-btn" data-act="storeys-minus" aria-label="One fewer storey"' + (state.storeys <= 0 ? ' disabled' : '') + '>−</button>' +
         '<input id="np-storeys" type="number" min="0" step="1" inputmode="numeric" value="' + state.storeys + '" data-storeys-input aria-label="Number of storeys above the ground floor" style="width:88px;min-height:44px;padding:8px 10px;border:1px solid #E4BEB9;border-radius:4px;font:inherit;box-sizing:border-box;text-align:center">' +
         '<button type="button" class="a2s-btn" data-act="storeys-plus" aria-label="One more storey">+</button>' +
-        [0, 1, 2].map(function (n) {
-          return '<button type="button" class="a2s-btn' + (state.storeys === n ? ' a2s-btn-dark' : '') + '" data-act="storeys" data-n="' + n + '" aria-pressed="' + (state.storeys === n) + '">' + n + '</button>';
-        }).join('') + '</div><p class="a2s-std">Ground floor is always included — picking 2 gives Ground, First and Second floors (3 floors, 2 storeys). No standard set for the number of storeys. Any number — type it, or tap − / +.</p></div>' +
+        // Full-scan §3.7 — the 0 / 1 / 2 storey preset buttons are
+        // removed: the − / input / + stepper is the one control.
+        '</div><p class="a2s-std">Ground floor is always included — picking 2 gives Ground, First and Second floors (3 floors, 2 storeys). No standard set for the number of storeys. Any number — type it, or tap − / +.</p></div>' +
         (bungalow ? '<p><button type="button" class="a2s-btn" data-act="sample">Try a sample bungalow</button> <span class="a2s-muted">Uses the built-in bungalow plan — no file needed.</span></p>' : '') +
         (state.sampleId ? '<div class="a2s-info">Using the sample bungalow plan. Uploads below are ignored.</div>' : '');
 
@@ -8927,14 +7870,11 @@
             (f ? '<strong>' + esc(f.fileName) + '</strong><br><span class="a2s-muted">' + (f.kind === 'dwg' ? 'DWG — converted in your browser' : ((f.parsed && f.parsed.walls) ? f.parsed.walls.length : 0) + ' wall segments found') + '</span>'
               : 'Drop a .dxf or .dwg file here, or click to choose one') +
             '</div><input type="file" accept=".dxf,.dwg" data-file="' + i + '" hidden>' +
-            '<p class="a2s-std">Your file never leaves this device — .dwg files are converted in your browser, nothing is uploaded. 50 MB limit.</p>' +
-            // Stage G — the import flow as progress steps: Reading
-            // file → Parsing entities → Placing storeys → Cleaning
-            // geometry → Detecting rooms / columns / stairs. The
-            // steps are real stages of this floor's import, not a
-            // decoration — each one flips to done when its work
-            // actually runs (steps 3 and 5 finish at Generate).
-            wbImportStepsHTML(f || null, i);
+            '<p class="a2s-std">Your file never leaves this device — .dwg files are converted in your browser, nothing is uploaded. 50 MB limit.</p>';
+            // Removal Worker A (1 Jan 2027, §3.7) — the import
+            // progress steps are gone (decoration): the single
+            // status line below (data-dwg-progress, "Converting…")
+            // plus the progress modal carry the live state.
           if (f && f.converting) html += '<div class="a2s-info" data-dwg-progress="' + i + '" role="status">' + esc(f.progress || 'Converting…') + '</div>';
           if (f && f.error) html += '<div class="a2s-warn">' + esc(f.error) + '</div>';
           if (f && f.kind === 'dwg' && f.session && !f.applied) html += dwgPickerHTML(i, f);
@@ -8948,10 +7888,12 @@
               '<p class="a2s-std">Default: the layer with the most wall length. Pick the layer that holds the wall lines.</p></div>';
           }
           if (f && f.cleanup) html += cleanupPreviewHTML(i, f);
-          // Labelling step: only after this floor's cleaned plan is
-          // confirmed. Optional — Generate is never blocked by
-          // unlabelled rooms; they follow the floor's use.
-          if (f && f.cleanup && f.cleanup.confirmed) html += labelStepHTML(i, f);
+          // Removal Worker A (1 Jan 2027, §3.7) — the wizard
+          // labelling step is gone: rooms are labelled in the
+          // editor (the drawing-derived names flow through
+          // cleanup, and state.labels still applies at
+          // buildProject). The cleaned-plan confirm above is the
+          // last step before Generate.
         }
         html += '</div>';
       }
@@ -8989,18 +7931,15 @@
         ensureFloorSlots(state);
         render();
       }
-      rootEl.querySelectorAll('[data-act="storeys"]').forEach(function (b) {
-        b.addEventListener('click', function () { setStoreys(Number(b.getAttribute('data-n'))); });
-      });
       var minusBtn = rootEl.querySelector('[data-act="storeys-minus"]');
       if (minusBtn) minusBtn.addEventListener('click', function () { setStoreys(state.storeys - 1); });
       var plusBtn = rootEl.querySelector('[data-act="storeys-plus"]');
       if (plusBtn) plusBtn.addEventListener('click', function () { setStoreys(state.storeys + 1); });
       var storeysInput = rootEl.querySelector('[data-storeys-input]');
       if (storeysInput) storeysInput.addEventListener('change', function () { setStoreys(storeysInput.value); });
-      // Stage 3 Item 4 — two sample buttons now exist (the mobile
-      // header's "Try sample" and the card's "Try a sample
-      // bungalow"); bind both, not just the first.
+      // Stage 3 Item 4 — one sample button remains (the card's
+      // "Try a sample bungalow"); the mobile header's "Try
+      // sample" is removed (1 Jan 2027, §3.7).
       rootEl.querySelectorAll('[data-act="sample"]').forEach(function (sampleBtn) { sampleBtn.addEventListener('click', function () {
         state.sampleId = bungalow.id;
         render();
@@ -9036,18 +7975,9 @@
           }
         });
       });
-      // Labelling: tap a room on the plan to open its picker sheet;
-      // "See all rooms" opens the room list for that floor.
-      rootEl.querySelectorAll('[data-label-room]').forEach(function (el) {
-        el.addEventListener('click', function () {
-          openLabelFor(Number(el.getAttribute('data-i')), Number(el.getAttribute('data-label-room')));
-        });
-      });
-      rootEl.querySelectorAll('[data-act="label-list"]').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-          openRoomListFor(Number(btn.getAttribute('data-i')));
-        });
-      });
+      // Removal Worker A (1 Jan 2027, §3.7) — the wizard
+      // labelling bindings are gone with the step (tap-a-room +
+      // "See all rooms"); labelling lives in the editor now.
       // DWG picker wiring (state updates live; Apply re-renders).
       rootEl.querySelectorAll('[data-dwg-view]').forEach(function (sel) {
         sel.addEventListener('change', function () {
@@ -9105,16 +8035,6 @@
           }, 30);
         });
       });
-      rootEl.querySelectorAll('[data-act="dwg-download"]').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-          var i = Number(btn.getAttribute('data-i'));
-          var f = state.floors[i];
-          if (!f || !f.applied) return;
-          var base = String(f.fileName || 'plan.dwg').replace(/\.dwg$/i, '');
-          downloadFile(base + '-converted.dxf', f.applied.dxfText, 'application/dxf');
-          toast(ctx, 'Converted DXF downloaded (' + A2S.dwg.fmtMB(f.applied.dxfBytes) + ').');
-        });
-      });
       rootEl.querySelectorAll('[data-act="dwg-change"]').forEach(function (btn) {
         btn.addEventListener('click', function () {
           var i = Number(btn.getAttribute('data-i'));
@@ -9122,7 +8042,6 @@
           if (!f) return;
           f.applied = null;
           delete state.labels[i];
-          f.labelRooms = null;
           render();
         });
       });
@@ -9172,28 +8091,19 @@
         }
       }
       var reader = new FileReader();
-      // Stage G — import step 1 (Reading file) starts now; the
-      // entry exists before the read so the steps list can show it.
       state.floors[idx] = { fileName: file.name, parsed: null, layer: '' };
-      wbSetImportStep(state.floors[idx], 0, 'active');
       render();
       reader.onload = function () {
         try {
           if (!A2S.dxf || !A2S.dxf.parseDXF) throw new Error('The DXF parser is not loaded.');
-          // Stage G — import steps 1 and 2: the file was read, the
-          // entities are being parsed now.
-          var entry = state.floors[idx] || { fileName: file.name };
-          wbSetImportStep(entry, 0, 'done');
-          wbSetImportStep(entry, 1, 'active');
           var parsed = A2S.dxf.parseDXF(String(reader.result));
           var warns = (parsed.warnings || []).join(' ');
           state.floors[idx] = {
             fileName: file.name, parsed: parsed,
             layer: defaultWallLayer(parsed),
-            error: warns, importSteps: entry.importSteps
+            error: warns
           };
           state.sampleId = null;
-          wbSetImportStep(state.floors[idx], 1, 'done');
           runCleanupForFloor(idx);
         } catch (e) {
           state.floors[idx] = { fileName: file.name, parsed: null, layer: '', error: 'Could not parse ' + file.name + ': ' + e.message };
@@ -9223,17 +8133,11 @@
       }
       freeDwgSession(state.floors[idx]);
       state.floors[idx] = { fileName: file.name, kind: 'dwg', converting: true, progress: 'Loading the converter…' };
-      // Stage G — import step 1 (Reading file) is done once the
-      // bytes are read; step 2 (Parsing entities) runs while the
-      // converter works.
-      wbSetImportStep(state.floors[idx], 0, 'active');
       state.sampleId = null;
       render();
       var reader = new FileReader();
       reader.onload = function () {
         var bytes = new Uint8Array(reader.result);
-        wbSetImportStep(state.floors[idx], 0, 'done');
-        wbSetImportStep(state.floors[idx], 1, 'active');
         A2S.dwg.convertDwgBytes(bytes, function (stage, detail) {
           var f = state.floors[idx];
           if (f) {
@@ -9258,10 +8162,6 @@
             parsed: session.parsed,
             error: (session.warnings || []).join(' ')
           };
-          // Stage G — the conversion is step 2 (Parsing entities):
-          // the steps survive the entry being replaced.
-          wbSetImportStep(state.floors[idx], 0, 'done');
-          wbSetImportStep(state.floors[idx], 1, 'done');
           render();
           toast(ctx, 'DWG converted — pick the wall layers and the view for ' + floorName(idx) + '.');
         }).catch(function (err) {
@@ -9407,15 +8307,9 @@
             }
           }
           var project = buildProject();
-          // Import step 3 (Placing storeys) is done: the floors
-          // exist now.
-          (state.floors || []).forEach(function (f) { wbSetImportStep(f, 2, 'done'); });
           prog.setStatus('Detecting rooms, columns and stairs…');
           // Run the engine once now so a broken plan fails here, next to the problem.
           var lays0 = computeLayouts(project);
-          // Import step 5 (Detecting rooms / columns / stairs) is
-          // done: the layout holds the real columns and beams.
-          (state.floors || []).forEach(function (f) { wbSetImportStep(f, 4, 'done'); });
           prog.setStatus('Writing the import report…');
           var report = wbBuildImportReport(state.floors, state.reuse, state.sampleId, project, lays0);
           if (report) project.importReport = report;
@@ -9724,11 +8618,14 @@
       // Stage H — hand-placed members on this floor, each with
       // its own Remove (the Stage F gap: a hand wall could only
       // go via Reset layout, which also undoes every other
-      // hand-placed member on the floor). Stage 3 Item 2 — walls
-      // ARE tappable on the plan now (the pop-up), but this list
-      // is still the only way to REMOVE one; hand columns are
-      // listed here too (the inspector's Delete column needs the
-      // column selected on the plan first).
+      // hand-placed member on the floor). Removal Worker A
+      // (1 Jan 2027, §3.13) — Reset layout is gone now; this
+      // list is the only way to REMOVE a hand item. Stage 3
+      // Item 2 — walls ARE tappable on the plan now (the
+      // pop-up), but this list is still the only way to REMOVE
+      // one; hand columns are listed here too (the inspector's
+      // Delete column needs the column selected on the plan
+      // first).
       var addedHTML = '';
       var addedWallsH = wbAddedWalls(project, state.floor);
       var addedColsH = ((project.overrides && project.overrides.addedColumns && project.overrides.addedColumns[state.floor]) || []);
@@ -9742,7 +8639,7 @@
             return '<div class="a2s-room-row"><span class="a2s-room-name">Column ' + esc(c.id) + ' — ' + fmtNum(c.x, 2) + ' m, ' + fmtNum(c.y, 2) + ' m</span>' +
               '<button type="button" class="a2s-btn" data-remove-hand-col="' + esc(c.id) + '">Remove</button></div>';
           }).join('') +
-          '<p class="a2s-muted" style="font-size:13px;margin:8px 0 0">Removing re-runs the layout and the loads — a beam the wall or column carried goes with it. Reset layout (⋯ menu) still removes everything on this floor at once.</p></div>';
+          '<p class="a2s-muted" style="font-size:13px;margin:8px 0 0">Removing re-runs the layout and the loads — a beam the wall or column carried goes with it.</p></div>';
       }
       return wbConditionsCardHTML(project) + '<div class="a2s-card"><h2 style="margin-top:0">Summary — ' + esc(currentFloor().name) + '</h2>' +
         '<p style="margin:0"><strong>' + stats.columns + '</strong> columns · <strong>' + stats.beams + '</strong> beams · longest span <strong>' + fmtNum(stats.longestSpan) + ' m</strong></p>' +
@@ -9760,8 +8657,8 @@
     // The Worksheet Rule — LAYER VISIBILITY in the properties
     // panel: Grid + every plan layer, driven by the same
     // wbApplyPlanLayer / wbApplyGrid writers as the shortcuts
-    // and the More tools sheet (the plan handle applies them
-    // live; the writers re-sync every toggle's aria-pressed).
+    // (the plan handle applies them live; the writers re-sync
+    // every toggle's aria-pressed).
     // Appended to every panel variant, so the layers are always
     // one tap away on the editor.
     function wbLayerVisibilityHTML() {
@@ -10052,14 +8949,13 @@
         wbWorksheetTopRowHTML('plan', project, state.layouts, state.floor) +
         '<div class="a2s-ws-body">' +
         // Stage 1 — the Stitch drawing-tool rail (48px, 32px icon
-        // buttons) pinned to the left edge of the worksheet: the
-        // five Stitch tools (Select / Add Column / Draw Beam / Slab
-        // Panel / Measure, the same actions as the V/C/B/S/D
-        // shortcuts) plus Draw Wall and Pan, the workbench's extra
-        // real tools, plus More tools and the Storeys… dock opener.
+        // buttons) pinned to the left edge of the worksheet: five
+        // tools (Select / Add Column / Draw Wall / Pan / Snap).
         // Draw Beam / Slab Panel navigate to the Beams / Slabs
         // pages (the B / S shortcuts); there is no beam or slab
-        // drawing tool in this version.
+        // drawing tool in this version. (The rail used to carry
+        // More tools and a Storeys… dock opener too — both sheet
+        // openers, removed 1 Jan 2027 §3.22/§3.24.)
         (function () {
           var tool = wbState.drawTool || 'select';
           function railBtn(act, icon, label, pressed) {
@@ -10356,11 +9252,16 @@
         try { activeTab.scrollIntoView({ inline: 'center', block: 'nearest' }); } catch (e) { /* older browsers */ }
       }
 
-      // The Worksheet Rule — Regenerate, Layout settings, Rooms,
-      // Label rooms and Reset layout moved to the ribbon Model tab.
-      // They run through the editor delegate registry (same
-      // handlers the toolbar used); the ribbon dispatch calls
-      // them, so a ribbon tab-switch re-render still finds them.
+      // The Worksheet Rule — Regenerate, Rooms and Label rooms
+      // moved to the ribbon Model tab. They run through the editor
+      // delegate registry (same handlers the toolbar used); the
+      // ribbon dispatch calls them, so a ribbon tab-switch
+      // re-render still finds them. Removal Worker A (1 Jan 2027,
+      // §3.13/§3.24 MERGE) — Layout settings and Reset layout are
+      // gone: the layout fields (spans, sizes) live in Design
+      // conditions now, and Reset layout's bulk undo is redundant
+      // — Stage H per-wall / per-column removal covers hand
+      // items, and a moved column is dragged back.
       // The continuity chip lives in the status bar now, still
       // bound here (it is inside the same root).
       var roomsListFn = function () {
@@ -10376,27 +9277,8 @@
           onSelect: function (ri) { openLabelForEditor(ri); }
         });
       };
-      var resetLayoutFn = function () {
-        confirmDlg(ctx, 'Reset the layout for ' + currentFloor().name + '? Your moved, added and deleted columns on this floor will be undone. Hand-drawn walls on this floor will be removed too.', 'Reset layout').then(function (ok) {
-          if (!ok) return;
-          resetFloorOverrides();
-          state.layouts = computeLayouts(project);
-          state.selected = null;
-          toast(ctx, currentFloor().name + ' layout reset to the engine proposal.');
-          render();
-        });
-      };
       wbState.editorActions = {
-        'regenerate': function () { doRegenerate(rootEl.querySelector('[data-wb-act="regenerate"]')); },
-        'layout-settings': function () {
-          layoutSettingsModal(project, state.draftPrefs, {
-            onApply: function (newPrefs) {
-              state.draftPrefs = newPrefs;
-              doRegenerate();
-            }
-          });
-        },
-        'reset-layout': resetLayoutFn
+        'regenerate': function () { doRegenerate(rootEl.querySelector('[data-wb-act="regenerate"]')); }
       };
       // Stitch (31 Dec): "Rooms" is text in the right panel — the
       // Rooms Labelled button opens the room-list labelling modal.
@@ -10475,10 +9357,10 @@
       // Full-scan §3.22 — the More-tools sheet and Storey stack
       // buttons are removed from the rail (Snap is above; the
       // storey stack opens from the ribbon Model tab), so their
-      // bindings are gone with them.
-      // Reset layout lives in the ribbon Model tab now (the
-      // 'reset-layout' delegate above) — the overflow menu is gone
-      // with the toolbar.
+      // bindings are gone with them. Removal Worker A (1 Jan
+      // 2027, §3.13) — Reset layout is gone too, with the
+      // layout-settings modal; the overflow menu went with the
+      // toolbar.
       var verifyBtn = rootEl.querySelector('[data-act="verify"]');
       if (verifyBtn) verifyBtn.addEventListener('click', function () {
         // Fast, but still busy-guarded: a double-tap cannot verify
@@ -10549,10 +9431,11 @@
     }
 
     // Stage H — per-wall / per-column removal (the Stage F gap:
-    // a hand wall could only go via Reset layout). The confirm is
-    // the in-app one, as for Delete column / Reset layout; the
-    // removal re-runs the layout and is audit-recorded with the
-    // engineer's name, like the placement was.
+    // a hand wall could only go via Reset layout — removed
+    // 1 Jan 2027, §3.13). The confirm is the in-app one, as for
+    // Delete column; the removal re-runs the layout and is
+    // audit-recorded with the engineer's name, like the
+    // placement was.
     function removeHandWall(idx) {
       if (wbCheckerBlocksEdit(ctx)) return;
       var w = (wbAddedWalls(project, state.floor) || [])[idx];
@@ -10607,25 +9490,6 @@
       // placement is recorded (the inspector's Delete column used
       // to leave no trail at all).
       wbRecordAudit(project, 'model', 'Column ' + col.id + ' deleted by ' + (wbEngineerName(project) || 'engineer') + ' on ' + currentFloor().name);
-      saveProject(project);
-    }
-
-    function resetFloorOverrides() {
-      project.overrides = project.overrides || {};
-      var floorIds = {};
-      (state.layouts[state.floor].columns || []).forEach(function (c) { floorIds[c.id] = true; });
-      if (project.overrides.movedColumns) {
-        Object.keys(project.overrides.movedColumns).forEach(function (id) {
-          if (floorIds[id]) delete project.overrides.movedColumns[id];
-        });
-      }
-      if (project.overrides.removedColumnIds) {
-        project.overrides.removedColumnIds = project.overrides.removedColumnIds.filter(function (id) { return !floorIds[id]; });
-      }
-      if (project.overrides.addedColumns) project.overrides.addedColumns[state.floor] = [];
-      // Stage F — a reset also removes the hand-drawn walls on
-      // this floor (there is no per-wall delete; reset is the path).
-      if (project.overrides.addedWalls) project.overrides.addedWalls[state.floor] = [];
       saveProject(project);
     }
 
@@ -10704,6 +9568,14 @@
       '<button type="button" class="a2s-btn" data-frame-zoom-out title="Zoom out" aria-label="Zoom out"><span class="material-symbols-outlined" aria-hidden="true">remove</span></button>' +
       '<span class="a2s-frame-zoom" data-frame-zoom aria-live="polite">100%</span>' +
       '<button type="button" class="a2s-btn" data-frame-zoom-in title="Zoom in" aria-label="Zoom in"><span class="material-symbols-outlined" aria-hidden="true">add</span></button>' +
+      // Removal Worker A (1 Jan 2027, §5.1 SURFACE) — the frame
+      // display toggles live here now, in the corner cluster with
+      // Fit / Zoom (they were the ribbon View tab's only group;
+      // the tab is gone). Pressed state from wbState, same as
+      // the ribbon had it.
+      '<button type="button" class="a2s-btn" data-frame-wireframe aria-pressed="' + (wbState.frameWireframe === true) + '" title="Toggle wireframe"><span class="material-symbols-outlined" aria-hidden="true">grid_3x3</span>Wireframe</button>' +
+      '<button type="button" class="a2s-btn" data-frame-slabs aria-pressed="' + (wbState.frameSlabsOn !== false) + '" title="Toggle slabs"><span class="material-symbols-outlined" aria-hidden="true">grid_on</span>Slabs</button>' +
+      '<button type="button" class="a2s-btn" data-frame-stairs aria-pressed="' + (wbState.frameStairsOn !== false) + '" title="Toggle stairs"><span class="material-symbols-outlined" aria-hidden="true">stairs</span>Stairs</button>' +
       '<span class="a2s-frame-hint">Drag to orbit · Scroll to zoom</span>' +
       '</div>' +
       '</div>' + // .a2s-ws-body
@@ -10780,10 +9652,12 @@
     try {
       frameHandle = A2S.frame3d.renderFrame(host, frameProject, layouts, {
         // Stitch (31 Dec) — the frame's own toolbar row is off:
-        // presets, wireframe and slabs/stairs live in the ribbon
-        // View tab; the frame's own Fit/Zoom cluster lives in the
-        // worksheet corner (see .a2s-frame-controls). Only the
-        // drawing, its legend and the inspector stay in the sheet.
+        // the frame's own Fit/Zoom cluster lives in the
+        // worksheet corner (see .a2s-frame-controls), with the
+        // Wireframe / Slabs / Stairs toggles beside it (moved
+        // there 1 Jan 2027, §5.1 SURFACE — the ribbon View tab
+        // is gone). Only the drawing, its legend and the
+        // inspector stay in the sheet.
         toolbar: false,
         failBeamIds: failBeamIds,
         failColumnIds: failColumnIds,
@@ -10823,9 +9697,10 @@
         }
       });
       wbState.frameHandle = frameHandle;
-      // The Worksheet Rule — the ribbon's wireframe/slabs/stairs
-      // toggles persist in wbState across renders; re-apply them
-      // to the fresh handle (it is built with the defaults on).
+      // The Worksheet Rule — the canvas cluster's
+      // wireframe/slabs/stairs toggles persist in wbState across
+      // renders; re-apply them to the fresh handle (it is built
+      // with the defaults on).
       try {
         if (wbState.frameWireframe === true) frameHandle.setWireframe(true);
         if (wbState.frameSlabsOn === false) frameHandle.setSlabs(false);
@@ -10898,6 +9773,18 @@
       });
       rootEl.querySelectorAll('[data-frame-zoom-out]').forEach(function (b) {
         b.addEventListener('click', function () { if (frameHandle && frameHandle.zoomBy) frameHandle.zoomBy(0.8); });
+      });
+      // Removal Worker A (1 Jan 2027, §5.1 SURFACE) — the frame
+      // display toggles, bound here with Fit / Zoom. Toggles flip
+      // through wbApplyFrameView (live handle on this route) and
+      // return the new state, which re-syncs aria-pressed.
+      ['wireframe', 'slabs', 'stairs'].forEach(function (mode) {
+        rootEl.querySelectorAll('[data-frame-' + mode + ']').forEach(function (b) {
+          b.addEventListener('click', function () {
+            var on = wbApplyFrameView(project, 'frame', ctx, mode);
+            b.setAttribute('aria-pressed', String(on));
+          });
+        });
       });
       // Cube correction (31 Dec): the cube itself drags to orbit —
       // left-drag AND right-click-drag rotate the model like
@@ -12482,11 +11369,13 @@
   // fixity, max beam depth / column size / slab thickness, link
   // diameter, engineer name, braced) — the same fields, the same
   // standards text, the same engineer-name gate wherever they are
-  // edited. The five layout fields (max/min span, column/beam size,
-  // code) do NOT live here — they belong to layoutSettingsModal; a
-  // button below opens that modal instead. Opening never re-runs
-  // anything; Apply saves once and re-runs once (opts.rerender);
-  // Cancel leaves the design untouched.
+  // edited. The four layout fields (max/min span, column/beam
+  // size) do NOT live here — they live in Design conditions
+  // (merged there 1 Jan 2027, §3.13/§3.24); there is no
+  // design-code field anywhere — the engine is BS 8110-only
+  // (H4 verified). Opening never re-runs anything; Apply saves
+  // once and re-runs once (opts.rerender); Cancel leaves the
+  // design untouched.
   //   opts = { design, isBeams, rerender, extraHTML, extraRead }
   //   design: the run's design object (must-verify + wind note).
   //   extraHTML / extraRead(sheet, next): a route's extra fields
@@ -12509,9 +11398,12 @@
       (d && d.mustVerify ? d.mustVerify.map(function (mv) {
         return '<div class="a2s-mustverify"><strong>Must verify:</strong> ' + esc(mv.note) + '</div>';
       }).join('') : '') +
-      (opts.isBeams ? '' : '<p class="a2s-formula">' + esc((d && d.windNote) || '') + '</p>') +
-      '<p><button type="button" class="a2s-btn" data-act="layout-settings">Layout settings (spans, sizes, code)…</button></p>' +
-      '<p class="a2s-muted" style="font-size:13px">Layout settings (max/min span, column/beam size, design code) live in the shared Layout settings modal — the same fields the Editor uses — not here.</p>';
+      (opts.isBeams ? '' : '<p class="a2s-formula">' + esc((d && d.windNote) || '') + '</p>');
+      // Removal Worker A (1 Jan 2027, §3.13/§3.24 MERGE) — the
+      // Layout settings button + note are gone with the modal:
+      // the layout fields (max/min span, column/beam size) live
+      // in Design conditions now; the design-code select is not
+      // merged (the engine is BS 8110-only, H4 verified).
     openA2sModal({
       title: 'Design settings',
       wide: true,
@@ -12525,17 +11417,6 @@
         { label: 'Apply', kind: 'primary', close: false }
       ],
       onOpen: function (sheet, close) {
-        var layoutBtn = sheet.querySelector('[data-act="layout-settings"]');
-        if (layoutBtn) layoutBtn.addEventListener('click', function () {
-          close();
-          layoutSettingsModal(project, normPrefs(project.prefs), {
-            onApply: function (newPrefs) {
-              project.prefs = clone(newPrefs);
-              saveProject(project);
-              toast(ctx, 'Layout settings saved — open the Editor and tap Regenerate to apply them to the layout.');
-            }
-          });
-        });
         // The Apply button is wired here (not in the actions
         // array) because it must read the live field values, go
         // busy while the caller re-runs, and close only when that
@@ -16654,9 +15535,6 @@
           });
           html += '</div>';
         }
-        if (state.fixedLog.length) {
-          html += '<div class="a2s-card"><h2 style="margin-top:0">Fixes applied</h2><ul>' + state.fixedLog.map(function (f) { return '<li>' + esc(f) + '</li>'; }).join('') + '</ul><p class="a2s-muted">A fix is only a fix after the re-run passes — the checks above are the re-run.</p></div>';
-        }
         html += '<div class="a2s-card"><h2 style="margin-top:0">Design checks on the imported model</h2>' +
           '<p style="margin:0">Create the project, then run the site\u2019s own design checks on it (Loads → Beams → … → Report). Loads need the same gated inputs as any project — bearing pressure, wind speed, storey height — entered on the Loads/Footings/Stairs pages. The site re-runs its own checks (coefficient method + substitute frame, or the frame solver where the project selects it); it does not reproduce ProtaStructure\u2019s analysis results, so a model that passes here still needs its ProtaStructure analysis re-run after re-import.</p>' +
           '<div class="a2s-fix-row"><button type="button" class="a2s-btn a2s-btn-primary" data-create-project="1">Create project from this model</button></div></div>';
@@ -16775,10 +15653,10 @@
         '<p class="a2s-muted" style="margin-top:-4px">Engineer profile — stored in this browser only. No account or sign-in required.</p>' +
         '<div class="a2s-field"><label for="st-name">Name</label>' +
         '<input id="st-name" type="text" value="' + esc(profile.name) + '">' +
-        '<p class="a2s-std">No standard set for the profile name.</p></div>' +
-        '<div class="a2s-field"><label for="st-email">Email</label>' +
-        '<input id="st-email" type="email" value="' + esc(profile.email) + '">' +
-        '<p class="a2s-std">No standard set for the profile email.</p></div></div>' +
+        '<p class="a2s-std">No standard set for the profile name.</p></div></div>' +
+        // Removal Worker A (1 Jan 2027, H4 VERIFY FIRST) — the
+        // Email field is gone (verified unused: no mailto:, no
+        // email API). The Name field above stays (checker gate).
         '<div class="a2s-card"><h2 style="margin-top:0">Saved defaults</h2>' +
         '<p class="a2s-muted">These pre-fill New Project and the editor. Beyond-standard values warn by name but are always allowed.</p>' +
         // The 2-col compact grid at phone width (a2s-m-set-grid).
@@ -16801,27 +15679,23 @@
         '<input type="number" min="0" value="' + prefs.beamSize[1] + '" data-pref="beamSize1" aria-label="Beam depth in millimetres"></div>' +
         '<p class="a2s-std">Standard: 225×450 mm.</p>' +
         fieldWarn(prefs.beamSize[0] < 225 || prefs.beamSize[1] < 450, 'Smaller than the standard 225×450 mm — still allowed.') + '</div>' +
-        '<div class="a2s-field"><label for="st-code">Design code</label>' +
-        '<select id="st-code" data-pref="code">' +
-        ['BS 8110', 'Eurocode 2', 'ACI 318'].map(function (c) {
-          return '<option' + (prefs.code === c ? ' selected' : '') + '>' + c + '</option>';
-        }).join('') + '</select>' +
-        '<p class="a2s-std">Standard: BS 8110 (Nigeria).</p>' +
-        fieldWarn(prefs.code !== STANDARDS.code, 'Differs from the standard BS 8110 — still allowed.') + '</div>' +
-        '</div><h3>Room weights</h3><div class="a2s-m-set-grid">';
-      ROOM_TYPES.forEach(function (rt) {
-        var std = STANDARDS.roomWeights[rt];
-        var cur = (prefs.roomWeights && prefs.roomWeights[rt] != null) ? prefs.roomWeights[rt] : std;
-        html += '<div class="a2s-field"><label>' + esc(rt) + '</label>' +
-          '<select data-room-weight="' + esc(rt) + '">' +
-          [3, 2, 1].map(function (w) {
-            return '<option value="' + w + '"' + (cur === w ? ' selected' : '') + '>' + WEIGHT_LABEL[w] + ' (' + w + ')</option>';
-          }).join('') + '</select>' +
-          '<p class="a2s-std">Standard: ' + WEIGHT_LABEL[std] + ' (' + std + ').</p>' +
-          fieldWarn(cur < std, rt + ' weight ' + WEIGHT_LABEL[cur] + ' (' + cur + ') is below the standard ' + WEIGHT_LABEL[std] + ' (' + std + ') — still allowed.') + '</div>';
-      });
-      html += '</div><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="a2s-btn a2s-btn-primary" data-act="save">Save settings</button>' +
-        '<a class="a2s-btn" href="#/app">Back to My projects</a></div></div></div>';
+        // Removal Worker A (1 Jan 2027, H4 VERIFY FIRST — Design
+        // code): verified — the engine/design is BS 8110-only
+        // (no Eurocode 2 / ACI 318 anywhere in engine, analysis
+        // or design; all clauses BS 8110). The select was a fake
+        // choice and is gone; prefs.code stays 'BS 8110' from
+        // the defaults, and the report page still shows it.
+        '</div>';
+      // Removal Worker A (1 Jan 2027, §3.9) — the Room weights
+      // section (10 selects) is gone: the per-project room
+      // weights live in Design conditions, where they are set
+      // against the real rooms; the Settings page kept a second
+      // copy with no rooms in view. STANDARDS.roomWeights and
+      // the conditions modal are untouched.
+      html += '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="a2s-btn a2s-btn-primary" data-act="save">Save settings</button></div></div></div>';
+      // Full-scan §3.9 — the bottom "Back to My projects" link
+      // is removed (duplicate; the mobile header back link and
+      // the bottom nav both go there).
       // Stage 3 Item 4 — the mobile bottom nav (Settings active).
       html += wbPublicMnavHTML('settings');
       rootEl.innerHTML = html;
@@ -16841,7 +15715,6 @@
       });
 
       rootEl.querySelector('#st-name').addEventListener('input', function (e) { profile.name = e.target.value; });
-      rootEl.querySelector('#st-email').addEventListener('input', function (e) { profile.email = e.target.value; });
       rootEl.querySelectorAll('[data-pref]').forEach(function (input) {
         input.addEventListener('change', function () {
           var key = input.getAttribute('data-pref');
@@ -16850,14 +15723,6 @@
           else if (key === 'colSize1') prefs.colSize[1] = parseInt(input.value, 10) || 225;
           else if (key === 'beamSize0') prefs.beamSize[0] = parseInt(input.value, 10) || 225;
           else if (key === 'beamSize1') prefs.beamSize[1] = parseInt(input.value, 10) || 450;
-          else if (key === 'code') prefs.code = input.value;
-          render();
-        });
-      });
-      rootEl.querySelectorAll('[data-room-weight]').forEach(function (sel) {
-        sel.addEventListener('change', function () {
-          prefs.roomWeights = prefs.roomWeights || {};
-          prefs.roomWeights[sel.getAttribute('data-room-weight')] = Number(sel.value);
           render();
         });
       });

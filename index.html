@@ -14,17 +14,17 @@
 <header class="topbar">
   <div class="topbar-inner">
     <a class="logo" href="#/" aria-label="Arch2Struct home"><span class="material-symbols-outlined" aria-hidden="true">architecture</span>Arch2Struct</a>
-    <!-- Stage 3 Item 4 — the mobile landing header's Dashboard button
-         (Stitch landing mobile): visible only at phone width, when the
-         topnav is behind the hamburger. -->
-    <a class="topbar-dash" href="#/app">Dashboard</a>
+    <!-- Removal Worker A (1 Jan 2027, §3.1) — the mobile
+         Dashboard button is gone (3rd copy of the #/app link;
+         the topnav carries it, behind the hamburger on the
+         phone). -->
     <button id="nav-toggle" class="nav-toggle" type="button" aria-expanded="false" aria-controls="topnav" aria-label="Open menu">☰</button>
     <nav class="topnav" id="topnav" aria-label="Main navigation">
       <a href="#/" data-route="">Product</a>
       <a href="#/how" data-route="how">How it works</a>
       <a href="#/examples" data-route="examples">Examples</a>
       <a href="#/faq" data-route="faq">FAQ</a>
-      <a href="#/app" data-route="app" id="signin-link">Dashboard</a>
+      <a href="#/app" data-route="app" id="dashboard-link">Dashboard</a>
     </nav>
   </div>
 </header>
@@ -33,21 +33,16 @@
 
 <footer class="site-footer">
   <div class="footer-inner">
-    <nav aria-label="Footer">
-      <a href="#/">Product</a>
-      <a href="#/how">How it works</a>
-      <a href="#/examples">Examples</a>
-      <a href="#/faq">FAQ</a>
-    </nav>
+    <!-- Removal Worker A (1 Jan 2027, §3.1) — the footer nav is
+         gone (a duplicate of the topnav); only the disclaimer
+         paragraph stays. -->
     <p>Arch2Struct — from architectural plan to structural design: layout, analysis, design and detailing, with every number traceable to its input and clause. An engineer must review every proposal before use.</p>
   </div>
 </footer>
 
-<nav class="bottombar" id="bottombar" aria-label="App navigation">
-  <a href="#/app" data-route="app">Dashboard</a>
-  <a href="#/app/new" data-route="app/new">New project</a>
-  <a href="#/app/settings" data-route="app/settings">Settings</a>
-</nav>
+<!-- Removal Worker A (1 Jan 2027, §3.1) — the bottom bar is gone
+     (dead markup, display:none; the mobile bottom nav lives in
+     the app views, not the shell). -->
 
 <div id="toasts" aria-live="polite" aria-label="Notifications"></div>
 <div id="modal-root"></div>

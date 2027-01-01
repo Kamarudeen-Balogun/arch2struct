@@ -16,7 +16,7 @@
   var modalRoot = null;
   var navToggle = null;
   var topnav = null;
-  var signinLink = null;
+  var dashboardLink = null;
 
   /* ---------------- navigation ---------------- */
   function navigate(hash) {
@@ -255,20 +255,24 @@
 
   function updateShell(path) {
     var isInternal = path === 'app' || path.indexOf('app/') === 0;
-    document.body.classList.add('signed-in');
+    // Removal Worker A (1 Jan 2027, §3.1) — the unconditional
+    // 'signed-in' class is gone (a sign-in remnant; there is no
+    // sign-in — the app is open). 'internal' still marks app
+    // routes for the shell CSS.
     document.body.classList.toggle('internal', isInternal);
     // Stage 1 (Stitch shell): project pages carry their own top bar
     // (wordmark + breadcrumb + nav + role toggle + Export) inside
     // the workbench, so the site top bar and footer stay off them.
     document.body.classList.toggle('project-page', path.indexOf('app/project/') === 0);
-    if (signinLink) {
-      signinLink.textContent = 'Dashboard';
-      signinLink.setAttribute('href', '#/app');
-      signinLink.setAttribute('data-route', 'app');
+    if (dashboardLink) {
+      dashboardLink.textContent = 'Dashboard';
+      dashboardLink.setAttribute('href', '#/app');
+      dashboardLink.setAttribute('data-route', 'app');
     }
     setActiveLinks(topnav, path);
     setActiveLinks(document.getElementById('sidebar'), path);
-    setActiveLinks(document.getElementById('bottombar'), path);
+    // Removal Worker A (1 Jan 2027, §3.1) — the bottombar wiring
+    // is gone with the bottom bar markup (dead, display:none).
   }
 
   function closeMobileNav() {
@@ -282,7 +286,7 @@
     modalRoot = document.getElementById('modal-root');
     navToggle = document.getElementById('nav-toggle');
     topnav = document.getElementById('topnav');
-    signinLink = document.getElementById('signin-link');
+    dashboardLink = document.getElementById('dashboard-link');
 
     // Stage 3 Item 3: marks JS as present, so the landing effects'
     // hidden states (gated on html.a2s-js in css/main.css) may apply;

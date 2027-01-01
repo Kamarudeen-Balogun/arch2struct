@@ -703,7 +703,7 @@ console.log('\n== Fix round W4 — defect 9: Back to Editor restores the exact s
     keyP('Escape');
     var ed = renderNav('app/project/:id/editor', 'p-w4-flag');
     ed.root.querySelector('[data-floor="' + floorIdx + '"]').click();
-    ed.root.querySelector('[data-wb-tab="View"]').click();
+    ed.root.querySelector('[data-wb-tab="Design"]').click();
     var svg = planSvg(ed.root);
     var col = svg.querySelector('[data-col-id="' + colId + '"]');
     var pt = colCentreP(svg, col);
@@ -712,16 +712,19 @@ console.log('\n== Fix round W4 — defect 9: Back to Editor restores the exact s
   }
   function assertEditorState(ed, floorIdx, colId, label) {
     check('w4 d9 ' + label + ': storey is ' + (floorIdx === 2 ? 'Second' : 'Ground'), ed.root.querySelector('[data-floor="' + floorIdx + '"]').getAttribute('aria-selected') === 'true');
-    check('w4 d9 ' + label + ': ribbon category is View', ed.root.querySelector('[data-wb-tab="View"]').getAttribute('aria-selected') === 'true');
+    check('w4 d9 ' + label + ': ribbon category is Design', ed.root.querySelector('[data-wb-tab="Design"]').getAttribute('aria-selected') === 'true');
     check('w4 d9 ' + label + ': ' + colId + ' is selected (panel shows Column ' + colId + ')', panelBodyHTML(ed.root).indexOf('Column ' + colId) !== -1, panelBodyHTML(ed.root).slice(0, 120));
     check('w4 d9 ' + label + ': drawing tab plan:' + floorIdx + ' is active', (ed.root.querySelector('[data-ws-tab="plan:' + floorIdx + '"]') || { getAttribute: function () { return ''; } }).getAttribute('aria-selected') === 'true');
   }
   function colGroupSlice9(root, id) { var h = planHTML(root); var a = h.indexOf('data-col-id="' + id + '"'); if (a === -1) return ''; var b = h.indexOf('</g>', a); return b === -1 ? h.slice(a) : h.slice(a, b); }
 
-  // Setup: Second + View + C40 selected.
+  // Setup: Second + Design + C40 selected.
+  // Removal Worker A (1 Jan 2027) — the View tab is gone;
+  // Design is the surviving non-default tab used here, so the
+  // snapshot still proves a non-default ribbon tab round-trips.
   var edS = setupState(2, 'C40');
   check('w4 d9 setup: storey is Second', edS.root.querySelector('[data-floor="2"]').getAttribute('aria-selected') === 'true');
-  check('w4 d9 setup: ribbon category is View', edS.root.querySelector('[data-wb-tab="View"]').getAttribute('aria-selected') === 'true');
+  check('w4 d9 setup: ribbon category is Design', edS.root.querySelector('[data-wb-tab="Design"]').getAttribute('aria-selected') === 'true');
   check('w4 d9 setup: C40 is selected (panel shows Column C40)', panelBodyHTML(edS.root).indexOf('Column C40') !== -1, panelBodyHTML(edS.root).slice(0, 120));
   check('w4 d9 setup: the plan draws the selection outline on C40', colGroupSlice9(edS.root, 'C40').indexOf('stroke="#2563EB" stroke-width="0.05"') !== -1);
 
@@ -774,7 +777,7 @@ console.log('\n== Fix round W4 — defect 9: Back to Editor restores the exact s
   keyP('Escape');
   var edEsc = renderNav('app/project/:id/editor', 'p-w4-flag');
   check('w4 d9 Escape: the floor still restores to Second', edEsc.root.querySelector('[data-floor="2"]').getAttribute('aria-selected') === 'true');
-  check('w4 d9 Escape: the ribbon category still restores to View', edEsc.root.querySelector('[data-wb-tab="View"]').getAttribute('aria-selected') === 'true');
+  check('w4 d9 Escape: the ribbon category still restores to View', edEsc.root.querySelector('[data-wb-tab="Design"]').getAttribute('aria-selected') === 'true');
   check('w4 d9 Escape: the selection does NOT come back (panel shows the floor summary, not C40)', panelBodyHTML(edEsc.root).indexOf('Summary — ') !== -1 && panelBodyHTML(edEsc.root).indexOf('Column C40') === -1, panelBodyHTML(edEsc.root).slice(0, 120));
   check('w4 d9 Escape: no selection outline on C40', colGroupSlice9(edEsc.root, 'C40').indexOf('stroke="#2563EB" stroke-width="0.05"') === -1);
 
@@ -786,7 +789,7 @@ console.log('\n== Fix round W4 — defect 9: Back to Editor restores the exact s
   var edBare = renderNav('app/project/:id/editor', 'p-w4-flag');
   check('w4 d9 bare return: a plain editor render lands on the last floor (Second)', edBare.root.querySelector('[data-floor="2"]').getAttribute('aria-selected') === 'true');
 
-  // The re-check's exact state — Ground + View + C14 — round-trips
+  // The re-check's exact state — Ground + Design + C14 — round-trips
   // through the back bar too.
   var edG = setupState(0, 'C14');
   check('w4 d9 Ground+C14 setup: C14 is selected', panelBodyHTML(edG.root).indexOf('Column C14') !== -1, panelBodyHTML(edG.root).slice(0, 120));
@@ -803,7 +806,7 @@ console.log('\n== Fix round W4 — defect 9: Back to Editor restores the exact s
   renderNav('app/project/:id/frame', 'p-w4-flag');
   var edBung = renderNav('app/project/:id/editor', 'p-w4-bung');
   check('w4 d9 cross-project: the bungalow opens with no selection (floor summary, not C40)', panelBodyHTML(edBung.root).indexOf('Summary — ') !== -1 && panelBodyHTML(edBung.root).indexOf('Column C40') === -1, panelBodyHTML(edBung.root).slice(0, 120));
-  check('w4 d9 cross-project: the bungalow ribbon is the default (Model, not the flagship View)', edBung.root.querySelector('[data-wb-tab="Model"]').getAttribute('aria-selected') === 'true');
+  check('w4 d9 cross-project: the bungalow ribbon is the default (Model, not the flagship Design)', edBung.root.querySelector('[data-wb-tab="Model"]').getAttribute('aria-selected') === 'true');
   check('w4 d9 cross-project: the bungalow opens on its own Ground floor', edBung.root.querySelector('[data-floor="0"]').getAttribute('aria-selected') === 'true');
   keyP('Escape');
 }

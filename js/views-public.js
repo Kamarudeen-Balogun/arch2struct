@@ -763,7 +763,8 @@
     bindPublicMnav(rootEl, ctx);
   };
 
-  // No sign-in: old signin/signup links go straight to the app.
-  A2S.routes['signin'] = function (rootEl, ctx) { ctx.navigate('#/app'); };
-  A2S.routes['signup'] = function (rootEl, ctx) { ctx.navigate('#/app'); };
+  // Removal Worker A (1 Jan 2027, §3.1) — the signin/signup
+  // redirect routes are gone with sign-in itself: there is no
+  // sign-in, no account, and no link anywhere points at
+  // #/signin or #/signup any more.
 })();

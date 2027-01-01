@@ -144,9 +144,8 @@ img, svg, canvas { max-width: 100%; height: auto; }
 .logo .material-symbols-outlined { color: var(--primary); }
 .logo:hover { color: var(--on-surface); }
 
-/* The mobile header's Dashboard button — hidden on desktop, shown at
-   phone width by the 767px rule below (Stage 3 Item 4). */
-.topbar-dash { display: none; }
+/* Removal Worker A (1 Jan 2027, §3.1) — the mobile header's
+   Dashboard button (.topbar-dash) is gone with its markup. */
 
 .topnav {
   margin-left: auto;
@@ -202,7 +201,9 @@ img, svg, canvas { max-width: 100%; height: auto; }
 body.project-page #view { max-width: none; margin: 0; padding: 0; }
 body.project-page .topbar { display: none; }
 body.project-page .site-footer { display: none; }
-body.project-page.signed-in.internal .bottombar { display: none; }
+
+/* Removal Worker A (1 Jan 2027, §3.1) — the .bottombar rule that
+   lived here is gone with the bottom bar markup. */
 
 .site-footer {
   border-top: 1px solid var(--outline-variant);
@@ -214,38 +215,14 @@ body.project-page.signed-in.internal .bottombar { display: none; }
   margin: 0 auto;
   padding: 24px 16px 32px;
 }
-.footer-inner nav { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-bottom: 12px; }
-.footer-inner nav a {
-  min-height: 44px;
-  display: inline-flex;
-  align-items: center;
-  color: var(--on-surface);
-  font-weight: 600;
-  text-decoration: none;
-}
 .footer-inner p { font-size: 0.9rem; margin: 0; }
 
-/* ---------- Mobile bottom tab bar (internal pages only) ---------- */
-.bottombar {
-  display: none;
-  position: fixed;
-  left: 0; right: 0; bottom: 0;
-  z-index: 50;
-  background: var(--surface-container-lowest);
-  border-top: 1px solid var(--outline-variant);
-  min-height: 56px;
-  align-items: stretch;
-  justify-content: space-around;
-  padding-bottom: env(safe-area-inset-bottom);
-}
-/* Stage 3 Item 4 (finding 7, 1 Jan 2027): the old three-link site
-   bottom bar is RETIRED — the five-stage workspace nav (.a2s-mnav
-   below) replaces it on every page at phone width, so the two never
-   stack. The .bottombar markup stays in index.html (harmless,
-   display:none) until a later cleanup removes it. */
-@media (max-width: 899px) {
-  .bottombar { display: none !important; }
-}
+/* Removal Worker A (1 Jan 2027, §3.1) — the footer nav rules
+   (.footer-inner nav, .footer-inner nav a) are gone with the
+   footer nav markup; the mobile bottom tab bar (.bottombar,
+   its links and its 899px hide rule) is gone with the bottom
+   bar markup — the shared mobile bottom nav (.a2s-mnav below)
+   replaces it on every page at phone width. */
 
 /* ---------- Stage 3 Item 4 — the shared mobile bottom nav ----------
    The five workspace stages (Projects / Editor / Checks / Detail or
@@ -304,20 +281,9 @@ body.project-page.signed-in.internal .bottombar { display: none; }
 .a2s-m-preview-toggle { display: flex; gap: 8px; margin-bottom: 12px; }
 .a2s-m-preview-toggle .btn { min-height: 32px; padding: 4px 12px; }
 .a2s-m-kpi { font-family: "Space Mono", ui-monospace, monospace; font-size: 12px; color: var(--on-surface-variant); }
-.bottombar a {
-  flex: 1;
-  color: var(--on-surface-variant);
-  text-decoration: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 56px;
-  font-size: 0.9rem;
-  font-weight: 600;
-  text-align: center;
-  padding: 8px 4px;
-}
-.bottombar a.active { color: var(--primary); font-weight: 700; box-shadow: inset 0 3px 0 var(--primary); }
+
+/* Removal Worker A (1 Jan 2027, §3.1) — the .bottombar a /
+   .bottombar a.active rules are gone with the bottom bar. */
 
 /* ---------- Buttons ---------- */
 .btn {
@@ -645,32 +611,12 @@ details.faq > *:not(summary) { padding-bottom: 16px; }
   .topnav.open { display: flex; }
   .topnav a { padding: 12px; }
 
-  /* Stage 3 Item 4 — the mobile header's Dashboard button: only at
-     phone width, when the topnav is behind the hamburger. It sits
-     between the logo and the hamburger (margin-left:auto pushes the
-     pair right). */
-  .topbar-dash {
-    display: inline-flex;
-    align-items: center;
-    min-height: 32px;
-    padding: 4px 12px;
-    margin-left: auto;
-    border-radius: 4px;
-    background: var(--primary);
-    color: #fff;
-    font-size: 12px;
-    font-weight: 600;
-    text-decoration: none;
-  }
-
-  /* Internal pages: bottom padding for the fixed mobile nav lives
-     in the max-width:899px .a2s-mnav block above (Stage 3 Item 4);
-     the retired .bottombar never shows. This rule repeats it for
-     signed-in internal pages (higher specificity than the 899px
-     rule); keep the same calc() + env() so it never under-clears
-     a notched nav (fix round W5, defect 6). */
-  body.signed-in.internal #view { padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
-  body.signed-in.internal .site-footer { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
+  /* Removal Worker A (1 Jan 2027, §3.1) — the phone-width
+     .topbar-dash rule is gone with the button, and the
+     body.signed-in.internal bottom-padding repeats are gone
+     with the sign-in remnant: the clearance already lives in
+     the 899px .a2s-mnav block above as body:not(.project-page)
+     rules (fix round W5, defect 6). */
 
   .grid-2, .grid-3 { grid-template-columns: minmax(0, 1fr); }
   .hero-cta .btn { width: 100%; }
