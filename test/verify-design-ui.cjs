@@ -5825,8 +5825,11 @@ console.log('\n== Stage 3 Item 3 (React Bits landing effects) ==');
   // section, feature list and before/after had none, so scrolling
   // showed them fully formed. The retouch puts it on all 10
   // landing sections; the examples cards are gone with the route.
+  // Worker 8, C4/N1, 1 Jan 2027: 10 -> 11 — the section head now
+  // carries the reveal too; the reveal is 450 ms + 24 px (was
+  // 200 ms + 16 px, too fast/small to perceive while scrolling).
   var landRevealsP3 = landP3.root.querySelectorAll('.a2s-reveal');
-  eq('item3: every landing section carries the reveal class (10)', landRevealsP3.length, 10);
+  eq('item3: every landing section carries the reveal class (11)', landRevealsP3.length, 11);
   var howP3 = renderRouteCtx('how', null);
   var howRevealsP3 = howP3.root.querySelectorAll('.a2s-reveal');
   // Worker 8, 1 Jan 2027 (all-pages retouch, D2): the How page is
@@ -5835,12 +5838,12 @@ console.log('\n== Stage 3 Item 3 (React Bits landing effects) ==');
   eq('item3: how-it-works steps carry the reveal class (9)', howRevealsP3.length, 9);
   // The handlers call run() themselves; in this harness (no IO) every
   // reveal must already be visible — and a second run() changes nothing.
-  check('item3: landing reveals are shown without IntersectionObserver', landP3.root.querySelectorAll('.a2s-in').length === 10);
+  check('item3: landing reveals are shown without IntersectionObserver', landP3.root.querySelectorAll('.a2s-in').length === 11);
   check('item3: how-it-works reveals are shown without IntersectionObserver', howP3.root.querySelectorAll('.a2s-in').length === 9);
   A2S.publicEffects.run(landP3.root);
-  check('item3: run() is idempotent (second call adds nothing)', landP3.root.querySelectorAll('.a2s-in').length === 10);
+  check('item3: run() is idempotent (second call adds nothing)', landP3.root.querySelectorAll('.a2s-in').length === 11);
   check('item3: reveal hidden state is gated on .a2s-anim in the CSS', mainCssP3.indexOf('.a2s-anim .a2s-reveal') !== -1);
-  check('item3: reveal transition is 200ms, transform/opacity only', mainCssP3.indexOf('transition: opacity 200ms cubic-bezier(0.2,0,0,1), transform 200ms cubic-bezier(0.2,0,0,1)') !== -1);
+  check('item3: reveal transition is 450ms + 24px, transform/opacity only (Worker 8, C4/N1, 1 Jan 2027: 200ms + 16px was too fast/small to see while scrolling)', mainCssP3.indexOf('transition: opacity 450ms cubic-bezier(0.2,0,0,1), transform 450ms cubic-bezier(0.2,0,0,1)') !== -1 && mainCssP3.indexOf('transform: translateY(24px)') !== -1);
 
   // (c) StarBorder sweep + (d) SpotlightCard glow — the CSS rules exist.
   // Worker 7, 1 Jan 2027, C4: the old sweep filled with
@@ -5848,11 +5851,19 @@ console.log('\n== Stage 3 Item 3 (React Bits landing effects) ==');
   // nearly the same red, invisible. The new sweep is a visible
   // light band crossing the button (vermilion wash on the white
   // secondary), travelling -130% to +130%.
+  // Worker 8, C4/N1, 1 Jan 2027: the Worker 7 band still could not
+  // be seen live — a 200 ms transient whose hover end state was
+  // identical to rest. The band is now wider/stronger/slower
+  // (500 ms) and the hover ends at the base hover colours (the
+  // landing overrides that forced it back to rest are deleted);
+  // the lift is 4 px via a rule that out-specifics the reveal
+  // transform (the 2 px lift never fired on a revealed card);
+  // the glow is 0.18 alpha (was 0.07).
   check('item3: CTA sweep rule exists (StarBorder adaptation)', mainCssP3.indexOf('.hero-cta .btn::before') !== -1 && mainCssP3.indexOf('translateX(-130%)') !== -1);
-  check('item3: CTA sweep is a visible light band (not a near-identical red fill)', mainCssP3.indexOf('linear-gradient(105deg, transparent 42%, rgba(255,255,255,0.35) 50%, transparent 58%)') !== -1);
+  check('item3: CTA sweep is a visible light band (not a near-identical red fill)', mainCssP3.indexOf('linear-gradient(105deg, transparent 30%, rgba(255,255,255,0.55) 50%, transparent 70%)') !== -1 && mainCssP3.indexOf('transition: transform 500ms cubic-bezier(0.2,0,0,1)') !== -1);
   check('item3: CTA press scale is 0.98 at 100ms', mainCssP3.indexOf('.hero-cta .btn:active:not(:disabled) { transform: scale(0.98); }') !== -1);
-  check('item3: dashboard card hover lifts 2px with a vermilion border (SpotlightCard adaptation)', mainCssP3.indexOf('article.a2s-card[data-project]:hover') !== -1 && mainCssP3.indexOf('transform: translateY(-2px)') !== -1 && mainCssP3.indexOf('border-color: var(--primary);') !== -1);
-  check('item3: dashboard card glow is a low-intensity vermilion radial gradient', mainCssP3.indexOf('radial-gradient(240px circle at var(--a2s-mx, 50%) var(--a2s-my, 50%), rgba(147, 0, 11, 0.07)') !== -1);
+  check('item3: dashboard card hover lifts 4px with a vermilion border (SpotlightCard adaptation)', mainCssP3.indexOf('article.a2s-card[data-project]:hover') !== -1 && mainCssP3.indexOf('transform: translateY(-4px)') !== -1 && mainCssP3.indexOf('border-color: var(--primary);') !== -1 && mainCssP3.indexOf('.a2s-anim .a2s-reveal.a2s-in.a2s-land-card:hover') !== -1);
+  check('item3: dashboard card glow is a visible vermilion radial gradient', mainCssP3.indexOf('radial-gradient(240px circle at var(--a2s-mx, 50%) var(--a2s-my, 50%), rgba(147, 0, 11, 0.18)') !== -1);
   check('item3: card rules add no drop shadow (Stitch zero-shadow rule)', mainCssP3.indexOf('article.a2s-card[data-project]') !== -1 && (mainCssP3.split('article.a2s-card[data-project]')[1] || '').slice(0, 400).indexOf('box-shadow') === -1);
 
   // (d) wiring — the dashboard render + run() mark each project card.

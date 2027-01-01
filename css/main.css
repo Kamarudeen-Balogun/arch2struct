@@ -718,7 +718,37 @@ details.faq > *:not(summary) { padding-bottom: 16px; }
    the split is 400 ms + 90 ms stagger (~1 s, still transform /
    opacity only); .a2s-reveal is on every landing section; the CTA
    sweep is a visible light band; the lift/glow covers landing
-   cards too (.a2s-land-card). */
+   cards too (.a2s-land-card).
+
+   Worker 8 (follow-up round, 1 Jan 2027, C4/N1) — WHY THE
+   WORKER 7 FIX STILL DID NOT SHOW LIVE (diagnosed from the code
+   + the 1 Jan 14:42 WAT desktop re-check and the 162 px mobile
+   re-check; the rules below are the second repair):
+   (1) The CTA sweep RAN but could not be seen: a 200 ms transient
+   whose band parks off the button, while the landing hover rules
+   forced the background back to the resting colour — so a settled
+   hover looked exactly like rest, and the band itself was a
+   narrow faint streak. FIX: the hover-background overrides are
+   deleted (hover now ends at the base hover colours, a persistent
+   visible change) and the band is wider, stronger and slower
+   (500 ms). (2) The card lift NEVER fired on a revealed landing
+   card: the reveal rule carries three classes and outranks the
+   two-class hover rule, so transform stayed at zero; the glow
+   was a 0.07 wash and the border flipped instantly (the reveal
+   transition does not cover border-color). FIX: a revealed-card
+   hover rule that out-specifics the reveal rule, a 4 px lift, a
+   stronger glow, and a border-color transition on revealed cards.
+   (3) Scroll reveals were 200 ms + 16 px — too fast and small to
+   perceive while scrolling — and the section head had no reveal.
+   FIX: 450 ms + 24 px, reveal on the section head too, and the
+   observer fires sooner (lower threshold, no bottom cut).
+   (4) N1: the hero copy stayed blank at 162 px because its
+   visibility depended on ONE observer delivery with no fallback
+   at all — if that delivery never reported it intersecting, the
+   hero stayed at opacity zero forever. FIX: run() forces the
+   hero to its final state 1200 ms after render (and every reveal
+   at 4000 ms), so the hero can never be left blank at any width.
+   The split animation itself is unchanged (400 ms + 90 ms). */
 
 /* (a) SplitText rise — landing hero headline, words staggered 90ms. */
 .a2s-split-word { display: inline-block; }
@@ -729,23 +759,46 @@ details.faq > *:not(summary) { padding-bottom: 16px; }
   animation-delay: var(--a2s-d, 0ms);
 }
 @keyframes a2s-split-in { to { opacity: 1; transform: translateY(0); } }
+/* Worker 8 (follow-up round, 1 Jan 2027, C4/N1) — the hero
+   fallback in A2S.publicEffects.run adds this class to the root
+   1200 ms after render, once the word reveal should have
+   finished (400 ms + 630 ms stagger). If the animation never ran,
+   the words are forced to their final state instead of staying
+   hidden; on a normal load this changes nothing visible. */
+.a2s-anim.a2s-split-done .a2s-split-word { opacity: 1; transform: none; animation: none; }
 
 /* (b) ScrollReveal rise — landing sections + how-it-works steps.
-   The transition stays 200ms Stitch enter, transform/opacity only;
-   --a2s-rd staggers a group (0/60/120/180ms). */
+   Worker 8 (follow-up round, 1 Jan 2027, C4) — 200 ms + 16 px
+   was too fast and small to perceive while scrolling, so the
+   reveal is 450 ms + 24 px (still transform/opacity only, stagger
+   kept); the section head carries the reveal too. */
 .a2s-anim .a2s-reveal {
   opacity: 0;
-  transform: translateY(16px);
-  transition: opacity 200ms cubic-bezier(0.2,0,0,1), transform 200ms cubic-bezier(0.2,0,0,1);
+  transform: translateY(24px);
+  transition: opacity 450ms cubic-bezier(0.2,0,0,1), transform 450ms cubic-bezier(0.2,0,0,1);
   transition-delay: var(--a2s-rd, 0ms);
 }
 .a2s-anim .a2s-reveal.a2s-in { opacity: 1; transform: translateY(0); }
+/* Worker 8 (follow-up round, 1 Jan 2027, C4) — the reveal rule
+   above out-specifics the card rule, so a revealed card's hover
+   border flipped instantly (its transition lists opacity and
+   transform only). This rule restores the border-color transition
+   on revealed landing cards. */
+.a2s-anim .a2s-land-card.a2s-reveal {
+  transition: opacity 450ms cubic-bezier(0.2,0,0,1), transform 450ms cubic-bezier(0.2,0,0,1), border-color 200ms ease-out;
+  transition-delay: var(--a2s-rd, 0ms);
+}
 
 /* (c) StarBorder sweep — landing hero CTAs. The sweep is a light
    band crossing the button (visible on the dark primary; a vermilion
-   wash on the white secondary) — the old near-identical red fill
-   was invisible. The button's own hover background stays the resting
-   colour, so the sweep IS the hover change. */
+   wash on the white secondary).
+   Worker 8 (follow-up round, 1 Jan 2027, C4) — the old band was a
+   200 ms transient whose hover end state was identical to rest
+   (the two landing hover rules below forced the background back
+   to the resting colour), so a live hover showed nothing. Those
+   overrides are deleted: hover now ends at the base button hover
+   colours (a persistent visible change), and the band is wider,
+   stronger and slower (500 ms) so the transit itself is seen. */
 .hero-cta .btn {
   position: relative;
   overflow: hidden;
@@ -758,22 +811,25 @@ details.faq > *:not(summary) { padding-bottom: 16px; }
   inset: 0;
   z-index: -1;
   transform: translateX(-130%);
-  transition: transform 200ms cubic-bezier(0.2,0,0,1);
+  transition: transform 500ms cubic-bezier(0.2,0,0,1);
   pointer-events: none;
-  background: linear-gradient(105deg, transparent 42%, rgba(255,255,255,0.35) 50%, transparent 58%);
+  background: linear-gradient(105deg, transparent 30%, rgba(255,255,255,0.55) 50%, transparent 70%);
 }
 .hero-cta .btn-secondary::before {
-  background: linear-gradient(105deg, transparent 42%, rgba(147,0,11,0.14) 50%, transparent 58%);
+  background: linear-gradient(105deg, transparent 30%, rgba(147,0,11,0.30) 50%, transparent 70%);
 }
-/* The sweep IS the hover colour — keep the resting background until it arrives. */
-.hero-cta .btn-primary:hover:not(:disabled) { background: var(--primary); }
-.hero-cta .btn-secondary:hover:not(:disabled) { background: var(--surface-container-lowest); }
 .hero-cta .btn:hover::before, .hero-cta .btn:focus-visible::before { transform: translateX(130%); }
 .hero-cta .btn:active:not(:disabled) { transform: scale(0.98); }
 
 /* (d) SpotlightCard glow + lift — dashboard project cards, and
    (Worker 7, 1 Jan 2027, C4) the landing cards (.a2s-land-card),
-   which had NO hover effect at all before. */
+   which had NO hover effect at all before.
+   Worker 8 (follow-up round, 1 Jan 2027, C4) — the lift below
+   NEVER fired on a revealed landing card: the reveal rule
+   carries three classes and outranks this two-class hover rule,
+   so transform stayed at zero; the glow was too faint to see.
+   The lift is now 4 px, the glow stronger, and the revealed-card
+   hover rule after this block out-specifics the reveal rule. */
 article.a2s-card[data-project], .a2s-land-card {
   position: relative;
   overflow: hidden;
@@ -781,15 +837,16 @@ article.a2s-card[data-project], .a2s-land-card {
   transition: transform 200ms cubic-bezier(0.2,0,0,1), border-color 200ms ease-out;
 }
 article.a2s-card[data-project]:hover, .a2s-land-card:hover {
-  transform: translateY(-2px);
+  transform: translateY(-4px);
   border-color: var(--primary);
 }
+.a2s-anim .a2s-reveal.a2s-in.a2s-land-card:hover { transform: translateY(-4px); }
 article.a2s-card[data-project]::before, .a2s-land-card::before {
   content: '';
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: radial-gradient(240px circle at var(--a2s-mx, 50%) var(--a2s-my, 50%), rgba(147, 0, 11, 0.07), transparent 70%);
+  background: radial-gradient(240px circle at var(--a2s-mx, 50%) var(--a2s-my, 50%), rgba(147, 0, 11, 0.18), transparent 70%);
   opacity: 0;
   transition: opacity 200ms ease-out;
   pointer-events: none;
@@ -805,11 +862,14 @@ article.a2s-card[data-project]:hover::before, .a2s-land-card:hover::before { opa
 
 @media (prefers-reduced-motion: reduce) {
   .a2s-anim .a2s-split-word { opacity: 1; transform: none; animation: none; }
+  .a2s-anim.a2s-split-done .a2s-split-word { opacity: 1; transform: none; animation: none; }
   .a2s-anim .a2s-reveal { opacity: 1; transform: none; transition: none; }
+  .a2s-anim .a2s-land-card.a2s-reveal { transition: none; }
   .hero-cta .btn::before { display: none; }
   .hero-cta .btn:active:not(:disabled) { transform: none; }
   article.a2s-card[data-project], .a2s-land-card { transition: none; }
   article.a2s-card[data-project]:hover, .a2s-land-card:hover { transform: none; }
+  .a2s-anim .a2s-reveal.a2s-in.a2s-land-card:hover { transform: none; }
   article.a2s-card[data-project]::before, .a2s-land-card::before { display: none; }
 }
 

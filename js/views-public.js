@@ -626,6 +626,22 @@
   function a2sHasCls(el, cls) { return (' ' + (el.className || '') + ' ').indexOf(' ' + cls + ' ') !== -1; }
   function a2sAddCls(el, cls) { if (!a2sHasCls(el, cls)) el.className = ((el.className || '') + ' ' + cls).replace(/^\s+/, ''); }
   A2S.publicEffects = {
+    /* Worker 8 (follow-up round, 1 Jan 2027, C4/N1) — HERO
+       VISIBILITY GUARANTEE. The N1 failure was a single point of
+       failure: the hero copy is opacity zero under .a2s-anim until
+       one observer delivery adds .a2s-in, and there was no
+       recovery if that delivery never came (the hero stayed blank
+       at 162 px after reload + waiting, DOM present). These two
+       timers are the recovery, and they are timers — not geometry
+       checks — so they fire identically at every width:
+       HERO_FORCE_MS forces the hero section's reveals (and the
+       split words, via .a2s-split-done) to their final state just
+       after the word reveal should have finished; ALL_FORCE_MS
+       forces every reveal on the page, so no section can ever be
+       left hidden by a missed delivery. On a normal load both are
+       no-ops (the observer has already revealed everything). */
+    HERO_FORCE_MS: 1200,
+    ALL_FORCE_MS: 4000,
     /* Wire scroll reveals + dashboard card spotlights inside root.
        Idempotent (elements are marked data-a2s-wired / data-a2s-spot);
        safe to call once per route render and again from the router.
@@ -638,7 +654,13 @@
        running during load and being over before the page is seen
        (the diagnosed cause of C4, with the too-fast 200 ms / 45 ms
        timing and the near-invisible red-on-red CTA sweep). Without
-       the class everything stays fully visible. */
+       the class everything stays fully visible.
+       Worker 8 (follow-up round, 1 Jan 2027, C4/N1): the observer
+       fires sooner (a lower threshold and no bottom cut — the old
+       threshold was a fraction of each target's area, so the tall
+       hero copy at a narrow width needed a large visible slice to
+       cross it) and the fallback timers above guarantee the hero
+       can never be left blank. */
     run: function (root) {
       if (!root || !root.querySelectorAll) return;
       // (a2s-anim gate — see the comment above.) The stub has no
@@ -647,6 +669,26 @@
         setTimeout(function () { a2sAddCls(root, 'a2s-anim'); }, 60);
       } else {
         a2sAddCls(root, 'a2s-anim');
+      }
+      // Worker 8 (follow-up round, 1 Jan 2027, C4/N1) — the
+      // visibility guarantee (see HERO_FORCE_MS above). Once per
+      // root: run() is called twice per render (route + router),
+      // so the timers are scheduled a single time.
+      if (typeof setTimeout === 'function' && root.getAttribute && root.getAttribute('data-a2s-fallback') === null) {
+        if (root.setAttribute) root.setAttribute('data-a2s-fallback', '1');
+        setTimeout(function () {
+          a2sAddCls(root, 'a2s-anim');
+          a2sAddCls(root, 'a2s-split-done');
+          var hero = root.querySelector ? root.querySelector('.a2s-land-hero') : null;
+          var scope = hero || null;
+          if (scope && scope.querySelectorAll) {
+            scope.querySelectorAll('.a2s-reveal').forEach(function (el) { a2sAddCls(el, 'a2s-in'); });
+          }
+        }, A2S.publicEffects.HERO_FORCE_MS);
+        setTimeout(function () {
+          a2sAddCls(root, 'a2s-anim');
+          root.querySelectorAll('.a2s-reveal').forEach(function (el) { a2sAddCls(el, 'a2s-in'); });
+        }, A2S.publicEffects.ALL_FORCE_MS);
       }
       var reduce = false;
       try {
@@ -661,7 +703,7 @@
           entries.forEach(function (en) {
             if (en.isIntersecting) { a2sAddCls(en.target, 'a2s-in'); io.unobserve(en.target); }
           });
-        }, { threshold: 0.1, rootMargin: '0px 0px -8% 0px' });
+        }, { threshold: 0.05, rootMargin: '0px' });
         targets.forEach(function (el) {
           if (el.getAttribute && el.getAttribute('data-a2s-wired') !== null) return;
           if (el.setAttribute) el.setAttribute('data-a2s-wired', '1');
@@ -787,7 +829,7 @@
 
       '<section class="a2s-land-how">' +
       '<div class="a2s-land-wrap a2s-land-stack">' +
-        '<div class="a2s-land-sec-head">' +
+        '<div class="a2s-land-sec-head a2s-reveal" style="--a2s-rd:0ms">' +
         '<div><h2>From architectural DXF to ProtaStructure</h2>' +
         '<p>Every stage keeps the engineer in control. Preliminary sizes are clearly marked until loads takedown and BS 8110 checks complete.</p></div>' +
         '<a href="#/faq"><span>Read the standards &amp; FAQ</span><span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></a>' +

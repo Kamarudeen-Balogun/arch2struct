@@ -402,13 +402,24 @@ console.log('   (independent re-derivation: flagship ' + totCols + ' cols / ' + 
   check('L9: split hidden state is gated on .a2s-anim (added after paint, not at load)', mainCss.indexOf('.a2s-anim .a2s-split-word') !== -1);
   check('L9: split animation is 400ms rise, transform/opacity only', mainCss.indexOf('animation: a2s-split-in 400ms cubic-bezier(0.2,0,0,1)') !== -1 && mainCss.indexOf('@keyframes a2s-split-in') !== -1);
   const reveals = land.root.querySelectorAll('.a2s-reveal');
-  eq('L9: every landing section carries the scroll reveal (10)', reveals.length, 10);
+  // Worker 8, C4/N1, 1 Jan 2027: 10 -> 11 — the "From architectural
+  // DXF..." section head now carries the reveal too; it was the one
+  // landing section without it.
+  eq('L9: every landing section carries the scroll reveal (11)', reveals.length, 11);
   check('L9: reveals are shown without IntersectionObserver (no-IO fallback)', land.root.querySelectorAll('.a2s-in').length === reveals.length, 'in=' + land.root.querySelectorAll('.a2s-in').length + ' of ' + reveals.length);
   check('L9: reveal hidden state is gated on .a2s-anim in the CSS', mainCss.indexOf('.a2s-anim .a2s-reveal') !== -1);
-  check('L9: CTA sweep is a VISIBLE light band (not a near-identical red fill)', mainCss.indexOf('rgba(255,255,255,') !== -1 && mainCss.indexOf('translateX(-130%)') !== -1);
+  // Worker 8, C4/N1, 1 Jan 2027: the sweep is now the strong band
+  // (white 0.55, 30%-70%) travelling over 500 ms, and the hover ends
+  // at the base hover colour (no landing override resets it) — the
+  // old 200 ms / 0.35 band with a rest-identical end state could
+  // not be seen live.
+  check('L9: CTA sweep is a VISIBLE light band (not a near-identical red fill)', mainCss.indexOf('linear-gradient(105deg, transparent 30%, rgba(255,255,255,0.55) 50%, transparent 70%)') !== -1 && mainCss.indexOf('transition: transform 500ms cubic-bezier(0.2,0,0,1)') !== -1 && mainCss.indexOf('translateX(-130%)') !== -1);
   const landCards = land.root.querySelectorAll('.a2s-land-card');
   check('L9: landing cards carry the lift/glow class', landCards.length >= 6, 'got ' + landCards.length);
-  check('L9: landing card hover lifts 2px with a vermilion border', mainCss.indexOf('.a2s-land-card:hover') !== -1 && mainCss.indexOf('transform: translateY(-2px)') !== -1);
+  // Worker 8, C4/N1, 1 Jan 2027: lift is 4 px (was 2 px) via a
+  // revealed-card hover rule that out-specifics the reveal
+  // transform — the 2 px lift never fired on a revealed card.
+  check('L9: landing card hover lifts 4px with a vermilion border', mainCss.indexOf('.a2s-land-card:hover') !== -1 && mainCss.indexOf('transform: translateY(-4px)') !== -1 && mainCss.indexOf('.a2s-anim .a2s-reveal.a2s-in.a2s-land-card:hover') !== -1);
   const spotted = landCards.filter(function (c) { return c.getAttribute('data-a2s-spot') === '1'; });
   check('L9: landing cards are wired for the cursor spotlight', spotted.length === landCards.length, 'spotted ' + spotted.length + ' of ' + landCards.length);
   check('L9: reduced-motion still switches every effect off', mainCss.indexOf('@media (prefers-reduced-motion: reduce)') !== -1 && mainCss.indexOf('.a2s-anim .a2s-split-word { opacity: 1; transform: none; animation: none; }') !== -1);
