@@ -2386,6 +2386,11 @@
     }
 
     function destroy() {
+      // Worker 14 follow-up, 1 Jan 2027 (M6) — disconnect the
+      // thumbnail resize observer, so a later resize cannot touch
+      // a dead render (and a storey-switch re-render, which
+      // destroys the old state first, leaves no stale observer).
+      if (state.planRO && state.planRO.disconnect) { try { state.planRO.disconnect(); } catch (err) { /* already gone */ } }
       state.listeners.forEach(function (l) {
         try { l[0].removeEventListener(l[1], l[2], l[3]); } catch (err) { /* already gone */ }
       });
@@ -2400,6 +2405,29 @@
     fit();
     if (typeof requestAnimationFrame !== 'undefined') {
       requestAnimationFrame(function () { if (svgEl._a2sPlan === state) fit(); });
+    }
+
+    // Worker 14 follow-up, 1 Jan 2027 (M6) — a read-only thumbnail
+    // (the landing preview, the dashboard card) has no host resize
+    // path: the editor's plan gets a ResizeObserver -> setHeight
+    // from its host (views-app.js) and the 3D frame has its own
+    // resize listener, but a thumbnail's fit was computed once at
+    // first paint and never revisited, so narrowing the viewport
+    // after load left the plan fitted for the old width (live:
+    // loaded at a ~687 px card, narrowed to 629 px — the padded
+    // right edge sat 18.9 px past the viewport and the ruler "30"
+    // label off-screen; narrowed to 390 px it was 257.9 px past).
+    // The observer re-runs the same fit() (fresh fit, then render)
+    // whenever the svg's box changes, for ANY project and ANY size.
+    // Interactive renders are excluded: the editor owns its resize
+    // through setHeight and its restore-view logic, and this must
+    // not fight it. ResizeObserver is best-effort; destroy()
+    // disconnects it.
+    if (!interactive && typeof ResizeObserver !== 'undefined') {
+      try {
+        state.planRO = new ResizeObserver(function () { if (svgEl._a2sPlan === state) fit(); });
+        state.planRO.observe(svgEl);
+      } catch (e) { /* ResizeObserver is best-effort */ }
     }
 
     return {

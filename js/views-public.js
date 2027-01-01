@@ -270,7 +270,15 @@
     if (fig) {
       tabs = fig.perFloor.map(function (s, i) {
         var nm = LAND_FLOOR_SHORT[i] || ('Floor ' + (i + 1));
-        return '<button type="button" data-land-floor="' + i + '" role="tab" aria-selected="' + (i === 0 ? 'true' : 'false') + '" class="a2s-land-tab' + (i === 0 ? ' a2s-land-tab-active' : '') + '">' + esc(nm) + ' (' + s.columns + ' cols)</button>';
+        /* Worker 14 (M6, 1 Jan 2027): each tab carries a long span
+           ("Ground (22 cols)") and a short span ("Ground (22)").
+           The stylesheet shows the short form at <=899px (the
+           editor's own breakpoint) with compact padding, so the
+           row fits on one line at 390px (286px in a 310px bar);
+           the long form shows at desktop. The tabs row itself is
+           nowrap + overflow-x:auto, so any storey count stays on
+           one line and scrolls inside the bar instead of wrapping. */
+        return '<button type="button" data-land-floor="' + i + '" role="tab" aria-selected="' + (i === 0 ? 'true' : 'false') + '" class="a2s-land-tab' + (i === 0 ? ' a2s-land-tab-active' : '') + '">' + '<span class="a2s-land-tab-long">' + esc(nm) + ' (' + s.columns + ' cols)</span>' + '<span class="a2s-land-tab-short">' + esc(nm) + ' (' + s.columns + ')</span></button>';
       }).join('');
     }
     var inspect = longest

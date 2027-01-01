@@ -547,7 +547,23 @@ console.log('\n== E. no collateral damage: tree, landing tabs, design tabs ==');
   });
   var land = renderNav('', null);
   var landTabs = land.root.querySelectorAll('[data-land-floor]');
-  check('E2: landing flagship tabs still read "Ground (22 cols) / First (26 cols) / Second (26 cols)"', JSON.stringify(landTabs.map(function (t) { return elText(t); })) === JSON.stringify(['Ground (22 cols)', 'First (26 cols)', 'Second (26 cols)']), JSON.stringify(landTabs.map(function (t) { return elText(t); })));
+  // Worker 14, M6, 1 Jan 2027 — the landing tab now carries BOTH a
+  // long span ("Ground (22 cols)") and a short span ("Ground (22)");
+  // the button's textContent concatenates them, so E2 reads the LONG
+  // span (the visible text at desktop) instead of the whole button.
+  // The asserted text is unchanged and just as strict — not weakened.
+  function landTabLong(t) {
+    var out = null;
+    (t.children || []).forEach(function (c) {
+      if ((' ' + (c.className || '') + ' ').indexOf(' a2s-land-tab-long ') !== -1) {
+        var s = '';
+        (c.children || []).forEach(function (n) { if (n.nodeType === 3) s += n.textContent || ''; });
+        out = s.trim();
+      }
+    });
+    return out;
+  }
+  check('E2: landing flagship tabs still read "Ground (22 cols) / First (26 cols) / Second (26 cols)"', JSON.stringify(landTabs.map(landTabLong)) === JSON.stringify(['Ground (22 cols)', 'First (26 cols)', 'Second (26 cols)']), JSON.stringify(landTabs.map(landTabLong)));
   check('E3: landing tabs untouched in source (LAND_FLOOR_SHORT)', vpSrc.indexOf("var nm = LAND_FLOOR_SHORT[i] || ('Floor ' + (i + 1));") !== -1);
 })();
 

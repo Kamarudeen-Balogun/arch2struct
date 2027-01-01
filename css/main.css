@@ -950,8 +950,17 @@ body.landing-page #view { max-width: 1280px; padding: 0; }
 .a2s-land-view-toggle button { padding: 4px 8px; border-radius: 2px; border: none; background: transparent; color: var(--on-surface-variant); font: inherit; font-size: 12px; line-height: 16px; letter-spacing: 0.2px; font-weight: 600; cursor: pointer; min-height: 28px; }
 .a2s-land-view-toggle button[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); }
 .a2s-land-floorbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 16px; background: var(--surface-container); border-bottom: 1px solid var(--outline-variant); }
-.a2s-land-floortabs { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
-.a2s-land-tab { padding: 4px 12px; border-radius: 2px; border: 1px solid transparent; background: transparent; color: var(--on-surface-variant); font: inherit; font-size: 12px; line-height: 16px; letter-spacing: 0.2px; font-weight: 600; cursor: pointer; min-height: 32px; }
+.a2s-land-floortabs { display: flex; align-items: center; gap: 4px; flex-wrap: nowrap; flex: 1 1 auto; min-width: 0; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+.a2s-land-tab { padding: 4px 12px; border-radius: 2px; border: 1px solid transparent; background: transparent; color: var(--on-surface-variant); font: inherit; font-size: 12px; line-height: 16px; letter-spacing: 0.2px; font-weight: 600; cursor: pointer; min-height: 32px; white-space: nowrap; flex: 0 0 auto; }
+/* Worker 14 (M6, 1 Jan 2027): the short tab form shows at <=899px
+   (the editor's own breakpoint) with compact padding, so the
+   flagship row fits on one line at 390px; the long form shows above. */
+.a2s-land-tab-short { display: none; }
+@media (max-width: 899px) {
+  .a2s-land-tab-long { display: none; }
+  .a2s-land-tab-short { display: inline; }
+  .a2s-land-tab { padding: 4px 8px; }
+}
 .a2s-land-tab:hover { color: var(--on-surface); }
 .a2s-land-tab-active { background: var(--surface-container-lowest); border-color: var(--outline); color: var(--on-surface); }
 .a2s-land-inspect { display: inline-flex; align-items: center; gap: 4px; background: none; border: none; padding: 4px; color: var(--tertiary); font: inherit; font-size: 12px; line-height: 16px; letter-spacing: 0.2px; font-weight: 600; cursor: pointer; }
