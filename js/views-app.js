@@ -1491,6 +1491,16 @@
       // Positioned absolute inside .a2s-ws-body (the inline
       // left/top is the anchor); on the phone it becomes a
       // COMPACT bottom sheet (max 42vh), not the big panel.
+      // Worker 7 (A4/H3, 1 Jan 2027) — the per-member edit form
+      // is REMOVED from the pop-up (H3): the .a2s-member-pop-edit
+      // rules are deleted with it. The form's `1fr 1fr` grid held
+      // number inputs with no size attribute, so each input's
+      // min-content width (~160px at 12px, default size=20) blew
+      // the grid to ~326px against the 246px content box — that
+      // is what made the 272px card scroll at ~350-400px live.
+      // With the form gone the pop-up shows data only; the
+      // one-tap Fix-it path (panel Quick Fix + member-modal
+      // [data-fix]) is untouched.
       '.a2s-member-pop{position:absolute;z-index:30;width:272px;max-width:calc(100% - 16px);max-height:calc(100% - 16px);overflow:auto;background:#fff;border:1px solid #E7E5E4;border-radius:4px;box-shadow:0 4px 16px rgba(0,0,0,.14);font-size:12px;line-height:1.45;color:#1F1B19;padding:10px 12px;box-sizing:border-box}' +
       '.a2s-member-pop-head{display:flex;align-items:center;gap:6px;margin-bottom:6px}' +
       '.a2s-member-pop-head .material-symbols-outlined{font-size:18px;color:#5B403D;flex:none}' +
@@ -1503,10 +1513,6 @@
       '.a2s-member-pop-row dd{margin:0;text-align:right;font-family:"Space Mono",ui-monospace,monospace}' +
       '.a2s-member-pop-key{margin:0 0 6px;font-weight:600;background:#F5F2F0;border-radius:4px;padding:4px 6px}' +
       '.a2s-member-pop-note{margin:0 0 6px;color:#5B403D;font-size:11px}' +
-      '.a2s-member-pop-edit{border-top:1px solid #E7E5E4;padding-top:8px;margin-top:2px}' +
-      '.a2s-member-pop-edit-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}' +
-      '.a2s-member-pop-edit-grid label{display:block;font-size:11px;color:#5B403D;margin-bottom:2px}' +
-      '.a2s-member-pop-edit-grid input,.a2s-member-pop-edit-grid select{width:100%;min-height:28px;padding:2px 6px;border:1px solid #E7E5E4;border-radius:4px;font:inherit;font-size:12px;box-sizing:border-box}' +
       '.a2s-member-pop-actions{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 0}' +
       '.a2s-member-pop-actions .a2s-btn{min-height:28px;padding:4px 10px;font-size:12px}' +
       // Fix round (defect 5, 1 Jan 2027) — the phone sheet was
@@ -3540,8 +3546,10 @@
       extra +
       // Full-scan §3.20 — the panel's Edit section is removed
       // (manual member-by-member edit; Quick Fix is the remaining
-      // path). The member pop-up's inline edit is unaffected —
-      // its Apply/Revert handlers stay.
+      // path). Worker 7 (A4/H3, 1 Jan 2027) — the member pop-up's
+      // inline edit is removed too, with its Apply handlers
+      // (wbApplyPanelEdit / wbApplyMemberEdit) — the pop-up shows
+      // data only now.
       (qf ? wbQuickFixHTML(qf) : '') +
       (reviewable ? wbReviewHTML(sel, project, title) : '') +
       wbPanelButtons(showInPlan) + '</div>';
@@ -3696,10 +3704,12 @@
     return null;
   }
   // identity rows, the one/two numbers that matter (the key line),
-  // the edit spec (null when the member has no inline edit), and
-  // where "Full detail" goes (the panel, or the member modal).
-  // Same lookups as wbSelectionPanelHTML — the panel form of the
-  // same data — so the pop-up can never disagree with the panel.
+  // and where "Full detail" goes (the panel, or the member modal).
+  // Worker 7 (A4/H3, 1 Jan 2027) — the pop-up carries NO edit spec
+  // any more: the per-member hand-edit form is removed, so there is
+  // nothing to apply. Same lookups as wbSelectionPanelHTML — the
+  // panel form of the same data — so the pop-up can never disagree
+  // with the panel.
   function wbMemberPopData(sel, project) {
     if (!sel || !sel.kind) return null;
     var cached = wbDesignRun(project);
@@ -3714,7 +3724,7 @@
       return f;
     }
     function row(k, v) { return { k: k, v: v }; }
-    var d = { title: '', icon: 'tune', status: null, rows: [], key: '', edit: null, note: '', detail: 'panel' };
+    var d = { title: '', icon: 'tune', status: null, rows: [], key: '', note: '', detail: 'panel' };
     if (sel.kind === 'beam' || sel.kind === 'column') {
       var m = findIn(sel.kind === 'beam' ? run.design.beams : run.design.columns);
       if (!m) return null;
@@ -3731,11 +3741,9 @@
         // empty and the key read a bare "Worst …").
         d.rows = [row('Section', bd.b + ' × ' + bd.h + ' mm'), row('Span', fmtNum(m.L, 2) + ' m'), row('Floor', esc(floorName(m.floorIndex))), row('Material', mat)];
         d.key = 'Worst ' + ratioText(bd.worstRatio) + (bd.mid && bd.mid.AsReq != null ? ' · Midspan M ' + fmtNum(bd.midMoment, 1) + ' kNm · As req ' + fmtNum(bd.mid.AsReq, 0) + ' mm²' : '');
-        d.edit = { kind: 'beam', spec: 'beam:' + sel.floorIndex + ':' + sel.id, width: bd.b, depth: bd.h };
       } else {
         d.rows = [row('Section', bd.b + ' × ' + bd.h + ' mm'), row('Position', wbPosText(m.x, m.y, wbFloorOriginRun(run, m.floorIndex))), row('Floor', esc(floorName(m.floorIndex))), row('Material', mat)];
         d.key = 'Worst ' + ratioText(bd.worstRatio) + (bd.N != null ? ' · Axial N ' + fmtNum(bd.N, 1) + ' kN' : '');
-        d.edit = { kind: 'column', spec: 'column:' + sel.floorIndex + ':' + sel.id, size: Math.max(bd.b || 0, bd.h || 0) };
       }
       if (m.override) d.note = 'Edited by ' + esc(m.override.by || 'engineer') + '.';
     } else if (sel.kind === 'transfer') {
@@ -3760,7 +3768,6 @@
       d.status = (sl.groundBearing || sl.undesigned) ? null : { pass: sl.pass, worst: sd.worstRatio };
       d.rows = [row('Type', esc(sd.type || '—')), row('Size', fmtNum(sd.lx, 2) + ' × ' + fmtNum(sd.ly, 2) + ' m'), row('Thickness', (sd.h != null ? sd.h : '—') + ' mm'), row('Floor', esc(floorName(sl.floorIndex))), row('Material', mat)];
       d.key = 'Worst ' + ratioText(sd.worstRatio) + (sd.h != null ? ' · Thickness ' + sd.h + ' mm' : '');
-      d.edit = { kind: 'slab', spec: 'slab:' + sel.floorIndex + ':' + sl.id, thickness: sd.h };
       d.detail = 'modal';
       if (sl.groundBearing) d.note = 'Ground-bearing panel — bears on the ground, not designed as a suspended slab.';
       else if (sl.undesigned) d.note = esc(sl.reason || 'This slab was not designed.');
@@ -3781,7 +3788,6 @@
       d.status = { pass: f.pass, worst: f.worstRatio };
       d.rows = [row('Size', fmtNum(f.L, 2) + ' × ' + fmtNum(f.B, 2) + ' m · ' + f.h + ' mm deep'), row('Service', fService != null ? fmtNum(fService, 1) + ' kN' : '—'), row('Bearing', fmtNum(f.bearingMax, 1) + ' / ' + fmtNum(f.bearingAllowable, 1) + ' kN/m²'), row('Floor', 'Ground')];
       d.key = 'Worst ' + ratioText(f.worstRatio) + ' · Bearing ' + fmtNum(f.bearingMax, 1) + ' / ' + fmtNum(f.bearingAllowable, 1) + ' kN/m²';
-      d.edit = { kind: 'footing', spec: 'footing:' + sel.id, L: f.L != null ? Math.round(f.L * 1000) : '', B: f.B != null ? Math.round(f.B * 1000) : '', h: f.h };
       d.detail = 'modal';
       if (f.override) d.note = 'Edited by ' + esc(f.override.by || 'engineer') + '.';
     } else if (sel.kind === 'stair') {
@@ -3808,7 +3814,6 @@
         d.status = null;
         d.rows = [row('Run', fmtNum(runMmS / 1000, 2) + ' m'), row('Width', Math.round(widthMmS) + ' mm'), row('Floor', esc(floorName(sel.floorIndex))), row('Material', mat)];
         d.key = 'Not designed yet — needs a storey height.';
-        d.edit = { kind: 'stair', spec: 'stair:' + sel.floorIndex + ':' + sel.id, waist: (loadsSettings(project) || {}).stairWaistMm };
         d.detail = null;
         d.note = 'Enter the floor-to-floor height on the Loads page — the site never invents a storey height, so the riser and going cannot be derived yet.';
       } else {
@@ -3818,7 +3823,6 @@
       d.status = st.undesigned ? null : { pass: st.pass, worst: std.worstRatio };
       d.rows = [row('Riser', std.riserMm + ' mm'), row('Going', std.goingMm + ' mm'), row('Width', std.widthMm + ' mm'), row('Floor', esc(st.floorName || floorName(st.floorIndex))), row('Material', mat)];
       d.key = 'Worst ' + ratioText(std.worstRatio);
-      d.edit = { kind: 'stair', spec: 'stair:' + sel.floorIndex + ':' + st.id, waist: (loadsSettings(project) || {}).stairWaistMm };
       d.detail = 'modal';
       if (st.undesigned) d.note = esc(st.reason || 'This stair was not designed.');
       }
@@ -3838,7 +3842,6 @@
       d.status = null;
       d.rows = [row('Length', fmtNum(wLen, 2) + ' m'), row('Thickness', (w.thicknessMm || 225) + ' mm'), row('Floor', esc(floorName(sel.floorIndex))), row('Wall weight', ww && ww.weight != null ? fmtNum(ww.weight, 2) + ' kN/m²' + (ww.type && ww.type.label ? ' · ' + esc(ww.type.label) : '') : '— enter on the Loads page')];
       d.key = 'Length ' + fmtNum(wLen, 2) + ' m · ' + (w.thicknessMm || 225) + ' mm thick';
-      d.edit = null;
       d.note = 'Not a designed member — no PASS/FAIL. Thickness is set where the wall is drawn.';
     } else if (sel.kind === 'roof-member') {
       var rm = findIn(run.design.roof && run.design.roof.members);
@@ -3890,7 +3893,6 @@
       d.status = null;
       d.rows = [row('Name', esc(room.name || '—')), row('Use', esc(room.type || '—')), row('Floor', esc(floorName(sel.floorIndex)))];
       d.key = 'No slab panel in the design for this room.';
-      d.edit = null;
       d.detail = null;
       d.note = 'Label the room from the pop-up, or check the takedown on the Loads page.';
     } else {
@@ -3902,14 +3904,15 @@
   // The pop-up card itself: one small card, 12px text, Stitch
   // tokens (surface-container-lowest, 1px outline-variant, 4px
   // radius). Renders inside .a2s-ws-body (position:relative), so
-  // the inline left/top is body-relative. The edit fields reuse
-  // the panel's data-edit attributes + data-wb-apply-edit, so the
-  // beam / column Apply goes through the existing
-  // wbApplyPanelEdit path (checker guard, engineer-name gate,
-  // applyFixToOverrides / saveDesignOverrides, audit) — no
-  // parallel edit path. Slab / footing / stair edits go through
-  // the shared helpers below (the same save paths their modals
-  // use). Checker role: no edit fields, same as the panel.
+  // the inline left/top is body-relative. SHOWS the member's data
+  // only — it never hand-edits it. Worker 7 (A4/H3, 1 Jan 2027):
+  // the per-member edit form (Width/Depth/Section/Thickness/
+  // L/B/h/Waist fields + Apply/Cancel) is REMOVED from the pop-up
+  // entirely, with its Apply handlers (wbApplyPanelEdit,
+  // wbApplyFootingSize, wbApplyStairWaist) and the edit CSS. The
+  // sanctioned correction path stays one tap away: "Full detail"
+  // / "Open full calculation" leads to the panel Quick Fix and
+  // the member-modal Fix-it buttons.
   function wbMemberPopHTML(project) {
     var pop = wbState.memberPop;
     if (!pop || !pop.kind) return '';
@@ -3922,41 +3925,10 @@
       if (wsBody && wsBody.getBoundingClientRect) { var r = wsBody.getBoundingClientRect(); if (r.width) bw = r.width; if (r.height) bh = r.height; }
     } catch (e) { /* the estimate stands */ }
     var place = wbMemberPopPlace(pop.ax || 0, pop.ay || 0, bw, bh);
-    var isChecker = (wbState.role || 'engineer') === 'checker';
     var badge = '';
     if (d.status) badge = d.status.pass ? '<span class="a2s-verdict a2s-verdict-pass">✓ PASS</span>' : '<span class="a2s-verdict a2s-verdict-fail">✗ FAIL</span>';
     var rows = '';
     d.rows.forEach(function (rr) { rows += '<div class="a2s-member-pop-row"><dt>' + esc(rr.k) + '</dt><dd>' + rr.v + '</dd></div>'; });
-    var edit = '';
-    if (d.edit && !isChecker) {
-      var e = d.edit;
-      var fields = '';
-      if (e.kind === 'beam') {
-        fields = '<div><label>Width (mm)</label><input type="number" data-edit="' + esc(sel.id) + ':widthMm" value="' + e.width + '" min="150" max="600" inputmode="numeric"></div>' +
-          '<div><label>Depth (mm)</label><input type="number" data-edit="' + esc(sel.id) + ':depthMm" value="' + e.depth + '" min="150" max="1200" inputmode="numeric"></div>';
-      } else if (e.kind === 'column') {
-        fields = '<div><label>Section (mm square)</label><input type="number" data-edit="' + esc(sel.id) + ':sizeMm" value="' + e.size + '" min="150" max="600" inputmode="numeric"></div>';
-      } else if (e.kind === 'slab') {
-        fields = '<div><label>Thickness (mm)</label><select data-edit="' + esc(sel.id) + ':thicknessMm">' +
-          [125, 150, 175, 200].map(function (t) { return '<option value="' + t + '"' + (t === e.thickness ? ' selected' : '') + '>' + t + ' mm</option>'; }).join('') + '</select></div>';
-      } else if (e.kind === 'footing') {
-        fields = '<div><label>Length L (mm)</label><input type="number" data-edit="' + esc(sel.id) + ':Lmm" value="' + e.L + '" inputmode="numeric"></div>' +
-          '<div><label>Width B (mm)</label><input type="number" data-edit="' + esc(sel.id) + ':Bmm" value="' + e.B + '" inputmode="numeric"></div>' +
-          '<div><label>Depth h (mm)</label><input type="number" data-edit="' + esc(sel.id) + ':hMm" value="' + e.h + '" inputmode="numeric"></div>';
-      } else if (e.kind === 'stair') {
-        fields = '<div><label>Waist (mm)</label><input type="number" data-edit="' + esc(sel.id) + ':waistMm" value="' + (e.waist != null ? e.waist : 150) + '" min="100" max="400" inputmode="numeric"></div>';
-      }
-      // Beam / column Apply reuses the panel's data-wb-apply-edit
-      // (bound by bindWorkbenchPanel); slab / footing / stair use
-      // the pop-up's own Apply (bound in wbBindMemberPop) — both
-      // write through the same override / settings paths.
-      var applyAttr = (e.kind === 'beam' || e.kind === 'column')
-        ? 'data-wb-apply-edit="' + esc(e.spec) + '"'
-        : 'data-wb-pop-apply="' + esc(e.spec) + '"';
-      edit = '<div class="a2s-member-pop-edit"><div class="a2s-member-pop-edit-grid">' + fields + '</div>' +
-        '<p class="a2s-member-pop-actions"><button type="button" class="a2s-btn a2s-btn-primary" ' + applyAttr + '>Apply</button> ' +
-        '<button type="button" class="a2s-btn" data-wb-pop-close>Cancel</button></p></div>';
-    }
     var detailBtn = d.detail === 'modal'
       ? '<button type="button" class="a2s-btn" data-wb-open-member>Open full calculation</button>'
       : (d.detail === 'panel' ? '<button type="button" class="a2s-btn" data-wb-pop-detail>Full detail</button>' : '');
@@ -3972,16 +3944,17 @@
       '<dl class="a2s-member-pop-rows">' + rows + '</dl>' +
       (d.key ? '<p class="a2s-member-pop-key">' + esc(d.key) + '</p>' : '') +
       (d.note ? '<p class="a2s-member-pop-note">' + d.note + '</p>' : '') +
-      edit +
       actions +
       '</div>';
   }
 
   // Shared with the slabs route's thickness trial (Stage G): the
-  // slab thickness is ONE setting per project (loads), so a
-  // pop-up thickness change writes the same setting + audit as
-  // the trial Apply — engineer-name gate, audit entry, loads
-  // re-run. Returns true when applied.
+  // slab thickness is ONE setting per project (loads), so the
+  // trial Apply writes the same setting + audit — engineer-name
+  // gate, audit entry, loads re-run. Returns true when applied.
+  // (Worker 7, A4/H3: the pop-up thickness change that used to
+  // call this is gone with the pop-up edit form; the trial path
+  // in the slab modal is the remaining caller.)
   function wbApplySlabThickness(project, ctx, mm, label) {
     if (wbCheckerBlocksEdit(ctx)) return false;
     var name = wbEngineerName(project);
@@ -3994,44 +3967,13 @@
     toast(ctx, 'Slab thickness ' + mm + ' mm applied — the loads re-run; confirm the loads again on the Loads page.');
     return true;
   }
-  // Shared with the footings route's size edit: L/B/h land in the
-  // same footings override (same keys, same audit text) as the
-  // modal's Apply — only the bar fields stay in the modal.
-  function wbApplyFootingSize(project, container, key, name) {
-    function numVal(k) {
-      var el = container.querySelector('[data-edit="' + key + ':' + k + '"]');
-      if (!el || el.value === '') return null;
-      var v = parseFloat(el.value);
-      return isNaN(v) ? null : v;
-    }
-    var overrides = getDesignOverrides(project);
-    var ov = (overrides.footings && overrides.footings[key]) ? Object.assign({}, overrides.footings[key]) : {};
-    var L = numVal('Lmm'), B = numVal('Bmm'), h = numVal('hMm');
-    if (L != null) ov.Lmm = Math.round(L);
-    if (B != null) ov.Bmm = Math.round(B);
-    if (h != null) ov.hMm = Math.round(h);
-    ov.by = name;
-    overrides.footings = overrides.footings || {};
-    overrides.footings[key] = ov;
-    saveDesignOverrides(project, overrides, 'Footing ' + key + ' edited');
-    return true;
-  }
-  // The stair waist is a loads setting (project-wide, like the
-  // slab thickness): the Fix-it path writes the same setting, so
-  // the pop-up's waist change writes it too — name gate, audit,
-  // loads re-run.
-  function wbApplyStairWaist(project, ctx, mm, label) {
-    if (wbCheckerBlocksEdit(ctx)) return false;
-    var name = wbEngineerName(project);
-    if (!name) { toast(ctx, 'Enter your name in Design settings first — every change is recorded with the engineer\u2019s name.'); return false; }
-    if (!mm || mm < 100 || mm > 400) { toast(ctx, 'Stair waist must be 100–400 mm.'); return false; }
-    var ls = loadsSettings(project);
-    ls.stairWaistMm = mm;
-    wbRecordAudit(project, 'settings', 'Stair waist set to ' + mm + ' mm (from stair ' + label + ') by ' + name);
-    saveLoadsSettings(project, ls);
-    toast(ctx, 'Stair waist ' + mm + ' mm applied — the loads re-run; confirm the loads again on the Loads page.');
-    return true;
-  }
+  // Worker 7 (A4/H3, 1 Jan 2027) — wbApplyFootingSize and
+  // wbApplyStairWaist are deleted with the pop-up edit form:
+  // their only caller was the pop-up's [data-wb-pop-apply]
+  // handler. The footing size edit's override path and the stair
+  // waist's loads-setting path both still exist for the Fix-it
+  // and modal routes that use them (applyFixToOverrides /
+  // saveLoadsSettings); only these two pop-up-only wrappers go.
 
   // Clicked elsewhere: the pop-up closes in place (the selection
   // stays — the plan's own background click clears that). The
@@ -4050,13 +3992,14 @@
     wbMemberPopEl = null;
   }
 
-  // Pop-up buttons: Cancel / Close (discard staged edits, close
-  // in place — no re-render, no save), the slab / footing /
-  // stair Apply, and "Full detail" (close the pop-up, open the
-  // Properties panel). Beam / column Apply and "Open full
-  // calculation" are bound by the existing bindWorkbenchPanel
-  // (data-wb-apply-edit / data-wb-open-member). "Label" re-opens
-  // the room label picker the room tap used to open.
+  // Pop-up buttons: Close (close in place — no re-render, no
+  // save), "Full detail" (close the pop-up, open the Properties
+  // panel), and "Open full calculation" (bound by the existing
+  // bindWorkbenchPanel, data-wb-open-member). "Label" re-opens
+  // the room label picker the room tap used to open. Worker 7
+  // (A4/H3, 1 Jan 2027) — the Apply bindings are deleted with
+  // the pop-up edit form: there is no staged edit left to apply
+  // or discard, so Close just closes, with no toast.
   function wbBindMemberPop(rootEl, project, active, ctx) {
     if (!rootEl || !rootEl.querySelectorAll) return;
     var popEl = rootEl.querySelector('[data-wb-member-pop]');
@@ -4071,7 +4014,6 @@
         wbState.memberPop = null;
         if (popEl.parentNode) popEl.parentNode.removeChild(popEl);
         wbMemberPopEl = null;
-        toast(ctx, 'Staged edit discarded — the design is unchanged.');
       });
     });
     popEl.querySelectorAll('[data-wb-pop-detail]').forEach(function (b) {
@@ -4088,44 +4030,6 @@
         if (!pop || pop.roomIndex == null) return;
         wbState.memberPop = null;
         openLabelForEditor(pop.roomIndex);
-      });
-    });
-    popEl.querySelectorAll('[data-wb-apply-edit]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        // Stage 3 Item 2 — the pop-up's beam/column Apply reads
-        // the pop-up's own inputs (the panel binding would read
-        // the panel body's stale values). Same machinery, pop-up
-        // as the container — checker guard, name gate, overrides,
-        // audit, all inside wbApplyPanelEdit.
-        wbApplyPanelEdit(rootEl, project, active, ctx, b, popEl);
-      });
-    });
-    popEl.querySelectorAll('[data-wb-pop-apply]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        var spec = (b.getAttribute('data-wb-pop-apply') || '').split(':');
-        var kind = spec[0], fi = parseInt(spec[1], 10), id = spec[2];
-        var ok = false;
-        function val(k) {
-          var el = popEl.querySelector('[data-edit="' + id + ':' + k + '"]');
-          return el ? el.value : '';
-        }
-        if (kind === 'slab') {
-          var th = parseInt(val('thicknessMm'), 10);
-          ok = wbApplySlabThickness(project, ctx, th, id);
-        } else if (kind === 'footing') {
-          if (wbCheckerBlocksEdit(ctx)) return;
-          var name = wbEngineerName(project);
-          if (!name) { toast(ctx, 'Enter your name in Design settings first — every change is recorded with the engineer\u2019s name.'); return; }
-          ok = wbApplyFootingSize(project, popEl, id, name);
-          if (ok) toast(ctx, 'Footing ' + id + ' edit saved — design re-run.');
-        } else if (kind === 'stair') {
-          var waist = parseInt(val('waistMm'), 10);
-          ok = wbApplyStairWaist(project, ctx, waist, id);
-        }
-        // Applied: re-render the same route — the design re-runs
-        // and the pop-up re-opens at its stored anchor showing
-        // the updated values (memberPop survives the navigation).
-        if (ok) go(ctx, '#/app/project/' + project.id + '/' + wbRouteFor(active));
       });
     });
   }
@@ -6253,96 +6157,14 @@
     return { applied: applied.applied, member: member };
   }
 
-  // The panel's editable section, writing through the SAME
-  // override keys and limits the member modal's Edit form used
-  // to use (the modal forms are gone, §3.26 — the panel is the
-  // remaining inline-edit path). `container` is the panel
-  // body (or any element holding the [data-edit] inputs).
-  // Returns the toast message, or null when nothing valid was
-  // staged — a staged value outside the limits is ignored, never
-  // clamped silently into a different section.
-  function wbApplyMemberEdit(project, container, spec, name) {
-    var parts = String(spec || '').split(':');
-    var ekind = parts[0];
-    var overrides = getDesignOverrides(project);
-    function val(key) {
-      var el = container.querySelector('[data-edit="' + key + '"]');
-      return el ? el.value : '';
-    }
-    if (ekind === 'beam') {
-      var bfi = parseInt(parts[1], 10), bid = parts.slice(2).join(':');
-      var bkey = bfi + ':' + bid;
-      var ov = overrides.beams && overrides.beams[bkey] ? Object.assign({}, overrides.beams[bkey]) : {};
-      var dep = parseFloat(val(bid + ':depthMm')), wid = parseFloat(val(bid + ':widthMm')), sp = parseFloat(val(bid + ':linkSpacingMm'));
-      var bb = parseBars(val(bid + ':bottomBars')), tbars = parseBars(val(bid + ':topBars'));
-      var changed = false;
-      if (!isNaN(dep) && dep >= 150 && dep <= 1200) { ov.depthMm = dep; changed = true; }
-      if (!isNaN(wid) && wid >= 150 && wid <= 600) { ov.widthMm = wid; changed = true; }
-      if (!isNaN(sp) && sp >= 75 && sp <= 600) { ov.linkSpacingMm = sp; changed = true; }
-      if (bb) { ov.bottomBars = bb; changed = true; }
-      if (tbars) { ov.topBars = tbars; changed = true; }
-      if (!changed) return null;
-      ov.by = name;
-      overrides.beams = overrides.beams || {};
-      overrides.beams[bkey] = ov;
-      saveDesignOverrides(project, overrides, 'Beam ' + bid + ' edited (floor ' + bfi + ')');
-      return 'Beam ' + bid + ' (floor ' + bfi + ') edit saved — design re-run.';
-    }
-    if (ekind === 'column') {
-      var fi = parseInt(parts[1], 10), cid = parts.slice(2).join(':');
-      var key = fi + ':' + cid;
-      var ovC = overrides.columns && overrides.columns[key] ? Object.assign({}, overrides.columns[key]) : {};
-      var size = parseFloat(val(cid + ':sizeMm')), spC = parseFloat(val(cid + ':linkSpacingMm'));
-      var bars = parseBars(val(cid + ':bars'));
-      var changedC = false;
-      if (!isNaN(size) && size >= 150 && size <= 600) { ovC.sizeMm = size; changedC = true; }
-      if (!isNaN(spC) && spC >= 75 && spC <= 600) { ovC.linkSpacingMm = spC; changedC = true; }
-      if (bars) { ovC.bars = bars; changedC = true; }
-      if (!changedC) return null;
-      ovC.by = name;
-      overrides.columns = overrides.columns || {};
-      overrides.columns[key] = ovC;
-      saveDesignOverrides(project, overrides, 'Column ' + cid + ' edited (floor ' + fi + ')');
-      return 'Column ' + cid + ' edit saved — design re-run.';
-    }
-    return null;
-  }
-
-  // The panel Apply tap: the engineer-name gate, the checker
-  // guard, spinner + status line, then the same re-render the
-  // Quick Fix does (same route, same floor, same member selected).
-  function wbApplyPanelEdit(rootEl, project, active, ctx, btn, containerEl) {
-    if (wbCheckerBlocksEdit(ctx)) return;
-    var name = wbEngineerName(project);
-    if (!name) { toast(ctx, 'Enter your name in Design settings first — every change is recorded with the engineer\u2019s name.'); return; }
-    var sel = wbState.selection;
-    if (!sel) return;
-    // Stage 3 Item 2 — the pop-up's beam/column Apply passes its
-    // own card as the container, so the staged values are read from
-    // the pop-up's inputs (the panel body's values are stale when
-    // the pop-up is open). The panel's Apply passes nothing.
-    var container = containerEl || ((rootEl && rootEl.querySelector) ? (rootEl.querySelector('[data-wb-panel-body]') || rootEl) : rootEl);
-    var statusEl = rootEl ? rootEl.querySelector('[data-wb-edit-status]') : null;
-    if (statusEl) statusEl.textContent = 'Applying edit…';
-    if (btn) setBusy(btn, true, 'Applying…');
-    setTimeout(function () {
-      try {
-        project = wbFreshProject(project);
-        var spec = btn.getAttribute('data-wb-apply-edit');
-        var msg = wbApplyMemberEdit(project, container, spec, name);
-        if (!msg) { toast(ctx, 'Nothing to save — check the section values (beams 150–600 mm wide, 150–1200 mm deep; columns 150–600 mm square).'); return; }
-        toast(ctx, msg);
-        if (isFinite(sel.floorIndex)) wbState.pendingFloor = sel.floorIndex;
-        var route = wbRouteFor(active);
-        if (route === 'editor' || route === 'frame') {
-          wbState.pendingSelection = { kind: sel.kind, id: sel.id, floorIndex: sel.floorIndex };
-        }
-        go(ctx, '#/app/project/' + project.id + '/' + route);
-      } finally {
-        if (btn) setBusy(btn, false);
-      }
-    }, 60);
-  }
+  // Worker 7 (A4/H3, 1 Jan 2027) — wbApplyMemberEdit and
+  // wbApplyPanelEdit are deleted with the pop-up edit form:
+  // their only caller was the pop-up's beam/column Apply
+  // (data-wb-apply-edit). The panel's own Edit section is already
+  // gone (§3.20) and the member-modal forms are gone (§3.26),
+  // so no inline-edit path remains to call them; the Fix-it
+  // path (applyFixToOverrides) is the remaining correction path
+  // and is untouched.
 
   // Run the analysis in the workspace: fresh run (the cache is
   // dropped, so the numbers are the ones the engine produces
@@ -7266,10 +7088,11 @@
     // Panel buttons (Show in plan / Open full calculation /
     // Design conditions…).
     bindWorkbenchPanel(rootEl, project, active, ctx);
-    // Stage 3 Item 2 — the member pop-up's own buttons (Cancel /
-    // Full detail / slab-footing-stair Apply); the beam / column
-    // Apply and "Open full calculation" are bound above by
-    // bindWorkbenchPanel (data-wb-apply-edit / data-wb-open-member).
+    // Stage 3 Item 2 — the member pop-up's own buttons (Close /
+    // Full detail); "Open full calculation" is bound above by
+    // bindWorkbenchPanel (data-wb-open-member). Worker 7 (A4/H3):
+    // the pop-up's Cancel / Apply buttons are gone with the edit
+    // form, so only Close / Full detail / Label bind here now.
     wbBindMemberPop(rootEl, project, active, ctx);
     // Command line: Enter or the Run button.
     var cmdInput = rootEl.querySelector('[data-wb-cmd-input]');
@@ -11653,14 +11476,9 @@
     catch (e) { return null; }
   }
 
-  function parseBars(text) {
-    var m = /^\s*(\d+)\s*[Yy]\s*(\d+)\s*$/.exec(String(text || ''));
-    if (!m) return null;
-    var count = parseInt(m[1], 10), dia = parseInt(m[2], 10);
-    if (count < 2 || count > 6) return null;
-    if ([12, 16, 20, 25].indexOf(dia) === -1) return null;
-    return { count: count, dia: dia };
-  }
+  // Worker 7 (A4/H3, 1 Jan 2027) — parseBars is deleted with
+  // wbApplyMemberEdit: its only caller was the pop-up's
+  // beam/column Apply (bottomBars/topBars/bars fields).
 
   // Slab bars are written "H10 @ 200" (diameter, spacing in mm).
   // Spacing is rounded to the nearest 25 mm; diameters 8/10/12/16 only.

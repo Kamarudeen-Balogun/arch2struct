@@ -500,7 +500,7 @@ console.log('\n== Fix round W4 — defect 5: the member pop-up (desktop card + p
   check('w4 pop: the pop-up anchors beside the click (' + c14Anchor.side + ' left ' + c14Anchor.left + ' top ' + c14Anchor.top + ')', popSide(edC.root) === c14Anchor.side && popStyle(edC.root).indexOf('left:' + c14Anchor.left + 'px') !== -1 && popStyle(edC.root).indexOf('top:' + c14Anchor.top + 'px') !== -1, popSide(edC.root) + ' / ' + popStyle(edC.root));
   check('w4 pop: the pop-up is NOT a modal — no dim/scrim while it is open', openSheets().length === 0 && edC.root.innerHTML.indexOf('a2s-sheet-overlay') === -1);
   check('w4 pop: selecting a member does NOT auto-open the right panel', !panelOpen(edC.root));
-  check('w4 pop: the column pop-up is editable inline (size inputs + Apply + Cancel)', sliceC.indexOf('data-edit="C14:sizeMm"') !== -1 || sliceC.indexOf(':sizeMm"') !== -1);
+  check('w4 pop: the column pop-up shows data only — NO size edit (Worker 7, A4/H3, 1 Jan 2027: the pop-up Section field + Apply/Cancel are removed)', sliceC.indexOf('data-edit=') === -1 && sliceC.indexOf('data-wb-apply-edit') === -1 && sliceC.indexOf('>Apply<') === -1 && sliceC.indexOf('>Cancel<') === -1);
 
   // --- Beam B17: only beam fields, editable inline.
   var edB = renderNav('app/project/:id/editor', 'p-w4-flag');
@@ -511,7 +511,7 @@ console.log('\n== Fix round W4 — defect 5: the member pop-up (desktop card + p
   var sliceB = popSlice(edB.root);
   check('w4 pop: tapping B17 opens the beam pop-up (Section, Span, Midspan M, As req)', !!popEl(edB.root) && sliceB.indexOf('Beam B17') !== -1 && sliceB.indexOf('Section') !== -1 && sliceB.indexOf('Span') !== -1 && sliceB.indexOf('Midspan M') !== -1 && sliceB.indexOf('As req') !== -1, sliceB.slice(0, 120));
   check('w4 pop: the beam pop-up has no irrelevant fields (no Riser, no Bearing, no Thickness)', sliceB.indexOf('Riser') === -1 && sliceB.indexOf('Bearing') === -1 && sliceB.indexOf('Thickness') === -1);
-  check('w4 pop: the beam pop-up is editable inline (width/depth inputs + Apply + Cancel)', sliceB.indexOf('data-edit="B17:widthMm"') !== -1 && sliceB.indexOf('data-edit="B17:depthMm"') !== -1 && sliceB.indexOf('data-wb-apply-edit="beam:0:B17"') !== -1 && sliceB.indexOf('data-wb-pop-close') !== -1);
+  check('w4 pop: the beam pop-up shows data only — NO width/depth edit (Worker 7, A4/H3, 1 Jan 2027: the pop-up Width/Depth fields + Apply/Cancel are removed)', sliceB.indexOf('data-edit=') === -1 && sliceB.indexOf('data-wb-apply-edit') === -1 && sliceB.indexOf('>Apply<') === -1 && sliceB.indexOf('>Cancel<') === -1 && sliceB.indexOf('Width (mm)') === -1 && sliceB.indexOf('Depth (mm)') === -1);
   check('w4 pop: the beam pop-up offers Full detail', sliceB.indexOf('data-wb-pop-detail') !== -1);
 
   // --- Slab: a room tap MUST open a slab (the addendum's case —
@@ -526,7 +526,7 @@ console.log('\n== Fix round W4 — defect 5: the member pop-up (desktop card + p
     sliceS = popSlice(edB.root);
   }
   check('w4 pop: tapping a room opens the slab pop-up (Slab + Thickness)', !!popEl(edB.root) && sliceS.indexOf('Slab S') !== -1 && sliceS.indexOf('Thickness') !== -1, sliceS.slice(0, 140));
-  check('w4 pop: the slab pop-up has a thickness select to apply', /data-edit="[^"]+:thicknessMm"/.test(sliceS) && sliceS.indexOf('data-wb-pop-apply="slab:') !== -1);
+  check('w4 pop: the slab pop-up shows data only — NO thickness select to apply (Worker 7, A4/H3, 1 Jan 2027: the pop-up thickness edit is removed)', sliceS.indexOf('data-edit=') === -1 && sliceS.indexOf('data-wb-pop-apply') === -1 && sliceS.indexOf('Thickness (mm)') === -1);
 
   // --- Stair: blocked design still opens, from the flight geometry.
   var stairG = planSvg(edB.root).querySelector('[data-stair-idx]');
@@ -534,7 +534,7 @@ console.log('\n== Fix round W4 — defect 5: the member pop-up (desktop card + p
   tapP(planSvg(edB.root), stairG, Math.round(stairPt.x), Math.round(stairPt.y));
   var sliceSt = popSlice(edB.root);
   check('w4 pop: tapping a stair opens its pop-up (Stair + Run + storey-height note)', !!popEl(edB.root) && sliceSt.indexOf('Stair ST') !== -1 && sliceSt.indexOf('Run') !== -1 && sliceSt.indexOf('storey height') !== -1, sliceSt.slice(0, 140));
-  check('w4 pop: the blocked-stair pop-up still offers the waist edit', /data-edit="[^"]+:waistMm"/.test(sliceSt) && sliceSt.indexOf('data-wb-pop-apply="stair:') !== -1);
+  check('w4 pop: the blocked-stair pop-up shows data only — NO waist edit (Worker 7, A4/H3, 1 Jan 2027: the pop-up waist edit is removed)', sliceSt.indexOf('data-edit=') === -1 && sliceSt.indexOf('data-wb-pop-apply') === -1 && sliceSt.indexOf('Waist (mm)') === -1);
 
   // --- Wall: info-only (a wall whose line carries a beam reads as
   // the beam, so tap wall midpoints until one opens a wall).
@@ -588,18 +588,19 @@ console.log('\n== Fix round W4 — defect 5: the member pop-up (desktop card + p
     check('w4 pop: tapping the top-edge beam opens its pop-up, anchored beside the click', !!popEl(edT.root) && popSlice(edT.root).indexOf('Beam ' + topBeam.id) !== -1 && popSide(edT.root) === topAnchor.side && popStyle(edT.root).indexOf('left:' + topAnchor.left + 'px') !== -1, 'top beam ' + topBeam.id + ' at ' + topTX + ',' + topTY + ' ' + popSide(edT.root) + ' / ' + popStyle(edT.root));
   }
 
-  // --- Closes on click elsewhere; Cancel discards the staged edit.
+  // --- Closes on click elsewhere; Close (X) closes with no save.
   // (On the CURRENT root: an earlier render's pop-up element is
-  // stale — the closer removes the live one.)
+  // stale — the closer removes the live one.) Worker 7 (A4/H3,
+  // 1 Jan 2027): the Cancel button is gone with the pop-up edit
+  // form, so there is no staged edit left to discard — the X
+  // just closes, and opening + closing saves nothing.
   docPointerdown(edT.root.querySelector('.a2s-ribbon'));
   check('w4 pop: clicking elsewhere closes the pop-up (selection stays, no re-render)', !popEl(edT.root));
   var beamMid2 = beamMidP(planSvg(edT.root), planSvg(edT.root).querySelector('[data-beam-id="B17"]'));
   tapP(planSvg(edT.root), planSvg(edT.root).querySelector('[data-beam-id="B17"]'), Math.round(beamMid2.x), Math.round(beamMid2.y));
-  var depthIn = popEl(edT.root).querySelector('[data-edit="B17:depthMm"]');
-  var depthWas = depthIn ? parseInt(depthIn.value, 10) : 0;
-  if (depthIn) depthIn.value = String(depthWas + 50);
+  check('w4 pop: the B17 pop-up has no edit input to stage (Worker 7, A4/H3)', !!popEl(edT.root) && !popEl(edT.root).querySelector('[data-edit]'));
   popEl(edT.root).querySelector('[data-wb-pop-close]').click();
-  check('w4 pop: Cancel closes the pop-up and discards the staged edit (no override saved)', !popEl(edT.root) && !((A2S.store.getProject('p-w4-flag').analysis.designOverrides || {}).beams || {})[('0:B17')], 'depth was ' + depthWas);
+  check('w4 pop: Close (X) closes the pop-up and saves nothing (no override saved)', !popEl(edT.root) && !((A2S.store.getProject('p-w4-flag').analysis.designOverrides || {}).beams || {})[('0:B17')]);
   keyP('Escape');
 }
 
@@ -819,45 +820,63 @@ console.log('\n== Fix round W4 — defect 9: Back to Editor restores the exact s
   keyP('Escape');
 }
 
-console.log('\n== Fix round W4 — defect 5: the pop-up Apply saves (deferred) ==');
+console.log('\n== Fix round W4 — defect 5: the modal Fix-it saves (deferred) ==');
 {
-  // A copy of the flagship, so the live fixture stays untouched.
+  // Worker 7 (A4/H3, 1 Jan 2027) — the pop-up Apply is gone with
+  // the pop-up edit form, so the same correction is proven through
+  // the sanctioned path instead: pop-up -> Open full calculation
+  // -> modal Fix-it "Deepen the beam by 50 mm". Same assertions:
+  // the override is saved (name gate, audit) and the design
+  // re-runs. A copy of the flagship, so the live fixture stays
+  // untouched.
   var applyBase = JSON.parse(JSON.stringify(A2S.store.getProject('p-w4-flag')));
   applyBase.id = 'p-w4-apply';
   applyBase.analysis = applyBase.analysis || {};
   applyBase.analysis.designSettings = Object.assign({}, applyBase.analysis.designSettings, { engineerName: 'B. K. Ayomide' });
   applyBase.analysis.designOverrides = {};
   A2S.store.saveProject(applyBase);
+  // B17 ground floor is the failing beam: 225 x 450 mm, so the
+  // deepen-50 Fix-it takes it to 500 mm. The premise is asserted
+  // off the pop-up itself, so a data change fails loudly here.
   var edA = renderNav('app/project/:id/editor', 'p-w4-apply');
   var svgA = planSvg(edA.root);
-  var beamGA = svgA.querySelector('[data-beam-id]');
-  var beamIdA = beamGA.getAttribute('data-beam-id');
+  var beamGA = svgA.querySelector('[data-beam-id="B17"]');
+  var beamIdA = 'B17';
   var beamPtA = beamMidP(svgA, beamGA);
   tapP(svgA, beamGA, Math.round(beamPtA.x), Math.round(beamPtA.y));
-  var depthInA = popEl(edA.root).querySelector('[data-edit="' + beamIdA + ':depthMm"]');
-  var widthInA = popEl(edA.root).querySelector('[data-edit="' + beamIdA + ':widthMm"]');
-  var depthWasA = depthInA ? parseInt(depthInA.value, 10) : 0;
-  var depthNewA = Math.min(depthWasA + 50, 1200);
-  if (depthInA) depthInA.value = String(depthNewA);
-  if (widthInA) widthInA.value = widthInA.value || '225';
-  var applyBtnA = popEl(edA.root).querySelector('[data-wb-apply-edit="beam:0:' + beamIdA + '"]');
-  check('w4 apply: the pop-up Apply button is bound for the beam edit', !!applyBtnA, 'beam ' + beamIdA + ' depth ' + depthWasA + ' -> ' + depthNewA);
-  if (applyBtnA) applyBtnA.click();
-  // The Apply writes through a 60ms setTimeout + navigation; the
-  // deferred check (300ms) asserts the saved override, the audit
-  // entry, and the re-rendered pop-up with the new section.
+  var sliceAp = popSlice(edA.root);
+  check('w4 apply: the B17 pop-up shows the 225 x 450 mm premise (no edit form to deepen from)', !!popEl(edA.root) && sliceAp.indexOf('225') !== -1 && sliceAp.indexOf('450 mm') !== -1 && sliceAp.indexOf('data-edit=') === -1, sliceAp.slice(0, 140));
+  var depthWasA = 450, depthNewA = 500;
+  var edAT = renderNav('app/project/:id/editor', 'p-w4-apply');
+  edAT.root.querySelector('[data-wb-member="beam:0:B17"]').click();
+  check('w4 apply: tree row B17 navigates to Beams (Fix-it path)', edAT.navs.indexOf('#/app/project/p-w4-apply/beams') !== -1, edAT.navs.join(' | '));
+  var bmA = renderNav('app/project/:id/beams', 'p-w4-apply');
+  check('w4 apply: the panel offers Open full calculation (Fix-it path)', !!bmA.root.querySelector('[data-wb-open-member]'));
+  bmA.root.querySelector('[data-wb-open-member]').click();
+  renderNav('app/project/:id/beams', 'p-w4-apply');
+  function sheetElW4() { var sh = openSheets(); return sh.length ? sh[sh.length - 1].children[0] : null; }
+  function sheetHTMLW4() { var el = sheetElW4(); return el ? el.innerHTML : ''; }
+  check('w4 apply: Open full calculation opens the B17 member modal', openSheets().length === 1 && sheetHTMLW4().indexOf('B17 — Beam') !== -1, 'sheets ' + openSheets().length);
+  var fixBtnA = sheetElW4() ? sheetElW4().querySelector('[data-fix-id="deepen-50"]') : null;
+  check('w4 apply: the modal Fix-it "Deepen the beam by 50 mm" is offered for B17', !!fixBtnA && sheetHTMLW4().indexOf('Deepen the beam by 50 mm') !== -1, fixBtnA ? 'button present' : '(none)');
+  if (fixBtnA) fixBtnA.click();
+  // The modal Fix-it applies synchronously; the deferred check
+  // (300ms) asserts the saved override, the audit entry, and the
+  // re-rendered pop-up with the new section.
   globalThis.__w4PopCheck = function () {
     var proj = A2S.store.getProject('p-w4-apply');
     var ov = (proj.analysis.designOverrides || {}).beams || {};
-    check('w4 apply: pop-up Apply saved the beam override (depth ' + depthNewA + ', engineer named)', !!(ov['0:' + beamIdA]) && ov['0:' + beamIdA].depthMm === depthNewA && ov['0:' + beamIdA].by === 'B. K. Ayomide', JSON.stringify(ov['0:' + beamIdA] || null));
-    check('w4 apply: pop-up Apply wrote an audit entry', ((proj.audit || []).some(function (a) { return (a.text || '').indexOf(beamIdA) !== -1 && (a.text || '').indexOf('edited') !== -1; })), 'audit ' + (proj.audit || []).length);
+    check('w4 apply: modal Fix-it saved the beam override (depth ' + depthNewA + ', engineer named)', !!(ov['0:' + beamIdA]) && ov['0:' + beamIdA].depthMm === depthNewA && ov['0:' + beamIdA].by === 'B. K. Ayomide', JSON.stringify(ov['0:' + beamIdA] || null));
+    check('w4 apply: modal Fix-it wrote an audit entry (Beam B17: Depth 450 mm → 500 mm)', ((proj.audit || []).some(function (a) { return (a.text || '').indexOf('Beam ' + beamIdA) !== -1 && (a.text || '').indexOf('Depth 450 mm') !== -1 && (a.text || '').indexOf('500 mm') !== -1; })), 'audit ' + (proj.audit || []).length);
     var edA2 = renderNav('app/project/:id/editor', 'p-w4-apply');
     var svgA2 = planSvg(edA2.root);
     var beamGA2 = svgA2.querySelector('[data-beam-id="' + beamIdA + '"]');
     var beamPtA2 = beamMidP(svgA2, beamGA2);
     tapP(svgA2, beamGA2, Math.round(beamPtA2.x), Math.round(beamPtA2.y));
     var sliceA = popSlice(edA2.root);
-    check('w4 apply: after Apply a fresh tap shows the pop-up with the new section (' + depthNewA + ' mm)', !!popEl(edA2.root) && sliceA.indexOf('Beam ' + beamIdA) !== -1 && sliceA.indexOf('× ' + depthNewA + ' mm') !== -1, sliceA.slice(0, 140));
+    check('w4 apply: after the Fix-it a fresh tap shows the pop-up with the new section (' + depthNewA + ' mm)', !!popEl(edA2.root) && sliceA.indexOf('Beam ' + beamIdA) !== -1 && sliceA.indexOf('× ' + depthNewA + ' mm') !== -1, sliceA.slice(0, 140));
+    var topSheet = sheetElW4();
+    if (topSheet) { var cb = topSheet.querySelector('[data-modal-act="0"]'); if (cb) cb.click(); }
     A2S.store.deleteProject('p-w4-apply');
     keyP('Escape');
   };
