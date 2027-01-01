@@ -312,7 +312,11 @@ BARE_ROUTES.forEach(function (r) {
 {
   const ed = render('app/project/:id/editor', 'p-sc-flag');
   eq('scoping (b): opening the flagship editor records it as the open project', A2S.store.getOpenProjectId(), 'p-sc-flag');
-  check('scoping (b): editor shows the flagship name', ed.html.indexOf(FLAG_NAME) !== -1);
+  // Fix round W5 (defect 7) — the editor crumb shows the Stitch
+  // short name ("2-Storey Apartment Block · BS 8110 · 27.1 m ×
+  // 9.01 m"), never the full name; the full name stays on the
+  // dashboard card. The editor still names the real project.
+  check('scoping (b): editor shows the flagship name (Stitch short name in the crumb)', ed.html.indexOf('2-Storey Apartment Block · BS 8110 · 27.1 m × 9.01 m') !== -1);
   check('scoping (b): editor top bar carries the close (x) button, desktop + phone', ed.root.querySelectorAll('[data-wb-close-project]').length === 2);
   check('scoping (b): close buttons are titled "Close project"', ed.root.querySelectorAll('[data-wb-close-project]').every(function (b) { return b.getAttribute('title') === 'Close project'; }));
   check('scoping (b): ribbon File menu carries "Close project"', (function () { openHomeTab(ed.root); const b = ed.root.querySelector('[data-wb-act="close-project"]'); return !!b && elText(b).indexOf('Close project') !== -1; })());
@@ -417,7 +421,9 @@ BARE_ROUTES.forEach(function (r) {
   // Re-open from the card (the card link target is the project route).
   const re = render('app/project/:id/editor', 'p-sc-flag');
   eq('scoping (h): re-opening records the flagship again', A2S.store.getOpenProjectId(), 'p-sc-flag');
-  check('scoping (h): re-opened flagship data is back intact', re.html.indexOf(FLAG_NAME) !== -1);
+  // Fix round W5 (defect 7) — the re-opened editor names the
+  // project with the Stitch short name in the crumb (see (b)).
+  check('scoping (h): re-opened flagship data is back intact', re.html.indexOf('2-Storey Apartment Block · BS 8110 · 27.1 m × 9.01 m') !== -1);
   const dash = render('app', null);
   check('scoping (h): re-opened flagship counts are back intact on its card', dash.html.indexOf('74 cols · 91 beams') !== -1);
   check('scoping (h): the project itself was never deleted by closing', A2S.store.getProject('p-sc-flag') !== null);

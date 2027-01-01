@@ -288,8 +288,14 @@ body.project-page.signed-in.internal .bottombar { display: none; }
   }
   .a2s-mnav-item .material-symbols-outlined { font-size: 20px; }
   .a2s-mnav-item[aria-current="page"] { color: var(--primary); font-weight: 700; }
-  body:not(.project-page) #view { padding-bottom: 88px; }
-  body:not(.project-page) .site-footer { padding-bottom: 72px; }
+  /* Fix round W5 (defect 6) — the clearance tracks the nav's real
+     height, 56px + the safe-area inset: on a notched phone the nav
+     is up to ~90px tall, 2px more than the old flat 88px padding,
+     and the footer's 72px was 18px short of it. calc() + env()
+     keeps the exact clearance on inset devices and changes nothing
+     on devices without an inset. */
+  body:not(.project-page) #view { padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
+  body:not(.project-page) .site-footer { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
 }
 
 /* ---------- Stage 3 Item 4 — the landing preview card ----------
@@ -659,9 +665,12 @@ details.faq > *:not(summary) { padding-bottom: 16px; }
 
   /* Internal pages: bottom padding for the fixed mobile nav lives
      in the max-width:899px .a2s-mnav block above (Stage 3 Item 4);
-     the retired .bottombar never shows. */
-  body.signed-in.internal #view { padding-bottom: 88px; }
-  body.signed-in.internal .site-footer { padding-bottom: 72px; }
+     the retired .bottombar never shows. This rule repeats it for
+     signed-in internal pages (higher specificity than the 899px
+     rule); keep the same calc() + env() so it never under-clears
+     a notched nav (fix round W5, defect 6). */
+  body.signed-in.internal #view { padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
+  body.signed-in.internal .site-footer { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
 
   .grid-2, .grid-3 { grid-template-columns: minmax(0, 1fr); }
   .hero-cta .btn { width: 100%; }
@@ -764,6 +773,13 @@ article.a2s-card[data-project]::before {
   pointer-events: none;
 }
 article.a2s-card[data-project]:hover::before { opacity: 1; }
+
+/* Fix round W5 (defect 7) — the source filename is one 38-char
+   unbroken token (Complete_2_Storey_CAD_FILE_11_7gl2.dwg); at
+   390px it ran off the right edge and was clipped by the page's
+   overflow-x:hidden. Break it anywhere so it wraps inside its
+   card, on the landing flagship section and the examples card. */
+.a2s-src code { overflow-wrap: anywhere; }
 
 @media (prefers-reduced-motion: reduce) {
   html.a2s-js .a2s-split-word { opacity: 1; transform: none; animation: none; }

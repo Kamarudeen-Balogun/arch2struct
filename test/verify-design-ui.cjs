@@ -2790,7 +2790,12 @@ console.log('\n== Stage E coverage (audit trail, Engineer/Checker role toggle) =
     check('stageF: mode banner CSS is gone (removed 31 Dec)', styleTextF.indexOf('.a2s-mode-banner') === -1 && styleTextF.indexOf('data-wb-mode-banner') === -1);
     check('stageF: draw-tool buttons are 44px tap targets', styleTextF.indexOf('.a2s-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px') !== -1);
     check('stageF: plan has ONE compact corner zoom control (owner 31 Dec ~23:40 overrides Stitch — the old no-zoom-controls rule is gone)', styleTextF.indexOf('.a2s-plan-zoom{position:absolute;left:60px;bottom:12px') !== -1 && styleTextF.indexOf('a2s-plan-zoom-float') === -1 && styleTextF.indexOf('.a2s-legend{display:flex') !== -1);
-    check('stageF: status bar is one line (nowrap + horizontal scroll, never wraps)', styleTextF.indexOf('.a2s-wb-status{flex:none;display:flex;flex-wrap:nowrap') !== -1 && styleTextF.indexOf('overflow-x:auto') !== -1);
+    // Fix round W5 (defect 7) — the status bar WRAPS now, like
+    // Stitch's own ("flex flex-wrap"): the old one-line bar
+    // truncated "✗ FAIL — 16 members fail" off the right edge at
+    // 390px behind an invisible scrollbar. Items stay nowrap
+    // individually; the bar grows a second line when it must.
+    check('stageF: status bar wraps (flex-wrap, never truncates — fix round W5, defect 7)', styleTextF.indexOf('.a2s-wb-status{flex:none;display:flex;flex-wrap:wrap') !== -1);
     const narrowHost = makeEl('div');
     const narrowSvg = makeEl('svg');
     narrowSvg.clientWidth = 390;
@@ -3968,7 +3973,10 @@ console.log('\n== Stage 1 (Stitch shell: tokens, top bar, ribbon, pipeline, rail
   // pipeline strip, rail and panel head render on it.
   var ed1 = renderNav1('app/project/:id/editor', 'p-stageF-flag');
   check('stage1: top bar renders (wordmark + architecture icon)', ed1.html.indexOf('a2s-topbar') !== -1 && ed1.html.indexOf('architecture') !== -1 && ed1.html.indexOf('Arch2Struct') !== -1);
-  check('stage1: breadcrumb names the real project + BS 8110 + real extents', ed1.html.indexOf('2-Storey Apartment Block with Ground-Floor Parking') !== -1 && ed1.html.indexOf('BS 8110') !== -1 && /[0-9.]+ m × [0-9.]+ m/.test(ed1.html));
+  // Fix round W5 (defect 7) — the crumb uses the Stitch short
+  // name ("2-Storey Apartment Block · BS 8110 · 27.1 m × 9.01 m"),
+  // never the full name; the full name stays on the dashboard card.
+  check('stage1: breadcrumb names the real project (Stitch short name) + BS 8110 + real extents', ed1.html.indexOf('2-Storey Apartment Block · BS 8110 · 27.1 m × 9.01 m') !== -1 && ed1.html.indexOf('BS 8110') !== -1 && /[0-9.]+ m × [0-9.]+ m/.test(ed1.html));
   check('stage1: top bar nav has Dashboard / CAD Editor / Analysis / Detailing', ['Dashboard', 'CAD Editor', 'Analysis', 'Detailing'].every(function (t) { return ed1.html.indexOf('>' + t + '<') !== -1; }));
   check('stage1: top bar has the role toggle + red Export button', ed1.root.querySelectorAll('[data-wb-role]').length === 2 && ed1.html.indexOf('file_export') !== -1 && ed1.html.indexOf('/export') !== -1);
   check('stage1: ribbon carries the real settings line', ed1.html.indexOf('a2s-ribbon-materials') !== -1 && ed1.html.indexOf('C30') !== -1 && ed1.html.indexOf('BS 8110 Table 3.3') !== -1);
@@ -4091,7 +4099,9 @@ console.log('\n== Stage 3 (worksheet visible on first load: collapsed chrome, co
   check('stage3: ribbon tools are 32px', styleText3.indexOf('.a2s-ribbon-tool{display:inline-flex;align-items:center;gap:6px;min-height:32px') !== -1);
   check('stage3: tool-rail buttons are 32px in a 48px rail (32px button + 8px padding each side)', styleText3.indexOf('.a2s-tool-btn{width:32px;height:32px') !== -1 && styleText3.indexOf('.a2s-tool-rail{display:flex;flex-direction:column;gap:4px;padding:8px') !== -1);
   check('stage3: top bar is 48px', styleText3.indexOf('.a2s-topbar{display:flex;align-items:center;gap:16px;min-height:48px') !== -1);
-  check('stage3: status bar is one line (nowrap)', styleText3.indexOf('.a2s-wb-status{flex:none;display:flex;flex-wrap:nowrap') !== -1);
+  // Fix round W5 (defect 7) — the status bar wraps (see the
+  // stageF pin above); the one-line bar truncated its verdict.
+  check('stage3: status bar wraps (flex-wrap — fix round W5, defect 7)', styleText3.indexOf('.a2s-wb-status{flex:none;display:flex;flex-wrap:wrap') !== -1);
   check('stage3: command input is 32px', styleText3.indexOf('.a2s-wb-cmd-row input{flex:1;min-width:0;min-height:32px') !== -1);
   check('stage3: right panel is hidden by default', styleText3.indexOf('.a2s-wb-panel{display:none') !== -1 && styleText3.indexOf('.a2s-wb-panel.a2s-wb-panel-open{display:block') !== -1);
   check('stage3: no floating tree/properties buttons (they live in the top bar)', styleText3.indexOf('position:fixed;left:12px;bottom:120px') === -1 && styleText3.indexOf('position:fixed;right:12px;bottom:120px') === -1);
@@ -4319,7 +4329,9 @@ console.log('\n== Stage 3b (mobile workspace: bottom nav, back-link top bar, pho
   var dash3b = renderNav3b('app', 'x');
   check('stage3b: the dashboard now carries the mobile bottom nav (Item 4, finding 7)', dash3b.html.indexOf('a2s-mnav') !== -1 && dash3b.root.querySelectorAll('.a2s-mnav-item').length === 5 && (dash3b.root.querySelector('[data-wb-mnav="projects"]') || { getAttribute: function () { return ''; } }).getAttribute('aria-current') === 'page');
   // --- Back link + compact role control (desktop render).
-  check('stage3b: back link shows the short project name (no invented label)', ed3b.html.indexOf('data-wb-back') !== -1 && ed3b.html.indexOf('2-Storey Apartment Block</span>') !== -1 && ed3b.html.indexOf('Ground-Floor Parking</span>') === -1);
+  // Fix round W5 (defect 7) — the phone back link shows the
+  // Stitch mobile name "2-Storey Block", not the longer short name.
+  check('stage3b: back link shows the Stitch mobile project name (no invented label)', ed3b.html.indexOf('data-wb-back') !== -1 && ed3b.html.indexOf('2-Storey Block</span>') !== -1 && ed3b.html.indexOf('Ground-Floor Parking</span>') === -1);
   check('stage3b: back link has the arrow icon and points at Projects', descIcons3b(mnav3b(ed3b.root, 'editor') ? ed3b.root.querySelector('[data-wb-back]') : null) >= 1 && (ed3b.root.querySelector('[data-wb-back]') || { getAttribute: function () { return ''; } }).getAttribute('href') === '#/app');
   check('stage3b: compact role control has Eng + Chk', !!ed3b.root.querySelector('[data-wb-role-m="engineer"]') && !!ed3b.root.querySelector('[data-wb-role-m="checker"]'));
   check('stage3b: the desktop role toggle still counts exactly 2', ed3b.root.querySelectorAll('[data-wb-role]').length === 2);

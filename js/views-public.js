@@ -148,7 +148,7 @@
     return '<section class="card" aria-labelledby="flagship-heading">' +
       '<p><span class="badge">MAIN EXAMPLE</span></p>' +
       '<h2 id="flagship-heading">Main example — ' + esc(flagshipName(flagship)) + '</h2>' +
-      '<p>From your drawing: <code>' + esc(FLAGSHIP_SOURCE_FILE) + '</code></p>' +
+      '<p class="a2s-src">From your drawing: <code>' + esc(FLAGSHIP_SOURCE_FILE) + '</code></p>' +
       '<p>Ground + first + second floors with a roof plan — the owner’s own 2-storey apartment block with ground-floor parking, cleaned by Arch2Struct. ' +
       'The figures below are computed by the layout engine from the cleaned walls, not typed in.</p>' +
       journeyStagesHtml(flagship) +
@@ -680,7 +680,7 @@
           (ex.id === FLAGSHIP_ID ? '<p><span class="badge">MAIN EXAMPLE</span></p>' : '') +
           '<svg class="a2s-thumb" data-thumb="' + esc(ex.id) + '" height="160" aria-label="Plan thumbnail for ' + esc(ex.id === FLAGSHIP_ID ? flagshipName(ex) : (ex.name || 'Untitled project')) + '"></svg>' +
           '<h3>' + esc(ex.id === FLAGSHIP_ID ? flagshipName(ex) : (ex.name || 'Untitled project')) + '</h3>' +
-          (ex.id === FLAGSHIP_ID ? '<p>From your drawing: <code>' + esc(FLAGSHIP_SOURCE_FILE) + '</code></p>' : '') +
+          (ex.id === FLAGSHIP_ID ? '<p class="a2s-src">From your drawing: <code>' + esc(FLAGSHIP_SOURCE_FILE) + '</code></p>' : '') +
           '<p><span class="badge">' + esc(storeyBadge(ex)) + '</span> <span class="a2s-muted">' + esc(floors) + (floors === 1 ? ' floor' : ' floors') + '</span></p>' +
           statRow(fig) + perFloor +
           '<button type="button" class="btn btn-primary" data-open-example="' + esc(ex.id) + '">Open this example</button>' +

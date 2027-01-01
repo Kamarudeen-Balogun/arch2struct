@@ -1037,18 +1037,27 @@
       '.a2s-wb-centre-ws .a2s-wrap{flex:1;min-height:0;display:flex;flex-direction:column;padding:0}' +
       '.a2s-wb-stepper{margin:0 16px 4px;flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:4px}' +
       '.a2s-wb-stepper .a2s-step{flex:0 0 auto;min-height:36px;padding:6px 10px}' +
-      '.a2s-wb-tree{background:#fff;border-right:1px solid #E4BEB9;min-height:0;overflow-y:auto}' +
+      // Fix round W5 (defect 7) — the tree never scrolls sideways:
+      // the floor row's min-content (icon + "Ground floor (Storey
+      // 1)" + count + toggle ≈ 289px) is wider than the 280px phone
+      // drawer and the 252px desktop tree, so the drawer grew its
+      // own horizontal scrollbar. overflow-x:hidden plus ellipsis
+      // on the row labels (the full name stays in the title /
+      // aria-label) keeps the count and toggle visible.
+      '.a2s-wb-tree{background:#fff;border-right:1px solid #E4BEB9;min-height:0;overflow-y:auto;overflow-x:hidden}' +
       '.a2s-wb-tree-rail{display:flex;flex-direction:column;gap:2px;padding:8px 4px}' +
       '.a2s-wb-tree-rail .a2s-wb-tree-label{display:none}' +
       '.a2s-wb-tree:not(.a2s-wb-tree-open) .a2s-wb-tree-children{display:none}' +
       '.a2s-wb-tree:not(.a2s-wb-tree-open) .a2s-wb-tree-toggle{display:none}' +
       '.a2s-wb-tree:not(.a2s-wb-tree-open) .a2s-wb-tree-count{display:none}' +
       '.a2s-wb-tree-open .a2s-wb-tree-rail .a2s-wb-tree-label{display:inline}' +
-      '.a2s-wb-tree-btn{display:flex;align-items:center;gap:8px;width:100%;min-height:32px;padding:6px 8px;border:1px solid transparent;border-radius:4px;background:#fff;color:#1E1B19;font:inherit;font-size:12px;cursor:pointer;text-align:left;text-decoration:none;white-space:nowrap}' +
+      '.a2s-wb-tree-btn{display:flex;align-items:center;gap:8px;width:100%;min-height:32px;padding:6px 8px;border:1px solid transparent;border-radius:4px;background:#fff;color:#1E1B19;font:inherit;font-size:12px;cursor:pointer;text-align:left;text-decoration:none;white-space:nowrap;min-width:0}' +
+      '.a2s-wb-tree-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}' +
+      '.a2s-wb-tree-child>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}' +
       // Full-scan §3.19 — the storey name is a label, not a button
       // (it used to open the floor's tab): same row layout as the
       // tree buttons, without the button affordances.
-      '.a2s-wb-tree-name{display:flex;align-items:center;gap:8px;flex:1;min-height:32px;padding:6px 8px;font-size:12px;white-space:nowrap}' +
+      '.a2s-wb-tree-name{display:flex;align-items:center;gap:8px;flex:1;min-width:0;min-height:32px;padding:6px 8px;font-size:12px;white-space:nowrap}' +
       '.a2s-wb-tree-btn:hover{background:#FAF2EE}' +
       '.a2s-wb-tree-btn[aria-current="page"]{background:#93000B;color:#fff;font-weight:700}' +
       '.a2s-wb-tree-ico{flex:0 0 40px;width:40px;height:32px;display:inline-flex;align-items:center;justify-content:center;font-size:16px;color:#5B403D}' +
@@ -1064,7 +1073,7 @@
       '.a2s-wb-tree-child:hover{background:#FAF2EE}' +
       '.a2s-wb-tree-child[aria-current="page"]{background:#93000B;color:#fff;font-weight:700}' +
       '.a2s-wb-tree-child-fail{color:#BA1A1A;font-weight:700}' +
-      '.a2s-wb-tree-count{margin-left:auto;color:#5B403D;font-size:12px;white-space:nowrap}' +
+      '.a2s-wb-tree-count{flex:0 0 auto;margin-left:auto;color:#5B403D;font-size:12px;white-space:nowrap}' +
       '.a2s-wb-tree-child .a2s-wb-tree-count{font-size:12px}' +
       // Compact density (31 Dec, owner): the right panel is
       // HIDDEN by default on every width — the worksheet is the
@@ -1088,10 +1097,15 @@
       '.a2s-wb-cmd-msg:empty{margin:0}' +
       '.a2s-wb-cmd-msg-err{color:#BA1A1A}' +
       '.a2s-wb-cmd-msg-ok{color:#15803D}' +
-      // One line, always: nowrap + horizontal scroll, 12px mono.
-      // The keyboard list moved behind a Keys button (the
-      // Shortcuts sheet), so the bar never wraps to three lines.
-      '.a2s-wb-status{flex:none;display:flex;flex-wrap:nowrap;gap:4px 16px;align-items:center;background:#FFFFFF;color:#5B403D;font-family:"Space Mono",ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;padding:6px 12px;min-height:32px;border-top:1px solid #E4BEB9;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}' +
+      // Fix round W5 (defect 7) — the status bar WRAPS, like
+      // Stitch's own ("flex flex-wrap"): one line cannot hold the
+      // five Stitch items at 390px (~1300px of mono text), so the
+      // old nowrap + horizontal scroll truncated "✗ FAIL — 16
+      // members fail" off the right edge behind an invisible
+      // scrollbar. Items stay nowrap individually; the bar grows
+      // a second line when it must, and nothing in it is ever cut
+      // off or needs a horizontal scroll to reach.
+      '.a2s-wb-status{flex:none;display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;background:#FFFFFF;color:#5B403D;font-family:"Space Mono",ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;padding:6px 12px;min-height:32px;border-top:1px solid #E4BEB9}' +
       '.a2s-wb-status>*{flex:0 0 auto;white-space:nowrap}' +
       '.a2s-wb-status a{color:#93000B}' +
       '.a2s-wb-status .a2s-btn{min-height:28px;padding:2px 10px;font-size:12px}' +
@@ -1160,7 +1174,7 @@
       '.a2s-ws-sheet-card{max-width:none;padding:8px}' +
       '.a2s-tab-long{display:none}' +
       '.a2s-tab-short{display:inline}' +
-      '.a2s-ws-fail{display:inline;font-family:"Space Mono",ui-monospace,monospace;font-size:12px;font-weight:700;color:#BA1A1A;white-space:nowrap}' +
+      '.a2s-ws-fail{flex:0 0 auto;display:inline;font-family:"Space Mono",ui-monospace,monospace;font-size:12px;font-weight:700;color:#BA1A1A;white-space:nowrap}' +
       '.a2s-ws-standalone{height:440px}' +
       // 3D navigation widget: SMALL on the phone, not hidden — the
       // small-cube rules live after the base cube rules below (they
@@ -1196,6 +1210,13 @@
       '.a2s-topbar-back{display:inline-flex;flex:1;min-width:0;align-items:center;gap:4px;font-size:12px;font-weight:700;color:#1E1B19;text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
       '.a2s-topbar-back .material-symbols-outlined{font-size:16px;flex:0 0 auto}' +
       '.a2s-topbar-back-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+      // Fix round W5 (defect 7) — at phone width the name WRAPS
+      // onto a second line instead of ellipsising mid-word: the
+      // mobile short name is at most ~20 characters, so the bar
+      // grows from 48px to at most ~56px — Stitch mobile's own
+      // 56px header. The desktop crumb keeps its ellipsis (its
+      // short name fits at 1280px).
+      '@media(max-width:899px){.a2s-topbar-back-name{overflow:visible;text-overflow:clip;white-space:normal;line-height:1.25}}' +
       // Project scoping (1 Jan 2027) — the top-bar close (×):
       // the mobile variant shows with the phone back link, the
       // desktop variant with the crumb; the min-width:900px block
@@ -1328,7 +1349,14 @@
       '.a2s-ws-top .a2s-vp-tabs{margin:0;padding:0}' +
       '.a2s-ws-top .a2s-vp-tab{min-height:32px;padding:4px 10px;font-size:12px}' +
       '.a2s-ws-top .a2s-vp-tab .material-symbols-outlined{font-size:16px}' +
-      '.a2s-ws-storeys{display:flex;gap:4px;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}' +
+      // Fix round W5 (defect 7) — the storeys row claims the free
+      // space (flex:1, min-width:0) and the FAIL badge never shrinks
+      // (flex:0 0 auto): on a narrow row the badge used to squeeze
+      // the storeys container, whose internal scroll then clipped
+      // the last tab (F3) out of view. Now the tabs get every spare
+      // pixel first; the row scrolls internally only when there are
+      // more storeys than fit.
+      '.a2s-ws-storeys{flex:1 1 auto;min-width:0;display:flex;gap:4px;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}' +
       '.a2s-ws-storeys .a2s-tab{flex:0 0 auto;min-height:32px;padding:4px 10px;font-family:"Space Mono",ui-monospace,monospace;font-size:12px}' +
       '.a2s-ws-storeys .a2s-tab[aria-selected="true"]{background:#93000B;color:#fff;border-color:#93000B;font-weight:700}' +
       // (Stage 3 Item 4 — finding 7: .a2s-tab-short / .a2s-ws-fail
@@ -1650,56 +1678,76 @@
     return out;
   }
 
+  // Fix round W5 (defect 11) — mirror the engine's buildBeams
+  // (js/engine.js): group wall coverage by LINE (one entry per
+  // axis-aligned wall line, its segments merged), then join
+  // ADJACENT columns on the line when the merged intervals cover
+  // the whole span. The old per-segment loop never formed a beam
+  // whose ends sit on two collinear segments of one wall line (no
+  // column at the joint): on the flagship ground floor it dropped
+  // B25 (x 28.8, y 9.65–13.95, 4.3 m — the wall x=28.81 is split
+  // at y=12.07 with no column there), so any override on the
+  // ground floor showed 90 beams on the dashboard card instead of
+  // the engine's 91. Tolerances stay the rebuild's own 0.06 m (a
+  // moved/added column may sit slightly off its wall line — the
+  // engine's 0.011 m is for its own exact columns). A beam is
+  // deduped by geometry, so a column pair shared by two lines
+  // a few cm apart is never listed twice.
   function rebuildBeams(floor, columns, prefs) {
     var beams = [];
     var walls = floor.walls || [];
-    function onLine(col, w) {
-      if (Math.abs(w.x1 - w.x2) < 0.001) {
-        if (Math.abs(col.x - w.x1) > 0.06) return false;
-        return col.y >= Math.min(w.y1, w.y2) - 0.06 && col.y <= Math.max(w.y1, w.y2) + 0.06;
+    // Group wall coverage by line: 'h:y' or 'v:x' -> sorted intervals.
+    var lines = {};
+    walls.forEach(function (w) {
+      var horiz = Math.abs(w.y1 - w.y2) < 1e-9;
+      var vert = Math.abs(w.x1 - w.x2) < 1e-9;
+      if (horiz && !vert) {
+        var y = Math.round(w.y1 * 100) / 100;
+        (lines['h:' + y] = lines['h:' + y] || []).push([Math.min(w.x1, w.x2), Math.max(w.x1, w.x2)]);
+      } else if (vert && !horiz) {
+        var x = Math.round(w.x1 * 100) / 100;
+        (lines['v:' + x] = lines['v:' + x] || []).push([Math.min(w.y1, w.y2), Math.max(w.y1, w.y2)]);
       }
-      if (Math.abs(col.y - w.y1) > 0.06) return false;
-      return col.x >= Math.min(w.x1, w.x2) - 0.06 && col.x <= Math.max(w.x1, w.x2) + 0.06;
-    }
-    function covered(a, b) {
-      var vert = Math.abs(a.x - b.x) < 0.001;
-      var intervals = [];
-      walls.forEach(function (w) {
-        if (vert && Math.abs(w.x1 - w.x2) < 0.001 && Math.abs(w.x1 - a.x) <= 0.06) {
-          intervals.push([Math.min(w.y1, w.y2), Math.max(w.y1, w.y2)]);
-        } else if (!vert && Math.abs(w.y1 - w.y2) < 0.001 && Math.abs(w.y1 - a.y) <= 0.06) {
-          intervals.push([Math.min(w.x1, w.x2), Math.max(w.x1, w.x2)]);
-        }
-      });
-      intervals.sort(function (p, q) { return p[0] - q[0]; });
-      var lo = vert ? Math.min(a.y, b.y) : Math.min(a.x, b.x);
-      var hi = vert ? Math.max(a.y, b.y) : Math.max(a.x, b.x);
+      // Non-axis-aligned walls are out of scope in v1 (no beams along them).
+    });
+    function covered(intervals, a, b) {
+      var lo = Math.min(a, b), hi = Math.max(a, b);
       var cur = lo;
-      for (var i = 0; i < intervals.length; i++) {
-        if (intervals[i][0] > cur + 0.06) return false;
-        cur = Math.max(cur, intervals[i][1]);
+      var sorted = intervals.slice().sort(function (p, q) { return p[0] - q[0]; });
+      for (var i = 0; i < sorted.length; i++) {
+        if (sorted[i][0] > cur + 0.06) return false; // gap
+        cur = Math.max(cur, sorted[i][1]);
         if (cur >= hi - 0.06) return true;
       }
       return cur >= hi - 0.06;
     }
-    var seen = {};
-    walls.forEach(function (w) {
-      var colsOn = columns.filter(function (c) { return onLine(c, w); });
-      colsOn.sort(function (a, b) {
-        return (Math.abs(w.x1 - w.x2) < 0.001) ? (a.y - b.y) : (a.x - b.x);
+    Object.keys(lines).forEach(function (key) {
+      var parts = key.split(':');
+      var isH = parts[0] === 'h';
+      var at = parseFloat(parts[1]);
+      var onLine = columns.filter(function (c) {
+        return isH ? Math.abs(c.y - at) <= 0.06 : Math.abs(c.x - at) <= 0.06;
       });
-      for (var i = 0; i + 1 < colsOn.length; i++) {
-        var a = colsOn[i], b = colsOn[i + 1];
-        var key = [a.id, b.id].sort().join('|');
-        if (seen[key]) continue;
-        if (!covered(a, b)) continue;
-        seen[key] = true;
+      onLine.sort(function (a, b) { return isH ? (a.x - b.x) : (a.y - b.y); });
+      for (var i = 0; i + 1 < onLine.length; i++) {
+        var c1 = onLine[i], c2 = onLine[i + 1];
+        var from = isH ? c1.x : c1.y;
+        var to = isH ? c2.x : c2.y;
+        if (to - from < 0.05) continue;
+        if (!covered(lines[key], from, to)) continue;
         beams.push({
-          id: '', x1: a.x, y1: a.y, x2: b.x, y2: b.y, floor: 0,
+          id: '', x1: c1.x, y1: c1.y, x2: c2.x, y2: c2.y, floor: 0,
           size: (prefs && prefs.beamSize) || [225, 450],
-          span: Math.round(Math.hypot(b.x - a.x, b.y - a.y) * 10) / 10
+          span: Math.round(Math.hypot(c2.x - c1.x, c2.y - c1.y) * 10) / 10
         });
       }
+    });
+    var seen = {};
+    beams = beams.filter(function (bm) {
+      var key = [bm.x1, bm.y1, bm.x2, bm.y2].join(',');
+      if (seen[key]) return false;
+      seen[key] = true;
+      return true;
     });
     beams.sort(function (a, b) { return (a.y1 - b.y1) || (a.x1 - b.x1) || (a.y2 - b.y2) || (a.x2 - b.x2); });
     beams.forEach(function (bm, i) { bm.id = 'B' + (i + 1); });
@@ -2682,14 +2730,35 @@
   // Stage 3 — the phone's back link shows the short project
   // name: the " with …" suffix is dropped ("2-Storey Apartment
   // Block with Ground-Floor Parking" → "2-Storey Apartment
-  // Block"); the link itself truncates with an ellipsis. Never
-  // an invented name — the full name stays in the header crumb
-  // on desktop.
+  // Block"). The desktop crumb uses the same short name — Stitch
+  // desktop reads "2-Storey Apartment Block · BS 8110 · 27.1 m ×
+  // 9.01 m", never the full name. The full name stays on the
+  // dashboard card and the project page title.
   function wbShortName(name) {
     var n = String(name || '');
     var i = n.indexOf(' with ');
     if (i > 0) n = n.slice(0, i);
     return n.trim() || 'Project';
+  }
+  // Fix round W5 (defect 7) — the PHONE back link is shorter
+  // still: Stitch mobile (cad_editor_mobile/code.html) shows the
+  // flagship as "2-Storey Block". Any "<N>-Storey …" name shortens
+  // the same way; any other name is cut at a word boundary to 20
+  // characters, never mid-word ("First-Floor Hall over Open Ground
+  // Floor" → "First-Floor Hall…"), and the CSS lets it wrap onto
+  // a second line instead of ellipsising.
+  function wbMobileShortName(name) {
+    var n = String(name || '');
+    var m = /^\s*(\d+)\s*-\s*storey\b/i.exec(n);
+    if (m) return m[1] + '-Storey Block';
+    var s = wbShortName(n);
+    if (s.length > 20) {
+      var cut = s.slice(0, 20);
+      var sp = cut.lastIndexOf(' ');
+      if (sp > 0) s = cut.slice(0, sp) + '…';
+      else s = cut + '…';
+    }
+    return s;
   }
   function wbRoleToggleMobileHTML() {
     var role = wbState.role || 'engineer';
@@ -2702,7 +2771,7 @@
     var id = project.id;
     var P = '#/app/project/' + id + '/';
     var ext = wbProjectExtents(project);
-    var crumb = '/ ' + project.name + ' · BS 8110' +
+    var crumb = '/ ' + wbShortName(project.name) + ' · BS 8110' +
       (ext ? ' · ' + fmtNum(ext.w, 2) + ' m × ' + fmtNum(ext.d, 2) + ' m' : '');
     var navKey = { editor: 'editor', loads: 'analysis', beams: 'analysis', columns: 'analysis', slabs: 'analysis', footings: 'analysis', lateral: 'analysis', stairs: 'analysis', roof: 'analysis', frame: 'analysis', detailing: 'detailing' }[active] || '';
     function navItem(key, label, href, attrs) {
@@ -2713,7 +2782,7 @@
       // Stage 3 — the mobile back-link top bar (Stitch mobile):
       // back to Projects + the short project name, shown on the
       // phone only (CSS); the desktop logo + crumb + nav stay.
-      '<a class="a2s-topbar-back" href="#/app" data-wb-back title="Back to Projects"><span class="material-symbols-outlined" aria-hidden="true">arrow_back</span><span class="a2s-topbar-back-name">' + esc(wbShortName(project.name)) + '</span></a>' +
+      '<a class="a2s-topbar-back" href="#/app" data-wb-back title="Back to Projects"><span class="material-symbols-outlined" aria-hidden="true">arrow_back</span><span class="a2s-topbar-back-name">' + esc(wbMobileShortName(project.name)) + '</span></a>' +
       // Project scoping (1 Jan 2027) — the explicit close, phone
       // variant: an × next to the short project name. Going to
       // Projects does NOT close; this button does (clears the open
@@ -7800,6 +7869,23 @@
         wbCloseWsTab(b.getAttribute('data-ws-tab-close'), rootEl, project, ctx, active);
       });
     });
+    // Fix round W5 (defect 7) — the open-drawings strip scrolls
+    // horizontally (up to 6 tabs ≈ 550px+), so on a phone the ACTIVE
+    // tab could sit off the right edge, invisible behind an
+    // invisible scrollbar. Scroll it into view on every render
+    // (nearest in both directions: the strip scrolls, the page does
+    // not). The same for the active storey tab in the worksheet
+    // top row. Reachable = the active tab is always visible, and
+    // the strip stays scrollable for the rest.
+    (function wbScrollActiveTabsIntoView() {
+      function scrollEl(el) {
+        if (!el || typeof el.scrollIntoView !== 'function') return;
+        try { el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) { try { el.scrollIntoView(); } catch (e2) {} }
+      }
+      if (wbState.wsActiveTab) scrollEl(rootEl.querySelector('[data-ws-tab="' + wbState.wsActiveTab + '"]'));
+      var storeysEl = rootEl.querySelector('.a2s-ws-storeys');
+      if (storeysEl) scrollEl(storeysEl.querySelector('[aria-selected="true"]'));
+    })();
     // Properties panel: close / reopen, drag to expand (phone sheet).
     var panelEl = rootEl.querySelector('[data-wb-panel]');
     var fabEl = rootEl.querySelector('[data-wb-panel-open]');
