@@ -671,6 +671,33 @@
     return out;
   }
 
+  // Worker 3 follow-up, 1 Jan 2027 (E2) — grid-bubble stagger.
+  // The flagship's upper floors step 0.6 m out at the lower band,
+  // so two column centrelines sit 0.60 m apart (A/B at 4.95/5.55,
+  // I/J at 32.65/33.25) and two rows sit 0.45 m apart (rows 3/4 at
+  // y 15.30/15.75): the fixed r=0.3 m bubbles (diameter 0.6 m)
+  // touch or overlap on a single row/column, and the column
+  // labels above two 0.6 m-apart columns ('C35 C36', 'C43 C44')
+  // collide the same way. The columns are NOT misplaced — they
+  // sit on real walls (the stepped outline is in the drawing, see
+  // the DXF wall extents) — so the fix is in the label placement,
+  // not the geometry: bubbles on a tight run alternate between a
+  // near row/column and a far one 0.75 m further out, so two
+  // neighbouring bubbles are never on the same row. A line is
+  // "tight" when the gap to the previous line is under 0.7 m
+  // (bubble diameter 0.6 m + 0.1 m clearance); the first line of
+  // a run stays near. Returns an array of 0 (near) / 1 (far), one
+  // entry per value, in the same order.
+  var GRID_STAGGER_GAP = 0.7, GRID_STAGGER_OFF = 0.75;
+  function gridStagger(values) {
+    var out = [];
+    for (var i = 0; i < values.length; i++) {
+      if (i > 0 && (values[i] - values[i - 1]) < GRID_STAGGER_GAP) out.push(1 - out[i - 1]);
+      else out.push(0);
+    }
+    return out;
+  }
+
   /* ---------- small CSS (scoped, so the plan works before main.css lands) ---------- */
 
   function injectStyle() {
@@ -861,14 +888,21 @@
       if (state.layers.gridlabels) {
         var gxs = uniqueSorted((state.layout.columns || []).map(function (c) { return c.x; }));
         var gys = uniqueSorted((state.layout.columns || []).map(function (c) { return c.y; }));
+        // Worker 3 follow-up, 1 Jan 2027 (E2) — stagger the
+        // bubbles on tight runs (see gridStagger): a far bubble
+        // sits 0.75 m further out, and its gridline extends to
+        // it, so the bubble stays connected to its line.
+        var gxStag = gridStagger(gxs), gyStag = gridStagger(gys);
         if (gxs.length || gys.length) {
           var gExt = 0.6;
           s += '<g class="pv-gridlines" stroke="#E4BEB9" stroke-width="0.015" stroke-dasharray="0.08 0.08">';
-          gxs.forEach(function (x) {
-            s += '<line x1="' + fmt(x, 2) + '" y1="' + fmt(b.minY - gExt, 2) + '" x2="' + fmt(x, 2) + '" y2="' + fmt(b.maxY + gExt, 2) + '"/>';
+          gxs.forEach(function (x, i) {
+            var yTop = gxStag[i] ? b.minY - 0.85 - GRID_STAGGER_OFF : b.minY - gExt;
+            s += '<line x1="' + fmt(x, 2) + '" y1="' + fmt(yTop, 2) + '" x2="' + fmt(x, 2) + '" y2="' + fmt(b.maxY + gExt, 2) + '"/>';
           });
-          gys.forEach(function (y) {
-            s += '<line x1="' + fmt(b.minX - gExt, 2) + '" y1="' + fmt(y, 2) + '" x2="' + fmt(b.maxX + gExt, 2) + '" y2="' + fmt(y, 2) + '"/>';
+          gys.forEach(function (y, i) {
+            var xLeft = gyStag[i] ? b.minX - 0.85 - GRID_STAGGER_OFF : b.minX - gExt;
+            s += '<line x1="' + fmt(xLeft, 2) + '" y1="' + fmt(y, 2) + '" x2="' + fmt(b.maxX + gExt, 2) + '" y2="' + fmt(y, 2) + '"/>';
           });
           s += '</g>';
           // Bubbles sit just outside the extents (the fit pads for
@@ -884,12 +918,14 @@
           // at index i is (count - i) — 1 at the bottom.
           var gbY = b.minY - 0.85, gbX = b.minX - 0.85;
           gxs.forEach(function (x, i) {
-            s += '<g class="pv-gridlabel"><circle cx="' + fmt(x, 2) + '" cy="' + fmt(gbY, 2) + '" r="0.3" fill="#fff" stroke="' + NAVY + '" stroke-width="0.03"/>' +
-              '<text x="' + fmt(x, 2) + '" y="' + fmt(gbY + 0.1, 2) + '" font-size="0.3" font-weight="600" fill="' + NAVY + '" text-anchor="middle">' + gridLetter(i) + '</text></g>';
+            var cy = gbY - gxStag[i] * GRID_STAGGER_OFF;
+            s += '<g class="pv-gridlabel"><circle cx="' + fmt(x, 2) + '" cy="' + fmt(cy, 2) + '" r="0.3" fill="#fff" stroke="' + NAVY + '" stroke-width="0.03"/>' +
+              '<text x="' + fmt(x, 2) + '" y="' + fmt(cy + 0.1, 2) + '" font-size="0.3" font-weight="600" fill="' + NAVY + '" text-anchor="middle">' + gridLetter(i) + '</text></g>';
           });
           gys.forEach(function (y, i) {
-            s += '<g class="pv-gridlabel"><circle cx="' + fmt(gbX, 2) + '" cy="' + fmt(y, 2) + '" r="0.3" fill="#fff" stroke="' + NAVY + '" stroke-width="0.03"/>' +
-              '<text x="' + fmt(gbX, 2) + '" y="' + fmt(y + 0.1, 2) + '" font-size="0.3" font-weight="600" fill="' + NAVY + '" text-anchor="middle">' + (gys.length - i) + '</text></g>';
+            var cx = gbX - gyStag[i] * GRID_STAGGER_OFF;
+            s += '<g class="pv-gridlabel"><circle cx="' + fmt(cx, 2) + '" cy="' + fmt(y, 2) + '" r="0.3" fill="#fff" stroke="' + NAVY + '" stroke-width="0.03"/>' +
+              '<text x="' + fmt(cx, 2) + '" y="' + fmt(y + 0.1, 2) + '" font-size="0.3" font-weight="600" fill="' + NAVY + '" text-anchor="middle">' + (gys.length - i) + '</text></g>';
           });
         }
       }
@@ -1120,6 +1156,38 @@
           s += '</g>';
         }
       }
+      // Worker 3 follow-up, 1 Jan 2027 (E2) — column-label
+      // stagger. Two columns on one row 0.60 m apart (the stepped
+      // outline's C9/C10 and C17/C18 on the upper floors) carry
+      // labels ~0.54 m wide above their columns, so the labels
+      // collide ('C35 C36', 'C43 C44' on the live site). Same rule
+      // as the grid bubbles: on a tight run (gap < 0.7 m) the
+      // labels alternate above / below the column, so neighbours
+      // never share a side. The origin-corner column always labels
+      // below (the plan-drawing fix: its label would sit under the
+      // Y arrow); it counts as the 'below' side for the run.
+      var colLabelBelow = {};
+      (function () {
+        var byY = {};
+        (state.layout.columns || []).forEach(function (c) {
+          if (!num2(c.x) || !num2(c.y)) return;
+          var k = Math.round(c.y * 100) / 100;
+          (byY[k] = byY[k] || []).push(c);
+        });
+        Object.keys(byY).forEach(function (k) {
+          var row = byY[k].sort(function (a, b) { return a.x - b.x; });
+          var prevX = null, prevBelow = false;
+          row.forEach(function (c) {
+            var atO = state.originI && Math.abs(c.x - state.originI.x) < 1e-9 && Math.abs(c.y - state.originI.y) < 1e-9;
+            var below;
+            if (atO) below = true;
+            else if (prevX != null && (c.x - prevX) < GRID_STAGGER_GAP) below = !prevBelow;
+            else below = false;
+            colLabelBelow[c.id] = below;
+            prevX = c.x; prevBelow = below;
+          });
+        });
+      })();
       if (state.layers.columns) (state.layout.columns || []).forEach(function (col) {
         // A column with a bad position is skipped, never drawn at
         // 0 — the old code drew it as a phantom at the origin.
@@ -1154,8 +1222,12 @@
         // strike through "C1". Below, the glyphs (baseline
         // box.h/2 + 0.42, i.e. 0.53 m below the centre) clear the
         // width dimension line at 0.55 m below the plan edge.
-        var atOrigin = state.originI && Math.abs(col.x - state.originI.x) < 1e-9 && Math.abs(col.y - state.originI.y) < 1e-9;
-        var labY = atOrigin ? box.h / 2 + 0.42 : -box.h / 2 - 0.12;
+        // Worker 3 follow-up, 1 Jan 2027 (E2): the same below
+        // side is used for the second label of a tight pair
+        // (colLabelBelow, above) — a below label sits inside the
+        // room under the column, clear of the wall/beam line
+        // 0.52 m above it and of the room's own label.
+        var labY = colLabelBelow[col.id] ? box.h / 2 + 0.42 : -box.h / 2 - 0.12;
         s += '<text x="0" y="' + fmt(labY, 3) + '" font-size="0.3" font-weight="600" fill="' + NAVY + '" text-anchor="middle">' + esc(col.id) + '</text>';
         s += '</g>';
       });
@@ -1479,7 +1551,18 @@
       if (!b || !num2(b.minX) || !num2(b.minY) || !num2(b.maxX) || !num2(b.maxY)) return null;
       var padL = 0, padR = 0, padT = 0, padB = 0;
       if (state.layers.dimensions) { padB += 1.1; padR += 1.1; }
-      if (state.layers.gridlabels) { padT += 1.15; if (padL < 1.15) padL = 1.15; }
+      if (state.layers.gridlabels) {
+        padT += 1.15; if (padL < 1.15) padL = 1.15;
+        // Worker 3 follow-up, 1 Jan 2027 (E2): a staggered
+        // bubble sits 0.85 + 0.75 m out with a 0.3 m radius, so
+        // the pad on its side must reach 1.90 m or the fit clips
+        // it. Only raised when a tight run actually staggers —
+        // the ground floor has none, so its fit is unchanged.
+        var gxsP = uniqueSorted((state.layout.columns || []).map(function (c) { return c.x; }));
+        var gysP = uniqueSorted((state.layout.columns || []).map(function (c) { return c.y; }));
+        if (gridStagger(gxsP).indexOf(1) !== -1 && padT < 1.9) padT = 1.9;
+        if (gridStagger(gysP).indexOf(1) !== -1 && padL < 1.9) padL = 1.9;
+      }
       var minX = b.minX - padL, maxX = b.maxX + padR, minY = b.minY - padT, maxY = b.maxY + padB;
       return { minX: minX, maxX: maxX, minY: minY, maxY: maxY, bw: Math.max(maxX - minX, 0.5), bh: Math.max(maxY - minY, 0.5) };
     }
@@ -2322,6 +2405,11 @@
     snapPoint: snapPoint,
     snapDrawPoint: snapDrawPoint,
     gridLetter: gridLetter,
+    // Worker 3 follow-up, 1 Jan 2027 (E2) — the bubble-stagger
+    // rule, exported so the harness can check it directly.
+    gridStagger: gridStagger,
+    GRID_STAGGER_GAP: GRID_STAGGER_GAP,
+    GRID_STAGGER_OFF: GRID_STAGGER_OFF,
     // Storey overlay (J1): the alignment tolerance (m), the
     // beam-below tolerance (m), the per-storey ghost colours and
     // the pure misalignment check — exported so the harness (and

@@ -115,6 +115,40 @@
     var n = i + 1, s = ['th', 'st', 'nd', 'rd'], v = n % 100;
     return n + (s[(v - 20) % 10] || s[v] || s[0]);
   }
+  // Worker 3 follow-up, 1 Jan 2027 (E2) — the plan origin for one
+  // floor, from a column list: the A/1 grid corner (the first
+  // column centreline, the first row), the same datum the plan's
+  // rulers and status-bar X/Y use (planview.js getOrigin). A
+  // member Position shown to the user is measured from this
+  // corner, never from the model's per-view origin: the model
+  // origin is the picked DXF view's bounding-box corner, ~5 m
+  // outside the plan, so a model position reads metres larger
+  // than the plan's own rulers — a First-floor column at model
+  // (17.50, 15.75) sits at (12.55, 10.05) from A/1, inside the
+  // upper floor's own 28.3 x 10.06 m. The internal API boundary
+  // stays in model coordinates (planview-render suite); only the
+  // user-facing Position readouts change datum. Null when the
+  // floor has no columns — callers then fall back to the model
+  // position rather than inventing an origin.
+  function wbFloorOriginCols(columns) {
+    var ox = null, oy = null;
+    (columns || []).forEach(function (c) {
+      if (!c || typeof c.x !== 'number' || typeof c.y !== 'number' || !isFinite(c.x) || !isFinite(c.y)) return;
+      if (ox === null || c.x < ox) ox = c.x;
+      if (oy === null || c.y < oy) oy = c.y;
+    });
+    return (ox === null || oy === null) ? null : { x: ox, y: oy };
+  }
+  function wbFloorOriginRun(run, floorIndex) {
+    if (!run || !run.design || !run.design.columns) return null;
+    return wbFloorOriginCols(run.design.columns.filter(function (m) { return m.floorIndex === floorIndex; }));
+  }
+  // "X m, Y m" measured from the plan origin (A/1); falls back to
+  // the model position when the floor has no columns.
+  function wbPosText(x, y, origin) {
+    var ox = origin ? x - origin.x : x, oy = origin ? y - origin.y : y;
+    return fmtNum(ox, 2) + ' m, ' + fmtNum(oy, 2) + ' m';
+  }
   // Stage 1 (Stitch top bar): the project's real plan extents (W × D,
   // metres) from the ground floor's walls + room polygons + labels —
   // the same extents the plan's Dimensions layer reports. Never a
@@ -3214,7 +3248,7 @@
       rows = dlRow('Section', d.b + ' × ' + d.h + ' mm') +
         (sel.kind === 'beam'
           ? dlRow('Span', fmtNum(m.L, 2) + ' m')
-          : dlRow('Position', fmtNum(m.x, 2) + ' m, ' + fmtNum(m.y, 2) + ' m')) +
+          : dlRow('Position', wbPosText(m.x, m.y, wbFloorOriginRun(run, m.floorIndex)))) +
         dlRow('Floor', esc(floorName(m.floorIndex))) + dlRow('Code', 'BS 8110');
       checks = d.checks; pass = m.pass; worst = d.worstRatio; fails = d.failReasons;
       badge = verdictBadge(m); showInPlan = true;
@@ -3230,7 +3264,7 @@
         '<span class="a2s-verdict a2s-verdict-nogeo">NO GEOMETRY</span>';
       rows = dlRow('Section', sp ? sp.b + ' × ' + sp.h + ' mm' : '—') +
         dlRow('Span', fmtNum(tb.L, 2) + ' m between ' + esc(tb.aId || '') + ' and ' + esc(tb.bId || '')) +
-        dlRow('Position', fmtNum(tb.x, 2) + ' m, ' + fmtNum(tb.y, 2) + ' m') +
+        dlRow('Position', wbPosText(tb.x, tb.y, wbFloorOriginRun(run, tb.floorIndex))) +
         dlRow('Floor', esc(floorName(tb.floorIndex))) + dlRow('Code', 'BS 8110');
       if (sp) { checks = sp.checks; worst = sp.worstRatio; fails = sp.failReasons; }
       pass = tb.status === 'pass';
@@ -3278,7 +3312,7 @@
       var fUlt = f.ultN != null ? f.ultN : (fPt ? fPt.ultN : null);
       title = 'Footing ' + sel.id;
       rows = dlRow('Size', fmtNum(f.L, 2) + ' × ' + fmtNum(f.B, 2) + ' m · ' + f.h + ' mm deep') +
-        dlRow('Column at', fmtNum(fx, 2) + ' m, ' + fmtNum(fy, 2) + ' m') +
+        dlRow('Column at', wbPosText(fx, fy, wbFloorOriginRun(run, 0))) +
         dlRow('Service', fService != null ? fmtNum(fService, 1) + ' kN' : '—') +
         dlRow('Ultimate', fUlt != null ? fmtNum(fUlt, 1) + ' kN' : '—') +
         dlRow('Bearing', fmtNum(f.bearingMax, 1) + ' / ' + fmtNum(f.bearingAllowable, 1) + ' kN/m²') +
@@ -3316,7 +3350,7 @@
       title = 'Wall — ' + fmtNum(wLen2, 2) + ' m';
       rows = dlRow('Length', fmtNum(wLen2, 2) + ' m') +
         dlRow('Thickness', (ww2.thicknessMm || 225) + ' mm') +
-        dlRow('Position', fmtNum(ww2.x1, 2) + ' m, ' + fmtNum(ww2.y1, 2) + ' m → ' + fmtNum(ww2.x2, 2) + ' m, ' + fmtNum(ww2.y2, 2) + ' m') +
+        dlRow('Position', wbPosText(ww2.x1, ww2.y1, wbFloorOriginRun(run, sel.floorIndex)) + ' → ' + wbPosText(ww2.x2, ww2.y2, wbFloorOriginRun(run, sel.floorIndex))) +
         dlRow('Wall weight', wwgt && wwgt.weight != null ? fmtNum(wwgt.weight, 2) + ' kN/m²' + (wwgt.type && wwgt.type.label ? ' · ' + esc(wwgt.type.label) : '') : '— enter on the Loads page') +
         dlRow('Floor', esc(floorName(sel.floorIndex)));
       checks = null; pass = null; worst = null; fails = null;
@@ -3381,7 +3415,7 @@
         if (!col) return null;
         title = 'Column ' + col.id + ' — Loads';
         rows = dlRow('Status', col.status === 'new' ? 'New — starts here' : 'Continuing') +
-          dlRow('Position', fmtNum(col.x, 2) + ' m, ' + fmtNum(col.y, 2) + ' m') +
+          dlRow('Position', wbPosText(col.x, col.y, wbFloorOriginRun(run, sel.floorIndex))) +
           dlRow('Floor', esc(fl.name || floorName(col.floorIndex))) +
           dlRow('Service load', esc(AN.renderTraced(col.serviceLoad))) +
           dlRow('Ultimate load', esc(AN.renderTraced(col.ultimateLoad))) +
@@ -3627,7 +3661,7 @@
         d.key = 'Worst ' + ratioText(bd.worstRatio) + (bd.mid && bd.mid.AsReq != null ? ' · Midspan M ' + fmtNum(bd.midMoment, 1) + ' kNm · As req ' + fmtNum(bd.mid.AsReq, 0) + ' mm²' : '');
         d.edit = { kind: 'beam', spec: 'beam:' + sel.floorIndex + ':' + sel.id, width: bd.b, depth: bd.h };
       } else {
-        d.rows = [row('Section', bd.b + ' × ' + bd.h + ' mm'), row('Position', fmtNum(m.x, 2) + ' m, ' + fmtNum(m.y, 2) + ' m'), row('Floor', esc(floorName(m.floorIndex))), row('Material', mat)];
+        d.rows = [row('Section', bd.b + ' × ' + bd.h + ' mm'), row('Position', wbPosText(m.x, m.y, wbFloorOriginRun(run, m.floorIndex))), row('Floor', esc(floorName(m.floorIndex))), row('Material', mat)];
         d.key = 'Worst ' + ratioText(bd.worstRatio) + (bd.N != null ? ' · Axial N ' + fmtNum(bd.N, 1) + ' kN' : '');
         d.edit = { kind: 'column', spec: 'column:' + sel.floorIndex + ':' + sel.id, size: Math.max(bd.b || 0, bd.h || 0) };
       }
@@ -8690,7 +8724,7 @@
         '<dl style="display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:0 0 12px">' +
         '<dt class="a2s-muted">Length</dt><dd>' + fmtNum(len, 2) + ' m</dd>' +
         '<dt class="a2s-muted">Thickness</dt><dd>' + (w.thicknessMm || 225) + ' mm</dd>' +
-        '<dt class="a2s-muted">Position</dt><dd>' + fmtNum(w.x1, 2) + ' m, ' + fmtNum(w.y1, 2) + ' m → ' + fmtNum(w.x2, 2) + ' m, ' + fmtNum(w.y2, 2) + ' m</dd>' +
+        '<dt class="a2s-muted">Position</dt><dd>' + wbPosText(w.x1, w.y1, wbFloorOriginCols((state.layouts[sel.floorIndex] || {}).columns)) + ' → ' + wbPosText(w.x2, w.y2, wbFloorOriginCols((state.layouts[sel.floorIndex] || {}).columns)) + '</dd>' +
         '<dt class="a2s-muted">Wall weight</dt><dd>' + (ww && ww.weight != null ? fmtNum(ww.weight, 2) + ' kN/m²' + (ww.type && ww.type.label ? ' · ' + esc(ww.type.label) : '') : '— enter on the Loads page') + '</dd>' +
         '<dt class="a2s-muted">Floor</dt><dd>' + esc(floorName(sel.floorIndex)) + '</dd></dl>' +
         '<p class="a2s-muted" style="font-size:13px">Not a designed member — no PASS/FAIL. Thickness is set where the wall is drawn.</p></div>' + wbLayerVisibilityHTML();
@@ -8751,11 +8785,11 @@
       if (addedWallsH.length || addedColsH.length) {
         addedHTML = '<div class="a2s-card"><h2 style="margin-top:0">Added on this floor</h2>' +
           addedWallsH.map(function (w, i) {
-            return '<div class="a2s-room-row"><span class="a2s-room-name">Wall — ' + fmtNum(Math.hypot(w.x2 - w.x1, w.y2 - w.y1), 2) + ' m, ' + (w.thicknessMm || 225) + ' mm · ' + fmtNum(w.x1, 2) + ' m, ' + fmtNum(w.y1, 2) + ' m → ' + fmtNum(w.x2, 2) + ' m, ' + fmtNum(w.y2, 2) + ' m</span>' +
+            return '<div class="a2s-room-row"><span class="a2s-room-name">Wall — ' + fmtNum(Math.hypot(w.x2 - w.x1, w.y2 - w.y1), 2) + ' m, ' + (w.thicknessMm || 225) + ' mm · ' + wbPosText(w.x1, w.y1, wbFloorOriginCols(currentLayout().columns)) + ' → ' + wbPosText(w.x2, w.y2, wbFloorOriginCols(currentLayout().columns)) + '</span>' +
               '<button type="button" class="a2s-btn" data-remove-hand-wall="' + i + '">Remove</button></div>';
           }).join('') +
           addedColsH.map(function (c) {
-            return '<div class="a2s-room-row"><span class="a2s-room-name">Column ' + esc(c.id) + ' — ' + fmtNum(c.x, 2) + ' m, ' + fmtNum(c.y, 2) + ' m</span>' +
+            return '<div class="a2s-room-row"><span class="a2s-room-name">Column ' + esc(c.id) + ' — ' + wbPosText(c.x, c.y, wbFloorOriginCols(currentLayout().columns)) + '</span>' +
               '<button type="button" class="a2s-btn" data-remove-hand-col="' + esc(c.id) + '">Remove</button></div>';
           }).join('') +
           '<p class="a2s-muted" style="font-size:13px;margin:8px 0 0">Removing re-runs the layout and the loads — a beam the wall or column carried goes with it.</p></div>';
@@ -8813,7 +8847,7 @@
         '<dt class="a2s-muted">Span</dt><dd>' + fmtNum(bm.span) + ' m</dd>' +
         '<dt class="a2s-muted">Size</dt><dd>' + size[0] + ' × ' + size[1] + ' mm</dd>' +
         '<dt class="a2s-muted">Joins</dt><dd>' + esc(joins) + '</dd>' +
-        '<dt class="a2s-muted">Position</dt><dd>' + fmtNum(bm.x1, 2) + ' m, ' + fmtNum(bm.y1, 2) + ' m → ' + fmtNum(bm.x2, 2) + ' m, ' + fmtNum(bm.y2, 2) + ' m</dd></dl></div>';
+        '<dt class="a2s-muted">Position</dt><dd>' + wbPosText(bm.x1, bm.y1, wbFloorOriginCols(currentLayout().columns)) + ' → ' + wbPosText(bm.x2, bm.y2, wbFloorOriginCols(currentLayout().columns)) + '</dd></dl></div>';
     }
 
     function openWarningsModal() {
@@ -8913,7 +8947,7 @@
         '<dt class="a2s-muted">Status</dt><dd>' + esc(statusWords(col)) + (verified ? ' — verified by engineer' : '') + '</dd>' +
         '<dt class="a2s-muted">Size</dt><dd>' + size[0] + ' × ' + size[1] + ' mm</dd>' +
         '<dt class="a2s-muted">Floors</dt><dd>' + esc(floors.join(', ') || '—') + '</dd>' +
-        '<dt class="a2s-muted">Position</dt><dd>' + fmtNum(col.x, 2) + ' m, ' + fmtNum(col.y, 2) + ' m</dd></dl>';
+        '<dt class="a2s-muted">Position</dt><dd>' + wbPosText(col.x, col.y, wbFloorOriginCols(currentLayout().columns)) + '</dd></dl>';
       if (col.status === 'new' && !verified) {
         html += '<p><button type="button" class="a2s-btn a2s-btn-primary" data-act="verify">Verify beam below</button></p>';
       }
@@ -10772,7 +10806,7 @@
           : '<div class="a2s-info">✓ Transfers to a beam on the floor below (within 0.15 m).</div>';
       }
       return '<div class="a2s-col-card"><div class="a2s-col-head"><strong>' + esc(col.id) + '</strong> · ' + esc(col.status === 'new' ? 'New — starts here' : 'Continuing') +
-        ' · ' + fmtNum(col.x, 2) + ' m, ' + fmtNum(col.y, 2) + ' m · service <span class="a2s-loads-big">' + esc(AN.renderTraced(col.serviceLoad)) + '</span></div>' +
+        ' · ' + wbPosText(col.x, col.y, wbFloorOriginCols((result.perFloor[col.floorIndex] || {}).columns)) + ' · service <span class="a2s-loads-big">' + esc(AN.renderTraced(col.serviceLoad)) + '</span></div>' +
         '<div class="a2s-col-body"><dl class="a2s-kv">' +
         kvRow('Slab area carried', col.slabArea) +
         kvRow('Beam reactions (service)', col.beamReactionService) +
@@ -11209,7 +11243,7 @@
               }
               takeRows.push('<button type="button" class="a2s-member-row" data-take="column:' + col.floorIndex + ':' + esc(col.id) + '">' +
                 '<span class="a2s-member-row-id">' + esc(col.id) + '</span>' +
-                '<span class="a2s-member-row-sub">' + esc(col.status === 'new' ? 'New — starts here' : 'Continuing') + ' · ' + fmtNum(col.x, 2) + ' m, ' + fmtNum(col.y, 2) + ' m' + transferFlag + '</span>' +
+                '<span class="a2s-member-row-sub">' + esc(col.status === 'new' ? 'New — starts here' : 'Continuing') + ' · ' + wbPosText(col.x, col.y, wbFloorOriginCols(fl.columns)) + transferFlag + '</span>' +
                 '<span>service ' + esc(AN.renderTraced(col.serviceLoad)) + ' · ult ' + esc(AN.renderTraced(col.ultimateLoad)) + ' · ult red ' + esc(AN.renderTraced(col.ultimateLoadReduced)) + '</span>' +
                 '</button>');
             });
@@ -11679,12 +11713,12 @@
     return html;
   }
 
-  function columnCard(member, DS, AN, settings) {
+  function columnCard(member, DS, AN, settings, origin) {
     var d = member.design;
     var ax = d.perAxis || {};
     var methodLabel = (DS.METHOD_LABELS_SHORT && DS.METHOD_LABELS_SHORT[member.method]) || 'Substitute frame (BS 8110 3.2.1.2)';
     var html = '<article class="a2s-member' + (member.pass ? '' : ' a2s-member-fail') + '">' +
-      '<div class="a2s-member-head"><div><strong>' + esc(member.id) + '</strong> · ' + fmtNum(member.x, 2) + ' m, ' + fmtNum(member.y, 2) + ' m · N = ' + fmtNum(d.N, 1) + ' kN · ' + esc(methodLabel) +
+      '<div class="a2s-member-head"><div><strong>' + esc(member.id) + '</strong> · ' + wbPosText(member.x, member.y, origin) + ' · N = ' + fmtNum(d.N, 1) + ' kN · ' + esc(methodLabel) +
       (member.override ? ' · <span class="a2s-muted">edited by ' + esc(member.override.by || 'engineer') + '</span>' : '') + '</div>' +
       '<div>' + verdictBadge(member) + ' <span class="a2s-muted">worst ratio ' + (d.worstRatio >= 99 ? '—' : fmtNum(d.worstRatio, 2)) + '</span></div></div>' +
       '<div class="a2s-member-body">' +
@@ -11703,12 +11737,12 @@
     return html;
   }
 
-  function transferCard(tb, DS, AN, settings) {
+  function transferCard(tb, DS, AN, settings, origin) {
     var badge = tb.status === 'pass' ? '<span class="a2s-verdict a2s-verdict-pass">✓ PASS</span>' :
       tb.status === 'fail' ? '<span class="a2s-verdict a2s-verdict-fail">✗ FAIL</span>' :
       '<span class="a2s-verdict a2s-verdict-nogeo">NO GEOMETRY</span>';
     var html = '<article class="a2s-member' + (tb.status === 'pass' ? '' : ' a2s-member-fail') + '">' +
-      '<div class="a2s-member-head"><div><strong>' + esc(tb.id) + '</strong> · ' + esc(tb.source || '') + ' · at ' + fmtNum(tb.x, 2) + ' m, ' + fmtNum(tb.y, 2) + ' m · dead ' + fmtNum(tb.dead, 1) + ' kN, imposed ' + fmtNum(tb.impReducible + tb.impNonReducible + tb.impRoof, 1) + ' kN</div><div>' + badge + '</div></div>' +
+      '<div class="a2s-member-head"><div><strong>' + esc(tb.id) + '</strong> · ' + esc(tb.source || '') + ' · at ' + wbPosText(tb.x, tb.y, origin) + ' · dead ' + fmtNum(tb.dead, 1) + ' kN, imposed ' + fmtNum(tb.impReducible + tb.impNonReducible + tb.impRoof, 1) + ' kN</div><div>' + badge + '</div></div>' +
       '<div class="a2s-member-body">';
     if (tb.status === 'no-geometry') {
       html += '<div class="a2s-warn"><strong>No transfer beam can be drawn.</strong> ' + esc(tb.reason || '') + '</div>' +
@@ -11932,10 +11966,10 @@
       return 0;
     }
 
-    function memberRow(member) {
+    function memberRow(member, origin) {
       var d = member.design;
       var sub = member.kind === 'column'
-        ? fmtNum(member.x, 2) + ' m, ' + fmtNum(member.y, 2) + ' m · N = ' + fmtNum(d.N, 1) + ' kN · ' + d.b + ' × ' + d.h + ' mm'
+        ? wbPosText(member.x, member.y, origin) + ' · N = ' + fmtNum(d.N, 1) + ' kN · ' + d.b + ' × ' + d.h + ' mm'
         : fmtNum(member.L, 2) + ' m · ' + d.b + ' × ' + d.h + ' mm';
       var why = worstCheckText(member);
       return '<button type="button" class="a2s-member-row' + (member.pass ? '' : ' a2s-member-row-fail') + '" data-member="' + esc(member.kind + ':' + member.floorIndex + ':' + member.id) + '">' +
@@ -11946,7 +11980,7 @@
         '</button>';
     }
 
-    function transferRow(tb) {
+    function transferRow(tb, origin) {
       var sp = (tb.design && tb.design.spans) ? tb.design.spans[0] : null;
       var badge = tb.status === 'pass' ? '<span class="a2s-verdict a2s-verdict-pass">✓ PASS</span>' :
         tb.status === 'fail' ? '<span class="a2s-verdict a2s-verdict-fail">✗ FAIL</span>' :
@@ -11957,7 +11991,7 @@
         (sp ? worstCheckText({ kind: 'transfer', pass: true, design: sp }) : '');
       return '<button type="button" class="a2s-member-row' + (tb.status === 'pass' ? '' : ' a2s-member-row-fail') + '" data-member="transfer:' + tb.floorIndex + ':' + esc(tb.id) + '">' +
         '<span class="a2s-member-row-id">' + esc(tb.id) + ' · Transfer beam</span>' +
-        '<span class="a2s-member-row-sub">at ' + fmtNum(tb.x, 2) + ' m, ' + fmtNum(tb.y, 2) + ' m · span ' + fmtNum(tb.L, 2) + ' m</span>' +
+        '<span class="a2s-member-row-sub">at ' + wbPosText(tb.x, tb.y, origin) + ' · span ' + fmtNum(tb.L, 2) + ' m</span>' +
         '<span>' + badge + ' <span class="a2s-muted">worst ratio ' + (ratio >= 99 ? '—' : fmtNum(ratio, 2)) + '</span></span>' +
         (why ? '<span class="a2s-member-row-why">' + esc(why) + '</span>' : '') +
         '</button>';
@@ -11976,9 +12010,9 @@
       if (member.kind === 'transfer') {
         var tb = null;
         run.design.transferBeams.forEach(function (t) { if (t.id === member.id) tb = t; });
-        bodyHTML = tb ? transferCard(tb, DS, AN, s) : '';
+        bodyHTML = tb ? transferCard(tb, DS, AN, s, wbFloorOriginRun(run, tb.floorIndex)) : '';
       } else {
-        bodyHTML = member.kind === 'column' ? columnCard(member, DS, AN, s) : beamCard(member, DS, AN, s);
+        bodyHTML = member.kind === 'column' ? columnCard(member, DS, AN, s, wbFloorOriginRun(run, member.floorIndex)) : beamCard(member, DS, AN, s);
       }
       openA2sModal({
         title: title,
@@ -12144,8 +12178,12 @@
         if (!shown.length) {
           html += '<p>' + (state.filter === 'failed' ? '✓ Nothing failing on this floor.' : state.filter === 'passing' ? 'No passing members on this floor.' : state.filter === 'transfer' ? 'No transfer beams.' : 'No members on this floor.') + '</p>';
         }
+        // Worker 3 follow-up, 1 Jan 2027 (E2): the row positions
+        // are measured from this floor's plan origin (A/1), the
+        // same datum as the plan's rulers — see wbFloorOriginCols.
+        var floorOrigin = wbFloorOriginRun(run, state.floor);
         shown.forEach(function (r) {
-          html += r.t === 'transfer' ? transferRow(r.m) : memberRow(r.m);
+          html += r.t === 'transfer' ? transferRow(r.m, floorOrigin) : memberRow(r.m, floorOrigin);
         });
         html += '</div>';
 
@@ -12633,14 +12671,14 @@
     return '<div class="a2s-section">' + parts.join('') + '<div class="a2s-section-cap">' + esc(cap) + '</div></div>';
   }
 
-  function footingCard(f, DS, AN, settings, opts) {
+  function footingCard(f, DS, AN, settings, opts, origin) {
     opts = opts || {};
     var member = { kind: 'footing', id: opts.memberId || f.id, floorIndex: 0, L: f.L, B: f.B, h: f.h, xFlex: f.xFlex, yFlex: f.yFlex, pass: f.pass };
     var accepted = f.override && f.override.accepted ? f.override.accepted : null;
     var badge = accepted ? '<span class="a2s-verdict a2s-verdict-accepted">ACCEPTED — engineer sign-off</span>'
       : (f.pass ? '<span class="a2s-verdict a2s-verdict-pass">✓ PASS</span>' : '<span class="a2s-verdict a2s-verdict-fail">✗ FAIL</span>');
     var html = '<article class="a2s-member' + (f.pass ? '' : ' a2s-member-fail') + '">' +
-      '<div class="a2s-member-head"><div><strong>Footing ' + esc(f.id) + '</strong> · column at ' + fmtNum(f.x, 2) + ' m, ' + fmtNum(f.y, 2) + ' m · service ' + fmtNum(f.serviceN, 1) + ' kN, ultimate ' + fmtNum(f.ultN, 1) + ' kN' +
+      '<div class="a2s-member-head"><div><strong>Footing ' + esc(f.id) + '</strong> · column at ' + wbPosText(f.x, f.y, origin) + ' · service ' + fmtNum(f.serviceN, 1) + ' kN, ultimate ' + fmtNum(f.ultN, 1) + ' kN' +
       (f.override ? ' · <span class="a2s-muted">edited by ' + esc(f.override.by || 'engineer') + '</span>' : '') + '</div>' +
       '<div>' + badge + ' <span class="a2s-muted">worst ratio ' + (f.worstRatio >= 99 ? '—' : fmtNum(f.worstRatio, 2)) + '</span></div></div>' +
       '<div class="a2s-member-body">' +
@@ -12778,13 +12816,13 @@
     return '<div class="a2s-section a2s-footing-plan">' + parts.join('') + '<div class="a2s-section-cap">' + esc(cap) + '</div></div>';
   }
 
-  function proposalPointCard(p, DS, AN, settings) {
+  function proposalPointCard(p, DS, AN, settings, origin) {
     var statusBadge = p.status === 'accepted' ? '<span class="a2s-verdict a2s-verdict-pass">✓ ACCEPTED</span>'
       : p.status === 'rejected' ? '<span class="a2s-verdict a2s-verdict-fail">✗ REJECTED</span>'
       : '<span class="a2s-verdict a2s-verdict-nogeo">PROPOSED — awaiting decision</span>';
     var col = p.column;
     var html = '<article class="a2s-member' + (p.pass ? '' : ' a2s-member-fail') + '">' +
-      '<div class="a2s-member-head"><div><strong>' + esc(p.id) + '</strong> · new column under ' + esc(p.sourceColId || p.source || '') + ' at ' + fmtNum(p.x, 2) + ' m, ' + fmtNum(p.y, 2) + ' m · service ' + fmtNum(p.serviceN, 1) + ' kN, ultimate ' + fmtNum(p.ultN, 1) + ' kN (reduced ' + fmtNum(p.ultNRed, 1) + ' kN)</div>' +
+      '<div class="a2s-member-head"><div><strong>' + esc(p.id) + '</strong> · new column under ' + esc(p.sourceColId || p.source || '') + ' at ' + wbPosText(p.x, p.y, origin) + ' · service ' + fmtNum(p.serviceN, 1) + ' kN, ultimate ' + fmtNum(p.ultN, 1) + ' kN (reduced ' + fmtNum(p.ultNRed, 1) + ' kN)</div>' +
       '<div>' + statusBadge + '</div></div>' +
       '<div class="a2s-member-body">' +
       '<p class="a2s-formula">Proposed column ' + esc(p.colId) + ': ' + col.b + ' × ' + col.h + ' mm · ' + (col.bars ? col.bars.count + 'Y' + col.bars.dia : '—') + ' · links R' + col.linkDia + ' @ ' + col.linkSpacing + ' mm · ' + (col.pass ? 'passes' : 'FAILS') + ' (worst ratio ' + (col.worstRatio >= 99 ? '—' : fmtNum(col.worstRatio, 2)) + ')' +
@@ -12807,7 +12845,7 @@
       html += '<p><strong>Rejected by ' + esc(p.decidedBy || 'engineer') + '.</strong> Reason: ' + esc(p.rejectReason || '—') + ' The load stays unresolved and excluded from the footing totals.</p>' +
         '<p><button type="button" class="a2s-btn" data-proposal-reopen="' + esc(p.id) + '">Re-open the proposal</button></p>';
     }
-    if (p.footing) html += footingCard(p.footing, DS, AN, settings, { proposal: true, memberId: p.colId });
+    if (p.footing) html += footingCard(p.footing, DS, AN, settings, { proposal: true, memberId: p.colId }, origin);
     html += mustVerifyNotes(col.mustVerify, DS) +
       stepsDetails((col.steps || []).concat(p.footing ? p.footing.steps : []), AN) +
       '</div></article>';
@@ -13013,7 +13051,7 @@
       openA2sModal({
         title: 'Footing ' + f.id,
         wide: true,
-        bodyHTML: footingCard(f, DS, AN, s, cardOpts),
+        bodyHTML: footingCard(f, DS, AN, s, cardOpts, wbFloorOriginRun(run, 0)),
         actions: [{ label: 'Close', kind: 'primary' }],
         onOpen: function (sheet, close) {
           sheet.querySelectorAll('[data-fix]').forEach(function (b) {
@@ -13042,7 +13080,7 @@
         '<div><dt>Transfer service still unresolved</dt><dd>' + fmtNum(tp.remainingService, 1) + ' kN</dd></div>' +
         '</dl>' +
         '<p><button type="button" class="a2s-btn a2s-btn-primary" data-proposal-accept-all>Accept all ' + tp.proposedCount + ' awaiting points</button></p>';
-      tp.points.forEach(function (p) { bodyHTML += proposalPointCard(p, DS, AN, s); });
+      tp.points.forEach(function (p) { bodyHTML += proposalPointCard(p, DS, AN, s, wbFloorOriginRun(run, 0)); });
       openA2sModal({
         title: 'Transfer columns — proposed fix (' + tp.totalCount + ' points)',
         wide: true,
@@ -14520,11 +14558,18 @@
           walls.push({ fi: fi, wi: wi, id: wallId(fi, wi), floorName: floor.name || floorName(fi), lenM: lenM, along: along, x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2 });
         });
       });
+      // Worker 3 follow-up, 1 Jan 2027 (E2): the wall endpoints
+      // below are measured from each floor's plan origin (A/1).
+      // Computed once here — computeLayouts is the same layout the
+      // plan draws (state.layouts is the editor closure's copy and
+      // is not in scope in this modal).
+      var desLayouts = [];
+      try { desLayouts = computeLayouts(project); } catch (e) { desLayouts = []; }
       function rowHTML(w) {
         var des = findWall(w.fi, w.wi);
         var searchText = (w.id + ' ' + w.floorName + ' ' + fmtNum(w.lenM, 2) + ' ' + w.along).toLowerCase();
         return '<div data-search="' + esc(searchText) + '">' +
-          '<label class="a2s-check-row"><input type="checkbox" data-wall="' + w.fi + ':' + w.wi + '"' + (des ? ' checked' : '') + '><span>Wall ' + esc(w.id) + ' · ' + fmtNum(w.lenM, 2) + ' m long, ' + w.along + ', ' + esc(w.floorName) + ', from (' + fmtNum(w.x1, 2) + ', ' + fmtNum(w.y1, 2) + ') to (' + fmtNum(w.x2, 2) + ', ' + fmtNum(w.y2, 2) + ')</span></label>' +
+          '<label class="a2s-check-row"><input type="checkbox" data-wall="' + w.fi + ':' + w.wi + '"' + (des ? ' checked' : '') + '><span>Wall ' + esc(w.id) + ' · ' + fmtNum(w.lenM, 2) + ' m long, ' + w.along + ', ' + esc(w.floorName) + ', from (' + wbPosText(w.x1, w.y1, wbFloorOriginCols(((desLayouts[w.fi]) || {}).columns)) + ') to (' + wbPosText(w.x2, w.y2, wbFloorOriginCols(((desLayouts[w.fi]) || {}).columns)) + ')</span></label>' +
           (des ? '<div class="a2s-edit-grid"><div><label>Thickness (mm)</label><input type="number" data-wall-field="' + w.fi + ':' + w.wi + ':thicknessMm" value="' + (des.thicknessMm || 225) + '"><div class="a2s-std">Standard: 225 mm</div></div>' +
             '<div><label>Axial load on the wall (kN, optional)</label><input type="number" step="any" data-wall-field="' + w.fi + ':' + w.wi + ':axialKN" value="' + (des.axialKN || 0) + '"><div class="a2s-std">Service axial load, if known — walls are not in the Phase A takedown, so this is entered, not computed. Leave 0 if unknown.</div></div></div>' : '') +
           '</div>';
@@ -15585,6 +15630,21 @@
         if (!found || !found.design) return null;
         return { id: found.id, floorIndex: found.floorIndex, L: found.L, b: found.b, h: found.h, pass: !!found.pass, design: found.design };
       } catch (e) { return null; }
+    },
+    // Worker 3 follow-up, 1 Jan 2027 (E2) — the plan-origin datum
+    // for user-facing member positions (wbFloorOriginCols above),
+    // exported so the harness can check the Position readouts
+    // against the same numbers the renderer uses. memberPopData
+    // is the pop-up's data (wbMemberPopData); selectionPanelHTML
+    // is the panel form of the same data (wbSelectionPanelHTML,
+    // with its design run looked up inside).
+    floorOriginCols: wbFloorOriginCols,
+    floorOriginRun: wbFloorOriginRun,
+    posText: wbPosText,
+    memberPopData: wbMemberPopData,
+    selectionPanelHTML: function (sel, project) {
+      var cached = wbDesignRun(project);
+      return wbSelectionPanelHTML(sel, cached, project);
     }
   };
 
