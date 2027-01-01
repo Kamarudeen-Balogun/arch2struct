@@ -290,7 +290,8 @@ BARE_ROUTES.forEach(function (r) {
   check('scoping (a): bare route ' + r + ' empty state offers Projects + flagship as an explicit choice', out.html.indexOf('href="#/app">Open Projects</a>') !== -1 && !!out.root.querySelector('[data-act="open-flagship"]'));
 });
 // The public mobile nav never points at a project, on any page.
-['', 'how', 'examples', 'faq'].forEach(function (r) {
+// Worker 7, 1 Jan 2027: 'examples' is gone (owner decision).
+['', 'how', 'faq'].forEach(function (r) {
   const out = render(r, null);
   const items = out.root.querySelectorAll('.a2s-mnav-item');
   check('scoping (a): public nav on "' + (r || 'landing') + '" has 5 stages, none linking at a project', items.length === 5 && items.every(function (it) { return (it.getAttribute('href') || '').indexOf('/project/') === -1; }));

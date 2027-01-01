@@ -22,7 +22,6 @@
     <nav class="topnav" id="topnav" aria-label="Main navigation">
       <a href="#/" data-route="">Product</a>
       <a href="#/how" data-route="how">How it works</a>
-      <a href="#/examples" data-route="examples">Examples</a>
       <a href="#/faq" data-route="faq">FAQ</a>
       <a href="#/app" data-route="app" id="dashboard-link">Dashboard</a>
     </nav>
@@ -31,12 +30,34 @@
 
 <main id="view" tabindex="-1" aria-live="polite"></main>
 
+<!-- Worker 7 (landing retouch, 1 Jan 2027, D2): the shell footer
+     is the FULL PRODUCTION SITEMAP FOOTER from the Stitch landing
+     (desktop + mobile) — links to real routes only. No Examples
+     (route removed, owner decision 1 Jan ~07:17 WAT), no Settings
+     (H7 — the global Settings page has no in-app link), no CAD
+     Editor (no project-independent route), no sign-in. The
+     disclaimer stays: an engineer must review every proposal
+     before use. -->
 <footer class="site-footer">
-  <div class="footer-inner">
-    <!-- Removal Worker A (1 Jan 2027, §3.1) — the footer nav is
-         gone (a duplicate of the topnav); only the disclaimer
-         paragraph stays. -->
-    <p>Arch2Struct — from architectural plan to structural design: layout, analysis, design and detailing, with every number traceable to its input and clause. An engineer must review every proposal before use.</p>
+  <div class="a2s-sitemap-inner">
+    <div class="a2s-sitemap-brand">
+      <span class="a2s-sitemap-logo"><span class="a2s-sitemap-mark"><span class="material-symbols-outlined" aria-hidden="true">architecture</span></span>Arch2Struct</span>
+      <p>From architectural DXF to ProtaStructure — columns and beams proposed on your walls, every member designed and checked to BS 8110, exports ready for ProtaStructure.</p>
+      <p>An engineer must review every proposal before use.</p>
+    </div>
+    <div class="a2s-sitemap-links">
+      <div class="a2s-sitemap-col">
+        <h4>Site</h4>
+        <a href="#/">Product</a>
+        <a href="#/how">How it works</a>
+        <a href="#/faq">FAQ</a>
+      </div>
+      <div class="a2s-sitemap-col">
+        <h4>Workspace</h4>
+        <a href="#/app">Dashboard</a>
+        <a href="#/app/new">New project</a>
+      </div>
+    </div>
   </div>
 </footer>
 

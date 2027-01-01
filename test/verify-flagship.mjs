@@ -4,11 +4,16 @@
  * Node harness (minimal DOM stub). Proves the flagship example — the
  * owner's own drawing — is discoverable on the public site:
  *   - it is first in EXAMPLES (id 'apartment-3storey')
- *   - the landing page has a featured "Main example" section with the
- *     MAIN EXAMPLE badge, the source DWG filename, the journey stages
- *     and an "Open it" button that opens the flagship in the editor
- *   - the Examples page flagship card carries the same badge + source
- *     filename, and no other card does
+ *   - the landing page has the flagship card (Stitch split hero)
+ *     with the FLAGSHIP EXAMPLE kicker, the source DWG filename,
+ *     the storey selector, the Inspect link with the real longest
+ *     beam, the engine-computed stats strip and exactly ONE
+ *     "Open the flagship example" opener that opens the flagship
+ *     in the editor. (Worker 7, landing retouch, 1 Jan 2027: the
+ *     old "Main example" section — MAIN EXAMPLE badge, journey
+ *     stages, "Open it" — is replaced by the Stitch flagship card;
+ *     the /examples route is removed, owner decision 1 Jan
+ *     ~07:17 WAT.)
  *   - the flagship's displayed name follows the counting rule (owner,
  *     31 Dec 2026): STOREYS count floors above the ground only, so
  *     ground + first + second = a 2-storey building. "Floors" counts
@@ -17,13 +22,14 @@
  *   - the figures shown are computed by the layout engine from the
  *     flagship's walls (never hard-coded): the test recomputes the
  *     totals independently and checks the rendered HTML contains them.
- *   - the Design & analysis stage is "Done" — the analysis engine
- *     is live (Phases A–H), so it must render as done with an
- *     accurate note, never as "Coming next".
+ *   - the journey stages are NOT on the landing page any more —
+ *     the STAGE 01–04 cards carry the journey (verify-landing-
+ *     retouch.cjs pins them).
  *
- * The "Open it" button resolves exactly like the example cards: the
- * store clones the built-in example into a user project and the editor
- * opens at #/app/project/<newId>/editor.
+ * The "Open the flagship example" opener resolves exactly like
+ * the old example cards: the store clones the built-in example
+ * into a user project and the editor opens at
+ * #/app/project/<newId>/editor.
  *
  * How to run:
  *   node test/verify-flagship.mjs
@@ -120,69 +126,52 @@ flagship.storeys.forEach((floor) => {
 });
 console.log('  (engine totals for flagship: ' + expColumns + ' columns, ' + expBeams + ' beams, longest ' + expLongest.toFixed(2) + ' m)');
 
-/* --- Landing page --- */
+/* --- Landing page: the Stitch flagship card (split hero) ---
+   Worker 7, landing retouch, 1 Jan 2027: the old "Main example"
+   section (MAIN EXAMPLE badge, journey stages, stat row, "Open
+   it") is replaced by the Stitch flagship card — FLAGSHIP EXAMPLE
+   kicker, storey selector, Inspect link, stats strip, exactly ONE
+   opener. The journey stages are gone from the landing (the STAGE
+   01–04 cards carry the journey); the figures still come from the
+   engine, recomputed independently above. */
 const landingRoot = makeRoot();
 const landingCtx = makeCtx();
 A2S.routes[''](landingRoot, landingCtx);
 const landing = landingRoot.innerHTML;
-check(landing.includes('MAIN EXAMPLE'), 'landing: MAIN EXAMPLE badge present');
+check(landing.includes('FLAGSHIP EXAMPLE'), 'landing: FLAGSHIP EXAMPLE kicker present');
 check(landing.includes(FLAGSHIP_NAME), 'landing: flagship shown as "' + FLAGSHIP_NAME + '"');
 check(!landing.includes('3-Storey Apartment Block'), 'landing: no "3-Storey" name for the flagship (counting rule)');
-check(landing.includes('From your drawing: <code>' + SOURCE_FILE + '</code>'),
+check(landing.includes('<code>' + SOURCE_FILE + '</code>'),
   'landing: source-filename line present');
-check(landing.includes('Converted — Done'), 'landing: journey stage Converted is Done');
-check(landing.includes('Cleaned — Done'), 'landing: journey stage Cleaned is Done');
-check(landing.includes('Columns &amp; beams — Done'), 'landing: journey stage Columns & beams is Done');
-check(landing.includes('Design &amp; analysis — Done'),
-  'landing: journey stage Design & analysis is Done (analysis is live)');
-check(!landing.includes('Design &amp; analysis — Coming next'), 'landing: Design & analysis is never shown as Coming next');
-check(landing.includes('<span class="stat-value">' + expColumns + '</span>'),
+check(!landing.includes('Converted — Done') && !landing.includes('Columns &amp; beams — Done'),
+  'landing: old journey stages are gone (STAGE 01–04 carry the journey now)');
+check(landing.includes('<span class="a2s-land-stat-value">' + expColumns + '</span>'),
   'landing: flagship column total comes from the engine (' + expColumns + ')');
-check(landing.includes('<span class="stat-value">' + expBeams + '</span>'),
+check(landing.includes('<span class="a2s-land-stat-value">' + expBeams + '</span>'),
   'landing: flagship beam total comes from the engine (' + expBeams + ')');
-check(landing.includes('data-open-example="' + FLAGSHIP_ID + '"'),
-  'landing: "Open it" button targets the flagship');
-check(/<button[^>]*class="btn btn-primary"[^>]*data-open-example="apartment-3storey"[^>]*>Open it<\/button>/.test(landing),
-  'landing: "Open it" is a btn btn-primary button (44px min-height per css) with the exact label');
-check(landing.indexOf('MAIN EXAMPLE') < landing.indexOf('How it works'),
-  'landing: Main example section sits near the hero, before How it works');
-check(landing.includes('Before / after — 3-Bedroom Bungalow'),
+check((landing.match(/data-open-example="apartment-3storey"/g) || []).length === 1,
+  'landing: exactly ONE flagship opener (got ' + ((landing.match(/data-open-example="apartment-3storey"/g) || []).length) + ')');
+check(/<button[^>]*class="btn btn-primary"[^>]*data-open-example="apartment-3storey"[^>]*>Open the flagship example<\/button>/.test(landing),
+  'landing: opener is a btn btn-primary button with the exact label "Open the flagship example"');
+check(landing.indexOf('FLAGSHIP EXAMPLE') < landing.indexOf('From architectural DXF to ProtaStructure'),
+  'landing: flagship card sits in the hero, before How it works');
+check(landing.includes('BEFORE / AFTER') && landing.includes('wall segments in'),
   'landing: bungalow before/after section still present');
 
-/* --- "Open it" resolves to the flagship editor --- */
-check(landingRoot.clickExample(FLAGSHIP_ID), 'landing: "Open it" button is wired');
+/* --- "Open the flagship example" resolves to the flagship editor --- */
+check(landingRoot.clickExample(FLAGSHIP_ID), 'landing: opener button is wired');
 check(landingCtx.navigated.length === 1 && /^#\/app\/project\/[^/]+\/editor$/.test(landingCtx.navigated[0]),
-  'landing: "Open it" navigates to #/app/project/<newId>/editor (got ' + landingCtx.navigated[0] + ')');
+  'landing: opener navigates to #/app/project/<newId>/editor (got ' + landingCtx.navigated[0] + ')');
 const newId = (landingCtx.navigated[0] || '').split('/')[3];
 const opened = newId ? A2S.store.getProject(newId) : null;
 check(!!opened && opened.storeys.length === 3,
-  '"Open it" opens a stored copy of the flagship (3 floors) in the editor');
+  'opener opens a stored copy of the flagship (3 floors) in the editor');
 
-/* --- Examples page --- */
-const exRoot = makeRoot();
-const exCtx = makeCtx();
-A2S.routes['examples'](exRoot, exCtx);
-const exHtml = exRoot.innerHTML;
-const badgeCount = (exHtml.match(/MAIN EXAMPLE/g) || []).length;
-check(badgeCount === 1, 'examples: exactly one MAIN EXAMPLE badge (got ' + badgeCount + ')');
-check((exHtml.match(new RegExp(SOURCE_FILE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g')) || []).length === 1,
-  'examples: source filename appears exactly once (on the flagship card)');
-const firstCardEnd = exHtml.indexOf('</article>');
-const firstCard = exHtml.slice(0, firstCardEnd);
-check(firstCard.includes('MAIN EXAMPLE') && firstCard.includes(SOURCE_FILE),
-  'examples: first card (flagship) carries the badge + source file');
-check(firstCard.includes(FLAGSHIP_NAME), 'examples: flagship card shows the 2-storey name');
-check(!firstCard.includes('3-Storey Apartment Block'), 'examples: flagship card has no "3-Storey" name');
-check(exHtml.includes('led by the owner’s own 2-storey apartment block'),
-  'examples: intro line uses the 2-storey name');
-check(exHtml.indexOf('<article') < exHtml.indexOf('3-Bedroom Bungalow'),
-  'examples: flagship card is still first');
-const otherCards = exHtml.slice(firstCardEnd);
-check(!otherCards.includes('MAIN EXAMPLE') && !otherCards.includes(SOURCE_FILE),
-  'examples: no other card carries the badge or source file');
-check(exRoot.clickExample(FLAGSHIP_ID), 'examples: flagship card button is wired');
-check(exCtx.navigated.length === 1 && /^#\/app\/project\/[^/]+\/editor$/.test(exCtx.navigated[0]),
-  'examples: flagship card opens the editor at #/app/project/<newId>/editor');
+/* --- Examples route is REMOVED (Worker 7, landing retouch, 1 Jan
+   2027 — owner decision 1 Jan ~07:17 WAT). The flagship card on
+   the landing page is the example now; there is no examples list
+   to pin any more. --- */
+check(typeof A2S.routes['examples'] === 'undefined', 'examples route is removed (no A2S.routes["examples"])');
 
 console.log(failures.length === 0 ? '\nALL FLAGSHIP CHECKS PASSED' : '\n' + failures.length + ' FAILURES');
 process.exit(failures.length === 0 ? 0 : 1);

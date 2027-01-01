@@ -1138,7 +1138,6 @@ console.log('\n== Detailing route (Phase H2) ==');
   check('detailing: list-page print includes the TO CONFIRM lines', printAreaHTML().indexOf('TO CONFIRM') !== -1);
 }
 
-console.log('\n== Examples page (Issue 1: thumbnails + storey badges) ==');
 function renderWithNav(route, id) {
   const root = fakeRoot();
   const navs = [], toasts = [];
@@ -1146,39 +1145,23 @@ function renderWithNav(route, id) {
   A2S.routes[route](root, ctx);
   return { root: root, html: root.innerHTML, ctx: ctx, navs: navs, toasts: toasts };
 }
+/* Worker 7, landing retouch, 1 Jan 2027 — the /examples ROUTE is
+   REMOVED (owner decision 1 Jan ~07:17 WAT). The checks that
+   pinned the examples cards move to the landing flagship card,
+   which is the example now: it renders the flagship's own
+   ground-floor plan (engine-computed) with the storey selector.
+   The per-example thumbnail checks are gone with the page — the
+   planview-render suite still pins plan rendering per example. */
+console.log('\n== Examples route removed (Worker 7, 1 Jan 2027) ==');
 {
-  const r = renderWithNav('examples');
-  check('examples: route renders without throwing', r.html.length > 1000);
+  check('examples: route is removed (no A2S.routes["examples"])', typeof A2S.routes['examples'] === 'undefined');
+  const r = renderWithNav('');
+  check('examples: landing flagship card renders the flagship ground floor', r.html.indexOf('FLAGSHIP EXAMPLE') !== -1);
+  const plan = r.root.querySelector('[data-m-preview-plan]');
+  check('examples: flagship plan shows 22 ground-floor columns', plan && plan.querySelectorAll('[data-col-id]').length === 22, 'got ' + (plan && plan.querySelectorAll('[data-col-id]').length));
+  check('examples: flagship plan draws all 27 ground-floor walls', plan && (plan.innerHTML.match(/stroke="#0F172A" stroke-width="0.07"/g) || []).length === 27);
   check('examples: flagship name is the 2-Storey name', r.html.indexOf('2-Storey Apartment Block with Ground-Floor Parking') !== -1);
   check('examples: no "3-Storey" string anywhere on the page', r.html.indexOf('3-Storey') === -1);
-  check('examples: no floor-count badge ("3 floors" as a badge)', r.html.indexOf('<span class="badge">3 floors</span>') === -1 && r.html.indexOf('<span class="badge">2 floors</span>') === -1 && r.html.indexOf('<span class="badge">1 floor</span>') === -1);
-  check('examples: flagship badge reads "2 storeys + ground"', (r.html.match(/2 storeys \+ ground/g) || []).length === 2, 'got ' + ((r.html.match(/2 storeys \+ ground/g) || []).length));
-  check('examples: duplex/terrace/hall badges read "1 storey + ground"', (r.html.match(/1 storey \+ ground/g) || []).length === 3, 'got ' + ((r.html.match(/1 storey \+ ground/g) || []).length));
-  check('examples: bungalow/lshape badges read "Ground floor only"', (r.html.match(/Ground floor only/g) || []).length === 2, 'got ' + ((r.html.match(/Ground floor only/g) || []).length));
-  // One distinct plan thumbnail per card, drawn from that
-  // example's own ground-floor walls (engine-computed).
-  const thumbs = {};
-  let thumbOk = true;
-  A2S.data.EXAMPLES.forEach(function (ex) {
-    const svg = r.root.querySelector('[data-thumb="' + ex.id + '"]');
-    if (!svg) { thumbOk = false; return; }
-    thumbs[ex.id] = svg.innerHTML;
-    const lay = A2S.engine.checkContinuity([A2S.engine.generateLayout(ex.storeys[0], A2S.data.defaultPrefs())])[0];
-    const cols = svg.querySelectorAll('[data-col-id]').length;
-    const beams = svg.querySelectorAll('[data-beam-id]').length;
-    const walls = (svg.innerHTML.match(/stroke="#0F172A" stroke-width="0.07"/g) || []).length;
-    if (cols !== lay.columns.length || beams !== lay.beams.length || walls !== ex.storeys[0].walls.length) thumbOk = false;
-  });
-  check('examples: every card thumbnail draws its own ground floor (walls/columns/beams vs engine)', thumbOk);
-  // Six distinct ground-floor plans, not seven: Alagbaka REUSES the
-  // bungalow plan on every floor (data.js — the same 12 x 9 m plan
-  // repeated over three floors), so its ground-floor thumbnail is
-  // honestly identical to the bungalow's. The cards still differ by
-  // name, storey badge and the per-floor column line.
-  check('examples: six distinct ground-floor plans (bungalow == alagbaka by design)', new Set(Object.values(thumbs)).size === 6, 'got ' + new Set(Object.values(thumbs)).size);
-  check('examples: alagbaka thumbnail equals the bungalow thumbnail (same plan repeated)', thumbs['alagbaka'] === thumbs['bungalow']);
-  check('examples: alagbaka card still differs by its per-floor line', r.html.indexOf('Floor 3: 15 columns') !== -1);
-  check('examples: flagship thumbnail shows 22 ground-floor columns', r.root.querySelector('[data-thumb="apartment-3storey"]').querySelectorAll('[data-col-id]').length === 22);
 }
 
 console.log('\n== Dashboard (follow-up: separate sections, stale-name migration, dedupe) ==');
@@ -1231,11 +1214,11 @@ console.log('\n== Dashboard (follow-up: separate sections, stale-name migration,
   r3.root.querySelector('[data-act="open-sample"]').click();
   check('dashboard dedupe: opening again returns the same copy', r3.navs[0] === '#/app/project/' + freshId + '/editor', 'got ' + r3.navs[0]);
   check('dashboard dedupe: still exactly one copy', A2S.store.listProjects().filter(function (p) { return !p.builtin; }).length === 1);
-  // Examples page uses the same dedupe path.
-  const r4 = renderWithNav('examples');
+  // The landing flagship opener uses the same dedupe path.
+  const r4 = renderWithNav('');
   r4.root.querySelector('[data-open-example="apartment-3storey"]').click();
-  check('examples dedupe: opening the flagship goes to the existing copy', r4.navs[0] === '#/app/project/' + freshId + '/editor', 'got ' + r4.navs[0]);
-  check('examples dedupe: toast says it opened the existing copy', r4.toasts.some(function (t) { return t.indexOf('Already open') !== -1; }));
+  check('landing opener dedupe: opening the flagship goes to the existing copy', r4.navs[0] === '#/app/project/' + freshId + '/editor', 'got ' + r4.navs[0]);
+  check('landing opener dedupe: toast says it opened the existing copy', r4.toasts.some(function (t) { return t.indexOf('Already open') !== -1; }));
   // Dashboard thumbnail for the copy draws the full ground floor.
   const thumb = r3.root.querySelector('[data-thumb="' + freshId + '"]');
   check('dashboard thumb: copy thumbnail draws 22 ground-floor columns', thumb && thumb.querySelectorAll('[data-col-id]').length === 22, 'got ' + (thumb && thumb.querySelectorAll('[data-col-id]').length));
@@ -5700,35 +5683,44 @@ console.log('\n== Stage 3 Item 3 (React Bits landing effects) ==');
     check('item3: hero word "' + w + '" is present in the markup', landP3.html.indexOf('>' + w + '<') !== -1);
   });
   check('item3: first word delay is 0ms', splitWordsP3.length > 0 && (splitWordsP3[0].getAttribute('style') || '').indexOf('--a2s-d:0ms') !== -1);
-  check('item3: last word delay is 315ms (7 x 45ms stagger)', splitWordsP3.length === 8 && (splitWordsP3[7].getAttribute('style') || '').indexOf('--a2s-d:315ms') !== -1);
+  check('item3: last word delay is 630ms (7 x 90ms stagger)', splitWordsP3.length === 8 && (splitWordsP3[7].getAttribute('style') || '').indexOf('--a2s-d:630ms') !== -1);
   // Degradation: no inline hiding anywhere in the landing markup —
-  // the hidden state lives only in CSS under html.a2s-js.
+  // the hidden state lives only in CSS under .a2s-anim, added 60ms
+  // after render (Worker 7, 1 Jan 2027, C4: the old html.a2s-js
+  // gate hid the words at load, so the 200ms/45ms reveal ran
+  // during load and was over before first paint).
   check('item3: landing markup carries no inline opacity/visibility hiding (degrades to visible text)', landP3.html.indexOf('opacity') === -1 && landP3.html.indexOf('visibility') === -1);
-  check('item3: split hidden state is gated on html.a2s-js in the CSS', mainCssP3.indexOf('html.a2s-js .a2s-split-word') !== -1);
-  check('item3: split animation is 200ms Stitch enter, transform/opacity only', mainCssP3.indexOf('animation: a2s-split-in 200ms cubic-bezier(0.2,0,0,1)') !== -1 && mainCssP3.indexOf('@keyframes a2s-split-in') !== -1);
+  check('item3: split hidden state is gated on .a2s-anim in the CSS', mainCssP3.indexOf('.a2s-anim .a2s-split-word') !== -1);
+  check('item3: split animation is 400ms rise, transform/opacity only (Worker 7, C4: 200ms finished during load)', mainCssP3.indexOf('animation: a2s-split-in 400ms cubic-bezier(0.2,0,0,1)') !== -1 && mainCssP3.indexOf('@keyframes a2s-split-in') !== -1);
 
-  // (b) ScrollReveal rise — how-it-works steps + example cards.
+  // (b) ScrollReveal rise — every landing section + how-it-works steps.
+  // Worker 7, 1 Jan 2027, C4: the old landing carried the reveal on
+  // only the 4 how-it-works steps — the preview card, flagship
+  // section, feature list and before/after had none, so scrolling
+  // showed them fully formed. The retouch puts it on all 10
+  // landing sections; the examples cards are gone with the route.
   var landRevealsP3 = landP3.root.querySelectorAll('.a2s-reveal');
-  eq('item3: landing how-it-works steps carry the reveal class (4)', landRevealsP3.length, 4);
+  eq('item3: every landing section carries the reveal class (10)', landRevealsP3.length, 10);
   var howP3 = renderRouteCtx('how', null);
   var howRevealsP3 = howP3.root.querySelectorAll('.a2s-reveal');
   eq('item3: how-it-works steps carry the reveal class (6)', howRevealsP3.length, 6);
-  var exP3 = renderRouteCtx('examples', null);
-  var exRevealsP3 = exP3.root.querySelectorAll('.a2s-reveal');
-  check('item3: example cards carry the reveal class (7)', exRevealsP3.length === 7, 'got ' + exRevealsP3.length);
   // The handlers call run() themselves; in this harness (no IO) every
   // reveal must already be visible — and a second run() changes nothing.
-  check('item3: landing reveals are shown without IntersectionObserver', landP3.root.querySelectorAll('.a2s-in').length === 4);
+  check('item3: landing reveals are shown without IntersectionObserver', landP3.root.querySelectorAll('.a2s-in').length === 10);
   check('item3: how-it-works reveals are shown without IntersectionObserver', howP3.root.querySelectorAll('.a2s-in').length === 6);
-  check('item3: example reveals are shown without IntersectionObserver', exP3.root.querySelectorAll('.a2s-in').length === 7);
-  A2S.publicEffects.run(exP3.root);
-  check('item3: run() is idempotent (second call adds nothing)', exP3.root.querySelectorAll('.a2s-in').length === 7);
-  check('item3: reveal hidden state is gated on html.a2s-js in the CSS', mainCssP3.indexOf('html.a2s-js .a2s-reveal') !== -1);
+  A2S.publicEffects.run(landP3.root);
+  check('item3: run() is idempotent (second call adds nothing)', landP3.root.querySelectorAll('.a2s-in').length === 10);
+  check('item3: reveal hidden state is gated on .a2s-anim in the CSS', mainCssP3.indexOf('.a2s-anim .a2s-reveal') !== -1);
   check('item3: reveal transition is 200ms, transform/opacity only', mainCssP3.indexOf('transition: opacity 200ms cubic-bezier(0.2,0,0,1), transform 200ms cubic-bezier(0.2,0,0,1)') !== -1);
 
   // (c) StarBorder sweep + (d) SpotlightCard glow — the CSS rules exist.
-  check('item3: CTA sweep rule exists (StarBorder adaptation)', mainCssP3.indexOf('.hero-cta .btn::before') !== -1 && mainCssP3.indexOf('translateX(-101%)') !== -1);
-  check('item3: CTA sweep uses the vermilion hover colour', mainCssP3.indexOf('.hero-cta .btn-primary::before { background: var(--primary-container); }') !== -1);
+  // Worker 7, 1 Jan 2027, C4: the old sweep filled with
+  // var(--primary-container) #B91C1C over the resting #93000B —
+  // nearly the same red, invisible. The new sweep is a visible
+  // light band crossing the button (vermilion wash on the white
+  // secondary), travelling -130% to +130%.
+  check('item3: CTA sweep rule exists (StarBorder adaptation)', mainCssP3.indexOf('.hero-cta .btn::before') !== -1 && mainCssP3.indexOf('translateX(-130%)') !== -1);
+  check('item3: CTA sweep is a visible light band (not a near-identical red fill)', mainCssP3.indexOf('linear-gradient(105deg, transparent 42%, rgba(255,255,255,0.35) 50%, transparent 58%)') !== -1);
   check('item3: CTA press scale is 0.98 at 100ms', mainCssP3.indexOf('.hero-cta .btn:active:not(:disabled) { transform: scale(0.98); }') !== -1);
   check('item3: dashboard card hover lifts 2px with a vermilion border (SpotlightCard adaptation)', mainCssP3.indexOf('article.a2s-card[data-project]:hover') !== -1 && mainCssP3.indexOf('transform: translateY(-2px)') !== -1 && mainCssP3.indexOf('border-color: var(--primary);') !== -1);
   check('item3: dashboard card glow is a low-intensity vermilion radial gradient', mainCssP3.indexOf('radial-gradient(240px circle at var(--a2s-mx, 50%) var(--a2s-my, 50%), rgba(147, 0, 11, 0.07)') !== -1);
@@ -5750,8 +5742,11 @@ console.log('\n== Stage 3 Item 3 (React Bits landing effects) ==');
   check('item3: dashboard run() is idempotent (no duplicate listeners)', dashCardsP3.every(function (c) { return (c._listeners.mousemove || []).length === 1; }));
 
   // Reduced motion: every effect switches off in the CSS.
+  // (Worker 7, 1 Jan 2027, C4: the selectors moved from html.a2s-js
+  // to .a2s-anim with the gate, and the card rule now covers the
+  // landing cards too.)
   var rmP3 = (mainCssP3.match(/@media \(prefers-reduced-motion: reduce\)/g) || []).length;
-  check('item3: reduced-motion rules cover split + reveal + CTA + card', rmP3 >= 1 && mainCssP3.indexOf('html.a2s-js .a2s-split-word { opacity: 1; transform: none; animation: none; }') !== -1 && mainCssP3.indexOf('article.a2s-card[data-project]::before { display: none; }') !== -1, 'reduced-motion blocks: ' + rmP3);
+  check('item3: reduced-motion rules cover split + reveal + CTA + card', rmP3 >= 1 && mainCssP3.indexOf('.a2s-anim .a2s-split-word { opacity: 1; transform: none; animation: none; }') !== -1 && mainCssP3.indexOf('article.a2s-card[data-project]::before, .a2s-land-card::before { display: none; }') !== -1, 'reduced-motion blocks: ' + rmP3);
 
   // No React anywhere in the pushed surface: no React import, no
   // hooks, no JSX runtime, no shadcn install. The only "React" text
@@ -5902,7 +5897,8 @@ console.log('\n== Stage 3 Item 4 (Push 3: mobile screens re-skin + finding 7) ==
   flag4.analysis = { settings: st4 };
   A2S.store.saveProject(flag4);
   globalThis.innerWidth = 390;
-  const publicRoutes4 = ['', 'how', 'examples', 'faq'];
+  // Worker 7, 1 Jan 2027: 'examples' is gone (owner decision).
+  const publicRoutes4 = ['', 'how', 'faq'];
   publicRoutes4.forEach(function (r) {
     const out = renderPublic4(r);
     const items4 = out.root.querySelectorAll('.a2s-mnav-item');
@@ -6033,8 +6029,11 @@ console.log('\n== Stage 3 Item 4 (Push 3: mobile screens re-skin + finding 7) ==
   // --- 9. Landing preview card: real plan, real longest beam, real KPI.
   const land4 = renderPublic4('');
   check('item4: landing preview card (plan + 2D/3D toggle + callout + KPI)', land4.html.indexOf('a2s-m-preview') !== -1 && !!land4.root.querySelector('[data-m-preview-2d]') && !!land4.root.querySelector('[data-m-preview-3d]') && !!land4.root.querySelector('[data-m-preview-trace]'));
-  check('item4: landing preview KPI is real (74 cols · 91 beams · 6.7 m max · 3 floors)', land4.html.indexOf('74 cols · 91 beams · 6.7 m max · 3 floors') !== -1);
-  check('item4: landing longest-span callout is the real beam (B30 · 6.7 m, not Stitch B14)', land4.html.indexOf('B30 · 6.7 m') !== -1 && land4.html.indexOf('B14 · 6.7') === -1);
+  // Worker 7, 1 Jan 2027: the single-line KPI is replaced by the
+  // Stitch stats strip (4 cells) — same real figures, same order.
+  // (The warnings cell carries the extra warn class.)
+  check('item4: landing preview stats strip is real (74 cols · 91 beams · 6.7 m · 12 warnings)', land4.html.indexOf('<span class="a2s-land-stat-value">74</span>') !== -1 && land4.html.indexOf('<span class="a2s-land-stat-value">91</span>') !== -1 && land4.html.indexOf('<span class="a2s-land-stat-value">6.7 m</span>') !== -1 && land4.html.indexOf('<span class="a2s-land-stat-value a2s-land-stat-warn">12</span>') !== -1);
+  check('item4: landing longest-span callout is the real beam (Inspect Beam B30 (6.7 m), not Stitch B14)', land4.html.indexOf('Inspect Beam B30 (6.7 m)') !== -1 && land4.html.indexOf('B14 · 6.7') === -1);
   check('item4: landing preview plan draws the flagship ground floor', (function () {
     const svg = land4.root.querySelector('[data-m-preview-plan]');
     // renderPlan draws INTO the svg (columns carry data-col-id);
@@ -6066,16 +6065,13 @@ console.log('\n== Stage 3 Item 4 (Push 3: mobile screens re-skin + finding 7) ==
     check('item4: trace modal closes', (bodyEl.children || []).filter(function (c) { return c.className && c.className.indexOf('modal-overlay') !== -1; }).length === 0);
   }
 
-  // --- 10. How / examples / FAQ: nav present, single column, no fakes.
-  ['how', 'examples', 'faq'].forEach(function (r) {
+  // --- 10. How / FAQ: nav present, single column, no fakes.
+  // (Worker 7, 1 Jan 2027: 'examples' is gone with the route.)
+  ['how', 'faq'].forEach(function (r) {
     const out = renderPublic4(r);
     check('item4: nav on public route "' + r + '" (5 stages)', out.root.querySelectorAll('.a2s-mnav-item').length === 5);
     check('item4: no horizontal-overflow widths on "' + r + '" at 390px', !/(?:min-)?width:\s*[4-9]\d\dpx|minmax\([4-9]\d\dpx/.test(out.html));
   });
-  check('item4: examples cards keep real figures (no Stitch fakes)', (function () {
-    const out = renderPublic4('examples');
-    return out.html.indexOf('4049.9') === -1 && out.html.indexOf('0.95·fy = 437') === -1 && out.html.indexOf('B14 · 6.7') === -1;
-  })());
 
   // --- 11. Editor at 390px: storey pills + FAIL, plan full-width,
   // first-load drawing visible, member pop-up sheet compact.
@@ -6087,7 +6083,8 @@ console.log('\n== Stage 3 Item 4 (Push 3: mobile screens re-skin + finding 7) ==
 
   // --- 12. No horizontal overflow at 390px on any screen.
   // Removal Worker B (1 Jan 2027, §3.30) — the audit route is gone.
-  const allRoutes4 = ['', 'how', 'examples', 'faq', 'app', 'app/new', 'app/settings', 'app/import',
+  // Worker 7, 1 Jan 2027: 'examples' is gone with the route.
+  const allRoutes4 = ['', 'how', 'faq', 'app', 'app/new', 'app/settings', 'app/import',
     'app/project/:id/editor', 'app/project/:id/frame', 'app/project/:id/loads', 'app/project/:id/beams',
     'app/project/:id/columns', 'app/project/:id/slabs', 'app/project/:id/footings', 'app/project/:id/lateral',
     'app/project/:id/stairs', 'app/project/:id/roof', 'app/project/:id/detailing', 'app/project/:id/report',

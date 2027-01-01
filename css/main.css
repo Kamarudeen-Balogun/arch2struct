@@ -210,12 +210,10 @@ body.project-page .site-footer { display: none; }
   background: var(--surface-container-low);
   color: var(--on-surface-variant);
 }
-.footer-inner {
-  max-width: var(--max-width);
-  margin: 0 auto;
-  padding: 24px 16px 32px;
-}
-.footer-inner p { font-size: 0.9rem; margin: 0; }
+/* Worker 7 (landing retouch, 1 Jan 2027, D2) — the .footer-inner
+   rules are gone with the old single-paragraph footer markup; the
+   sitemap footer (.a2s-sitemap-inner) carries the disclaimer now,
+   at the end of this file. */
 
 /* Removal Worker A (1 Jan 2027, §3.1) — the footer nav rules
    (.footer-inner nav, .footer-inner nav a) are gone with the
@@ -627,16 +625,17 @@ details.faq > *:not(summary) { padding-bottom: 16px; }
 /* ---------- React Bits landing effects (Stage 3 Item 3) ----------
    Adapted to vanilla JS/CSS from React Bits (MIT + Commons Clause),
    https://github.com/DavidHDev/react-bits — NO React, no dependency,
-   no GSAP. Landing page (+ lightly dashboard / how-it-works /
-   examples) ONLY — never in the CAD workspace. One effect per area,
+   no GSAP. Landing page (+ lightly dashboard / how-it-works) ONLY —
+   never in the CAD workspace. One effect per area,
    transform/opacity only, Stitch motion 100/200/150ms, on-brand
    vermilion #93000B / cobalt #00497F / limestone #FFF8F5/#F4ECE8.
    (a) SplitText rise — src/content/TextAnimations/SplitText/SplitText.jsx
        (default 'rise': from {opacity: 0, y: 40} to {opacity: 1, y: 0},
        staggered per word). The headline words are split in the
        markup (js/views-public.js); the hidden state applies ONLY
-       under html.a2s-js (added by js/app.js boot), so with JS off or
-       failed the headline is plain fully-visible text.
+       under .a2s-anim (added by A2S.publicEffects.run 60 ms after
+       render), so with JS off or failed the headline is plain
+       fully-visible text.
    (b) ScrollReveal rise — src/content/TextAnimations/ScrollReveal/ScrollReveal.jsx
        + ScrollReveal.css (easeOut translateY + opacity as pieces
        enter view). Here: whole cards/steps fade/slide in via
@@ -644,36 +643,65 @@ details.faq > *:not(summary) { padding-bottom: 16px; }
        everything is shown at once.
    (c) StarBorder sweep — src/content/Animations/StarBorder/StarBorder.jsx
        + StarBorder.css (a light sweeping around the button). Here:
-       a vermilion fill sweeping left-to-right across the landing
+       a light band sweeping left-to-right across the landing
        hero CTAs on hover, plus a gentle press scale.
    (d) SpotlightCard glow — src/content/Components/SpotlightCard/SpotlightCard.jsx
        + SpotlightCard.css (cursor-following radial light + border
        glow; light theme surface #ffffff). Here: a low-intensity
        vermilion radial glow following the cursor on dashboard
-       project cards, plus a 2px lift and a vermilion border on hover.
+       project cards AND landing cards, plus a 2px lift and a
+       vermilion border on hover.
        No shadow, no grain — Stitch cards stay border-separated.
    Every effect honours prefers-reduced-motion: effects off, content
-   fully visible. */
+   fully visible.
 
-/* (a) SplitText rise — landing hero headline, words staggered 45ms. */
-html.a2s-js .a2s-split-word {
-  display: inline-block;
+   Worker 7 (landing retouch, 1 Jan 2027, C4) — WHY ITEM 3 DID NOT
+   WORK LIVE (diagnosed from the code + the 1 Jan ~07:11–07:15 WAT
+   live-browser check; the old rules are replaced below):
+   (1) The split reveal ran DURING LOAD: the hidden state applied
+   the moment html.a2s-js existed, and the 200 ms rise + 45 ms
+   stagger finished in ~0.5 s — before first paint on a real load —
+   so the headline was already fully visible when seen. (2) Only
+   the 4 how-it-works steps carried .a2s-reveal; the preview card,
+   flagship section, feature list and before/after had none, so
+   scrolling showed them fully formed. (3) The CTA "sweep" filled
+   with var(--primary-container) #B91C1C over the resting #93000B —
+   nearly the same red, invisible in practice. (4) The card lift /
+   glow selector was article.a2s-card[data-project] — dashboard
+   cards only — so no landing card lifted or glowed at all.
+   FIX: the hidden states are gated on .a2s-anim, added by
+   A2S.publicEffects.run() 60 ms AFTER render (after first paint);
+   the split is 400 ms + 90 ms stagger (~1 s, still transform /
+   opacity only); .a2s-reveal is on every landing section; the CTA
+   sweep is a visible light band; the lift/glow covers landing
+   cards too (.a2s-land-card). */
+
+/* (a) SplitText rise — landing hero headline, words staggered 90ms. */
+.a2s-split-word { display: inline-block; }
+.a2s-anim .a2s-split-word {
   opacity: 0;
-  transform: translateY(0.4em);
-  animation: a2s-split-in 200ms cubic-bezier(0.2,0,0,1) forwards;
+  transform: translateY(0.6em);
+  animation: a2s-split-in 400ms cubic-bezier(0.2,0,0,1) forwards;
   animation-delay: var(--a2s-d, 0ms);
 }
 @keyframes a2s-split-in { to { opacity: 1; transform: translateY(0); } }
 
-/* (b) ScrollReveal rise — how-it-works steps + example cards. */
-html.a2s-js .a2s-reveal {
+/* (b) ScrollReveal rise — landing sections + how-it-works steps.
+   The transition stays 200ms Stitch enter, transform/opacity only;
+   --a2s-rd staggers a group (0/60/120/180ms). */
+.a2s-anim .a2s-reveal {
   opacity: 0;
-  transform: translateY(12px);
+  transform: translateY(16px);
   transition: opacity 200ms cubic-bezier(0.2,0,0,1), transform 200ms cubic-bezier(0.2,0,0,1);
+  transition-delay: var(--a2s-rd, 0ms);
 }
-html.a2s-js .a2s-reveal.a2s-in { opacity: 1; transform: translateY(0); }
+.a2s-anim .a2s-reveal.a2s-in { opacity: 1; transform: translateY(0); }
 
-/* (c) StarBorder sweep — landing hero CTAs. */
+/* (c) StarBorder sweep — landing hero CTAs. The sweep is a light
+   band crossing the button (visible on the dark primary; a vermilion
+   wash on the white secondary) — the old near-identical red fill
+   was invisible. The button's own hover background stays the resting
+   colour, so the sweep IS the hover change. */
 .hero-cta .btn {
   position: relative;
   overflow: hidden;
@@ -685,30 +713,34 @@ html.a2s-js .a2s-reveal.a2s-in { opacity: 1; transform: translateY(0); }
   position: absolute;
   inset: 0;
   z-index: -1;
-  transform: translateX(-101%);
+  transform: translateX(-130%);
   transition: transform 200ms cubic-bezier(0.2,0,0,1);
   pointer-events: none;
+  background: linear-gradient(105deg, transparent 42%, rgba(255,255,255,0.35) 50%, transparent 58%);
 }
-.hero-cta .btn-primary::before { background: var(--primary-container); }
-.hero-cta .btn-secondary::before { background: var(--surface-container-low); }
+.hero-cta .btn-secondary::before {
+  background: linear-gradient(105deg, transparent 42%, rgba(147,0,11,0.14) 50%, transparent 58%);
+}
 /* The sweep IS the hover colour — keep the resting background until it arrives. */
 .hero-cta .btn-primary:hover:not(:disabled) { background: var(--primary); }
 .hero-cta .btn-secondary:hover:not(:disabled) { background: var(--surface-container-lowest); }
-.hero-cta .btn:hover::before, .hero-cta .btn:focus-visible::before { transform: translateX(0); }
+.hero-cta .btn:hover::before, .hero-cta .btn:focus-visible::before { transform: translateX(130%); }
 .hero-cta .btn:active:not(:disabled) { transform: scale(0.98); }
 
-/* (d) SpotlightCard glow + lift — dashboard project cards. */
-article.a2s-card[data-project] {
+/* (d) SpotlightCard glow + lift — dashboard project cards, and
+   (Worker 7, 1 Jan 2027, C4) the landing cards (.a2s-land-card),
+   which had NO hover effect at all before. */
+article.a2s-card[data-project], .a2s-land-card {
   position: relative;
   overflow: hidden;
   isolation: isolate;
   transition: transform 200ms cubic-bezier(0.2,0,0,1), border-color 200ms ease-out;
 }
-article.a2s-card[data-project]:hover {
+article.a2s-card[data-project]:hover, .a2s-land-card:hover {
   transform: translateY(-2px);
   border-color: var(--primary);
 }
-article.a2s-card[data-project]::before {
+article.a2s-card[data-project]::before, .a2s-land-card::before {
   content: '';
   position: absolute;
   inset: 0;
@@ -718,23 +750,218 @@ article.a2s-card[data-project]::before {
   transition: opacity 200ms ease-out;
   pointer-events: none;
 }
-article.a2s-card[data-project]:hover::before { opacity: 1; }
+article.a2s-card[data-project]:hover::before, .a2s-land-card:hover::before { opacity: 1; }
 
 /* Fix round W5 (defect 7) — the source filename is one 38-char
    unbroken token (Complete_2_Storey_CAD_FILE_11_7gl2.dwg); at
    390px it ran off the right edge and was clipped by the page's
    overflow-x:hidden. Break it anywhere so it wraps inside its
-   card, on the landing flagship section and the examples card. */
+   card, on the landing flagship card (Worker 7, 1 Jan 2027). */
 .a2s-src code { overflow-wrap: anywhere; }
 
 @media (prefers-reduced-motion: reduce) {
-  html.a2s-js .a2s-split-word { opacity: 1; transform: none; animation: none; }
-  html.a2s-js .a2s-reveal { opacity: 1; transform: none; transition: none; }
+  .a2s-anim .a2s-split-word { opacity: 1; transform: none; animation: none; }
+  .a2s-anim .a2s-reveal { opacity: 1; transform: none; transition: none; }
   .hero-cta .btn::before { display: none; }
-  .hero-cta .btn-primary:hover:not(:disabled) { background: var(--primary-container); }
-  .hero-cta .btn-secondary:hover:not(:disabled) { background: var(--surface-container-low); }
   .hero-cta .btn:active:not(:disabled) { transform: none; }
-  article.a2s-card[data-project] { transition: none; }
-  article.a2s-card[data-project]:hover { transform: none; }
-  article.a2s-card[data-project]::before { display: none; }
+  article.a2s-card[data-project], .a2s-land-card { transition: none; }
+  article.a2s-card[data-project]:hover, .a2s-land-card:hover { transform: none; }
+  article.a2s-card[data-project]::before, .a2s-land-card::before { display: none; }
+}
+
+/* ==========================================================================
+   Worker 7 — Landing page retouch (D1/D2, 1 Jan 2027)
+   Stitch-exact: stitch-exports/full/
+   stitch_arch2struct_web_app_redesign/landing_page_desktop/code.html
+   (landing_page_mobile/code.html for the 390px layout). Same
+   structure, classes, icons, dimensions, spacing, colours, fonts
+   and sections — with REAL engine figures substituted and the
+   owner's decisions applied (no Examples, no sign-in, no EC2/ACI
+   claims, no Pricing/Changelog pages). Tokens live in :root above
+   (primary #93000B, tertiary #00497F, surface #FFF8F5, Space
+   Grotesk / Geist / Space Mono). Landing-only scope: every rule
+   below is scoped .a2s-land (or the shell sitemap footer) so no
+   other page moves. Grid tracks are minmax(0,1fr) throughout so
+   nothing overflows at 390px. The floor tabs are 32px tall (not
+   Stitch's 24px): the site's 44px tap-target rule against a
+   24px tab would push the floor bar to two rows at 390px; 32px
+   matches the site's existing preview toggle.
+   ========================================================================== */
+
+/* The shell: the landing stretches to the Stitch 1280px page width
+   instead of the app's 1120px #view, and carries its own section
+   padding. The body.landing-page class is toggled by app.js
+   updateShell (path === ''). On mobile the bottom nav overlays the
+   footer, so the view gets the same clearance as the app pages. */
+body.landing-page #view { max-width: 1280px; padding: 0; }
+@media (max-width: 899px) {
+  body.landing-page #view { padding: 0 0 calc(88px + env(safe-area-inset-bottom)); }
+}
+
+.a2s-land { background: var(--surface); color: var(--on-surface); }
+.a2s-land-wrap { max-width: 1280px; margin: 0 auto; padding-left: 24px; padding-right: 24px; }
+.a2s-land-mono { font-family: "Space Mono", monospace; font-size: 12px; line-height: 16px; letter-spacing: 0.2px; color: var(--on-surface-variant); }
+.a2s-land-mono-lg { font-family: "Space Mono", monospace; font-size: 20px; line-height: 26px; letter-spacing: -0.25px; font-weight: 700; }
+.a2s-land-stat-label { font-size: 12px; line-height: 14px; letter-spacing: 0.3px; font-weight: 600; color: var(--on-surface-variant); }
+
+/* --- Split CAD preview hero ----------------------------------------- */
+.a2s-land-hero { border-bottom: 1px solid var(--outline-variant); background: var(--surface); }
+.a2s-land-hero-grid { display: grid; grid-template-columns: 1fr; gap: 32px; padding-top: 48px; padding-bottom: 48px; align-items: start; }
+@media (min-width: 1024px) {
+  .a2s-land-hero-grid { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .a2s-land-hero-copy { grid-column: span 5; }
+  .a2s-land-hero-card { grid-column: span 7; min-width: 0; }
+}
+.a2s-land-hero-copy { display: flex; flex-direction: column; gap: 24px; padding-top: 8px; min-width: 0; }
+.a2s-land-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.a2s-land-badge { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 2px; background: var(--success-container); color: var(--on-success-container); border: 1px solid var(--success); font-size: 12px; line-height: 14px; letter-spacing: 0.3px; font-weight: 600; }
+.a2s-land-badge .material-symbols-outlined { font-size: 12px; }
+.a2s-land-hero-copy h1 { font-family: "Space Grotesk", sans-serif; font-size: 32px; line-height: 38px; letter-spacing: -0.5px; font-weight: 700; margin: 0; text-wrap: balance; }
+@media (min-width: 768px) {
+  .a2s-land-hero-copy h1 { font-size: 48px; line-height: 54px; letter-spacing: -1px; }
+}
+.a2s-land-lead { font-size: 16px; line-height: 24px; color: var(--on-surface-variant); max-width: 65ch; margin: 0; text-wrap: pretty; }
+.a2s-land .hero-cta { margin: 0; }
+.a2s-land .hero-cta .btn-primary { padding: 12px 24px; }
+.a2s-land .hero-cta .btn-secondary { padding: 12px 16px; }
+.a2s-land-hint { padding-top: 16px; border-top: 1px solid var(--outline-variant); }
+.a2s-land-hint p { font-size: 12px; line-height: 18px; color: var(--on-surface-variant); margin: 0; }
+
+/* --- Flagship card (previewCardHtml) -------------------------------- */
+.a2s-land-card { background: var(--surface-container-lowest); border: 1px solid var(--outline-variant); border-radius: 6px; }
+.a2s-land-card h3 { font-size: 16px; line-height: 22px; font-weight: 600; margin: 0; }
+.a2s-land-card p { font-size: 14px; line-height: 20px; color: var(--on-surface-variant); margin: 0; }
+.a2s-land-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 16px; background: var(--surface-container-low); border-bottom: 1px solid var(--outline-variant); }
+.a2s-land-card-title { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.a2s-land-kicker { font-family: "Space Mono", monospace; font-size: 12px; line-height: 16px; color: var(--tertiary); overflow-wrap: anywhere; }
+.a2s-land-card-title h2 { font-size: 16px; line-height: 22px; font-weight: 600; margin: 0; overflow-wrap: anywhere; }
+.a2s-land-view-toggle { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--outline-variant); border-radius: 4px; background: var(--surface-container-lowest); }
+.a2s-land-view-toggle button { padding: 4px 8px; border-radius: 2px; border: none; background: transparent; color: var(--on-surface-variant); font: inherit; font-size: 12px; line-height: 16px; letter-spacing: 0.2px; font-weight: 600; cursor: pointer; min-height: 28px; }
+.a2s-land-view-toggle button[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); }
+.a2s-land-floorbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 16px; background: var(--surface-container); border-bottom: 1px solid var(--outline-variant); }
+.a2s-land-floortabs { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.a2s-land-tab { padding: 4px 12px; border-radius: 2px; border: 1px solid transparent; background: transparent; color: var(--on-surface-variant); font: inherit; font-size: 12px; line-height: 16px; letter-spacing: 0.2px; font-weight: 600; cursor: pointer; min-height: 32px; }
+.a2s-land-tab:hover { color: var(--on-surface); }
+.a2s-land-tab-active { background: var(--surface-container-lowest); border-color: var(--outline); color: var(--on-surface); }
+.a2s-land-inspect { display: inline-flex; align-items: center; gap: 4px; background: none; border: none; padding: 4px; color: var(--tertiary); font: inherit; font-size: 12px; line-height: 16px; letter-spacing: 0.2px; font-weight: 600; cursor: pointer; }
+.a2s-land-inspect:hover { text-decoration: underline; }
+.a2s-land-inspect .material-symbols-outlined { font-size: 18px; }
+.a2s-land-planwrap { padding: 16px; position: relative; }
+.a2s-land .cad-grid-bg {
+  background-image: linear-gradient(to right, rgba(143, 111, 108, 0.14) 1px, transparent 1px), linear-gradient(to bottom, rgba(143, 111, 108, 0.14) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+@media (max-width: 767px) { .a2s-land .cad-grid-bg { background-size: 20px 20px; } }
+.a2s-land-planwrap svg { width: 100%; height: auto; display: block; }
+.a2s-land-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--outline-variant); background: var(--surface-container-low); }
+.a2s-land-stat { padding: 16px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.a2s-land-stat + .a2s-land-stat { border-left: 1px solid var(--outline-variant); }
+.a2s-land-stat-warn { color: var(--warning); }
+.a2s-land-opener { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 16px; border-top: 1px solid var(--outline-variant); background: var(--surface-container-lowest); }
+.a2s-land-opener .a2s-muted { font-size: 12px; line-height: 18px; }
+
+/* --- How-it-works: STAGE 01–04 + what-you-get + before/after ------- */
+.a2s-land-how { border-bottom: 1px solid var(--outline-variant); background: var(--surface-container-low); }
+.a2s-land-stack { display: flex; flex-direction: column; gap: 32px; padding-top: 48px; padding-bottom: 48px; }
+.a2s-land-sec-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; }
+.a2s-land-sec-head h2 { font-size: 32px; line-height: 38px; letter-spacing: -0.5px; font-weight: 700; margin: 0 0 4px; }
+.a2s-land-sec-head p { font-size: 14px; line-height: 20px; color: var(--on-surface-variant); max-width: 65ch; margin: 0; }
+.a2s-land-sec-head a { display: inline-flex; align-items: center; gap: 4px; color: var(--tertiary); font-size: 14px; line-height: 20px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+.a2s-land-sec-head a:hover { text-decoration: underline; }
+.a2s-land-sec-head a .material-symbols-outlined { font-size: 20px; }
+.a2s-land-stages { display: grid; grid-template-columns: 1fr; gap: 16px; align-items: stretch; }
+@media (min-width: 768px) { .a2s-land-stages { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1024px) { .a2s-land-stages { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.a2s-land-stages .a2s-land-card { padding: 24px; display: flex; flex-direction: column; gap: 12px; height: 100%; }
+.a2s-land-stage-top { display: flex; align-items: center; justify-content: space-between; }
+.a2s-land-stage-top .a2s-land-mono { color: var(--primary); font-size: 14px; line-height: 20px; }
+.a2s-land-stage-top .material-symbols-outlined { color: var(--on-surface-variant); font-size: 24px; }
+.a2s-land-stack > .a2s-land-card { padding: 24px; display: flex; flex-direction: column; gap: 12px; }
+.a2s-land-wyg-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.a2s-land-wyg-head h3 { font-size: 20px; line-height: 26px; font-weight: 600; margin: 0; }
+.a2s-land-wyg-head .a2s-land-mono { color: var(--tertiary); }
+.a2s-land-wyg { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr; gap: 8px; }
+@media (min-width: 768px) {
+  .a2s-land-wyg { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .a2s-land-wyg-wide { grid-column: span 2; }
+}
+.a2s-land-wyg li { display: flex; align-items: flex-start; gap: 4px; font-size: 14px; line-height: 20px; color: var(--on-surface-variant); }
+.a2s-land-wyg li .material-symbols-outlined { color: var(--success); font-size: 20px; flex: none; }
+.a2s-land-ba-grid { display: grid; grid-template-columns: 1fr; gap: 20px; align-items: stretch; }
+@media (min-width: 1024px) {
+  .a2s-land-ba-grid { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .a2s-land-ba-grid > :first-child { grid-column: span 7; }
+  .a2s-land-ba-grid > :last-child { grid-column: span 5; }
+}
+.a2s-land-ba-grid .a2s-land-card { padding: 24px; display: flex; flex-direction: column; gap: 16px; justify-content: space-between; }
+.a2s-land-ba-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.a2s-land-ba-head .a2s-land-mono { color: var(--tertiary); }
+.a2s-land-ba-head h3 { font-size: 20px; line-height: 26px; font-weight: 600; margin: 4px 0 0; }
+.a2s-land-ba-cells { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@media (min-width: 640px) { .a2s-land-ba-cells { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.a2s-land-ba-cells > div { padding: 12px; background: var(--surface-container-low); border: 1px solid var(--outline-variant); border-radius: 4px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.a2s-land-ba-rooms { font-size: 12px; line-height: 18px; color: var(--on-surface-variant); margin: 0; }
+.a2s-land-standards { overflow: hidden; }
+.a2s-land-standards table { width: 100%; text-align: left; border-collapse: collapse; }
+.a2s-land-standards thead { background: var(--surface-container); }
+.a2s-land-standards th { padding: 12px 16px; font-size: 12px; line-height: 16px; letter-spacing: 0.2px; font-weight: 600; color: var(--on-surface-variant); border-bottom: 1px solid var(--outline-variant); }
+.a2s-land-standards td { padding: 8px 16px; font-size: 14px; line-height: 20px; border-bottom: 1px solid var(--outline-variant); }
+.a2s-land-standards tr:last-child td { border-bottom: none; }
+.a2s-land-guardrail { display: flex; align-items: flex-start; gap: 12px; background: var(--warning-container); border: 1px solid var(--warning); border-radius: 6px; padding: 24px; }
+.a2s-land-guardrail .material-symbols-outlined { color: var(--on-warning-container); font-size: 28px; flex: none; }
+.a2s-land-guardrail h3 { font-size: 16px; line-height: 22px; font-weight: 600; color: var(--on-warning-container); margin: 0 0 4px; }
+.a2s-land-guardrail p { font-size: 14px; line-height: 20px; color: var(--on-warning-container); margin: 0; }
+
+/* --- Landing modals (Upload / Preview Export) ----------------------- */
+.modal.a2s-land-modal { max-width: 512px; }
+.a2s-land-modal .a2s-land-modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 16px 16px 0; }
+.a2s-land-modal .a2s-land-modal-head h2 { margin: 0; font-size: 20px; line-height: 26px; font-weight: 600; }
+.a2s-land-modal .a2s-land-modal-head p { margin: 4px 0 0; }
+.a2s-land-modal-x { background: none; border: none; padding: 8px; cursor: pointer; color: var(--on-surface-variant); border-radius: 4px; flex: none; }
+.a2s-land-modal-x .material-symbols-outlined { font-size: 24px; display: block; }
+.a2s-land-modal .a2s-land-modal-body { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.a2s-land-modal .a2s-land-modal-body > p { margin: 0; font-size: 14px; line-height: 20px; color: var(--on-surface-variant); }
+.a2s-land-modal .a2s-land-drop { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 24px 16px; border: 1px dashed var(--outline); border-radius: 6px; background: var(--surface-container-low); cursor: pointer; text-align: center; }
+.a2s-land-modal .a2s-land-drop .material-symbols-outlined { font-size: 28px; color: var(--primary); }
+.a2s-land-drop-title { font-family: "Space Mono", monospace; font-size: 12px; line-height: 16px; font-weight: 700; overflow-wrap: anywhere; }
+.a2s-land-modal .a2s-land-drop small { font-size: 12px; line-height: 18px; color: var(--on-surface-variant); }
+.a2s-land-modal .a2s-land-modal-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px; padding: 0 16px 16px; }
+.a2s-land-modal .a2s-land-modal-foot .a2s-muted { margin-right: auto; font-size: 12px; line-height: 18px; }
+.a2s-land-export-row { display: flex; align-items: flex-start; gap: 8px; font-size: 14px; line-height: 20px; cursor: pointer; }
+.a2s-land-export-row > span { flex: 1; min-width: 0; }
+.a2s-land-export-row input { margin-top: 3px; flex: none; }
+.a2s-land-export-name { display: block; font-weight: 600; }
+.a2s-land-export-row .a2s-muted { display: block; font-size: 12px; line-height: 18px; }
+.a2s-land-status { font-size: 12px; line-height: 18px; color: var(--on-surface-variant); margin: 0; }
+
+/* --- Shell sitemap footer (index.html) ------------------------------ */
+.site-footer { background: var(--surface-container-lowest); }
+.a2s-sitemap-inner { max-width: 1280px; margin: 0 auto; padding: 48px 24px; display: grid; grid-template-columns: 1fr; gap: 32px; }
+@media (min-width: 768px) {
+  .a2s-sitemap-inner { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .a2s-sitemap-brand { grid-column: span 5; }
+  .a2s-sitemap-links { grid-column: span 7; }
+}
+.a2s-sitemap-brand { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.a2s-sitemap-logo { display: flex; align-items: center; gap: 8px; font-family: "Space Grotesk", sans-serif; font-size: 20px; line-height: 26px; font-weight: 600; }
+.a2s-sitemap-mark { width: 28px; height: 28px; border-radius: 4px; background: var(--primary); color: var(--on-primary); display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.a2s-sitemap-mark .material-symbols-outlined { font-size: 20px; }
+.a2s-sitemap-brand p { font-size: 12px; line-height: 18px; color: var(--on-surface-variant); margin: 0; }
+.a2s-sitemap-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+.a2s-sitemap-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.a2s-sitemap-col h4 { font-size: 12px; line-height: 16px; letter-spacing: 0.2px; font-weight: 600; margin: 0; }
+.a2s-sitemap-col a { font-size: 12px; line-height: 18px; color: var(--on-surface-variant); text-decoration: none; }
+.a2s-sitemap-col a:hover { color: var(--on-surface); }
+
+/* --- Landing at 390px (Stitch mobile landing) ------------------------ */
+@media (max-width: 767px) {
+  .a2s-land-wrap { padding-left: 16px; padding-right: 16px; }
+  .a2s-land-hero-grid, .a2s-land-stack { padding-top: 24px; padding-bottom: 24px; gap: 24px; }
+  .a2s-land-hero-copy { gap: 16px; padding-top: 0; }
+  .a2s-land-sec-head h2 { font-size: 24px; line-height: 30px; }
+  .a2s-land-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .a2s-land-stat:nth-child(3) { border-left: none; }
+  .a2s-land-stat:nth-child(n+3) { border-top: 1px solid var(--outline-variant); }
+  .a2s-land-opener .btn { width: 100%; }
+  .a2s-sitemap-inner { padding: 24px 16px; gap: 24px; }
 }

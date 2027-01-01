@@ -260,6 +260,10 @@
     // sign-in — the app is open). 'internal' still marks app
     // routes for the shell CSS.
     document.body.classList.toggle('internal', isInternal);
+    // Worker 7 (landing retouch, 1 Jan 2027, D2) — the landing
+    // page stretches to the Stitch 1280px page width instead of
+    // the app's 1120px #view (css/main.css body.landing-page).
+    document.body.classList.toggle('landing-page', path === '');
     // Stage 1 (Stitch shell): project pages carry their own top bar
     // (wordmark + breadcrumb + nav + role toggle + Export) inside
     // the workbench, so the site top bar and footer stay off them.
@@ -288,14 +292,11 @@
     topnav = document.getElementById('topnav');
     dashboardLink = document.getElementById('dashboard-link');
 
-    // Stage 3 Item 3: marks JS as present, so the landing effects'
-    // hidden states (gated on html.a2s-js in css/main.css) may apply;
-    // without this class every effect degrades to fully-visible content.
-    try {
-      if (document.documentElement && document.documentElement.classList) {
-        document.documentElement.classList.add('a2s-js');
-      }
-    } catch (e) { /* effects stay off; content stays visible */ }
+    // Worker 7 (landing retouch, 1 Jan 2027, C4) — the old
+    // html.a2s-js boot is gone: the landing effects' hidden states
+    // are gated on .a2s-anim in css/main.css, added by
+    // A2S.publicEffects.run() 60 ms after render. Without that
+    // class every effect degrades to fully-visible content.
 
     if (navToggle && topnav) {
       navToggle.addEventListener('click', function () {

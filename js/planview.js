@@ -47,6 +47,9 @@
  *     labelMode (default false) — room labelling: unlabelled rooms
  *       draw with a dashed outline so they read as "not labelled yet";
  *       labelled rooms show their name, as always.
+ *     hideUnlabelledNames (default false) — the landing flagship
+ *       preview only: rooms with no name draw no label text at all
+ *       (never the word "Unlabelled"); the editor does not pass it.
  *     layers — { walls, columns, beams, rooms, stairs, ghosts,
  *       dimensions, gridlabels, roomloads, momentcurves } booleans
  *       (defaults: all true except momentcurves, which is false).
@@ -920,7 +923,17 @@
       });
       if (state.layers.rooms) (state.floor.rooms || []).forEach(function (r) {
         if (r.labelAt && num2(r.labelAt[0]) && num2(r.labelAt[1])) {
-          s += '<text x="' + fmt(r.labelAt[0], 2) + '" y="' + fmt(r.labelAt[1], 2) + '" font-size="0.34" font-weight="600" fill="#334155" text-anchor="middle" pointer-events="none">' + esc(r.name || r.type || '') + '</text>';
+          // Worker 7 (landing retouch, 1 Jan 2027): the landing
+          // flagship preview must show the real room names, never
+          // the word "Unlabelled" — a room with no name in the
+          // drawing draws its polygon and no label text (the name
+          // is not invented, and "Unlabelled" is not a room name).
+          // Only the landing preview passes hideUnlabelledNames;
+          // the editor keeps the "Unlabelled" text so an unlabelled
+          // room stays identifiable there.
+          var labelText = r.name || r.type || '';
+          if (opts.hideUnlabelledNames && (!labelText || labelText === 'Unlabelled')) return;
+          s += '<text x="' + fmt(r.labelAt[0], 2) + '" y="' + fmt(r.labelAt[1], 2) + '" font-size="0.34" font-weight="600" fill="#334155" text-anchor="middle" pointer-events="none">' + esc(labelText) + '</text>';
         }
       });
       // Storey overlay (J1) — the OTHER storeys, ghosted, drawn

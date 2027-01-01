@@ -440,7 +440,8 @@ console.log('\n== fix round W5: defect 6 (bottom nav clearance) ==');
   // (the bare stages need no open project: clear the record the
   // defect-11 block left behind, or they redirect to the project).
   A2S.store.clearOpenProjectId();
-  ['','how','examples','faq','app','app/settings','app/new','app/import','app/editor','app/checks','app/detail','app/report','app/issue'].forEach(function (r) {
+  // Worker 7, 1 Jan 2027: 'examples' is gone (owner decision).
+  ['','how','faq','app','app/settings','app/new','app/import','app/editor','app/checks','app/detail','app/report','app/issue'].forEach(function (r) {
     const v = renderNav(r, null);
     check('d6: route "' + (r || '(landing)') + '" renders the fixed bottom nav', v.html.indexOf('a2s-mnav') !== -1 && v.root.querySelectorAll('.a2s-mnav-item').length === 5, 'items=' + v.root.querySelectorAll('.a2s-mnav-item').length);
   });
@@ -462,13 +463,16 @@ console.log('\n== fix round W5: defect 6 (bottom nav clearance) ==');
   // The landing's hero button and third how-it-works card sit
   // inside #view, above the clearance — structurally before the
   // fixed nav in the markup, so the 88px+inset padding clears them.
+  // (Worker 7, 1 Jan 2027: "See examples" is gone with the
+  // examples route — the secondary hero CTA is "Preview Export"
+  // now; the stage titles are the Stitch STAGE 01–04 titles.)
   const land = renderNav('', null);
-  check('d6: landing hero "See examples" button is present', land.html.indexOf('See examples') !== -1);
-  const steps = ['Upload', 'Review proposal', 'Design &amp; check', 'Export to ProtaStructure'];
+  check('d6: landing hero "Preview Export" button is present', land.html.indexOf('Preview Export') !== -1);
+  const steps = ['Upload &amp; clean DXF', 'Review proposal', 'Design &amp; check', 'Export &amp; detail'];
   const stepIdx = steps.map(function (s) { return land.html.indexOf(s); });
   check('d6: landing how-it-works steps are present', stepIdx.every(function (i) { return i !== -1; }), 'idx=' + JSON.stringify(stepIdx));
   const mnavIdx = land.html.indexOf('a2s-mnav');
-  check('d6: hero button comes before the fixed nav in the markup', land.html.indexOf('See examples') !== -1 && land.html.indexOf('See examples') < mnavIdx);
+  check('d6: hero button comes before the fixed nav in the markup', land.html.indexOf('Preview Export') !== -1 && land.html.indexOf('Preview Export') < mnavIdx);
   check('d6: third how-it-works card comes before the fixed nav in the markup', stepIdx[2] !== -1 && stepIdx[2] < mnavIdx);
 }
 
@@ -554,12 +558,13 @@ console.log('\n== fix round W5: defect 7 (overflow / clipping at 546px) ==');
     A2S.store.deleteProject('p-w5-short');
   });
   // Landing filename: wrapped by overflow-wrap:anywhere, on the
-  // landing flagship section and the examples card.
+  // landing flagship card kicker.
+  // (Worker 7, 1 Jan 2027: the old "From your drawing" line and
+  // the examples card are gone with the retouch — the filename
+  // now rides the FLAGSHIP EXAMPLE kicker, same a2s-src class.)
   const land7 = renderNav('', null);
-  check('d7: landing flagship filename carries the a2s-src class', land7.html.indexOf('<p class="a2s-src">From your drawing: <code>Complete_2_Storey_CAD_FILE_11_7gl2.dwg</code></p>') !== -1);
+  check('d7: landing flagship filename carries the a2s-src class', land7.html.indexOf('<span class="a2s-land-kicker a2s-src">FLAGSHIP EXAMPLE · <code>Complete_2_Storey_CAD_FILE_11_7gl2.dwg</code></span>') !== -1);
   check('d7: .a2s-src code breaks anywhere in main.css', mainCssW5.indexOf('.a2s-src code { overflow-wrap: anywhere; }') !== -1);
-  const ex7 = renderNav('examples', null);
-  check('d7: examples flagship card filename carries the a2s-src class', ex7.html.indexOf('<p class="a2s-src">From your drawing: <code>Complete_2_Storey_CAD_FILE_11_7gl2.dwg</code></p>') !== -1);
   // Tree drawer: no horizontal scroll; labels ellipsis, counts
   // and toggles never shrink.
   eq('d7: tree never scrolls sideways at 390px', cascadeProp(st, '.a2s-wb-tree', 390, 'overflow-x'), 'hidden');

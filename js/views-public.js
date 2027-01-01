@@ -1,5 +1,7 @@
 /* Arch2Struct v1 — js/views-public.js
-   Public routes: landing, how it works, examples, FAQ. No sign-in: the app is open.
+   Public routes: landing, how it works, FAQ. No sign-in: the app is open.
+   (Worker 7, 1 Jan 2027: the examples route is removed — owner
+   decision 1 Jan ~07:17 WAT.)
    Every figure shown comes from A2S.engine output — never hand-typed.
    If the engine or data module failed to load, figures are shown as
    unavailable instead of invented. */
@@ -124,38 +126,10 @@
     return FLAGSHIP_NAME;
   }
 
-  /* The journey from the owner's drawing to a structural proposal.
-     All four stages are live in the product: the design and analysis
-     run on the project from the Loads page — loads, beams, columns,
-     slabs, footings, stairs, roof, detailing sheets and reports,
-     every check shown and every number traceable. Status is words
-     ("Done" / "Coming next"), never colour alone. */
-  function journeyStagesHtml(flagship) {
-    var stages = [
-      { name: 'Converted', done: true, note: 'Your DWG was read into walls, rooms and stairs.' },
-      { name: 'Cleaned', done: true, note: 'Duplicates, gaps and stray lines removed — see the cleanup report on each floor.' },
-      { name: 'Columns & beams', done: true, note: 'Proposed by the layout engine from the cleaned walls — never stored, always computed.' },
-      { name: 'Design & analysis', done: true, note: 'Loads, beam/column/slab/footing/stair/roof design, detailing sheets and reports — every check shown, every number traceable. Run it from the project\'s Loads page.' }
-    ];
-    var items = stages.map(function (s) {
-      return '<li class="' + (s.done ? 'stage-done' : 'stage-next') + '"><strong>' + esc(s.name) + ' — ' + (s.done ? 'Done' : 'Coming next') + '</strong><p>' + esc(s.note) + '</p></li>';
-    }).join('');
-    return '<ol class="steps" aria-label="Journey from your drawing to a structural proposal">' + items + '</ol>';
-  }
-
-  function flagshipSectionHtml(flagship) {
-    var fig = flagship ? computeFigures(flagship) : null;
-    return '<section class="card" aria-labelledby="flagship-heading">' +
-      '<p><span class="badge">MAIN EXAMPLE</span></p>' +
-      '<h2 id="flagship-heading">Main example — ' + esc(flagshipName(flagship)) + '</h2>' +
-      '<p class="a2s-src">From your drawing: <code>' + esc(FLAGSHIP_SOURCE_FILE) + '</code></p>' +
-      '<p>Ground + first + second floors with a roof plan — the owner’s own 2-storey apartment block with ground-floor parking, cleaned by Arch2Struct. ' +
-      'The figures below are computed by the layout engine from the cleaned walls, not typed in.</p>' +
-      journeyStagesHtml(flagship) +
-      statRow(fig) +
-      '<p><button type="button" class="btn btn-primary" data-open-example="' + esc(FLAGSHIP_ID) + '">Open it</button></p>' +
-      '</section>';
-  }
+  /* Worker 7 (landing retouch, 1 Jan 2027): the old flagship
+     section (journey stages + stat row + "Open it") is gone — the
+     Stitch flagship card (previewCardHtml) + the STAGE 01–04 cards
+     carry the same journey, with the real figures. */
 
   /* Every "Open it" / "Open this example" button resolves the same
      way: the store clones the built-in example into a user project and
@@ -267,33 +241,66 @@
     });
     return best;
   }
+  /* --- Worker 7 (landing retouch, 1 Jan 2027): the Stitch
+     flagship card, from landing_page_desktop/code.html (split hero,
+     right column) — same structure, classes, icons and dimensions,
+     with REAL figures substituted. The Stitch card is the template;
+     the numbers are the engine's: storey column counts per floor,
+     the REAL longest-span beam (B30 · 6.7 m on the flagship — never
+     Stitch's invented "B14 · 6.7 m"), whole-project totals
+     (74 cols / 91 beams / 6.7 m / 12 span warnings), and the plan
+     is the flagship's own ground-floor layout with its real room
+     names (never "Unlabelled" — see hideUnlabelledNames).
+     Exactly ONE flagship opener lives on the whole landing page:
+     this card's "Open the flagship example" button (§3.2). */
+  var LAND_FLOOR_SHORT = ['Ground', 'First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth', 'Ninth'];
   function previewCardHtml(flagship) {
     var fig = flagship ? computeFigures(flagship) : null;
     var layouts = flagship ? flagshipLayouts(flagship) : null;
     var longest = longestBeamOf(layouts);
     var floors = (flagship && flagship.storeys || []).length;
-    var kpi = '';
+    var tabs = '';
+    if (fig) {
+      tabs = fig.perFloor.map(function (s, i) {
+        var nm = LAND_FLOOR_SHORT[i] || ('Floor ' + (i + 1));
+        return '<button type="button" data-land-floor="' + i + '" role="tab" aria-selected="' + (i === 0 ? 'true' : 'false') + '" class="a2s-land-tab' + (i === 0 ? ' a2s-land-tab-active' : '') + '">' + esc(nm) + ' (' + s.columns + ' cols)</button>';
+      }).join('');
+    }
+    var inspect = longest
+      ? '<button type="button" data-m-preview-trace class="a2s-land-inspect"><span class="material-symbols-outlined" aria-hidden="true">calculate</span><span>Inspect Beam ' + esc(longest.id) + ' (' + longest.span.toFixed(1) + ' m)</span></button>'
+      : '<span class="a2s-muted">Longest span unavailable — the layout engine did not run.</span>';
+    var stats = '';
     if (fig) {
       var t = fig.totals;
-      kpi = t.columns + ' cols · ' + t.beams + ' beams · ' + t.longestSpan.toFixed(1) + ' m max · ' + floors + (floors === 1 ? ' floor' : ' floors');
+      stats = '<div class="a2s-land-stat"><span class="a2s-land-stat-value">' + esc(t.columns) + '</span><span class="a2s-land-stat-label">Columns proposed</span></div>' +
+        '<div class="a2s-land-stat"><span class="a2s-land-stat-value">' + esc(t.beams) + '</span><span class="a2s-land-stat-label">Beam spans</span></div>' +
+        '<div class="a2s-land-stat"><span class="a2s-land-stat-value">' + esc(t.longestSpan.toFixed(1)) + ' m</span><span class="a2s-land-stat-label">Longest span</span></div>' +
+        '<div class="a2s-land-stat"><span class="a2s-land-stat-value a2s-land-stat-warn">' + esc(t.warnings) + '</span><span class="a2s-land-stat-label">Span warnings</span></div>';
+    } else {
+      stats = '<p class="empty-note">Figures unavailable — the layout engine did not load. No figures are shown rather than guessed.</p>';
     }
-    var callout = longest
-      ? 'Longest span: <strong>' + esc(longest.id) + ' · ' + longest.span.toFixed(1) + ' m</strong> — ' + esc(previewFloorName(longest.floorIndex))
-      : 'Longest span unavailable — the layout engine did not run.';
-    return '<section class="card a2s-m-preview" aria-labelledby="preview-heading">' +
-      '<p><span class="badge">MAIN EXAMPLE · ' + esc(floors) + ' FLOOR' + (floors === 1 ? '' : 'S') + '</span></p>' +
-      '<div class="a2s-m-preview-toggle" role="group" aria-label="Plan view">' +
-      '<button type="button" class="btn btn-secondary" data-m-preview-2d aria-pressed="true">2D</button>' +
-      '<button type="button" class="btn btn-secondary" data-m-preview-3d aria-pressed="false">3D</button></div>' +
-      '<h2 id="preview-heading">Main example — ' + esc(flagshipName(flagship)) + '</h2>' +
-      '<svg class="a2s-thumb" data-m-preview-plan height="220" aria-label="Ground-floor plan of the main example"></svg>' +
+    return '<article class="a2s-land-card a2s-m-preview a2s-reveal" style="--a2s-rd:60ms" aria-labelledby="preview-heading">' +
+      '<header class="a2s-land-card-head">' +
+      '<div class="a2s-land-card-title"><span class="a2s-land-kicker a2s-src">FLAGSHIP EXAMPLE · <code>' + esc(FLAGSHIP_SOURCE_FILE) + '</code></span>' +
+      '<h2 id="preview-heading">' + esc(flagshipName(flagship)) + '</h2></div>' +
+      '<div class="a2s-land-view-toggle" role="group" aria-label="View mode">' +
+      '<button type="button" data-m-preview-2d aria-pressed="true">2D Plan</button>' +
+      '<button type="button" data-m-preview-3d aria-pressed="false">3D Frame</button></div>' +
+      '</header>' +
+      '<div class="a2s-land-floorbar">' +
+      '<div class="a2s-land-floortabs" role="tablist" aria-label="Storey selector">' + tabs + '</div>' +
+      inspect +
+      '</div>' +
+      '<div class="a2s-land-planwrap cad-grid-bg">' +
+      '<svg class="a2s-thumb" data-m-preview-plan height="220" aria-label="Ground-floor plan of the flagship example"></svg>' +
       '<div data-m-preview-frame hidden></div>' +
-      '<p>' + callout + '</p>' +
-      '<p><button type="button" class="btn btn-secondary" data-m-preview-trace>Inspect longest-span trace</button> ' +
-      (fig ? '<span class="a2s-muted">' + esc(fig.totals.warnings) + ' warning' + (fig.totals.warnings === 1 ? '' : 's') + '</span>' : '') + '</p>' +
-      (kpi ? '<p class="a2s-m-kpi">' + esc(kpi) + '</p>' : '') +
-      '<p><button type="button" class="btn btn-primary" data-open-example="' + esc(FLAGSHIP_ID) + '">Open it</button></p>' +
-      '</section>';
+      '</div>' +
+      '<footer class="a2s-land-stats">' + stats + '</footer>' +
+      '<div class="a2s-land-opener">' +
+      '<button type="button" class="btn btn-primary" data-open-example="' + esc(FLAGSHIP_ID) + '">Open the flagship example</button>' +
+      '<span class="a2s-muted">Opens the flagship as your project in the editor.</span>' +
+      '</div>' +
+      '</article>';
   }
   /* The longest-span beam's design trace, in a modal: the real
      midspan moment, K, lever arm, steel required by the verified
@@ -354,28 +361,199 @@
     if (closeBtn) closeBtn.addEventListener('click', close);
     overlay.addEventListener('click', function (ev) { if (ev.target === overlay) close(); });
   }
+
+  /* --- Worker 7 (landing retouch): the hero modals (Stitch
+     behaviour) — Upload + Export open modals, and the modals do
+     REAL work, not demos. The shell is the app's shared div modal
+     pattern (like the trace modal above), so it renders as the
+     compact bottom sheet on the phone via the existing .modal CSS;
+     Stitch's <dialog> is not copied — the app has no dialog
+     plumbing anywhere else. Two Stitch details are deliberately
+     NOT copied: the "Design code" select (Eurocode 2 / ACI 318 are
+     not implemented — H4, BS 8110-only) and the wall-layer select
+     with invented counts ("A-WALL (142 lines)") — the wizard reads
+     the real layers from the file. The export writer is IFC 2x3,
+     so the modal says "IFC 2x3", not Stitch's "IFC 4". --- */
+  function landModalHost() {
+    var host = null;
+    try {
+      host = (typeof document !== 'undefined' && document.getElementById) ? document.getElementById('modal-root') : null;
+    } catch (e) { host = null; }
+    if (!host) host = (typeof document !== 'undefined') ? document.body : null;
+    return host;
+  }
+  function openLandModal(html) {
+    var host = landModalHost();
+    if (!host) return null;
+    var overlay = document.createElement('div');
+    overlay.className = 'modal-overlay';
+    var modal = document.createElement('div');
+    modal.className = 'modal a2s-land-modal';
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    modal.innerHTML = html;
+    overlay.appendChild(modal);
+    host.appendChild(overlay);
+    var done = false;
+    function close() {
+      if (done) return;
+      done = true;
+      try { document.removeEventListener('keydown', onKey); } catch (e) { /* no-op */ }
+      if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+    }
+    function onKey(ev) { if (ev && ev.key === 'Escape') close(); }
+    try { document.addEventListener('keydown', onKey); } catch (e) { /* no-op */ }
+    overlay.addEventListener('click', function (ev) { if (ev.target === overlay) close(); });
+    modal.querySelectorAll('[data-land-close]').forEach(function (b) { b.addEventListener('click', close); });
+    return { overlay: overlay, modal: modal, close: close };
+  }
+  function landModalHead(title, sub) {
+    return '<header class="a2s-land-modal-head"><div><h2>' + esc(title) + '</h2>' +
+      '<p class="a2s-muted">' + esc(sub) + '</p></div>' +
+      '<button type="button" data-land-close aria-label="Close dialog" class="a2s-land-modal-x"><span class="material-symbols-outlined" aria-hidden="true">close</span></button></header>';
+  }
+  function openUploadModal(ctx) {
+    var opened = openLandModal(
+      landModalHead('Upload DXF / DWG Plan', 'Your file stays on this device — parsed directly in your browser.') +
+      '<div class="a2s-land-modal-body">' +
+      '<label class="a2s-land-drop"><span class="material-symbols-outlined" aria-hidden="true">upload_file</span>' +
+      '<span class="a2s-land-drop-title" data-land-file-name>Drop .dxf or .dwg file here</span>' +
+      '<span class="a2s-muted">ASCII DXF (R12–R2018) or DWG up to 50 MB</span>' +
+      '<input type="file" accept=".dxf,.dwg" data-land-file></label>' +
+      '<p class="a2s-muted">Pick the wall layer in the next step — the new-project wizard reads the layers from your file.</p>' +
+      '</div>' +
+      '<footer class="a2s-land-modal-foot">' +
+      '<button type="button" data-land-close class="btn btn-secondary">Cancel</button>' +
+      '<button type="button" data-land-generate class="btn btn-primary">Generate Structural Layout</button>' +
+      '</footer>');
+    if (!opened) return;
+    var chosen = null;
+    var fileInput = opened.modal.querySelector('[data-land-file]');
+    var fileName = opened.modal.querySelector('[data-land-file-name]');
+    if (fileInput) fileInput.addEventListener('change', function () {
+      if (fileInput.files && fileInput.files[0]) {
+        chosen = fileInput.files[0];
+        if (fileName) fileName.textContent = chosen.name + ' — Generate will start with this file.';
+      }
+    });
+    var genBtn = opened.modal.querySelector('[data-land-generate]');
+    if (genBtn) genBtn.addEventListener('click', function () {
+      // The file rides to the wizard on A2S.pendingUploadFile and
+      // the wizard consumes it as floor 0's file (its own parse +
+      // cleanup path); with no file the wizard is simply opened.
+      if (chosen) A2S.pendingUploadFile = chosen;
+      opened.close();
+      if (ctx && ctx.navigate) ctx.navigate('#/app/new');
+    });
+  }
+  function openExportModal(ctx) {
+    var opened = openLandModal(
+      landModalHead('Export to ProtaStructure', 'Select BIM, CAD, and detailing deliverables for your project.') +
+      '<div class="a2s-land-modal-body">' +
+      '<p class="a2s-muted">Generated from the flagship example — it opens as your project first, then each format downloads.</p>' +
+      '<label class="a2s-land-export-row"><span><span class="a2s-land-export-name">IFC 2x3 Structural Model (.ifc)</span>' +
+      '<span class="a2s-muted">Columns, beams, slabs, footings &amp; stairs per storey</span></span>' +
+      '<input type="checkbox" data-land-format="ifc" checked></label>' +
+      '<label class="a2s-land-export-row"><span><span class="a2s-land-export-name">Prota-Friendly DXF (.dxf)</span>' +
+      '<span class="a2s-muted">Axes through column centres, closed rectangles on one layer</span></span>' +
+      '<input type="checkbox" data-land-format="prota" checked></label>' +
+      '<label class="a2s-land-export-row"><span><span class="a2s-land-export-name">SAF Analytical Exchange + BBS (.saf / .csv)</span>' +
+      '<span class="a2s-muted">Re-analyse in ProtaStructure + Bar Bending Schedule</span></span>' +
+      '<input type="checkbox" data-land-format="saf" checked></label>' +
+      '<p class="a2s-land-status" data-land-export-status></p>' +
+      '</div>' +
+      '<footer class="a2s-land-modal-foot">' +
+      '<button type="button" data-land-close class="btn btn-secondary">Close</button>' +
+      '<button type="button" data-land-download class="btn btn-primary">Download Export Bundle</button>' +
+      '</footer>');
+    if (!opened) return;
+    var dlBtn = opened.modal.querySelector('[data-land-download]');
+    var statusEl = opened.modal.querySelector('[data-land-export-status]');
+    if (dlBtn) dlBtn.addEventListener('click', function () {
+      var kinds = [];
+      opened.modal.querySelectorAll('[data-land-format]').forEach(function (cb) { if (cb.checked) kinds.push(cb.getAttribute('data-land-format')); });
+      if (!kinds.length) { if (ctx && ctx.toast) ctx.toast('Tick at least one format first.'); return; }
+      dlBtn.disabled = true;
+      if (statusEl) statusEl.textContent = 'Opening the flagship…';
+      var openedFlag = openExampleOnce(ctx.store, FLAGSHIP_ID);
+      if (!openedFlag) {
+        dlBtn.disabled = false;
+        if (statusEl) statusEl.textContent = '';
+        if (ctx && ctx.toast) ctx.toast('Could not open the flagship to export.', 'error');
+        return;
+      }
+      if (A2S.viewsApp && typeof A2S.viewsApp.exportBundle === 'function') {
+        A2S.viewsApp.exportBundle(openedFlag.id, kinds, ctx, dlBtn, statusEl);
+      } else {
+        // The export wrapper did not load: fall back to the Export
+        // page, where the same downloads live.
+        if (statusEl) statusEl.textContent = '';
+        dlBtn.disabled = false;
+        if (ctx && ctx.navigate) ctx.navigate('#/app/project/' + openedFlag.id + '/export');
+      }
+    });
+  }
+  function wireLandModals(rootEl, ctx, flagship) {
+    if (!rootEl || !rootEl.querySelector) return;
+    var upBtn = rootEl.querySelector('[data-land-upload]');
+    if (upBtn) upBtn.addEventListener('click', function () { openUploadModal(ctx); });
+    var exBtn = rootEl.querySelector('[data-land-export]');
+    if (exBtn) exBtn.addEventListener('click', function () { openExportModal(ctx); });
+  }
   function wirePreviewCard(rootEl, ctx, flagship) {
     // Minimal roots (the flagship suite's stub) have no querySelector
     // — the card markup still renders; only the wiring is skipped.
     if (!rootEl || !rootEl.querySelector) return;
-    // The 2D plan: the flagship's own ground-floor layout.
+    var layouts = flagship ? flagshipLayouts(flagship) : null;
+    var floors = (flagship && flagship.storeys) || [];
+    var currentFloor = 0;
+    var view = '2d';
+    // The 2D plan: the flagship's own floor layout, real room names,
+    // never the word "Unlabelled" (hideUnlabelledNames — the name is
+    // not invented; a room with no name in the drawing draws no
+    // label text). The storey tabs re-render the plan for that
+    // floor; the stats strip stays the whole-project totals.
     var planSvg = rootEl.querySelector('[data-m-preview-plan]');
-    if (planSvg && A2S.planview && A2S.planview.renderPlan) {
+    function renderFloor(fi) {
+      if (!planSvg || !A2S.planview || !A2S.planview.renderPlan) return;
+      if (!layouts || !layouts[fi] || !floors[fi]) return;
       try {
-        var t = thumbLayout(flagship);
-        if (t) A2S.planview.renderPlan(planSvg, t.floor, t.layout, { interactive: false, controls: false, height: 220 });
+        A2S.planview.renderPlan(planSvg, floors[fi], layouts[fi], { interactive: false, controls: false, height: 220, hideUnlabelledNames: true });
       } catch (e) { /* plan stays a plain placeholder */ }
     }
+    renderFloor(0);
     var btn2d = rootEl.querySelector('[data-m-preview-2d]');
     var btn3d = rootEl.querySelector('[data-m-preview-3d]');
     var frameBox = rootEl.querySelector('[data-m-preview-frame]');
-    if (btn2d && btn3d && frameBox) {
-      btn2d.addEventListener('click', function () {
-        frameBox.setAttribute('hidden', '');
-        if (planSvg) planSvg.removeAttribute('hidden');
-        btn2d.setAttribute('aria-pressed', 'true');
-        btn3d.setAttribute('aria-pressed', 'false');
+    function show2d() {
+      view = '2d';
+      if (frameBox) frameBox.setAttribute('hidden', '');
+      if (planSvg) planSvg.removeAttribute('hidden');
+      if (btn2d) btn2d.setAttribute('aria-pressed', 'true');
+      if (btn3d) btn3d.setAttribute('aria-pressed', 'false');
+    }
+    function setActiveTab(fi) {
+      rootEl.querySelectorAll('[data-land-floor]').forEach(function (tab) {
+        var on = Number(tab.getAttribute('data-land-floor')) === fi;
+        tab.setAttribute('aria-selected', on ? 'true' : 'false');
+        var cls = (tab.className || '').replace(/\s*a2s-land-tab-active/g, '');
+        tab.className = on ? (cls + ' a2s-land-tab-active').replace(/^\s+/, '') : cls;
       });
+    }
+    rootEl.querySelectorAll('[data-land-floor]').forEach(function (tab) {
+      tab.addEventListener('click', function () {
+        var fi = Number(tab.getAttribute('data-land-floor'));
+        if (isNaN(fi) || !floors[fi]) return;
+        currentFloor = fi;
+        setActiveTab(fi);
+        // A storey is a plan concept: switching floors shows the
+        // 2D plan for that floor (the 3D frame is whole-project).
+        show2d();
+        renderFloor(fi);
+      });
+    });
+    if (btn2d && btn3d && frameBox) {
+      btn2d.addEventListener('click', function () { show2d(); renderFloor(currentFloor); });
       btn3d.addEventListener('click', function () {
         // The 3D isometric frame of the whole flagship (same
         // renderer as the Frame view, toolbar off). A failed render
@@ -400,31 +578,16 @@
         }
         btn2d.setAttribute('aria-pressed', 'false');
         btn3d.setAttribute('aria-pressed', 'true');
+        view = '3d';
       });
     }
     var traceBtn = rootEl.querySelector('[data-m-preview-trace]');
     if (traceBtn) traceBtn.addEventListener('click', function () { openBeamTraceModal(flagship, ctx); });
   }
 
-  function statRow(fig) {
-    if (!fig) return '<p class="empty-note">Figures unavailable — the layout engine did not load. No figures are shown rather than guessed.</p>';
-    var t = fig.totals;
-    return '<div class="stat-row">' +
-      '<div class="stat"><span class="stat-value">' + esc(t.columns) + '</span><span class="stat-label">columns proposed</span></div>' +
-      '<div class="stat"><span class="stat-value">' + esc(t.beams) + '</span><span class="stat-label">beam spans</span></div>' +
-      '<div class="stat"><span class="stat-value">' + esc(t.longestSpan.toFixed(1)) + ' m</span><span class="stat-label">longest span</span></div>' +
-      '<div class="stat"><span class="stat-value">' + esc(t.warnings) + '</span><span class="stat-label">warnings</span></div>' +
-      '</div>';
-  }
-
-  function boundariesBlock() {
-    return '<div class="callout callout-warn">' +
-      '<strong>What Arch2Struct does not do — stated plainly.</strong>' +
-      '<p>Arch2Struct runs the analysis and design itself — loads, beams, columns, slabs, footings, stairs, roof, detailing sheets and reports, with every check shown and every number traceable to its input and clause. ' +
-      'It does not stamp a design or replace the engineer: every proposal must be reviewed by a qualified engineer before use. ' +
-      'Input is <strong>DXF or DWG</strong> — no PDF, image or hand-sketch import.</p>' +
-      '</div>';
-  }
+  /* Worker 7 (landing retouch, 1 Jan 2027): statRow is gone —
+     the Stitch stats strip (previewCardHtml) and the before/after
+     cells render the same figures from the engine directly. */
 
   /* --- React Bits landing effects, adapted to vanilla JS/CSS ---
      (Stage 3 Item 3; owner approved 31 Dec 2026 ~23:50 WAT.)
@@ -446,14 +609,22 @@
          src/content/Components/SpotlightCard/SpotlightCard.jsx
          and src/content/Components/SpotlightCard/SpotlightCard.css
          (cursor-following radial light + border glow; light theme).
-     Landing (+ lightly dashboard / how-it-works / examples) ONLY —
+     Landing (+ lightly dashboard / how-it-works) ONLY —
      never in the CAD workspace. The split words are plain markup:
-     the hidden state lives in CSS under html.a2s-js (added by
-     js/app.js boot), so with JS off the headline reads in full. */
+     the hidden state lives in CSS under .a2s-anim (added by
+     A2S.publicEffects.run 60 ms after render), so with JS off the
+     headline reads in full. */
   var HERO_HEADLINE = 'Turn an architectural plan into a structural design';
+  /* Worker 7 (landing retouch, 1 Jan 2027, C4): the old 45 ms
+     stagger + 200 ms rise finished in ~0.5 s — during page load,
+     before first paint — so the live check saw the headline already
+     fully visible. 90 ms stagger + the 400 ms rise in css/main.css
+     plays for ~1 s AFTER paint (the .a2s-anim gate in
+     A2S.publicEffects.run), long enough to be seen, still restrained
+     (transform/opacity only). */
   function splitHeadlineHtml(text) {
     return String(text).split(' ').map(function (w, i) {
-      return '<span class="a2s-split-word" style="--a2s-d:' + (i * 45) + 'ms">' + esc(w) + '</span>';
+      return '<span class="a2s-split-word" style="--a2s-d:' + (i * 90) + 'ms">' + esc(w) + '</span>';
     }).join(' ');
   }
   function a2sHasCls(el, cls) { return (' ' + (el.className || '') + ' ').indexOf(' ' + cls + ' ') !== -1; }
@@ -463,9 +634,24 @@
        Idempotent (elements are marked data-a2s-wired / data-a2s-spot);
        safe to call once per route render and again from the router.
        No IntersectionObserver, or reduced motion: everything is shown
-       at once — content is never left hidden. */
+       at once — content is never left hidden.
+       Worker 7 (landing retouch, 1 Jan 2027, C4): the hidden states
+       (.a2s-split-word, .a2s-reveal) are gated on .a2s-anim in
+       css/main.css, and that class is added 60 ms AFTER render —
+       after first paint — so the animations play visibly instead of
+       running during load and being over before the page is seen
+       (the diagnosed cause of C4, with the too-fast 200 ms / 45 ms
+       timing and the near-invisible red-on-red CTA sweep). Without
+       the class everything stays fully visible. */
     run: function (root) {
       if (!root || !root.querySelectorAll) return;
+      // (a2s-anim gate — see the comment above.) The stub has no
+      // classList; className strings throughout, like a2sAddCls.
+      if (typeof setTimeout === 'function') {
+        setTimeout(function () { a2sAddCls(root, 'a2s-anim'); }, 60);
+      } else {
+        a2sAddCls(root, 'a2s-anim');
+      }
       var reduce = false;
       try {
         reduce = typeof window !== 'undefined' && window.matchMedia &&
@@ -488,8 +674,11 @@
       }
       // (d) SpotlightCard: the radial glow follows the cursor; the
       // CSS vars default to the card centre, so a card never shows a
-      // glow in the wrong place before the first move.
-      var cards = root.querySelectorAll('article.a2s-card[data-project]');
+      // glow in the wrong place before the first move. Dashboard
+      // project cards AND the landing cards (.a2s-land-card) — the
+      // live check found landing cards had no lift or glow at all,
+      // because the old selector only matched dashboard cards.
+      var cards = root.querySelectorAll('article.a2s-card[data-project], .a2s-land-card');
       cards.forEach(function (card) {
         if (card.getAttribute && card.getAttribute('data-a2s-spot') !== null) return;
         if (card.setAttribute) card.setAttribute('data-a2s-spot', '1');
@@ -505,72 +694,132 @@
     }
   };
 
-  /* ---------------- Landing ---------------- */
+  /* ---------------- Landing ----------------
+     Worker 7 (landing retouch, 1 Jan 2027, D1/D2): rebuilt screen-
+     by-screen from stitch-exports/full/
+     stitch_arch2struct_web_app_redesign/landing_page_desktop/
+     code.html (landing_page_mobile/code.html for the 390px layout)
+     — same structure, classes, icons, dimensions, spacing, colours
+     and fonts, with REAL engine figures substituted and the owner's
+     decisions applied: no Examples (route/nav/link removed), no
+     sign-in, no Pricing/Changelog pages, no EC2/ACI claims (the
+     engine is BS 8110-only, H4). The hero is the SPLIT CAD PREVIEW
+     HERO (copy + flagship card side by side); the card is the
+     flagship example (previewCardHtml); the stages are STAGE 01–04
+     with the defaults table and the bungalow before/after process
+     demo; the footer is the shell sitemap footer in index.html. */
   A2S.routes[''] = function (rootEl, ctx) {
     var bungalow = findBungalow();
-    var fig = bungalow ? computeFigures(bungalow) : null;
+    var bungFig = bungalow ? computeFigures(bungalow) : null;
     var flagship = findFlagship();
-    var beforeHtml = '';
-    if (bungalow) {
+    var prefs = prefsFor(flagship);
+    var stages = [
+      { n: 'STAGE 01', icon: 'upload_file', title: 'Upload & clean DXF', body: 'Pick the wall layer and verify room labels. Duplicates, gaps, and stray CAD lines are cleaned automatically.', delay: 0 },
+      { n: 'STAGE 02', icon: 'grid_on', title: 'Review proposal', body: 'Columns snap to wall intersections—never mid-room. Drag, add, or delete columns and inspect multi-storey continuity.', delay: 60 },
+      { n: 'STAGE 03', icon: 'fact_check', title: 'Design & check', body: 'Run loads takedown, beam, column, slab, footing, stair, and roof checks to BS 8110 with full formula traces.', delay: 120 },
+      { n: 'STAGE 04', icon: 'file_export', title: 'Export & detail', body: 'Download IFC, Prota-friendly DXF, SAF, detailing sheets, and a complete bar bending schedule (BBS).', delay: 180 }
+    ];
+    var stageCards = stages.map(function (s) {
+      return '<article class="a2s-land-card a2s-reveal" style="--a2s-rd:' + s.delay + 'ms">' +
+        '<div class="a2s-land-stage-top"><span class="a2s-land-mono">' + esc(s.n) + '</span>' +
+        '<span class="material-symbols-outlined" aria-hidden="true">' + s.icon + '</span></div>' +
+        '<h3>' + esc(s.title) + '</h3><p>' + esc(s.body) + '</p></article>';
+    }).join('');
+    var whatYouGet = [
+      'Column and beam proposals placed on wall lines and corners — never in the middle of a sitting room.',
+      'Multi-storey continuity: columns that continue, start on a beam, or stop below are shown and explained.',
+      'Preliminary member sizes to BS 8110 (225×225 mm columns, 225×450 mm beams) — clearly marked preliminary until the analysis runs.',
+      'Full design and analysis: loads, beams, columns, slabs, footings, stairs and roof to BS 8110, with pass/fail per member and every calculation shown.',
+      'Detailing sheets and a bar bending schedule, with the steel drawn and every bar marked.',
+      '2D plan and isometric 3D frame views of the whole structure.',
+      'IFC, DXF and SAF exports for ProtaStructure, plus a review report with every warning.'
+    ].map(function (item, i) {
+      return '<li' + (i === 6 ? ' class="a2s-land-wyg-wide"' : '') + '><span class="material-symbols-outlined" aria-hidden="true">check_circle</span><span>' + esc(item) + '</span></li>';
+    }).join('');
+    // Before/after: a PROCESS demonstration (before/after the
+    // design), not an example project — it stays (owner decision).
+    // Every figure is the bungalow's own engine output.
+    var beforeAfter = '';
+    if (bungalow && bungFig) {
       var ground = (bungalow.storeys && bungalow.storeys[0]) || { walls: [], rooms: [] };
-      var roomNames = (ground.rooms || []).map(function (r) { return esc(r.name || 'Unlabelled'); }).join(', ');
-      beforeHtml = '<div class="stat-row">' +
-        '<div class="stat"><span class="stat-value">' + esc((ground.walls || []).length) + '</span><span class="stat-label">wall segments</span></div>' +
-        '<div class="stat"><span class="stat-value">' + esc((ground.rooms || []).length) + '</span><span class="stat-label">rooms</span></div>' +
+      var bwalls = (ground.walls || []).length;
+      var brooms = (ground.rooms || []).map(function (r) { return esc(r.name || 'Unlabelled'); }).join(', ');
+      var bt = bungFig.totals;
+      beforeAfter = '<div class="a2s-land-card a2s-reveal" style="--a2s-rd:0ms">' +
+        '<div class="a2s-land-ba-head"><div><span class="a2s-land-mono">BEFORE / AFTER · ' + esc((bungalow.name || 'sample project').toUpperCase()) + '</span>' +
+        '<h3>' + esc(bwalls) + ' wall segments in -&gt; ' + esc(bt.columns) + ' columns, ' + esc(bt.beams) + ' beams out</h3></div>' +
+        '<span class="a2s-land-badge"><span class="material-symbols-outlined" aria-hidden="true">check_circle</span>' + esc(bt.warnings) + ' Warnings</span></div>' +
+        '<div class="a2s-land-ba-cells">' +
+        '<div><span class="a2s-land-mono-lg">' + esc(bwalls) + '</span><span class="a2s-land-stat-label">Wall segments</span></div>' +
+        '<div><span class="a2s-land-mono-lg">' + esc(bt.columns) + '</span><span class="a2s-land-stat-label">Columns proposed</span></div>' +
+        '<div><span class="a2s-land-mono-lg">' + esc(bt.beams) + '</span><span class="a2s-land-stat-label">Beam spans</span></div>' +
+        '<div><span class="a2s-land-mono-lg">' + esc(bt.longestSpan.toFixed(1)) + ' m</span><span class="a2s-land-stat-label">Longest span</span></div>' +
         '</div>' +
-        '<p>' + (roomNames || 'No rooms labelled.') + '</p>';
+        '<p class="a2s-land-ba-rooms">Rooms (' + esc((ground.rooms || []).length) + '): ' + brooms + '.</p>' +
+        '</div>';
     } else {
-      beforeHtml = '<p class="empty-note">Sample project data did not load.</p>';
+      beforeAfter = '<p class="empty-note">Sample project data did not load.</p>';
     }
+    var colSize = (prefs.colSize || [225, 225]);
+    var beamSize = (prefs.beamSize || [225, 450]);
 
     rootEl.innerHTML =
-      '<section class="hero">' +
-        '<h1 class="a2s-split">' + splitHeadlineHtml(HERO_HEADLINE) + '</h1>' +
-        '<p class="lead">Upload a DXF floor plan. Arch2Struct proposes columns and beams on your walls, designs and checks every member, draws the detail sheets, and exports a ProtaStructure-ready file — in minutes, not days.</p>' +
-        '<div class="hero-cta">' +
-          '<a class="btn btn-primary" href="#/app/new">Upload a DXF plan</a>' +
-          '<a class="btn btn-secondary" href="#/examples">See examples</a>' +
+      '<div class="a2s-land">' +
+      '<section class="a2s-land-hero">' +
+      '<div class="a2s-land-wrap a2s-land-hero-grid">' +
+        '<div class="a2s-land-hero-copy a2s-reveal" style="--a2s-rd:0ms">' +
+        '<div class="a2s-land-badges">' +
+          '<span class="a2s-land-badge"><span class="material-symbols-outlined" aria-hidden="true">verified</span><span>BS 8110 · ProtaStructure Ready</span></span>' +
+          '<span class="a2s-land-mono">DXF / DWG · Browser-local</span>' +
         '</div>' +
-        '<p class="hint">No account or sign-in — open the app and start.</p>' +
+        '<h1 class="a2s-split">' + splitHeadlineHtml(HERO_HEADLINE) + '</h1>' +
+        '<p class="a2s-land-lead">Upload a DXF floor plan. Arch2Struct proposes columns and beams on your walls, designs and checks every member, draws the detail sheets, and exports a ProtaStructure-ready file — in minutes, not days.</p>' +
+        '<div class="hero-cta">' +
+          '<button type="button" class="btn btn-primary" data-land-upload><span class="material-symbols-outlined" aria-hidden="true">upload_file</span><span>Upload a DXF plan</span></button>' +
+          '<button type="button" class="btn btn-secondary" data-land-export><span class="material-symbols-outlined" aria-hidden="true">file_export</span><span>Preview Export</span></button>' +
+        '</div>' +
+        '<div class="a2s-land-hint"><p>No account or sign-in — open the app and start.</p></div>' +
+        '</div>' +
+        '<div class="a2s-land-hero-card">' + previewCardHtml(flagship) + '</div>' +
+      '</div>' +
       '</section>' +
 
-      // Stage 3 Item 4 — the Stitch mobile CAD preview card (plan +
-      // 2D/3D toggle + longest-span callout + KPI footer), real data.
-      previewCardHtml(flagship) +
-
-      flagshipSectionHtml(flagship) +
-
-      '<h2>How it works</h2>' +
-      '<ol class="steps">' +
-        '<li class="a2s-reveal"><strong>Upload</strong><p>Drop in your architectural DXF. Pick the wall layer; room labels are read from the plan text.</p></li>' +
-        '<li class="a2s-reveal"><strong>Review proposal</strong><p>Columns and beams are proposed on your walls. Move, add or delete columns, change room importance, and regenerate.</p></li>' +
-        '<li class="a2s-reveal"><strong>Design &amp; check</strong><p>Loads, beams, columns, slabs, footings, stairs and roof are designed to BS 8110, with every calculation shown and pass/fail per member.</p></li>' +
-        '<li class="a2s-reveal"><strong>Export to ProtaStructure</strong><p>Download an IFC file, a Prota-friendly DXF, a SAF file, detailing sheets and a bar bending schedule — ready to import.</p></li>' +
-      '</ol>' +
-
-      '<h2>What you get</h2>' +
-      '<ul class="feature-list">' +
-        '<li>Column and beam proposals placed on wall lines and corners — never in the middle of a sitting room.</li>' +
-        '<li>Multi-storey continuity: columns that continue, start on a beam, or stop below are shown and explained.</li>' +
-        '<li>Preliminary member sizes to BS 8110 (225×225 mm columns, 225×450 mm beams) — clearly marked preliminary until the analysis runs and designs every member.</li>' +
-        '<li>Full design and analysis: loads, beams, columns, slabs, footings, stairs and roof to BS 8110, with pass/fail per member and every calculation shown.</li>' +
-        '<li>Detailing sheets and a bar bending schedule, with the steel drawn and every bar marked.</li>' +
-        '<li>2D plan and isometric 3D frame views of the whole structure.</li>' +
-        '<li>IFC, DXF and SAF exports for ProtaStructure, plus a review report with every warning.</li>' +
-      '</ul>' +
-
-      '<h2>Before / after — ' + esc(bungalow ? bungalow.name : 'sample project') + '</h2>' +
-      '<div class="grid grid-2">' +
-        '<div class="card"><h3>Before — architectural plan</h3>' + beforeHtml + '</div>' +
-        '<div class="card"><h3>After — structural proposal</h3>' + statRow(fig) + '</div>' +
+      '<section class="a2s-land-how">' +
+      '<div class="a2s-land-wrap a2s-land-stack">' +
+        '<div class="a2s-land-sec-head">' +
+        '<div><h2>From architectural DXF to ProtaStructure</h2>' +
+        '<p>Every stage keeps the engineer in control. Preliminary sizes are clearly marked until loads takedown and BS 8110 checks complete.</p></div>' +
+        '<a href="#/faq"><span>Read the standards &amp; FAQ</span><span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></a>' +
+        '</div>' +
+        '<div class="a2s-land-stages">' + stageCards + '</div>' +
+        '<div class="a2s-land-card a2s-reveal" style="--a2s-rd:0ms">' +
+        '<div class="a2s-land-wyg-head"><h3>What you get</h3><span class="a2s-land-mono">COMPUTED FROM CLEANED WALLS</span></div>' +
+        '<ul class="a2s-land-wyg">' + whatYouGet + '</ul>' +
+        '</div>' +
+        '<div class="a2s-land-ba-grid">' + beforeAfter +
+        '<div class="a2s-land-card a2s-reveal a2s-land-standards" style="--a2s-rd:60ms">' +
+        '<table><thead><tr><th scope="col">Default Standard</th><th scope="col">Value (BS 8110)</th></tr></thead><tbody>' +
+        '<tr><td>Span range</td><td class="a2s-land-mono-md">' + esc((prefs.minSpan || 2.5).toFixed(1)) + ' m – ' + esc((prefs.maxSpan || 6.0).toFixed(1)) + ' m</td></tr>' +
+        '<tr><td>Preliminary column</td><td class="a2s-land-mono-md">' + esc(colSize[0]) + ' × ' + esc(colSize[1]) + ' mm</td></tr>' +
+        '<tr><td>Preliminary beam</td><td class="a2s-land-mono-md">' + esc(beamSize[0]) + ' × ' + esc(beamSize[1]) + ' mm</td></tr>' +
+        '<tr><td>Design code</td><td class="a2s-land-mono-md">' + esc(prefs.code || 'BS 8110') + ' (Nigeria)</td></tr>' +
+        '</tbody></table>' +
+        '</div>' +
+        '</div>' +
+        '<aside class="a2s-land-guardrail a2s-reveal" style="--a2s-rd:0ms">' +
+        '<span class="material-symbols-outlined" aria-hidden="true">engineering</span>' +
+        '<div><h3>What Arch2Struct does not do — stated plainly.</h3>' +
+        '<p>Arch2Struct runs the analysis and design itself — loads, beams, columns, slabs, footings, stairs, roof, detailing sheets and reports, with every check shown and every number traceable to its input and clause. It does not stamp a design or replace the engineer: every proposal must be reviewed by a qualified engineer before use. Input is DXF or DWG — no PDF, image or hand-sketch import.</p></div>' +
+        '</aside>' +
       '</div>' +
-      '<p><a class="btn btn-secondary" href="#/examples">Open the examples</a></p>' +
-      boundariesBlock() +
+      '</section>' +
+      '</div>' +
       // Stage 3 Item 4 — the mobile bottom nav (finding 7).
       publicMnavHTML(null);
 
     wireOpenExampleButtons(rootEl, ctx);
     wirePreviewCard(rootEl, ctx, flagship);
+    wireLandModals(rootEl, ctx, flagship);
     bindPublicMnav(rootEl, ctx);
     A2S.publicEffects.run(rootEl);
   };
@@ -594,7 +843,7 @@
         '<li class="a2s-reveal"><strong>4. Review &amp; adjust</strong><p>Drag columns along walls, add or delete them, change room importance and regenerate. ' +
         'Multi-storey projects show continuity: a column that continues up, one that starts on a beam below, or one that stops below — each labelled, never silently fixed. ' +
         'Over-long spans are flagged as warnings for you to decide on; the engine does not silently add a column.</p></li>' +
-        '<li class="a2s-reveal"><strong>5. Design &amp; analysis</strong><p>From the Loads page: the loads takedown, then beam, column, slab, footing, stair and roof design to BS 8110 — every calculation shown with its formula and clause, pass/fail per member, and a fix offered for every failure. Wind and soil bearing are your inputs, never guessed.</p></li>' +
+        '<li class="a2s-reveal"><strong>5. Design &amp; analysis</strong><p>Run the analysis from the top bar — the Run analysis button sits there, next to Export: the loads takedown, then beam, column, slab, footing, stair and roof design to BS 8110 — every calculation shown with its formula and clause, pass/fail per member, and a fix offered for every failure. Wind and soil bearing are your inputs, never guessed.</p></li>' +
         '<li class="a2s-reveal"><strong>6. Export</strong><p>Download an IFC file (columns, beams, slabs, footings, stairs and roof per storey, correct elevations), a SAF file for ProtaStructure to re-analyse, or a Prota-friendly DXF ' +
         '(axes through every column centre, columns as closed rectangles on one layer). Detailing sheets, a bar bending schedule and a review report are also available.</p></li>' +
       '</ol>' +
@@ -609,7 +858,7 @@
       '<div class="callout"><strong>All sizes are preliminary until the analysis runs.</strong>' +
       '<p>Standard proposal: 225×225 mm columns, 225×450 mm beams, design code BS 8110 (Nigeria). ' +
       'Span/depth guidance only — cantilever 7, simply supported 20, continuous 26. ' +
-      'These are starting sizes for a proposal, not a design. The analysis phase designs and checks every member to BS 8110 and shows pass/fail per member — run it from the project\'s Loads page.</p></div>' +
+      'These are starting sizes for a proposal, not a design. The analysis phase designs and checks every member to BS 8110 and shows pass/fail per member — run it from the top bar (Run analysis, next to Export).</p></div>' +
 
       '<h2>Standards used</h2>' +
       '<div class="table-wrap"><table>' +
@@ -620,7 +869,10 @@
       '<tr><td>Beam size</td><td>225 × 450 mm</td><td>BS 8110</td></tr>' +
       '<tr><td>Design code</td><td>BS 8110 (Nigeria)</td><td>—</td></tr>' +
       '</tbody></table></div>' +
-      boundariesBlock() +
+      // Worker 7 (landing retouch, 1 Jan 2027, §3.2): the "What
+      // Arch2Struct does not do" callout lives on the landing page
+      // only — removed from How (and FAQ) as a repeated verbatim
+      // callout.
       // Stage 3 Item 4 — the mobile bottom nav (finding 7).
       publicMnavHTML(null);
 
@@ -628,92 +880,20 @@
     A2S.publicEffects.run(rootEl);
   };
 
-  /* Storey badge (owner, 31 Dec 2026): STOREYS count floors ABOVE
-     the ground only — ground + first + second is "2 storeys +
-     ground", never "3 floors" passed off as storeys. A 1-floor
-     project is "Ground floor only". The raw floor count is still
-     shown, in words beside the badge, so nothing is hidden. */
-  function storeyBadge(ex) {
-    var floors = (ex.storeys || []).length;
-    var n = Math.max(0, floors - 1);
-    if (n === 0) return 'Ground floor only';
-    return n + ' storey' + (n === 1 ? '' : 's') + ' + ground';
-  }
-
-  /* Ground-floor layout for a card thumbnail: the engine's own
-     proposal (columns + beams from the example's walls), never
-     hand-drawn. Returns null when the engine cannot run. */
-  function thumbLayout(ex) {
-    if (!A2S.engine || typeof A2S.engine.generateLayout !== 'function') return null;
-    var floor = (ex.storeys || [])[0];
-    if (!floor) return null;
-    var lay = safe(function () { return A2S.engine.generateLayout(floor, prefsFor(ex)); });
-    if (!lay) return null;
-    if (A2S.engine.checkContinuity) {
-      var checked = safe(function () { return A2S.engine.checkContinuity([lay]); });
-      if (checked && checked[0]) lay = checked[0];
-    }
-    return { floor: floor, layout: lay };
-  }
-
-  /* ---------------- Examples ---------------- */
-  A2S.routes['examples'] = function (rootEl, ctx) {
-    var list = getExamples();
-    var cards = '';
-    if (!list.length) {
-      cards = '<p class="empty-note">Sample projects did not load — the data module (js/data.js) is missing or failed. ' +
-        'No example figures can be shown.</p>';
-    } else {
-      list.forEach(function (ex) {
-        var fig = computeFigures(ex);
-        var floors = (ex.storeys || []).length;
-        var perFloor = '';
-        if (fig && fig.perFloor.length > 1) {
-          perFloor = '<p>' + fig.perFloor.map(function (s, i) {
-            return 'Floor ' + (i + 1) + ': ' + s.columns + ' columns';
-          }).join(' · ') + '</p>';
-        }
-        // A small plan thumbnail of THIS example's own ground floor
-        // (walls + columns + beams, engine-computed) — the cards no
-        // longer look identical. Rendered after the HTML lands.
-        cards += '<article class="card a2s-reveal">' +
-          (ex.id === FLAGSHIP_ID ? '<p><span class="badge">MAIN EXAMPLE</span></p>' : '') +
-          '<svg class="a2s-thumb" data-thumb="' + esc(ex.id) + '" height="160" aria-label="Plan thumbnail for ' + esc(ex.id === FLAGSHIP_ID ? flagshipName(ex) : (ex.name || 'Untitled project')) + '"></svg>' +
-          '<h3>' + esc(ex.id === FLAGSHIP_ID ? flagshipName(ex) : (ex.name || 'Untitled project')) + '</h3>' +
-          (ex.id === FLAGSHIP_ID ? '<p class="a2s-src">From your drawing: <code>' + esc(FLAGSHIP_SOURCE_FILE) + '</code></p>' : '') +
-          '<p><span class="badge">' + esc(storeyBadge(ex)) + '</span> <span class="a2s-muted">' + esc(floors) + (floors === 1 ? ' floor' : ' floors') + '</span></p>' +
-          statRow(fig) + perFloor +
-          '<button type="button" class="btn btn-primary" data-open-example="' + esc(ex.id) + '">Open this example</button>' +
-          '</article>';
-      });
-    }
-
-    rootEl.innerHTML =
-      '<h1>Examples</h1>' +
-      '<p class="lead">Seven sample projects, led by the owner’s own 2-storey apartment block with ground-floor parking — the cleaned output of a real drawing. Every figure below is computed by the layout engine from the project’s walls and rooms — ' +
-      'columns and beams are never stored, only proposed. Open any example to edit it in the editor, view the 3D frame, or export it.</p>' +
-      '<div class="grid grid-auto">' + cards + '</div>' +
-      boundariesBlock() +
-      // Stage 3 Item 4 — the mobile bottom nav (finding 7).
-      publicMnavHTML(null);
-
-    // Thumbnails via the real plan renderer (engine figures, never
-    // hand-typed) — one distinct plan per card.
-    if (A2S.planview && A2S.planview.renderPlan) {
-      list.forEach(function (ex) {
-        var svg = rootEl.querySelector('[data-thumb="' + ex.id + '"]');
-        if (!svg) return;
-        try {
-          var t = thumbLayout(ex);
-          if (t) A2S.planview.renderPlan(svg, t.floor, t.layout, { interactive: false, controls: false, height: 160 });
-        } catch (e) { /* thumbnail stays a plain placeholder */ }
-      });
-    }
-
-    wireOpenExampleButtons(rootEl, ctx);
-    bindPublicMnav(rootEl, ctx);
-    A2S.publicEffects.run(rootEl);
-  };
+  /* Worker 7 (landing retouch, 1 Jan 2027): the /examples ROUTE
+     is REMOVED (owner decision 1 Jan ~07:17 WAT — he overrides
+     Stitch here). A visit to #/examples now falls through to the
+     router's "Page not found". The flagship example lives on the
+     landing page's flagship card instead; the other sample projects
+     stay in the EXAMPLES data (the Dashboard grid, the wizard's
+     "Try a sample bungalow" and the engine suites read them) —
+     removing them from the data is a separate owner decision, NOT
+     taken here: it would gut the wizard sample flow, the Dashboard
+     grid and the transfer/roof suites that index EXAMPLES[1..5].
+     storeyBadge + thumbLayout went with the route (only it used
+     them). The future-examples rule is recorded in the build log:
+     any example added later must be a DIFFERENT building type, not
+     another 2-storey.
 
   /* ---------------- FAQ ---------------- */
   A2S.routes['faq'] = function (rootEl, ctx) {
@@ -746,7 +926,7 @@
       '<p>BS 8110, the code used in Nigeria. Standard proposal: 225×225 mm columns, 225×450 mm beams, maximum span 6.0 m, minimum span 2.5 m. ' +
       'Span/depth guidance only: cantilever 7, simply supported 20, continuous 26. ' +
       'You may go beyond any standard — the tool warns, naming the standard, but never blocks you. ' +
-      'All sizes are preliminary until the analysis runs: the site designs and checks every member to BS 8110 and shows pass/fail per member. Run the analysis from the project\'s Loads page.</p></details>' +
+      'All sizes are preliminary until the analysis runs: the site designs and checks every member to BS 8110 and shows pass/fail per member. Run analysis from the top bar — the Run analysis button sits there, next to Export.</p></details>' +
 
       '<details class="faq"><summary>Do I need an account?</summary>' +
       '<p>No. There is no account and no sign-in. Open the app and start a project — ' +
@@ -756,7 +936,10 @@
       '<p>Yes. The site is built mobile-first: tap targets are at least 44 px, there is no sideways scroll at 390 px wide, ' +
       'and internal pages get a bottom tab bar. The editor canvas goes full-screen with settings in a bottom sheet.</p></details>' +
 
-      boundariesBlock() +
+      // Worker 7 (landing retouch, 1 Jan 2027, §3.2): the "What
+      // Arch2Struct does not do" callout lives on the landing page
+      // only — removed from FAQ (and How) as a repeated verbatim
+      // callout.
       // Stage 3 Item 4 — the mobile bottom nav (finding 7).
       publicMnavHTML(null);
 

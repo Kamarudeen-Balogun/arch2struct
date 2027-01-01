@@ -6501,6 +6501,41 @@
     }, 60);
   }
 
+  /* Worker 7 (landing retouch, 1 Jan 2027, D2) — the landing
+     "Preview Export" modal downloads the flagship's real exports
+     without leaving the landing page: it opens the flagship as
+     the visitor's project (openExampleOnce, views-public.js) and
+     hands the stored project id here. Each kind runs through the
+     same wbRunExportWhole the Export page uses (fresh project,
+     design run, real writers, audit, status) — nothing is
+     re-implemented. The kinds are staggered 300ms apart so the
+     downloads do not collide; the button stays disabled until the
+     last one lands (the inner per-kind call gets no button, so it
+     cannot re-enable it early). */
+  function exportBundle(projectId, kinds, ctx, btn, statusEl) {
+    var project = null;
+    try { var s = storeAPI(); project = s && s.getProject ? s.getProject(projectId) : null; } catch (e) { project = null; }
+    if (!project) {
+      if (statusEl) statusEl.textContent = '';
+      if (btn) btn.disabled = false;
+      if (ctx && ctx.toast) ctx.toast('Could not open the flagship to export.', 'error');
+      return;
+    }
+    if (!kinds || !kinds.length) {
+      if (btn) btn.disabled = false;
+      if (ctx && ctx.toast) ctx.toast('Tick at least one format first.');
+      return;
+    }
+    var done = 0;
+    kinds.forEach(function (kind, i) {
+      setTimeout(function () {
+        wbRunExportWhole(project, kind, ctx, null, statusEl);
+        done += 1;
+        if (done === kinds.length && btn) setTimeout(function () { btn.disabled = false; }, 700);
+      }, i * 300);
+    });
+  }
+
 
 
 
@@ -8055,6 +8090,18 @@
             fi.value = '';
           });
         })(k);
+      }
+      // Worker 7 (landing retouch, 1 Jan 2027, D2) — the landing
+      // "Upload a DXF plan" modal hands its file here on
+      // A2S.pendingUploadFile: consume it as floor 0's file through
+      // the wizard's own parse + cleanup path (handleFile), then
+      // clear it so a later visit to the wizard does not re-consume
+      // a stale file. With no pending file the wizard opens as
+      // normal.
+      if (A2S.pendingUploadFile) {
+        var pf = A2S.pendingUploadFile;
+        A2S.pendingUploadFile = null;
+        handleFile(pf, 0);
       }
       rootEl.querySelector('[data-act="generate"]').addEventListener('click', onGenerate);
     }
@@ -15339,6 +15386,10 @@
     // lookup returns the design entry for the longest-span beam in
     // the project (the real beam — B30 · 6.7 m on the flagship, not
     // Stitch's invented "B14 · 6.7 m"), or null when the run fails.
+    // Worker 7 (landing retouch, 1 Jan 2027, D2) — exportBundle:
+    // the landing "Preview Export" modal's real downloads (see
+    // exportBundle above wbRunExportWhole).
+    exportBundle: exportBundle,
     publicMnavHTML: wbPublicMnavHTML,
     bindPublicMnav: wbBindPublicMnav,
     designFor: computeDesignFor,
