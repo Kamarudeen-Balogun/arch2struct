@@ -1947,20 +1947,23 @@
     //   - stair: distance to a flight bbox or its landing rect;
     //   - wall: distance to the wall line less the half-thickness
     //     (150 mm blockwork — drawing walls carry no thickness);
-    //   - room (slab): containment only, the fallback area claim
-    //     — everything else sits inside a room, so it must rank
-    //     last, and it only wins when nothing else is near.
-    // The winner is the NEAREST true edge within PICK_CAP_PX
-    // (8 px — a deliberate tap lands within ~8 px of the member
-    // it aims at; the old 44 px zones are what blanketed rooms,
-    // so a larger cap would leave no room tappable at phone fit,
-    // and zooming in grows every room in px, so small rooms stay
-    // reachable). Exact ties resolve by specificity — column,
-    // beam, stair, wall — so a tap on a beam that runs along a
-    // wall reads as the beam, and a tap on the joint reads as the
-    // column. All in INTERNAL (flipped) coordinates: the same
-    // space toMetres returns and the rendered layout/floor live
-    // in, so the Y-flip cannot move the pick. Returns
+    //   - room (slab): containment — the room the point sits in.
+    //     It ranks BETWEEN the two member tiers (Worker 12, G1,
+    //     1 Jan 2027 — see pickMemberAt): a tap inside a room but
+    //     only NEAR a member is a room tap, not a member tap.
+    // The winner is decided in three tiers:
+    //   1. inside a member's TRUE shape (distance 0 after the
+    //      half-size) — the member the cursor is actually on;
+    //   2. inside a room polygon — the slab;
+    //   3. within PICK_CAP_PX (8 px) of a member but in no room —
+    //      the nearest member, so a tap just outside the building
+    //      still lands on the edge beam / wall it aims at.
+    // Exact ties resolve by specificity — column, beam, stair,
+    // wall — so a tap on a beam that runs along a wall reads as
+    // the beam, and a tap on the joint reads as the column. All
+    // in INTERNAL (flipped) coordinates: the same space
+    // toMetres returns and the rendered layout/floor live in, so
+    // the Y-flip cannot move the pick. Returns
     // {kind:'column',col} | {kind:'beam',beam} |
     // {kind:'stair',idx} | {kind:'wall',idx} | {kind:'room',idx}
     // | null (background).
@@ -1971,10 +1974,17 @@
       var floor = state.floor || {};
       var layout = state.layout || {};
       var PRIOR = { column: 0, beam: 1, stair: 2, wall: 3 };
-      var best = null;
+      var bestTrue = null, bestNear = null;
+      function pickBest(best, kind, d, val) {
+        if (!best || d < best.d - 1e-9 || (Math.abs(d - best.d) <= 1e-9 && PRIOR[kind] < PRIOR[best.kind])) return { kind: kind, d: d, val: val };
+        return best;
+      }
       function consider(kind, d, val) {
-        if (d == null || !isFinite(d) || d > cap) return;
-        if (!best || d < best.d - 1e-9 || (Math.abs(d - best.d) <= 1e-9 && PRIOR[kind] < PRIOR[best.kind])) best = { kind: kind, d: d, val: val };
+        if (d == null || !isFinite(d)) return;
+        // Tier 1 — the tap is ON the member's true shape.
+        if (d <= 0) bestTrue = pickBest(bestTrue, kind, d, val);
+        // Tier 3 — the tap is NEAR the member (within the cap).
+        if (d <= cap) bestNear = pickBest(bestNear, kind, d, val);
       }
       (layout.columns || []).forEach(function (c) {
         if (!num2(c.x) || !num2(c.y)) return;
@@ -2005,14 +2015,24 @@
         var r = distToSegment(mx, my, w.x1, w.y1, w.x2, w.y2);
         consider('wall', Math.max(0, r.d - 0.075), wi);
       });
-      if (best) {
+      function asPick(best) {
         if (best.kind === 'column') return { kind: 'column', col: best.val };
         if (best.kind === 'beam') return { kind: 'beam', beam: best.val };
         if (best.kind === 'stair') return { kind: 'stair', idx: best.val };
         return { kind: 'wall', idx: best.val };
       }
-      // No member near the tap: the room the point sits in (the
-      // slab), else background.
+      // Tier 1 — the tap is on a member's true shape.
+      if (bestTrue) return asPick(bestTrue);
+      // Tier 2 — the tap is inside a room (the slab), even when
+      // a beam / wall runs nearby: the old code only consulted
+      // the room after the near-member sweep, so the 8 px cap
+      // (0.25 m at fit, 0.70 m at 41% zoom) stole every room
+      // centre within that band of a beam — on the flagship that
+      // made whole narrow rooms unpickable and, at the 41% zoom
+      // of the live 1 Jan 14:42 re-check, a click at the centre
+      // of upper-floor room 11 picked Beam B17 (0.587 m from
+      // B17's section, inside the 0.704 m cap). A tap that is
+      // not on the beam is a room tap.
       var roomIdx = -1;
       (floor.rooms || []).forEach(function (r, ri) {
         if (roomIdx !== -1) return;
@@ -2020,6 +2040,8 @@
         if (poly.length >= 3 && pointInPoly(mx, my, poly)) roomIdx = ri;
       });
       if (roomIdx !== -1) return { kind: 'room', idx: roomIdx };
+      // Tier 3 — near a member but in no room: the nearest one.
+      if (bestNear) return asPick(bestNear);
       return null;
     }
     // A tap on a discontinued ghost column is a dead tap (no pan,
