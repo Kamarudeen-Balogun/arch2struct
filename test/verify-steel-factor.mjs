@@ -137,9 +137,17 @@ console.log('\n== C. negative check — no 0.95·fy steel stress anywhere ==');
 console.log('\n== D. notes (views-app.js / report.js) ==');
 {
   var va = src('js/views-app.js');
-  check(va.indexOf('Design stress 0.87·fy = ') !== -1, 'views-app.js: Phase B/C/D/E headers state "Design stress 0.87·fy = "');
-  check(va.indexOf('(0.87 * (run && run.loads.settings.fy || 460))') !== -1, 'views-app.js: header value computed as 0.87 × fy (not hard-coded)');
-  check(va.indexOf('BS 8110 Amendment 3, γm = 1.15') !== -1, 'views-app.js: headers cite Amendment 3, γm = 1.15');
+  // DD5 (2 Jan 2027) — the Phase B/C/D/E headers and the Report
+  // PROPOSAL line no longer restate the design-stress value;
+  // the Loads & Materials equation is the one home (pinned
+  // below by the DD4 note). These pins move to the home: the
+  // value is stated once, computed from fy, citing Amendment 3,
+  // and the phase intros + PROPOSAL link to Loads instead of
+  // repeating it. Nothing is weakened — the value is still
+  // asserted, at its one home.
+  check(countOcc(va, 'Design stress = 0.87') === 1, 'views-app.js: design stress stated once (Loads equation, the one home)');
+  check(va.indexOf('The design stress for the steel is stated on the') !== -1, 'views-app.js: phase intros + PROPOSAL link the design stress to Loads');
+  check(va.indexOf('BS 8110 Amendment 3, γm,steel = 1.15') !== -1, 'views-app.js: Loads equation cites Amendment 3, γm,steel = 1.15');
   // DD4 (2 Jan 2027, coordinator note): the Materials design-stress
   // line is now rendered as a real equation via js/equations.js
   // ("Design stress = 0.87 × fy = 0.87 × 460 = 400.2 N/mm²") — the
@@ -151,14 +159,13 @@ console.log('\n== D. notes (views-app.js / report.js) ==');
   check(va.indexOf('The 0.95·fy design-stress question is open') === -1, 'views-app.js: the "question is open" comment is gone');
   check(va.indexOf('0.87·fy confirmed by the owner 1 Jan 2027') !== -1, 'views-app.js: comment records the resolved decision');
   // FIX ROUND 3, WORKER 3 (Q2), 2 Jan 2027: the Report PROPOSAL
-  // line now states the value too — "Design stress 0.87·fy =
-  // 400.2 N/mm² (BS 8110 Amendment 3, γm = 1.15)", computed from
-  // fy like the Beams/Columns headers. The old pin asserted the
-  // value-less line, which was the reported defect (the live
-  // re-check found "400.2" nowhere on the Report page); the pin
-  // encoded the defect itself, so it is updated, not weakened —
-  // the value is now asserted, where before it was not.
-  check(va.indexOf("Design stress 0.87·fy = ' + (0.87 * (run.loads.settings.fy || 460)) + ' N/mm² (BS 8110 Amendment 3") !== -1, 'views-app.js: report PROPOSAL line states Design stress 0.87·fy = 400.2 N/mm² (Amendment 3)');
+  // line stated the value — "Design stress 0.87·fy = 400.2 N/mm²
+  // (BS 8110 Amendment 3, γm = 1.15)", computed from fy like
+  // the Beams/Columns headers. DD5 (2 Jan 2027): the PROPOSAL
+  // line links to Loads & Materials now (the value's one home);
+  // this pin moves to the link — the value is still asserted,
+  // at its home above.
+  check(va.indexOf("The design stress for the steel is stated on the <a href=\"#/app/project/' + project.id + '/loads\">Loads &amp; Materials</a> page.") !== -1, 'views-app.js: report PROPOSAL line links the design stress to Loads & Materials');
 
   var rep = src('js/report.js');
   check(rep.indexOf("value: '0.87·fy = '") !== -1, "report.js: assumptions table states 0.87·fy");

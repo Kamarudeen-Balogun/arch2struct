@@ -391,7 +391,11 @@
       (isNum(ls.fcu) ? 'C' + fmt(ls.fcu, 0) + ' (fcu ' + fmt(ls.fcu, 0) + ' N/mm²)' : '—'));
     valueItem('materials-fy', 'Materials', 'Steel grade fy', false,
       ls.fy, 460, 'Default 460 N/mm² — BS 8110-1:1997',
-      (isNum(ls.fy) ? fmt(ls.fy, 0) + ' N/mm²' : '—') + ' · design stress 0.87·fy = ' + (isNum(ls.fy) ? fmt(0.87 * ls.fy, 1) : '—') + ' N/mm²');
+      // DD5 (2 Jan 2027) — the design-stress value was restated
+      // here; its one home is the Materials card equation on the
+      // Loads page, so the tail is dropped (no value removed — the
+      // fy value itself stays).
+      (isNum(ls.fy) ? fmt(ls.fy, 0) + ' N/mm²' : '—'));
     valueItem('materials-exposure', 'Materials', 'Exposure', false,
       ls.exposure, 'Mild', 'Default Mild — BS 8110 Table 3.3',
       ls.exposure || '—');
@@ -486,19 +490,63 @@
     })();
 
     // ---- Sections ----
+    // DD5 (2 Jan 2027) — the section defaults and the span
+    // limits are edited on the Loads & Materials page now (the
+    // Conditions modal links there). The beam/column items no
+    // longer point at the modal; the span limits and the
+    // room-importance weights get catalogue items of their own
+    // so the checklist is the one list of what is set.
     (function () {
       var beam = prefs.beamSize || [225, 450];
       var col = prefs.colSize || [225, 225];
+      var maxSpan = isNum(prefs.maxSpan) ? prefs.maxSpan : 6.0;
+      var minSpan = isNum(prefs.minSpan) ? prefs.minSpan : 2.5;
       var bSrc = resolveSource(project, 'sections-beam', beam.join('×'), '225×450', 'Default 225 × 450 mm — tutor/plan');
       item('sections-beam', 'Sections', 'Default beam section', false,
         beam[0] + ' × ' + beam[1] + ' mm', bSrc.text, bSrc.kind,
         bSrc.kind === 'user' ? 'provided' : bSrc.kind === 'adopted' ? 'provided' : 'default',
-        'Change in Design conditions — the sizes new members are placed with.', 'conditions-modal');
+        'Change on this page — the sizes new members are placed with.', null);
       var cSrc = resolveSource(project, 'sections-column', col.join('×'), '225×225', 'Default 225 × 225 mm — tutor/plan');
       item('sections-column', 'Sections', 'Default column section', false,
         col[0] + ' × ' + col[1] + ' mm', cSrc.text, cSrc.kind,
         cSrc.kind === 'user' ? 'provided' : cSrc.kind === 'adopted' ? 'provided' : 'default',
-        'Change in Design conditions — the sizes new members are placed with.', 'conditions-modal');
+        'Change on this page — the sizes new members are placed with.', null);
+      var maxSrc = resolveSource(project, 'sections-max-span', maxSpan, 6.0, 'Default 6.0 m — BS 8110');
+      item('sections-max-span', 'Sections', 'Max span', false,
+        fmt(maxSpan, 1) + ' m', maxSrc.text, maxSrc.kind,
+        maxSrc.kind === 'user' ? 'provided' : maxSrc.kind === 'adopted' ? 'provided' : 'default',
+        'Change on this page — the longest span the framing allows.', null);
+      var minSrc = resolveSource(project, 'sections-min-span', minSpan, 2.5, 'Default 2.5 m');
+      item('sections-min-span', 'Sections', 'Min span', false,
+        fmt(minSpan, 1) + ' m', minSrc.text, minSrc.kind,
+        minSrc.kind === 'user' ? 'provided' : minSrc.kind === 'adopted' ? 'provided' : 'default',
+        'Change on this page — the shortest span the framing allows.', null);
+    })();
+
+    // ---- Room-importance weights ----
+    // DD5 (2 Jan 2027) — the weights are edited on the Loads &
+    // Materials page now (the Conditions modal links there). The
+    // table comes through opts.roomWeights (STANDARDS in
+    // views-app.js) so this module holds no second copy of it.
+    // Never required, never a Run blocker.
+    (function () {
+      var table = o.roomWeights || {};
+      var cur = (prefs.roomWeights || {});
+      function wOf(rt) { return (cur[rt] != null ? cur[rt] : table[rt]); }
+      var names = Object.keys(table);
+      var counts = { 3: 0, 2: 0, 1: 0 };
+      names.forEach(function (rt) { var v = wOf(rt); if (counts[v] != null) counts[v]++; });
+      var summary = names.length + ' room types — ' + counts[3] + ' High · ' + counts[2] + ' Medium · ' + counts[1] + ' Low';
+      var defSummary = (function () {
+        var c = { 3: 0, 2: 0, 1: 0 };
+        names.forEach(function (rt) { var v = table[rt]; if (c[v] != null) c[v]++; });
+        return names.length + ' room types — ' + c[3] + ' High · ' + c[2] + ' Medium · ' + c[1] + ' Low';
+      })();
+      var src = resolveSource(project, 'room-weights', summary, defSummary, 'Default — High 3 / Medium 2 / Low 1 per room type');
+      item('room-weights', 'Sections', 'Room-importance weights', false,
+        summary, src.text, src.kind,
+        src.kind === 'user' ? 'provided' : src.kind === 'adopted' ? 'provided' : 'default',
+        'Change on this page — how much each room type matters when the framing is proposed.', null);
     })();
 
     // ---- Supports / fixity ----

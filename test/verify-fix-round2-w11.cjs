@@ -589,9 +589,16 @@ console.log('\n== Part A: Analysis steps strip (A5/C2/C3) ==');
         if (m) { pass += parseInt(m[1], 10); total += parseInt(m[2], 10); counted++; }
       });
       const togText = spanText(tog);
-      check(counted >= 4 && togText.indexOf(pass + '/' + total) !== -1,
-        'A ' + vw + 'px: Steps toggle shows the live aggregate pass/total (' + pass + '/' + total + ' from ' + counted + ' counted stages)',
+      // DD5 (2 Jan 2027) — the toggle no longer repeats the live
+      // aggregate pass/total; the status bar is the one home for
+      // the counts. The toggle reads "Steps" only (label + title).
+      // spanText includes the 'list' icon ligature + the chevron.
+      check(counted >= 4 && togText.replace(/[▸▾]/g, '').replace(/^list/, '').trim() === 'Steps',
+        'A ' + vw + 'px: Steps toggle reads "Steps" only (the live aggregate ' + pass + '/' + total + ' from ' + counted + ' counted stages lives in the status bar)',
         'toggle text: "' + togText + '"');
+      check(r.html.indexOf('Beams ') !== -1 && r.html.indexOf('/') !== -1,
+        'A ' + vw + 'px: status bar still carries the live per-kind counts (the one home)',
+        'status bar present: ' + (r.html.indexOf('Beams ') !== -1));
     }
   }
 });

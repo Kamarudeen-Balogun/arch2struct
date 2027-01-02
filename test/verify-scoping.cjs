@@ -467,7 +467,12 @@ BARE_ROUTES.forEach(function (r) {
   check('scoping: empty-state flagship button opens the flagship into Checks', out.navs.length === 1 && out.navs[0] === '#/app/project/p-sc-flag/beams', out.navs.join(' | '));
   const opened = render('app/project/:id/beams', 'p-sc-flag');
   eq('scoping: the explicitly opened flagship is recorded', A2S.store.getOpenProjectId(), 'p-sc-flag');
-  check('scoping: the explicitly opened flagship shows its data', opened.html.indexOf(FLAG_NAME) !== -1);
+  // DD5 (2 Jan 2027) — the full project name lived in the Beams
+  // H1 as well as in the top-bar crumb. The crumb is the one
+  // home for the name now (shown in its established shortened
+  // form, cut at " with " — "2-Storey Apartment Block"), and the
+  // page still shows the flagship's own data (its members).
+  check('scoping: the explicitly opened flagship shows its data', opened.html.indexOf('2-Storey Apartment Block') !== -1 && opened.html.indexOf('B17') !== -1);
 }
 
 // ---- stale record: a deleted project reads as no open project ----

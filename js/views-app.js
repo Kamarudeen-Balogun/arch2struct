@@ -3097,22 +3097,10 @@
       '<a class="a2s-btn a2s-btn-primary" href="' + P + 'export"><span class="material-symbols-outlined" aria-hidden="true">file_export</span>Export</a>' +
       '</header>';
   }
-  // Worker 11 (A5/C2/C3/C7, 1 Jan 2027) — the Steps toggle's
-  // live aggregate: pass/total across every counted stage of the
-  // same design run the pipeline strip shows per stage. Null
-  // when no design run exists yet (the toggle then reads "Steps").
-  function wbStepsSummary(project) {
-    try {
-      var cached = wbDesignRun(project);
-      var sum = cached.run ? cached.run.design.summary : null;
-      if (!sum) return null;
-      var pass = (sum.beamsPass || 0) + (sum.columnsPass || 0) + (sum.slabsPass || 0) + (sum.footingsPass || 0);
-      var total = (sum.beams || 0) + (sum.columns || 0) + (sum.slabs || 0) + (sum.footings || 0);
-      if (sum.stairs > 0) { pass += sum.stairsPass || 0; total += sum.stairs || 0; }
-      if (sum.roofMembers > 0) { pass += sum.roofPass || 0; total += sum.roofMembers || 0; }
-      return { pass: pass, total: total };
-    } catch (e) { return null; }
-  }
+  // DD5 (2 Jan 2027) — wbStepsSummary is deleted with the Steps
+  // toggle's pass/total: the toggle was its only caller, and the
+  // aggregate lives in the status bar now (the one home). The
+  // pipeline strip itself still shows its per-stage counts.
   function wbRibbonHTML(project, active) {
     // Full-scan §3.17 — the whole Export tab is removed: its ten
     // tools all link to pages already reached elsewhere (the
@@ -3138,9 +3126,11 @@
       // aggregate pass/total always visible. Sticky-right in the
       // scrolling tabs row, so it is never scrolled out of reach.
       (function () {
-        var sum = wbStepsSummary(project);
-        var label = 'Steps' + (sum ? ' · ' + sum.pass + '/' + sum.total : '');
-        var full = 'Analysis steps' + (sum ? ' — ' + sum.pass + ' of ' + sum.total + ' members pass' : '') + ' — show or hide the 10 analysis steps';
+        // DD5 (2 Jan 2027) — the toggle repeated the pass/total
+        // that lives in the status bar (the one home). Label,
+        // title and aria-label are "Steps" only now.
+        var label = 'Steps';
+        var full = 'Analysis steps — show or hide the 10 analysis steps';
         return '<button type="button" class="a2s-ribbon-steps-toggle" data-wb-steps-toggle aria-expanded="' + (!!wbState.stepsOpen) + '" title="' + esc(full) + '" aria-label="' + esc(full) + '"><span class="material-symbols-outlined" aria-hidden="true">list</span><span>' + esc(label) + '</span><span aria-hidden="true">' + (wbState.stepsOpen ? '▾' : '▸') + '</span></button>';
       })() +
       // Clean pass (1 Jan 2027) + full-scan §3.11 — the Tools and
@@ -3397,8 +3387,10 @@
     if (showInPlan) h += '<p style="margin:12px 0 0"><button type="button" class="a2s-btn" data-wb-show-plan>Show in plan</button></p>';
     h += '<p style="margin:8px 0 0"><button type="button" class="a2s-btn a2s-btn-primary" data-wb-open-member>Open full calculation</button></p>';
       // Full-scan §3.20 — Trace and BBS preview are removed: the
-      // panel already shows the checks table (formula + values +
-      // clause), and the BBS lives on the Detailing page.
+      // Detail sheet shows the full calculation (formula + values +
+      // clause), reached from this panel, and the BBS lives on the
+      // Detailing page. (DD5: the panel's own checks table is
+      // removed for the same reason.)
       // Removal Worker A (1 Jan 2027, §5.1 SURFACE) — the Design
       // conditions entry moves to the top bar, the one
       // always-visible home; the panel is hidden until a member
@@ -3831,7 +3823,10 @@
     return '<div class="a2s-card"><h2 style="margin-top:0">' + esc(title) + '</h2>' +
       (badge ? '<p style="margin:0 0 8px">' + badge + '</p>' : '') +
       '<dl style="display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:0 0 12px">' + rows + '</dl>' +
-      (checks && checks.length ? checksTable(checks) : '') +
+      // DD5 (2 Jan 2027) — the panel repeated the full checks
+      // table; the Detail sheet is the single home of the full
+      // calculation. The panel keeps the verdict box (short) and
+      // the "Open full calculation" button below.
       wbVerdictBox(pass, worst, fails) +
       extra +
       // Full-scan §3.20 — the panel's Edit section is removed
@@ -3844,46 +3839,25 @@
       (reviewable ? wbReviewHTML(sel, project, title) : '') +
       wbPanelButtons(showInPlan) + '</div>';
   }
-  function wbWorstListHTML(title, worst) {
-    if (!worst || !worst.length) return '';
-    return '<p class="a2s-muted" style="font-size:13px;margin:8px 0 4px">' + esc(title) + '</p><ul style="margin:0;padding-left:18px;font-size:13px">' +
-      worst.slice(0, 3).map(function (w) {
-        return '<li><strong>' + esc(w.id) + '</strong> — ratio ' + (w.ratio >= 99 ? '—' : fmtNum(w.ratio, 2)) + '</li>';
-      }).join('') + '</ul>';
-  }
+  // DD5 (2 Jan 2027) — wbWorstListHTML is deleted with the
+  // Summary card's worst-3 lists (the Checks page is the one
+  // home for them); it had no other caller.
   function wbPageSummaryHTML(project, active) {
-    var cached = wbDesignRun(project);
-    var run = cached.run, sum = run ? run.design.summary : null;
+    // DD5 (2 Jan 2027) — the Summary card repeated the per-kind
+    // pass counts and worst-3 lists that live on the Checks page
+    // itself and in the status bar (the one homes). The card
+    // keeps the "Nothing selected" hint and the Continue link.
+    // (The "design has not run yet" note is not lost: the
+    // Conditions card above states it when there is no run.)
     var next = wbNextStep(active);
     var body = '<p class="a2s-muted">Nothing selected — tap a beam or column on the plan or frame, or pick a member from the tree.</p>';
-    if (sum) {
-      if (active === 'beams') {
-        body += '<p><strong>Beams: ' + sum.beamsPass + ' of ' + sum.beams + ' pass — ' + sum.beamsFail + ' fail</strong></p>' +
-          wbWorstListHTML('Worst beams', sum.worstBeams);
-      } else if (active === 'columns') {
-        body += '<p><strong>Columns: ' + sum.columnsPass + ' of ' + sum.columns + ' pass — ' + sum.columnsFail + ' fail</strong></p>' +
-          wbWorstListHTML('Worst columns', sum.worstColumns);
-      } else if (active === 'slabs') {
-        body += '<p><strong>Slabs: ' + sum.slabsPass + ' of ' + sum.slabs + ' pass — ' + sum.slabsFail + ' fail · ' + sum.slabsGroundBearing + ' ground-bearing</strong></p>';
-      } else if (active === 'footings') {
-        body += '<p><strong>Footings: ' + sum.footingsPass + ' of ' + sum.footings + ' pass</strong></p>';
-      } else if (active === 'stairs') {
-        body += '<p><strong>Stairs: ' + sum.stairsPass + ' of ' + sum.stairs + ' pass</strong></p>';
-      } else if (active === 'roof') {
-        body += '<p><strong>Roof: ' + (sum.roofType === 'slab' ? sum.roofSlabsPass + ' of ' + sum.roofSlabs + ' roof slabs pass' : sum.roofPass + ' of ' + sum.roofMembers + ' truss members pass') + '</strong></p>';
-      } else {
-        body += '<p><strong>Beams ' + sum.beamsPass + ' of ' + sum.beams + ' pass · Columns ' + sum.columnsPass + ' of ' + sum.columns + ' pass · Footings ' + sum.footingsPass + ' of ' + sum.footings + ' pass</strong></p>';
-      }
-    } else {
-      body += '<p class="a2s-muted">The design has not run yet, so no counts are shown — open the Loads page to run it.</p>';
-    }
     if (next) body += '<p style="margin:12px 0 0"><a class="a2s-btn a2s-btn-primary" href="#/app/project/' + project.id + '/' + next.route + '">Continue to ' + esc(next.label) + ' →</a></p>';
     // Stage B — Conditions, at a glance, above the summary: the
-    // approach in force and the current grades / cover / loads, with
-    // the picker one tap away. (With a member selected the panel
-    // shows that member instead — R3 — and the picker stays one tap
-    // away on the ribbon. The Editor's own panel calls the same
-    // helper — see panelHTML in the editor route.)
+    // approach in force and the footing totals, with the picker
+    // one tap away. (With a member selected the panel shows that
+    // member instead — R3 — and the picker stays one tap away on
+    // the ribbon. The Editor's own panel calls the same helper —
+    // see panelHTML in the editor route.)
     return wbConditionsCardHTML(project) + '<div class="a2s-card"><h2 style="margin-top:0">Summary</h2>' + body + '</div>';
   }
   // Stage B — the Conditions card, shared by the default panel
@@ -3895,12 +3869,14 @@
       (cond.run
         ? '<p class="a2s-muted" style="font-size:13px;margin:0 0 8px">Footing service ' + fmtNum(cond.serviceNow, 1) + ' kN now · ' + fmtNum(cond.serviceWith, 1) + ' kN with the proposal accepted · ' + fmtNum(cond.remaining, 1) + ' kN transfer still unresolved</p>'
         : '<p class="a2s-muted" style="font-size:13px;margin:0 0 8px">The design has not run yet — open the Loads page to run it.</p>') +
-      '<p class="a2s-muted" style="font-size:13px;margin:0 0 8px">' + wbSettingsGlance(project) + '</p></div>';
+      // DD5 (2 Jan 2027) — the settings glance line (grades,
+      // cover, loads) repeated the Loads page; it is a link now.
+      '<p class="a2s-muted" style="font-size:13px;margin:0 0 8px"><a href="#/app/project/' + project.id + '/loads">Materials, loads and floor uses — Loads &amp; Materials →</a></p></div>';
       // Removal Worker A (1 Jan 2027, §5.1 SURFACE) — the Design
       // conditions button lived here; the single entry is now the
-      // top-bar Conditions button, always visible. The glance
-      // above stays: approach + footing totals + settings, in
-      // context, with no second entry.
+      // top-bar Conditions button, always visible. The card above
+      // stays: approach + footing totals, in context, with no
+      // second entry.
   }
   function wbPanelContent(project, active, ctx, opts) {
     opts = opts || {};
@@ -4556,22 +4532,9 @@
       unresolved: run.loads.totals.unresolvedTransfer.value
     };
   }
-  function wbSettingsGlance(project) {
-    try {
-      var s = loadsSettings(project);
-      if (!s) return '';
-      var AN = A2S.analysis;
-      var cover = AN ? AN.coverFor(s.exposure, s.fcu) : null;
-      var uses = (project.storeys || []).map(function (f, i) {
-        var u = (s.floorUses || [])[i] || 'dwelling';
-        var d = AN && AN.IMPOSED ? AN.IMPOSED[u] : null;
-        return esc(f.name || floorName(i)) + ' ' + (d ? d.label + ' ' + (d.qk == null ? 'to be determined' : d.qk + ' kN/m²') : u);
-      }).join(' · ');
-      return 'C' + s.fcu + ' · fy ' + s.fy + ' N/mm² · cover ' + (cover && cover.permitted ? cover.coverMm + ' mm (' + esc(s.exposure) + ', BS 8110 Table 3.3)' : 'not permitted for C' + s.fcu + ' / ' + esc(s.exposure)) +
-        ' · finishes ' + s.finishes + ' kN/m² · slab ' + s.slabThicknessMm + ' mm' +
-        (uses ? ' · ' + uses : '');
-    } catch (e) { return ''; }
-  }
+  // DD5 (2 Jan 2027) — wbSettingsGlance is deleted with the
+  // Conditions card's glance line (the Loads page is the one
+  // home for those settings); it had no other caller.
 
   // ---- Stage E — audit trail + Engineer/Checker roles ----
   // The audit trail is a per-project log of REAL events only
@@ -5407,25 +5370,14 @@
       var st = wbConditionsState(project);
       var tp = st.tp;
       var a = st.approach;
-      var s = loadsSettings(project) || AN.normalizeSettings(null, project.storeys.length);
       var ds = designSettingsFor(project) || {};
       // Removal Worker A (1 Jan 2027, §3.13/§3.24 MERGE) — the
-      // Layout settings modal is gone; its fields live here, in
-      // the one settings surface. No design-code select: the
-      // engine is BS 8110-only (H4 verified), so the fake
-      // Eurocode 2 / ACI 318 choice is not merged.
-      var lp = normPrefs(project.prefs);
-      function coverLine(fcu, exposure) {
-        var c = AN.coverFor(exposure, fcu);
-        if (c.permitted) return 'Nominal cover: <strong>' + c.coverMm + ' mm</strong> for C' + fcu + ' / ' + esc(exposure) + ' exposure (BS 8110 Table 3.3).';
-        return '<strong>' + esc(c.message || 'That grade is not permitted for this exposure.') + '</strong>';
-      }
-      function floorUseOptions(sel) {
-        return AN.FLOOR_USES.map(function (u) {
-          var d = AN.IMPOSED[u];
-          return '<option value="' + esc(u) + '"' + (u === sel ? ' selected' : '') + '>' + esc(d.label) + ' — ' + (d.qk == null ? 'to be determined' : d.qk + ' kN/m²') + '</option>';
-        }).join('');
-      }
+      // Layout settings modal is gone. DD5 (2 Jan 2027) — its
+      // fields lived here after the merge; they now live on the
+      // Loads & Materials page, the one home for design settings.
+      // No design-code select: the engine is BS 8110-only (H4
+      // verified), so the fake Eurocode 2 / ACI 318 choice is
+      // not merged.
       var noRun = !st.run;
       var html = '<p style="margin-top:0"><strong>Approach: ' + esc(wbApproachText(tp)) + '</strong>' +
         (a.key === 'none' ? '' : ' · ' + a.rejected + ' rejected · ' + a.proposed + ' awaiting decision') + '</p>';
@@ -5452,31 +5404,19 @@
           '</div></div>' +
           '<p><button type="button" class="a2s-btn" data-cond-per-point>Choose per point…</button> <span class="a2s-muted" style="font-size:13px">Opens the transfer proposal on the Footings page — accept or reject each of the 19 points with its own reason.</span></p>';
       }
+      // DD5 (2 Jan 2027) — the Design settings fields lived here
+      // AND on the Loads & Materials page. The Loads page is the
+      // one home now; this modal keeps only what the approach
+      // decision needs (the engineer name, the bearing display
+      // with its link, and Reset Defaults) and links to Loads for
+      // everything else.
       html += '<h3>Design settings</h3>' +
-        '<p class="a2s-muted" style="font-size:13px">The same settings as the Loads page, with the same standards beside them. A deviation is flagged by name and always allowed. Nothing re-runs until you tap Apply settings.</p>' +
+        '<p class="a2s-muted" style="font-size:13px">Materials, loads, floor uses, sections and room weights live on the Loads &amp; Materials page — the one home for design settings. Change them there; this modal only decides the approach above.</p>' +
+        '<p><button type="button" class="a2s-btn" data-cond-goto-loads>Open Loads &amp; Materials</button></p>' +
         '<div class="a2s-field"><label for="a2s-cond-name">Engineer name (recorded on every change)</label>' +
         '<input id="a2s-cond-name" type="text" data-cond-name value="' + esc(ds.engineerName || '') + '" placeholder="e.g. B. K. Ayomide">' +
         '<div class="a2s-std">Required before any accept, reject or settings change</div></div>' +
         '<div class="a2s-edit-grid">' +
-        '<div class="a2s-field"><label for="a2s-cond-fcu">Concrete grade fcu (N/mm²)</label>' +
-        '<input id="a2s-cond-fcu" type="number" step="any" data-cond-set="fcu" value="' + s.fcu + '" inputmode="decimal">' +
-        '<div class="a2s-std">Standard: C30 (BS 8110-1:1997)</div></div>' +
-        '<div class="a2s-field"><label for="a2s-cond-fy">Steel fy (N/mm²)</label>' +
-        '<input id="a2s-cond-fy" type="number" step="any" data-cond-set="fy" value="' + s.fy + '" inputmode="decimal">' +
-        '<div class="a2s-std">Standard: 460 N/mm² (BS 8110-1:1997)</div></div>' +
-        '<div class="a2s-field"><label for="a2s-cond-exposure">Exposure</label>' +
-        '<select id="a2s-cond-exposure" data-cond-set="exposure">' +
-        AN.EXPOSURES.map(function (e) { return '<option value="' + esc(e) + '"' + (e === s.exposure ? ' selected' : '') + '>' + esc(e) + '</option>'; }).join('') +
-        '</select><div class="a2s-std">Standard: Mild (BS 8110 Table 3.3)</div></div>' +
-        '<div class="a2s-field"><label>Nominal cover (from grade + exposure)</label>' +
-        '<div data-cond-cover style="min-height:44px;padding:8px 0">' + coverLine(s.fcu, s.exposure) + '</div>' +
-        '<div class="a2s-std">Standard: BS 8110 Table 3.3 — cover is set by the exposure and grade, not typed directly</div></div>' +
-        '<div class="a2s-field"><label for="a2s-cond-finishes">Finishes + partitions (kN/m²)</label>' +
-        '<input id="a2s-cond-finishes" type="number" step="any" data-cond-set="finishes" value="' + s.finishes + '" inputmode="decimal">' +
-        '<div class="a2s-std">Standard: 1.0 kN/m²</div></div>' +
-        '<div class="a2s-field"><label for="a2s-cond-slab">Slab thickness (mm)</label>' +
-        '<input id="a2s-cond-slab" type="number" step="any" data-cond-set="slabThicknessMm" value="' + s.slabThicknessMm + '" inputmode="decimal">' +
-        '<div class="a2s-std">Standard: 150 mm (starting default)</div></div>' +
         // DD4 (2 Jan 2027) — the bearing pressure lives on the
         // Loads & Materials page now (its one home). This modal
         // shows the value and links there; it no longer edits it.
@@ -5487,44 +5427,15 @@
         '<div style="min-height:44px;padding:8px 0">' + ((ds && ds.bearingPressure != null) ? '<strong>' + ds.bearingPressure + ' kN/m²</strong>' + (ds.bearingSource ? ' — source: ' + esc(ds.bearingSource) : ' — source not stated') : 'Not entered yet') + '</div>' +
         '<div class="a2s-std">Standard: from the soil report — no default is assumed. Footings stay blocked until this is entered.</div>' +
         '<p><button type="button" class="a2s-btn" data-cond-goto-loads>Edit on the Loads &amp; Materials page</button></p></div>' +
-        '<div class="a2s-field"><label for="a2s-cond-maxspan">Max span (m)</label>' +
-        '<input id="a2s-cond-maxspan" type="number" step="0.1" min="0" data-cond-layout="maxSpan" value="' + fmtNum(lp.maxSpan, 1) + '" inputmode="decimal">' +
-        '<div class="a2s-std">Standard: 6.0 m (BS 8110).</div></div>' +
-        '<div class="a2s-field"><label for="a2s-cond-minspan">Min span (m)</label>' +
-        '<input id="a2s-cond-minspan" type="number" step="0.1" min="0" data-cond-layout="minSpan" value="' + fmtNum(lp.minSpan, 1) + '" inputmode="decimal">' +
-        '<div class="a2s-std">Standard: 2.5 m.</div></div>' +
-        '<div class="a2s-field"><label>Column size (mm)</label><div class="a2s-size-row">' +
-        '<input type="number" min="0" data-cond-layout="colSize0" value="' + (lp.colSize ? lp.colSize[0] : 225) + '" aria-label="Column width in millimetres"> × ' +
-        '<input type="number" min="0" data-cond-layout="colSize1" value="' + (lp.colSize ? lp.colSize[1] : 225) + '" aria-label="Column depth in millimetres"></div>' +
-        '<div class="a2s-std">Standard: 225×225 mm.</div></div>' +
-        '<div class="a2s-field"><label>Beam size (mm)</label><div class="a2s-size-row">' +
-        '<input type="number" min="0" data-cond-layout="beamSize0" value="' + (lp.beamSize ? lp.beamSize[0] : 225) + '" aria-label="Beam width in millimetres"> × ' +
-        '<input type="number" min="0" data-cond-layout="beamSize1" value="' + (lp.beamSize ? lp.beamSize[1] : 450) + '" aria-label="Beam depth in millimetres"></div>' +
-        '<div class="a2s-std">Standard: 225×450 mm.</div></div>' +
+        // DD5 (2 Jan 2027) — the layout fields, floor-use
+        // selects and room-weight selects lived here AND on the
+        // Loads & Materials page. The Loads page is the one home
+        // now (D4); this modal links there instead. The Apply
+        // button goes with them — there is nothing staged here to
+        // apply any more. Reset Defaults stays: it is the only
+        // reachable reset and it reads no staged field.
         '</div>' +
-        '<h3 style="margin-top:12px">Imposed load by floor — BS 6399-1 Table 1</h3>' +
-        (project.storeys || []).map(function (f, i) {
-          var u = (s.floorUses || [])[i] || 'dwelling';
-          return '<div class="a2s-field"><label for="a2s-cond-use-' + i + '">' + esc(f.name || floorName(i)) + ' use</label>' +
-            '<select id="a2s-cond-use-' + i + '" data-cond-set="floorUses:' + i + '">' + floorUseOptions(u) + '</select>' +
-            '<div class="a2s-std">Standard: BS 6399-1 Table 1 — the use sets the imposed load for the whole floor</div></div>';
-        }).join('') +
-        // Stage 2 — room-importance weights, the same High 3 /
-        // Medium 2 / Low 1 weights as Settings, scoped to this
-        // project (project.prefs — the engine reads them from
-        // there). Staged until Apply settings, like the rest.
-        '<h3 style="margin-top:12px">Room-importance weights</h3>' +
-        '<p class="a2s-muted" style="font-size:13px">How much each room type matters when the framing is proposed.</p>' +
-        Object.keys(STANDARDS.roomWeights || {}).map(function (rt) {
-          var cur = ((project.prefs && project.prefs.roomWeights && project.prefs.roomWeights[rt] != null) ? project.prefs.roomWeights[rt] : STANDARDS.roomWeights[rt]);
-          return '<div class="a2s-field"><label for="a2s-cond-rw-' + esc(rt) + '">' + esc(rt) + '</label>' +
-            '<select id="a2s-cond-rw-' + esc(rt) + '" data-cond-room-weight="' + esc(rt) + '">' +
-            [3, 2, 1].map(function (v) { return '<option value="' + v + '"' + (v === cur ? ' selected' : '') + '>' + (v === 3 ? 'High (3)' : v === 2 ? 'Medium (2)' : 'Low (1)') + '</option>'; }).join('') +
-            '</select></div>';
-        }).join('') +
-        '<div data-cond-warnings></div>' +
-        '<p><button type="button" class="a2s-btn a2s-btn-primary" data-cond-apply-settings' + ((wbState.role || 'engineer') === 'checker' ? ' disabled' : '') + '>Apply settings</button> ' +
-        '<button type="button" class="a2s-btn" data-cond-reset>Reset Defaults</button> <span class="a2s-muted" style="font-size:13px">' + ((wbState.role || 'engineer') === 'checker' ? 'Checker is review-only — switch back to Engineer to change settings.' : 'Saves once and re-runs the design once. Reset restores the standard grades, cover, loads, bearing pressure, room weights and layout (spans, sizes).') + '</span></p>';
+        '<p><button type="button" class="a2s-btn" data-cond-reset>Reset Defaults</button> <span class="a2s-muted" style="font-size:13px">' + ((wbState.role || 'engineer') === 'checker' ? 'Checker is review-only — switch back to Engineer to change settings.' : 'Reset restores the standard grades, cover, loads, bearing pressure, room weights and layout (spans, sizes).') + '</span></p>';
       return html;
     }
 
@@ -5552,62 +5463,11 @@
       }
       return name;
     }
-    function readStaged(sheet) {
-      var s = clone(loadsSettings(project) || AN.normalizeSettings(null, project.storeys.length));
-      function numVal(key) {
-        var el = sheet.querySelector('[data-cond-set="' + key + '"]');
-        if (!el || el.value === '') return undefined;
-        var v = parseFloat(el.value);
-        return isNaN(v) ? undefined : v;
-      }
-      function strVal(key) {
-        var el = sheet.querySelector('[data-cond-set="' + key + '"]');
-        return el ? el.value : undefined;
-      }
-      var fcu = numVal('fcu'); if (fcu !== undefined) s.fcu = fcu;
-      var fy = numVal('fy'); if (fy !== undefined) s.fy = fy;
-      var ex = strVal('exposure'); if (ex) s.exposure = ex;
-      var fin = numVal('finishes'); if (fin !== undefined) s.finishes = fin;
-      var th = numVal('slabThicknessMm'); if (th !== undefined) s.slabThicknessMm = th;
-      (project.storeys || []).forEach(function (f, i) {
-        var u = strVal('floorUses:' + i);
-        if (u && AN.IMPOSED[u]) { s.floorUses = s.floorUses || []; s.floorUses[i] = u; }
-      });
-      return s;
-    }
-    function refreshWarnings(sheet) {
-      var box = sheet.querySelector('[data-cond-warnings]');
-      if (!box) return;
-      var s = readStaged(sheet);
-      var warns = [];
-      try { warns = AN.validateSettings(s) || []; } catch (e) { warns = []; }
-      // Layout deviations (merged from the removed Layout settings
-      // modal): same wording as the old modal, flagged by name.
-      function layNum(key) {
-        var el = sheet.querySelector('[data-cond-layout="' + key + '"]');
-        if (!el || el.value === '') return undefined;
-        var v = parseFloat(el.value);
-        return isNaN(v) ? undefined : v;
-      }
-      var lmax = layNum('maxSpan');
-      if (lmax !== undefined && lmax > STANDARDS.maxSpan) warns.push('Max span ' + fmtNum(lmax) + ' m is beyond the BS 8110 standard of 6.0 m.');
-      var lmin = layNum('minSpan');
-      if (lmin !== undefined && lmin < STANDARDS.minSpan) warns.push('Min span ' + fmtNum(lmin) + ' m is below the standard of 2.5 m.');
-      var lc0 = layNum('colSize0'), lc1 = layNum('colSize1');
-      if ((lc0 !== undefined && lc0 < 225) || (lc1 !== undefined && lc1 < 225)) warns.push('Column size is smaller than the standard 225×225 mm.');
-      var lb0 = layNum('beamSize0'), lb1 = layNum('beamSize1');
-      if ((lb0 !== undefined && lb0 < 225) || (lb1 !== undefined && lb1 < 450)) warns.push('Beam size is smaller than the standard 225×450 mm.');
-      var coverEl = sheet.querySelector('[data-cond-cover]');
-      if (coverEl) {
-        var c = AN.coverFor(s.exposure, s.fcu);
-        coverEl.innerHTML = c.permitted
-          ? 'Nominal cover: <strong>' + c.coverMm + ' mm</strong> for C' + s.fcu + ' / ' + esc(s.exposure) + ' exposure (BS 8110 Table 3.3).'
-          : '<strong>' + esc(c.message || 'That grade is not permitted for this exposure.') + '</strong>';
-      }
-      box.innerHTML = warns.length
-        ? warns.map(function (w) { return '<div class="a2s-mustverify"><strong>Deviation — still allowed:</strong> ' + esc(w) + '</div>'; }).join('')
-        : '';
-    }
+    // DD5 (2 Jan 2027) — readStaged + refreshWarnings are gone
+    // with the modal's settings fields: the settings are edited
+    // on the Loads & Materials page now, where the same warnings
+    // already show. Nothing in this modal stages a setting any
+    // more.
 
     openA2sModal({
       title: 'Design conditions',
@@ -5623,16 +5483,24 @@
         }
         function bindBody() {
           if (!body) return;
-          body.querySelectorAll('[data-cond-set]').forEach(function (el) {
-            el.addEventListener('change', function () { refreshWarnings(sheet); });
-            el.addEventListener('input', function () { refreshWarnings(sheet); });
+          // DD5 (2 Jan 2027) — no settings fields here any more,
+          // so no staged-read or warning refresh bindings. The
+          // engineer-name field still saves — on change, like the
+          // Loads page — so the name is recorded as soon as it is
+          // typed (Quick Fix and the approach decisions read it
+          // from the design settings; there is no Apply button to
+          // save it through any more).
+          var nameEl = body.querySelector('[data-cond-name]');
+          if (nameEl) nameEl.addEventListener('change', function () {
+            var n = (nameEl.value || '').trim();
+            if (!n) return;
+            var s = designSettingsFor(project) || {};
+            if ((s.engineerName || '') !== n) {
+              var next = clone(s);
+              next.engineerName = n;
+              saveDesignSettings(project, next);
+            }
           });
-          // Layout fields (merged in) refresh the same warnings.
-          body.querySelectorAll('[data-cond-layout]').forEach(function (el) {
-            el.addEventListener('change', function () { refreshWarnings(sheet); });
-            el.addEventListener('input', function () { refreshWarnings(sheet); });
-          });
-          refreshWarnings(sheet);
           var acceptBtn = body.querySelector('[data-cond-accept-all]');
           if (acceptBtn) acceptBtn.addEventListener('click', function () {
             if (acceptBtn._a2sBusy) return;
@@ -5708,71 +5576,11 @@
               go(ctx, '#/app/project/' + id + '/loads');
             });
           });
-          var applyBtn = body.querySelector('[data-cond-apply-settings]');
-          if (applyBtn) applyBtn.addEventListener('click', function () {
-            if (applyBtn._a2sBusy) return;
-            // Stage E — Checker is review-only: settings are a
-            // design edit (the button is also disabled in the
-            // markup; this is the defence in depth).
-            if (wbCheckerBlocksEdit(ctx)) return;
-            var name = ensureName(sheet);
-            if (!name) return;
-            var next = readStaged(sheet);
-            setBusy(applyBtn, true, 'Applying…');
-            try {
-              // Layout fields (merged in from the removed Layout
-              // settings modal): staged here with the room
-              // weights, in the same prefs write. An empty field
-              // keeps the stored value — nothing is clobbered.
-              var prefs2 = normPrefs(project.prefs);
-              var prefsChanged = false;
-              function readLay(key) {
-                var el = sheet.querySelector('[data-cond-layout="' + key + '"]');
-                if (!el || el.value === '') return undefined;
-                var v = parseFloat(el.value);
-                return isNaN(v) ? undefined : v;
-              }
-              var lmax = readLay('maxSpan');
-              if (lmax !== undefined && lmax !== prefs2.maxSpan) { prefs2.maxSpan = lmax; prefsChanged = true; }
-              var lmin = readLay('minSpan');
-              if (lmin !== undefined && lmin !== prefs2.minSpan) { prefs2.minSpan = lmin; prefsChanged = true; }
-              var lc0 = readLay('colSize0'), lc1 = readLay('colSize1');
-              if ((lc0 !== undefined && lc0 !== prefs2.colSize[0]) || (lc1 !== undefined && lc1 !== prefs2.colSize[1])) {
-                prefs2.colSize = [lc0 !== undefined ? lc0 : prefs2.colSize[0], lc1 !== undefined ? lc1 : prefs2.colSize[1]];
-                prefsChanged = true;
-              }
-              var lb0 = readLay('beamSize0'), lb1 = readLay('beamSize1');
-              if ((lb0 !== undefined && lb0 !== prefs2.beamSize[0]) || (lb1 !== undefined && lb1 !== prefs2.beamSize[1])) {
-                prefs2.beamSize = [lb0 !== undefined ? lb0 : prefs2.beamSize[0], lb1 !== undefined ? lb1 : prefs2.beamSize[1]];
-                prefsChanged = true;
-              }
-              wbRecordAudit(project, 'setting', 'Design settings applied — C' + next.fcu + ', fy ' + next.fy + ' N/mm², ' + next.exposure + ' exposure, slab ' + next.slabThicknessMm + ' mm' + (prefsChanged ? ', layout max ' + fmtNum(prefs2.maxSpan, 1) + ' m / min ' + fmtNum(prefs2.minSpan, 1) + ' m, columns ' + prefs2.colSize[0] + '×' + prefs2.colSize[1] + ', beams ' + prefs2.beamSize[0] + '×' + prefs2.beamSize[1] : ''));
-              // Stage 2 — the bearing pressure (design settings)
-              // and the room weights (project prefs) are staged in
-              // this modal too, and saved with the same Apply.
-              var bearingEl = sheet.querySelector('[data-cond-bearing]');
-              if (bearingEl) {
-                var bp = parseFloat(bearingEl.value);
-                var ds2 = clone(designSettingsFor(project) || {});
-                ds2.bearingPressure = (!isNaN(bp) && bp > 0) ? bp : null;
-                saveDesignSettings(project, ds2);
-              }
-              var rwChanged = false;
-              sheet.querySelectorAll('[data-cond-room-weight]').forEach(function (sel) {
-                var rt = sel.getAttribute('data-cond-room-weight');
-                var v = parseInt(sel.value, 10);
-                if (rt && (v === 1 || v === 2 || v === 3)) {
-                  prefs2.roomWeights = prefs2.roomWeights || {};
-                  if (prefs2.roomWeights[rt] !== v) { prefs2.roomWeights[rt] = v; rwChanged = true; }
-                }
-              });
-              if (prefsChanged || rwChanged) project.prefs = prefs2;
-              saveLoadsSettings(project, next);
-            } finally { setBusy(applyBtn, false); }
-            toast(ctx, 'Design settings applied by ' + name + ' — design re-run.');
-            close();
-            rerenderBehind();
-          });
+          // DD5 (2 Jan 2027) — the Apply settings button is gone
+          // with the modal's settings fields: nothing is staged
+          // here any more, so there is nothing to apply. Settings
+          // are edited (and applied) on the Loads & Materials
+          // page.
           // Stage 2 — Reset Defaults: the standard grades, cover,
           // loads, bearing pressure (cleared — no default is ever
           // assumed) and room weights, recorded with the name.
@@ -6123,6 +5931,10 @@
   // beams/columns pass counts, the unresolved transfer load, and the
   // total fail count (which opens the Failures sheet, the same action
   // as the ribbon's Failures tool). Hidden on desktop (CSS).
+  // DD5 (2 Jan 2027) — the strip repeated the pass counts that
+  // live in the status bar (the one home). The chips are gone;
+  // the strip keeps its action (the FAIL button) and the
+  // unresolved-transfer warning, which live nowhere else here.
   function wbMobileChecksStripHTML(project) {
     var cached = wbDesignRun(project);
     var run = cached && cached.run, sum = run ? run.design.summary : null;
@@ -6130,9 +5942,7 @@
     var unTrans = 0;
     try { unTrans = run.loads.totals.unresolvedTransfer.value; } catch (e) { unTrans = 0; }
     var fails = (sum.beamsFail || 0) + (sum.columnsFail || 0) + (sum.slabsFail || 0) + (sum.footingsFail || 0);
-    var html = '<div class="a2s-m-checks" role="group" aria-label="Design check summary">' +
-      '<span class="a2s-m-chip">Beams ' + (sum.beamsPass || 0) + '/' + (sum.beams || 0) + '</span>' +
-      '<span class="a2s-m-chip">Cols ' + (sum.columnsPass || 0) + '/' + (sum.columns || 0) + '</span>';
+    var html = '<div class="a2s-m-checks" role="group" aria-label="Design check summary">';
     if (unTrans > 0) html += '<span class="a2s-m-chip a2s-m-chip-warn">Transfer ' + fmtNum(unTrans, 1) + ' kN</span>';
     if (fails > 0) html += '<button type="button" class="a2s-m-chip a2s-m-chip-fail" data-wb-act="failures-sheet">✗ ' + fails + ' FAIL</button>';
     else html += '<span class="a2s-m-chip a2s-m-chip-pass">✓ All pass</span>';
@@ -10543,7 +10353,10 @@
     var methodName = (rep.methods && rep.methods.analysisMethod === 'solver') ? 'Frame solver — matrix stiffness (Phase H1)' : 'BS 8110 Table 3.5 coefficients (default — substitute frame where the conditions do not hold)';
     var html = '<div class="a2s-card"><h2 style="margin-top:0">Full report (Phase G)</h2>' +
       '<p style="margin:0"><strong>' + esc(verdictWords(rep.verdict)) + '</strong></p>' +
-      '<p class="a2s-muted" style="margin:8px 0 0">PROPOSAL — design proposal for the engineer of record to check and sign. Not stamped, not permit-ready, not construction-ready. Code: BS 8110-1:1997 · loads BS 6399-1/-2 · timber BS 5268-2 (WITHDRAWN — see must-verify). Design stress 0.87·fy = ' + (0.87 * (run.loads.settings.fy || 460)) + ' N/mm² (BS 8110 Amendment 3, γm = 1.15).</p>' +
+      // DD5 (2 Jan 2027) — the design-stress value was repeated
+      // here; its one home is the Loads & Materials page, so this
+      // line links there instead of restating the value.
+      '<p class="a2s-muted" style="margin:8px 0 0">PROPOSAL — design proposal for the engineer of record to check and sign. Not stamped, not permit-ready, not construction-ready. Code: BS 8110-1:1997 · loads BS 6399-1/-2 · timber BS 5268-2 (WITHDRAWN — see must-verify). The design stress for the steel is stated on the <a href="#/app/project/' + project.id + '/loads">Loads &amp; Materials</a> page.</p>' +
       '<p style="margin:8px 0 0"><strong>Analysis method:</strong> ' + esc(methodName) + ' — ' + esc(rep.methods.beams) + ' ' + esc(rep.methods.columns) + '</p>' +
       '<p style="margin:8px 0 0"><strong>Design approach in force:</strong> ' + esc(wbApproachText(run.design.transferProposal)) + (sum.transferProposalAccepted ? ' — the accepted transfer loads reach the footings on new 225 × 225 ground columns with their own pad footings; ' + fmtNum(run.design.transferProposal.remainingService, 1) + ' kN transfer service still unresolved.' : ' — the transfer loads stay unresolved and excluded from the footing totals.') + '</p>' +
       (rep.methods.frameSolverNote ? '<div class="a2s-mustverify"><strong>Must verify:</strong> ' + esc(rep.methods.frameSolverNote) + '</div>' : '') +
@@ -10641,7 +10454,14 @@
     function render() {
     var html = wbShellOpen(project, 'report', ctx, { layouts: layouts }) +
       wbMobileReportBannerHTML(project) +
-      '<h1>' + esc(project.name) + ' — Review &amp; report</h1>' +
+      // DD5 (2 Jan 2027) — the project name lived in every page
+      // H1 as well as in the top-bar crumb. The crumb is the one
+      // home for the name; the H1s on this page and the other
+      // twelve project pages (issue, loads, beams, columns,
+      // slabs, footings, stairs, roof, lateral, detailing,
+      // documents, document detail, export) carry the page
+      // title only.
+      '<h1>Review &amp; report</h1>' +
       warningsBanner(prefs) +
       (loadError ? '<div class="a2s-error">' + esc(loadError) + '</div>' : '') +
       '<div class="a2s-card"><p style="margin:0"><strong>Member sizes are PRELIMINARY — final design and analysis happen in ProtaStructure.</strong></p></div>' +
@@ -10827,7 +10647,7 @@
     var gate = wbIssueGate(project, run, layouts);
     var html = wbShellOpen(project, 'issue', ctx, { layouts: layouts }) +
       wbMobileReportBannerHTML(project) +
-      '<h1>' + esc(project.name) + ' — Issue report</h1>' +
+      '<h1>Issue report</h1>' +
       '<p class="a2s-muted" style="font-size:13px">The pre-submission gate: every critical issue and every open checker item must be cleared before anything is stamped issued. Nothing here is typed by hand — every count, every issue and every status is read off the live engine run.</p>' +
       (loadError ? '<div class="a2s-error">' + esc(loadError) + '</div>' : '') +
       (!run ? '<div class="a2s-error">The design could not be run, so the gate cannot be checked: ' + esc(runError) + '</div>' : '') +
@@ -11530,7 +11350,7 @@
 
       var html = wbShellOpen(project, 'loads', ctx, { layouts: layouts }) +
         wbMobileChecksStripHTML(project) +
-        '<h1>' + esc(project.name) + ' — Loads &amp; Materials — Project inputs</h1>' +
+        '<h1>Loads &amp; Materials — Project inputs</h1>' +
         '<p class="a2s-muted" style="font-size:13px">Phase A: loads and the load path down to the footings. This page is the one home of the project inputs — every value shows its source, and nothing required runs unentered. No member is designed here — the engineer confirms the loads first, and member design (Phase B) comes after.</p>' +
         (loadError ? '<div class="a2s-error">' + esc(loadError) + '</div>' : '') +
         (c.error ? '<div class="a2s-error">Could not compute the loads: ' + esc(c.error) + '</div>' : '');
@@ -11639,6 +11459,25 @@
             // same handler saves it.
             '<div id="input-stairs-waist">' + numField('Stair waist thickness (mm) — assumption, confirm from the drawing', 'stairWaistMm', s.stairWaistMm, '150 mm (assumption)') + '</div>' +
             '</div>';
+
+          // DD5 (2 Jan 2027) — Room-importance weights: the one
+          // home is this page now (the Conditions modal links
+          // here). The engine reads them from project.prefs.
+          (function () {
+            var rwTable = STANDARDS.roomWeights || {};
+            var curRW = (project.prefs && project.prefs.roomWeights) || {};
+            html += '<div class="a2s-card" id="input-room-weights"><h2 style="margin-top:0">Room-importance weights</h2>' +
+              '<p class="a2s-muted" style="font-size:13px">How much each room type matters when the framing is proposed. High 3 / Medium 2 / Low 1 — the same weights as the global defaults, scoped to this project.</p>' +
+              '<div class="a2s-edit-grid">' +
+              Object.keys(rwTable).map(function (rt) {
+                var cur = (curRW[rt] != null) ? curRW[rt] : rwTable[rt];
+                return '<div class="a2s-field"><label>' + esc(rt) + '</label>' +
+                  '<select data-room-weight="' + esc(rt) + '">' +
+                  [3, 2, 1].map(function (v) { return '<option value="' + v + '"' + (v === cur ? ' selected' : '') + '>' + (v === 3 ? 'High (3)' : v === 2 ? 'Medium (2)' : 'Low (1)') + '</option>'; }).join('') +
+                  '</select></div>';
+              }).join('') +
+              '</div></div>';
+          })();
 
           // ---- ground-floor slab: carried by the frame, or ground-bearing? ----
           // Full-scan §5.1 SURFACE — this choice changes every
@@ -11758,16 +11597,31 @@
             '<p><a href="#/app/project/' + esc(project.id) + '/footings">Footing-type recommendation</a> — what footing type the whole building needs, from the total load, this soil and the bearing pressure above. It lives on the Footings page.</p>' +
             '</div>';
 
-          // DD4 — Sections: the defaults new members are placed
-          // with. Editing stays in Design conditions (one home
-          // for the editor, not two).
-          var prefs = project.prefs || getSavedPrefs();
+          // DD5 (2 Jan 2027) — Sections: the defaults new members
+          // are placed with. The one home is this page now (the
+          // Conditions modal links here); the card is editable,
+          // with the standard beside each field.
+          var prefs = normPrefs(project.prefs || getSavedPrefs());
           var beamSize = prefs.beamSize || [225, 450];
           var colSize = prefs.colSize || [225, 225];
-          html += '<div class="a2s-card"><h2 style="margin-top:0">Sections — defaults for new members</h2>' +
-            '<p>Default beam section <strong>' + beamSize[0] + ' × ' + beamSize[1] + ' mm</strong> · default column section <strong>' + colSize[0] + ' × ' + colSize[1] + ' mm</strong></p>' +
-            '<p class="a2s-muted" style="font-size:13px">Defaults from the tutor/plan — the sizes new members are placed with. Change them in Design conditions.</p>' +
-            '<p><button type="button" class="a2s-btn" data-act="open-conditions">Change in Design conditions</button></p></div>';
+          html += '<div class="a2s-card" id="input-sections-beam"><h2 style="margin-top:0">Sections — defaults for new members</h2>' +
+            '<p class="a2s-muted" style="font-size:13px">Defaults from the tutor/plan — the sizes new members are placed with.</p>' +
+            '<div class="a2s-edit-grid">' +
+            '<div class="a2s-field" id="input-sections-column"><label>Column size (mm)</label><div class="a2s-size-row">' +
+            '<input type="number" min="0" data-prefs-layout="colSize0" value="' + colSize[0] + '" aria-label="Column width in millimetres"> × ' +
+            '<input type="number" min="0" data-prefs-layout="colSize1" value="' + colSize[1] + '" aria-label="Column depth in millimetres"></div>' +
+            '<div class="a2s-std">Standard: 225×225 mm.</div></div>' +
+            '<div class="a2s-field"><label>Beam size (mm)</label><div class="a2s-size-row">' +
+            '<input type="number" min="0" data-prefs-layout="beamSize0" value="' + beamSize[0] + '" aria-label="Beam width in millimetres"> × ' +
+            '<input type="number" min="0" data-prefs-layout="beamSize1" value="' + beamSize[1] + '" aria-label="Beam depth in millimetres"></div>' +
+            '<div class="a2s-std">Standard: 225×450 mm.</div></div>' +
+            '<div class="a2s-field"><label>Max span (m)</label>' +
+            '<input type="number" step="0.1" min="0" data-prefs-layout="maxSpan" value="' + fmtNum(prefs.maxSpan, 1) + '" inputmode="decimal">' +
+            '<div class="a2s-std">Standard: 6.0 m (BS 8110).</div></div>' +
+            '<div class="a2s-field"><label>Min span (m)</label>' +
+            '<input type="number" step="0.1" min="0" data-prefs-layout="minSpan" value="' + fmtNum(prefs.minSpan, 1) + '" inputmode="decimal">' +
+            '<div class="a2s-std">Standard: 2.5 m.</div></div>' +
+            '</div></div>';
 
           // DD4 — Supports: the fixity the model uses, with the
           // per-member gap flagged (the engine takes no
@@ -11979,6 +11833,45 @@
           if (!A2S.inputs) return;
           var id = el.getAttribute('data-recorded');
           try { A2S.inputs.recordValue(project, id, el.value, 'user', 'User-entered'); saveProject(project); } catch (e) { /* record only */ }
+          render();
+        });
+      });
+      // DD5 (2 Jan 2027) — Sections + room weights are edited on
+      // this page now (the Conditions modal links here). Each
+      // change writes project.prefs, saves, and re-renders.
+      rootEl.querySelectorAll('[data-prefs-layout]').forEach(function (el) {
+        el.addEventListener('change', function () {
+          if (wbCheckerBlocksEdit(ctx)) { render(); return; }
+          var key = el.getAttribute('data-prefs-layout');
+          var v = parseFloat(el.value);
+          if (isNaN(v)) { render(); return; }
+          var p2 = normPrefs(project.prefs);
+          var recId = null;
+          if (key === 'maxSpan') { p2.maxSpan = v; recId = 'sections-max-span'; }
+          else if (key === 'minSpan') { p2.minSpan = v; recId = 'sections-min-span'; }
+          else if (key === 'colSize0') { p2.colSize = [v, p2.colSize[1]]; recId = 'sections-column'; }
+          else if (key === 'colSize1') { p2.colSize = [p2.colSize[0], v]; recId = 'sections-column'; }
+          else if (key === 'beamSize0') { p2.beamSize = [v, p2.beamSize[1]]; recId = 'sections-beam'; }
+          else if (key === 'beamSize1') { p2.beamSize = [p2.beamSize[0], v]; recId = 'sections-beam'; }
+          else return;
+          project.prefs = p2;
+          if (A2S.inputs) { try { A2S.inputs.recordUserInput(project, recId); saveProject(project); } catch (e) { /* record only */ } }
+          saveProject(project);
+          render();
+        });
+      });
+      rootEl.querySelectorAll('[data-room-weight]').forEach(function (el) {
+        el.addEventListener('change', function () {
+          if (wbCheckerBlocksEdit(ctx)) { render(); return; }
+          var rt = el.getAttribute('data-room-weight');
+          var v = parseInt(el.value, 10);
+          if (!rt || (v !== 1 && v !== 2 && v !== 3)) { render(); return; }
+          var p2 = normPrefs(project.prefs);
+          p2.roomWeights = p2.roomWeights || {};
+          p2.roomWeights[rt] = v;
+          project.prefs = p2;
+          if (A2S.inputs) { try { A2S.inputs.recordUserInput(project, 'room-weights'); saveProject(project); } catch (e) { /* record only */ } }
+          saveProject(project);
           render();
         });
       });
@@ -12388,6 +12281,10 @@
       layouts: layouts || [],
       loadsResult: loadsResult || null,
       imposed: AN.IMPOSED, wallTypes: AN.WALL_TYPES, coverFor: AN.coverFor,
+      // DD5 (2 Jan 2027) — the room-weight table for the
+      // catalogue's room-weights item (STANDARDS is the one
+      // source; inputs.js holds no second copy).
+      roomWeights: STANDARDS.roomWeights,
       approach: approach
     };
   }
@@ -12476,28 +12373,23 @@
   // drawing could not tell us, with the defaults pre-filled.
   function inputsCompleteCardHTML(project, comp) {
     var missing = comp.items.filter(function (it) { return it.required && it.status === 'missing'; });
+    // DD5 (2 Jan 2027) — this card repeated the checklist below
+    // (the missing items, then the four foundations inputs). The
+    // checklist is the one home for the list; this card is now a
+    // short banner: how many are still missing, links to the
+    // list and to the Foundations inputs, and Confirm.
     var h = '<div class="a2s-card" id="input-complete"><h2 style="margin-top:0">Complete your inputs</h2>' +
       '<p>After the import, these could not be read from the drawing — the defaults below are pre-filled from the code (BS 8110 / BS 6399-1 / the plan). Confirm them or change them before the project can run.</p>';
     if (missing.length) {
-      h += '<p><strong>Still missing (required):</strong></p><ul>' + missing.map(function (it) {
-        return '<li>' + esc(it.label) + ' — ' + esc(it.valueText) + '</li>';
-      }).join('') + '</ul>';
+      h += '<p><strong>' + missing.length + ' required input' + (missing.length > 1 ? 's' : '') + ' still missing</strong> — see the checklist below.</p>';
+    } else {
+      h += '<p><strong>Every required input is entered</strong> — only the unconfirmed import step is left.</p>';
     }
     // DD4 scope addition (2 Jan 2027 ~10:05 WAT) — the
-    // foundations inputs are unmissable: soil type, bearing
-    // capacity, depth and water table are listed here by name,
-    // with a link straight to the Foundations card, even though
-    // only the bearing pressure blocks Run. Footings are F 0/0
-    // and blocked today because these inputs are invisible.
-    var fndIds = ['foundations-soil-type', 'foundations-bearing', 'foundations-depth', 'foundations-water-table'];
-    var fndItems = [];
-    fndIds.forEach(function (id) { var it = inputsItemById(comp, id); if (it) fndItems.push(it); });
-    if (fndItems.length) {
-      h += '<p><strong>Foundations — confirm before footings can be designed:</strong></p><ul>' + fndItems.map(function (it) {
-        return '<li>' + esc(it.label) + ' — ' + esc(it.valueText) + '</li>';
-      }).join('') + '</ul>' +
-      '<p><button type="button" class="a2s-btn" data-goto-input="input-foundations-bearing">Go to the Foundations inputs</button></p>';
-    }
+    // foundations inputs are unmissable: the link straight to
+    // the Foundations card stays (DD5 drops only the repeated
+    // list — the four items are in the checklist below).
+    h += '<p><button type="button" class="a2s-btn" data-goto-input="input-foundations-bearing">Go to the Foundations inputs</button></p>';
     h += '<p><button type="button" class="a2s-btn a2s-btn-primary" data-act="confirm-inputs">Confirm inputs</button></p></div>';
     return h;
   }
@@ -13421,9 +13313,12 @@
       var title = isBeams ? 'Beams' : 'Columns';
       var html = wbShellOpen(project, kind, ctx, { layouts: run ? run.layouts : null }) +
         wbMobileChecksStripHTML(project) +
-        '<div class="a2s-page-head"><h1>' + esc(project.name) + ' — ' + title + '</h1>' +
+        '<div class="a2s-page-head"><h1>' + title + '</h1>' +
         '<button type="button" class="a2s-btn" data-design-settings>Design settings</button></div>' +
-        '<p class="a2s-muted" style="font-size:13px">Phase B: ' + (isBeams ? 'every beam span designed to BS 8110 — ' + (s.analysisMethod === 'solver' ? 'frame solver (matrix stiffness, Phase H1) — the solver is validated against hand calculations, but a live ProtaStructure cross-check is still owed.' : 'Table 3.5 coefficients where the conditions hold, else the substitute frame (cl. 3.2.1.2).') : 'every column segment designed to BS 8110 — moments from the ' + (s.analysisMethod === 'solver' ? 'frame solver (matrix stiffness, Phase H1) — the solver is validated against hand calculations, but a live ProtaStructure cross-check is still owed.' : 'substitute frame') + ', short/slender per axis, axial + moment by stress-block interaction.') + ' Design stress 0.87·fy = ' + (0.87 * (run && run.loads.settings.fy || 460)) + ' N/mm² (BS 8110 Amendment 3, γm = 1.15).</p>' +
+        // DD5 (2 Jan 2027) — the design-stress value was repeated
+        // here (beams + columns share this intro); its one home is
+        // the Loads & Materials page, so this links there instead.
+        '<p class="a2s-muted" style="font-size:13px">Phase B: ' + (isBeams ? 'every beam span designed to BS 8110 — ' + (s.analysisMethod === 'solver' ? 'frame solver (matrix stiffness, Phase H1) — the solver is validated against hand calculations, but a live ProtaStructure cross-check is still owed.' : 'Table 3.5 coefficients where the conditions hold, else the substitute frame (cl. 3.2.1.2).') : 'every column segment designed to BS 8110 — moments from the ' + (s.analysisMethod === 'solver' ? 'frame solver (matrix stiffness, Phase H1) — the solver is validated against hand calculations, but a live ProtaStructure cross-check is still owed.' : 'substitute frame') + ', short/slender per axis, axial + moment by stress-block interaction.') + ' The design stress for the steel is stated on the <a href="#/app/project/' + project.id + '/loads">Loads &amp; Materials</a> page.</p>' +
         (runError ? '<div class="a2s-error">Could not run the design: ' + esc(runError) + '</div>' : '');
 
       if (run) {
@@ -13809,9 +13704,11 @@
       var s = designSettingsFor(project);
       var html = wbShellOpen(project, 'slabs', ctx, { layouts: run ? run.layouts : null }) +
         wbMobileChecksStripHTML(project) +
-        '<div class="a2s-page-head"><h1>' + esc(project.name) + ' — Slabs</h1>' +
+        '<div class="a2s-page-head"><h1>Slabs</h1>' +
         '<button type="button" class="a2s-btn" data-design-settings>Design settings</button></div>' +
-        '<p class="a2s-muted" style="font-size:13px">Phase C: every slab panel designed to BS 8110 — two-way panels by Tables 3.13/3.14, one-way panels (ly/lx ≥ 2) as 1 m strips by Table 3.12, shear by Table 3.15, torsion steel at discontinuous corners (cl. 3.5.3.6). Slab thickness ' + (run ? run.design.slabThicknessMm : 150) + ' mm — one thickness for the whole project, change it on the Loads page. Design stress 0.87·fy = ' + (0.87 * (run && run.loads.settings.fy || 460)) + ' N/mm² (BS 8110 Amendment 3, γm = 1.15).</p>' +
+        // DD5 (2 Jan 2027) — the design-stress value was repeated
+        // here; its one home is the Loads & Materials page.
+        '<p class="a2s-muted" style="font-size:13px">Phase C: every slab panel designed to BS 8110 — two-way panels by Tables 3.13/3.14, one-way panels (ly/lx ≥ 2) as 1 m strips by Table 3.12, shear by Table 3.15, torsion steel at discontinuous corners (cl. 3.5.3.6). Slab thickness ' + (run ? run.design.slabThicknessMm : 150) + ' mm — one thickness for the whole project, change it on the Loads page. The design stress for the steel is stated on the <a href="#/app/project/' + project.id + '/loads">Loads &amp; Materials</a> page.</p>' +
         (runError ? '<div class="a2s-error">Could not run the design: ' + esc(runError) + '</div>' : '');
 
       if (run) {
@@ -14603,9 +14500,11 @@
       wbOpenWsTab('footings');
       var html = wbShellOpen(project, 'footings', ctx, { layouts: run ? run.layouts : null }) +
         wbMobileChecksStripHTML(project) +
-        '<div class="a2s-page-head"><h1>' + esc(project.name) + ' — Footings</h1>' +
+        '<div class="a2s-page-head"><h1>Footings</h1>' +
         '<button type="button" class="a2s-btn" data-design-settings>Design settings</button></div>' +
-        '<p class="a2s-muted" style="font-size:13px">Phase D: pad footings to BS 8110 §3.11 — plan area from service loads (1.0Gk + 1.0Qk) over the allowable bearing pressure, thickness, bending and shear from ultimate loads (1.4Gk + 1.6Qk). Punching at 1.5d, then 0.75d steps (cl. 3.7.7); column-face shear min(0.8·√fcu, 5) N/mm² (cl. 3.7.7.2); line shear at 1.0d (cl. 3.11.3.3/3.11.3.4); two-thirds of the steel inside the central band (cl. 3.11.3.2). Design stress 0.87·fy = ' + (0.87 * (run && run.loads.settings.fy || 460)) + ' N/mm² (BS 8110 Amendment 3, γm = 1.15).</p>' +
+        // DD5 (2 Jan 2027) — the design-stress value was repeated
+        // here; its one home is the Loads & Materials page.
+        '<p class="a2s-muted" style="font-size:13px">Phase D: pad footings to BS 8110 §3.11 — plan area from service loads (1.0Gk + 1.0Qk) over the allowable bearing pressure, thickness, bending and shear from ultimate loads (1.4Gk + 1.6Qk). Punching at 1.5d, then 0.75d steps (cl. 3.7.7); column-face shear min(0.8·√fcu, 5) N/mm² (cl. 3.7.7.2); line shear at 1.0d (cl. 3.11.3.3/3.11.3.4); two-thirds of the steel inside the central band (cl. 3.11.3.2). The design stress for the steel is stated on the <a href="#/app/project/' + project.id + '/loads">Loads &amp; Materials</a> page.</p>' +
         (runError ? '<div class="a2s-error">Could not run the design: ' + esc(runError) + '</div>' : '');
 
       if (run) {
@@ -15176,9 +15075,11 @@
       var stairsHeightShown = pre.shown;
       var html = wbShellOpen(project, 'stairs', ctx, { layouts: run ? run.layouts : null }) +
         wbMobileChecksStripHTML(project) +
-        '<div class="a2s-page-head"><h1>' + esc(project.name) + ' — Stairs</h1>' +
+        '<div class="a2s-page-head"><h1>Stairs</h1>' +
         '<button type="button" class="a2s-btn" data-design-settings>Design settings</button></div>' +
-        '<p class="a2s-muted" style="font-size:13px">Phase E: every stair flight designed to BS 8110 §3.10 as a simply supported one-way slab strip, 1 m wide — effective span = flight run + landing(s) + support breadth/2 at each beam end; waist trial from span/d = 20 (Table 3.9); loads per m² of horizontal area (waist × √(R²+T²)/T + steps 0.5·R·24 + finishes + imposed ' + (run ? run.loads.settings.stairUse === 'shared-stair' ? '3.0' : '1.5' : '3.0') + ' kN/m², BS 6399-1 Table 1); M = wl²/8, V = wl/2; flexure K/z/As, shear Table 3.8, deflection Table 3.9/3.10. Design stress 0.87·fy = ' + (0.87 * (run && run.loads.settings.fy || 460)) + ' N/mm² (BS 8110 Amendment 3, γm = 1.15).</p>' +
+        // DD5 (2 Jan 2027) — the design-stress value was repeated
+        // here; its one home is the Loads & Materials page.
+        '<p class="a2s-muted" style="font-size:13px">Phase E: every stair flight designed to BS 8110 §3.10 as a simply supported one-way slab strip, 1 m wide — effective span = flight run + landing(s) + support breadth/2 at each beam end; waist trial from span/d = 20 (Table 3.9); loads per m² of horizontal area (waist × √(R²+T²)/T + steps 0.5·R·24 + finishes + imposed ' + (run ? run.loads.settings.stairUse === 'shared-stair' ? '3.0' : '1.5' : '3.0') + ' kN/m², BS 6399-1 Table 1); M = wl²/8, V = wl/2; flexure K/z/As, shear Table 3.8, deflection Table 3.9/3.10. The design stress for the steel is stated on the <a href="#/app/project/' + project.id + '/loads">Loads &amp; Materials</a> page.</p>' +
         (runError ? '<div class="a2s-error">Could not run the design: ' + esc(runError) + '</div>' : '');
 
       if (run) {
@@ -15744,7 +15645,7 @@
       wbOpenWsTab('roof');
       var html = wbShellOpen(project, 'roof', ctx, { layouts: run ? run.layouts : null }) +
         wbMobileChecksStripHTML(project) +
-        '<div class="a2s-page-head"><h1>' + esc(project.name) + ' — Roof</h1>' +
+        '<div class="a2s-page-head"><h1>Roof</h1>' +
         '<button type="button" class="a2s-btn" data-roof-settings>Roof settings</button></div>' +
         '<div class="a2s-warn"><strong>BS 5268-2:2002 and BS 5268-3:2006 were WITHDRAWN in 2009/2010 and replaced by BS EN 1995-1-1 (Eurocode 5).</strong> This roof is designed to BS 5268-2 because Nigerian practice still uses it — it is NOT the current code. Truss joints (punched metal plates, nail plates, gussets) are NOT designed here: they are fabricator-designed per BS 5268-3. The site sizes members only; the truss designer details the joints, the bracing diagram and the fixings.</div>' +
         '<p class="a2s-muted" style="font-size:13px">Phase F: the truss span is derived from the top-floor drawn walls (wall-plate to wall-plate); the pitch is the engineer\u2019s required input (standard range 15–45°); member forces come from a real pin-jointed truss analysis (joint equilibrium — never coefficients); members are checked to BS 5268-2 (tension, compression with buckling K12, bending between panel points, combined axial + bending, bearing at the wall plate, truss deflection 0.003 × span). Purlins sit at the panel points and span between trusses. The concrete-slab option is the Phase C slab design on the roof plan.</p>' +
@@ -16191,7 +16092,7 @@
       var st = designSettingsFor(project);
       var html = wbShellOpen(project, 'lateral', ctx, { layouts: run ? run.layouts : null }) +
         wbMobileChecksStripHTML(project) +
-        '<h1>' + esc(project.name) + ' — Lateral (wind + shear walls)</h1>' +
+        '<h1>Lateral (wind + shear walls)</h1>' +
         '<p class="a2s-muted" style="font-size:13px">Phase H3: wind loads to BS 6399-2 (basic wind speed from the Loads page, site factor Sb entered below), distributed to the shear walls you designate by stiffness; whole-building overturning; storey shear per floor. Where no shear walls are designated the check says so plainly — the frame-only demand is shown, but the frame\u2019s lateral resistance is NOT checked here. Seismic is a note, not a design.</p>' +
         (runError ? '<div class="a2s-error">Could not run the design: ' + esc(runError) + '</div>' : '');
 
@@ -16480,7 +16381,7 @@
       details = (bbs && A2S.detailing && A2S.detailing.buildDetails) ? A2S.detailing.buildDetails(bbs, run.design) : [];
 
       var html = wbShellOpen(project, 'detailing', ctx, { layouts: run ? run.layouts : null }) +
-        '<h1>' + esc(project.name) + ' — Detailing</h1>' +
+        '<h1>Detailing</h1>' +
         warningsBanner(normPrefs(project.prefs)) +
         (runError ? '<div class="a2s-error">Could not run the design: ' + esc(runError) + '</div>' : '') +
         (!bbs ? '<div class="a2s-error">The BBS could not be built — js/bbs.js did not load.</div>' : '');
@@ -16504,7 +16405,7 @@
           'Beams ' + (counts.beam || 0) + ' · Columns ' + (counts.column || 0) + ' · Slabs ' + (counts.slab || 0) + ' · Footings ' + (counts.footing || 0) + ' · Stairs ' + (counts.stair || 0) + '. ' +
           'Every member is listed below with the bars provided — tap a row for its detail sheet.</p>' +
           '<details class="a2s-details"><summary>Show the full explanation</summary>' +
-          '<p class="a2s-muted" style="font-size:13px">Phase H2: the bar bending schedule (BBS) and the RC detail sheets — beam elevations, column elevations + sections, slab plans. Bar marks are unique per floor and member and are the same marks used in the report and in the CSV export. A member whose design FAILED is shown as FAILED with the reason — never drawn as if it passed. Lap lengths: BS 8110 Table 3.27. The BBS is computed live from the design on every render, so it can never go stale.</p>' +
+          '<p class="a2s-muted" style="font-size:13px">Phase H2: the bar bending schedule (BBS) and the RC detail sheets — beam elevations, column elevations + sections, slab plans. Bar marks are unique per floor and member and are the same marks used in the report and in the CSV export. A member whose design FAILED is shown as FAILED — never drawn as if it passed — tap the row for the reason on its sheet. Lap lengths: BS 8110 Table 3.27. The BBS is computed live from the design on every render, so it can never go stale.</p>' +
           '</details>';
         // ---- notes (behind a tap — the long version, never default) ----
         html += '<div class="a2s-card"><details class="a2s-details"><summary>Notes — read before cutting steel</summary><ul>' +
@@ -16531,11 +16432,14 @@
         shown.forEach(function (m) {
           var sec = memberSection(m);
           var sub = (sec ? sec + ' · ' : '') + barsProvided(m) + ' · ' + m.lines.length + ' bar line(s)' + (m.lines.length ? ' · ' + memberWeight(m) + ' kg' : '');
+          // DD5 (2 Jan 2027) — the fail reason lived on this row
+          // AND on the Checks row AND on the detail sheet. The
+          // sheet is the one home for the reason; the row keeps
+          // the spec-D headline (section + bars + PASS/FAIL).
           html += '<button type="button" class="a2s-member-row' + (m.pass ? '' : ' a2s-member-row-fail') + '" data-detail-sheet="' + esc(m.kind + '|' + m.id + '|' + m.floorIndex) + '">' +
             '<span class="a2s-member-row-id">' + esc(m.title) + '</span>' +
             '<span class="a2s-member-row-sub">' + esc(sub) + '</span>' +
             '<span>' + (m.pass ? '<span class="a2s-verdict a2s-verdict-pass">✓ PASS</span>' : '<span class="a2s-verdict a2s-verdict-fail">✗ FAILED</span>') + '</span>' +
-            (m.pass ? '' : '<span class="a2s-member-row-why">' + esc(m.failReasons[0] || '') + '</span>') +
             '</button>';
         });
         // ---- totals (DD1, 2 Jan 2027 — AFTER the summary list: the
@@ -16660,7 +16564,7 @@
       try { comp = A2S.documents.completeness(documentsCtxFor(project, run)); } catch (e) { comp = null; }
     }
     var html = wbShellOpen(project, 'detailing', ctx) +
-      '<h1>' + esc(project.name) + ' — Documents</h1>' +
+      '<h1>Documents</h1>' +
       (runError ? '<div class="a2s-error">Could not run the design: ' + esc(runError) + '</div>' : '') +
       '<p class="a2s-doc-summary">The whole building in two documents — floor by floor, every member, with the diagrams and the calculations. Both print to PDF from the browser (Print / Save as PDF).</p>' +
       (comp ? '<p><strong>Completeness check: ' + comp.full + ' of ' + comp.total + ' members have a full section in each document' + (comp.gaps.length ? '; ' + comp.gaps.length + ' are flagged gaps — listed in the documents, none silently omitted.' : ' — no member is missing.') + '</strong></p>' : '') +
@@ -16683,7 +16587,7 @@
     var otherTitle = which === 'detailing' ? 'Design Calculations →' : 'Detailing Package →';
     var html = wbShellOpen(project, 'detailing', ctx) +
       '<p><a class="a2s-btn" href="#/app/project/' + esc(project.id) + '/documents">← Documents</a></p>' +
-      '<h1>' + esc(project.name) + ' — ' + title + '</h1>' +
+      '<h1>' + title + '</h1>' +
       (runError ? '<div class="a2s-error">Could not run the design: ' + esc(runError) + '</div>' : '') +
       (!DOCS ? '<div class="a2s-error">The documents module (js/documents.js) did not load.</div>' : '') +
       '<div class="a2s-fix-row"><button type="button" class="a2s-btn a2s-btn-primary" data-print="1">Print / Save as PDF</button> <a class="a2s-btn" href="#/app/project/' + esc(project.id) + '/documents/' + other + '">' + otherTitle + '</a></div>' +
@@ -16914,7 +16818,7 @@
 
     var html = wbShellOpen(project, 'export', ctx, { layouts: layouts }) +
       wbMobileReportBannerHTML(project) +
-      '<h1>' + esc(project.name) + ' — Export</h1>' +
+      '<h1>Export</h1>' +
       warningsBanner(prefs) +
       (loadError ? '<div class="a2s-error">' + esc(loadError) + '</div>' : '') +
       '<div class="a2s-card"><p style="margin:0"><strong>Member sizes are PRELIMINARY — final design and analysis happen in ProtaStructure.</strong> Exports are real files downloaded to your device. ' + (multiFloor ? 'Every download offers the whole project AND one floor on its own — the ProtaStructure workflow is floor by floor.' : 'Single-floor project — whole-project downloads only.') + '</p>' +

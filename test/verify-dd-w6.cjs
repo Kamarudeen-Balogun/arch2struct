@@ -1044,7 +1044,13 @@ check('G2: entering the bearing pressure unblocks footing design — footings ar
   })(), 'bearing entry must unblock footings + recommendation');
 
 console.log('\n== H. Documents — the Design Calculations footing section cites the recommendation ==');
-check('H1: the Design Calculations Footings section carries the recommendation (recommended + chosen + numbers)',
+// DD5 (2 Jan 2027) — the document repeated the whole
+// recommendation (chosen breakdown, totals, types considered).
+// The Footings page is the one home; the document cites the
+// recommended type + one line and links there. This pin moves
+// to the citation + the link (the numbers are asserted on the
+// Footings page by DD6 E1–E9, not weakened — relocated).
+check('H1: the Design Calculations Footings section cites the recommendation (type + link to the one home)',
   (function () {
     if (!DOCS || !REC) return false;
     var run = dd6FlagRun;
@@ -1054,8 +1060,9 @@ check('H1: the Design Calculations Footings section carries the recommendation (
     var rec = REC.recommend(run, dd6Flag);
     return calc.indexOf('Footing-type recommendation') !== -1 &&
       calc.toLowerCase().indexOf(rec.recommended) !== -1 &&
-      calc.indexOf(String(Math.round(rec.totals.serviceTotal * 10) / 10)) !== -1 &&
-      calc.indexOf('150') !== -1;
+      calc.indexOf('/footings') !== -1 &&
+      calc.indexOf('Types considered') === -1 &&
+      calc.indexOf('Chosen type:') === -1;
   })(), 'calculations doc must cite the recommendation');
 check('H2: the document cites the recommendation\'s SOURCES (not a bare claim)',
   (function () {

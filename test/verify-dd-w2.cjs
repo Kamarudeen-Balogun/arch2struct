@@ -915,9 +915,13 @@ console.log('\n== G. No invented values ==');
   closeAllSheets();
   // The design stress note is 0.87·fy everywhere it appears (steel
   // factor decision, 1 Jan 2027) — never 0.95·fy as a stress.
+  // DD5 (2 Jan 2027) — the Beams intro no longer restates the
+  // value; its one home is the Loads & Materials page equation
+  // (DD5 A1/A2 assert it there). The intro links there instead.
   const beamsHtml = renderRoute('app/project/:id/beams', 'p-dd2');
-  check('G4: Beams page states the design stress as 0.87·fy = 400.2 (Amendment 3)',
-    beamsHtml.indexOf('0.87·fy = 400.2') !== -1);
+  const loadsHtmlG4 = renderRoute('app/project/:id/loads', 'p-dd2');
+  check('G4: Beams page links the design stress to Loads & Materials (value lives there, 0.87·fy = 400.2)',
+    beamsHtml.indexOf('/loads') !== -1 && beamsHtml.indexOf('0.87·fy = 400.2') === -1 && loadsHtmlG4.indexOf('Design stress = 0.87') !== -1 && loadsHtmlG4.indexOf('400.2') !== -1);
   check('G4a: no page states a 0.95·fy DESIGN STRESS (0.95 lives only as the lever-arm cap z ≤ 0.95d)',
     beamsHtml.indexOf('0.95·fy') === -1);
 }

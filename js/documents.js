@@ -304,8 +304,13 @@
   // DD6 (2 Jan 2027) — the footing-type recommendation, cited in
   // the Design Calculations document's Footings section (wired
   // through from js/footings-recommend.js, not a second copy).
-  // Same numbers as the Footings page card — if they disagree, that
-  // is a bug. Graceful when the module is not loaded: the section
+  // DD5 (2 Jan 2027) — the document used to repeat the whole
+  // recommendation (types considered, the raft screening
+  // equation, the totals, the chosen-by-type breakdown, the
+  // failures list). The Footings page is the one home; the
+  // document now cites the recommendation (type + one line) and
+  // links there. A printed PDF still names the recommended
+  // type. Graceful when the module is not loaded: the section
   // simply has no recommendation block.
   function calcRecommendationHTML(ctx) {
     var REC = (typeof A2S !== 'undefined' && A2S.footingsRecommend) ? A2S.footingsRecommend : null;
@@ -320,25 +325,7 @@
     }
     var typeWord = { pad: 'pads', combined: 'combined footings', raft: 'a raft', piles: 'piles' };
     h += '<p><strong>Recommended: ' + esc(typeWord[rec.recommended] || rec.recommended) + '.</strong> ' + esc(rec.summary) + '</p>';
-    h += eqLine(ctx, 'p = N / A = ' + fmt(rec.totals.serviceTotal, 1) + ' / ' + fmt(rec.coverage.footprintM2, 1), fmt(rec.raftAvgPressure, 1) + ' kN/m²', 'average pressure over the whole footprint vs allowable ' + fmt(rec.bearing.pressure, 1) + ' kN/m² (BS 8110 §3.11 — the raft screening number)');
-    h += '<p>Total service load to the footings ' + fmt(rec.totals.serviceTotal, 1) + ' kN' +
-      (rec.totals.unresolved > 0 ? ' · ' + fmt(rec.totals.unresolved, 1) + ' kN still unresolved (not in the footing totals)' : ' · nothing unresolved') +
-      ' · allowable bearing pressure ' + fmt(rec.bearing.pressure, 1) + ' kN/m²' + (rec.bearing.source ? ' — source ' + esc(rec.bearing.source.replace(/-/g, ' ')) : '') +
-      (rec.soil.label ? ' · soil ' + esc(rec.soil.label) : '') +
-      ' · pads cover ' + (rec.coverage.ratio != null ? Math.round(rec.coverage.ratio * 100) + '%' : '—') + ' of the plan · heaviest column ' + fmt(rec.maxColLoadKN, 1) + ' kN.</p>';
-    h += '<p><strong>Chosen type:</strong> ' + esc(rec.chosen.note) + ' ' +
-      (rec.chosen.byType.pad + ' pad · ' + rec.chosen.byType.combined + ' combined · ' + rec.chosen.byType.raft + ' raft · ' + rec.chosen.byType.piles + ' pile caps') + '.</p>';
-    if (rec.chosen.failures.length) {
-      h += '<div class="a2s-warn"><strong>The chosen type fails on ' + rec.chosen.failures.length + ' footing' + (rec.chosen.failures.length === 1 ? '' : 's') + ' — nothing was switched back:</strong><ul>' +
-        rec.chosen.failures.map(function (fl) { return '<li><strong>' + esc(fl.colId) + '</strong> (' + esc(fl.type) + ') — ' + esc(fl.why) + (fl.numbers ? ' ' + esc(fl.numbers) : '') + '</li>'; }).join('') + '</ul></div>';
-    }
-    h += '<p><strong>Types considered:</strong></p><ul>' + (rec.considered || []).map(function (c) {
-      return '<li><strong>' + esc(c.type) + ' — ' + esc(c.verdict) + ':</strong> ' + esc(c.why) + '</li>';
-    }).join('') + '</ul>';
-    h += '<p class="a2s-muted"><strong>Sources:</strong> ' + (rec.sources || []).map(esc).join('; ') + '.</p>';
-    if (rec.openDecisions && rec.openDecisions.length) {
-      h += '<p class="a2s-muted"><strong>Open decisions:</strong> ' + rec.openDecisions.map(esc).join(' ') + '</p>';
-    }
+    h += '<p>See the <a href="#/app/project/' + esc(ctx.project.id) + '/footings">Footings page</a> for the full reasoning — which types were considered, why the others do not fit, the bearing pressure against the allowable, pad sizes and the overlap check.</p>';
     return h;
   }
 

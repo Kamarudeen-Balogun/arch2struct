@@ -429,7 +429,12 @@ check('T0: no Settings item in either topbar nav (H7 BLOCKED — no link added)'
   check('E1: top-bar nav is Dashboard / CAD Editor / Analysis / Detailing (no Settings — H7)', html.indexOf('>Dashboard<') !== -1 && html.indexOf('>CAD Editor<') !== -1 && html.indexOf('>Analysis<') !== -1 && html.indexOf('>Detailing<') !== -1);
   const ribbonTabs = html.slice(html.indexOf('a2s-ribbon-tabs'), html.indexOf('a2s-ribbon-tools'));
   check('E1: ribbon is the removal-order 4 tabs (Home/Model/Loads/Design — View removed, NOT restored)', ribbonTabs.indexOf('data-wb-tab="Home"') !== -1 && ribbonTabs.indexOf('data-wb-tab="Model"') !== -1 && ribbonTabs.indexOf('data-wb-tab="Loads"') !== -1 && ribbonTabs.indexOf('data-wb-tab="Design"') !== -1 && ribbonTabs.indexOf('data-wb-tab="View"') === -1 && ribbonTabs.indexOf('data-wb-tab="Export"') === -1);
-  check('E1: settings glance line is real (C30 · fy 460 · cover 25 mm)', html.indexOf('C30') !== -1 && html.indexOf('fy 460') !== -1 && html.indexOf('cover 25 mm') !== -1);
+  // DD5 (2 Jan 2027) — the settings glance line (C30 · fy 460 ·
+  // cover 25 mm) repeated the Loads page; the Conditions card
+  // links there now instead of restating the values. The values
+  // are still real — asserted at their home on the Loads page
+  // (DD5 A1/A2). This pin moves to the link.
+  check('E1: Conditions card links the settings to Loads & Materials (no restated glance)', html.indexOf('Loads &amp; Materials') !== -1 && html.indexOf('C30 · fy') === -1);
   check('E1: pipeline strip present with the live step names', html.indexOf('Beams') !== -1 && html.indexOf('Columns') !== -1 && html.indexOf('Slabs') !== -1 && html.indexOf('Footings') !== -1);
   check('E1: tool rail carries the 5 documented tools (Select/Add Column/Draw Wall/Pan/Snap — Stage 1 + §3.22; the Stitch Draw Beam/Slab/Measure buttons are drafting tools this app deliberately has not)', ['near_me', 'crop_square', 'fence', 'pan_tool', 'magnet'].every(function (ic) { return html.indexOf(ic) !== -1; }));
   check('E1: view tabs present (2D Plan / 3D Frame / Footings / Roof Truss)', html.indexOf('2D Plan') !== -1 && html.indexOf('3D Frame') !== -1 && html.indexOf('Footings') !== -1 && html.indexOf('Roof Truss') !== -1);

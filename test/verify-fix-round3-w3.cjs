@@ -505,17 +505,23 @@ console.log('\n== D. rendered Beams page: TB1–TB19 no longer pollute the Faile
     html.indexOf('Showing <strong>Failed</strong> — 8 of 46 rows') !== -1);
 })();
 
-/* ---------- E. Rendered Report page — "400.2" in the visible intro ---------- */
-console.log('\n== F. rendered Report page: design stress reads 400.2 in the visible intro ==');
+/* ---------- E. Rendered Report page — design stress linked, not repeated ---------- */
+/* DD5 (2 Jan 2027) — the Report intro no longer restates the
+   design-stress value; its one home is the Loads & Materials
+   page equation (DD5 A1/A2). The intro links there instead, and
+   "400.2" appears exactly once on the Report page (the
+   Assumptions box, the report's own design-basis table — kept).
+   These pins move to the link + the single occurrence. */
+console.log('\n== F. rendered Report page: design stress links to Loads, 400.2 once (Assumptions) ==');
 (function () {
   seedProjects([liveCopy()]);
   var html = routeTo('#/app/project/p-w3r3-test/report');
   check('E0: Report page renders (not the router error box)',
     html.indexOf('Full report') !== -1, html.slice(0, 120));
-  check('E1: Report intro reads "Design stress 0.87·fy = 400.2 N/mm² (BS 8110 Amendment 3, γm = 1.15)"',
-    html.indexOf('Design stress 0.87·fy = 400.2 N/mm² (BS 8110 Amendment 3, γm = 1.15)') !== -1);
-  check('E2: "400.2" appears at least twice on the Report page (visible intro + Assumptions box)',
-    countOcc(html, '400.2') >= 2, 'count: ' + countOcc(html, '400.2'));
+  check('E1: Report intro links the design stress to Loads & Materials (no restated value)',
+    html.indexOf('/loads') !== -1 && html.indexOf('Design stress 0.87·fy') === -1);
+  check('E2: "400.2" appears exactly once on the Report page (Assumptions box only)',
+    countOcc(html, '400.2') === 1, 'count: ' + countOcc(html, '400.2'));
 })();
 
 /* ---------- F. Source pins ---------- */
@@ -532,8 +538,12 @@ console.log('\n== G. source pins (the fix in the general code path) ==');
     v.indexOf('no span — no beam drawn') !== -1);
   check('F5: a no-geometry row carries no FAIL tint (fail class only when status is \'fail\')',
     /tb\.status === 'fail' \? ' a2s-member-row-fail' : ''/.test(v));
-  check('F6: Report intro computes 400.2 from fy (not hardcoded)',
-    /Design stress 0\.87·fy = ' \+ \(0\.87 \* \(run\.loads\.settings\.fy \|\| 460\)\) \+ ' N\/mm² \(BS 8110 Amendment 3, γm = 1\.15\)/.test(v));
+  // DD5 (2 Jan 2027) — the value is computed at its one home
+  // now (the Loads page equation), not in the Report intro.
+  // This pin moves to the home: the equation computes 400.2
+  // from fy, citing Amendment 3.
+  check('F6: Loads page equation computes the design stress from fy (not hardcoded)',
+    /Design stress = 0\.87 × fy = 0\.87 × ' \+ s\.fy \+ ' = ' \+ fmtNum\(\(0\.87 \* s\.fy\), 1\)/.test(v));
   check('F7: the fix is in the general Beams-page code path — no flagship id, no TB id, no hardcoded count',
     v.indexOf("t.id === 'TB") === -1 && !/floorIndex === 0 && .*TB/.test(v));
 })();

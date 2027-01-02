@@ -424,10 +424,15 @@ console.log('== Beams route (Piece 2: list + member modal) ==');
   // Layout settings button is gone with the modal: the layout
   // fields (max/min span, column/beam size) live in Design
   // conditions now, opened from the top-bar Conditions button.
+  // DD5 (2 Jan 2027) — they moved again: the layout fields live
+  // on the Loads & Materials page now (the one home for design
+  // settings) and Design conditions links there. This pin moves
+  // to the new home + the link.
   const r2 = renderRouteCtx('app/project/:id/beams', 'p-flag');
   r2.root.querySelector('[data-wb-act="design-conditions"]').click();
   check('beams settings: top-bar Conditions opens Design conditions', openSheets().length === 1 && sheetHTML().indexOf('Design conditions') !== -1);
-  check('beams settings: merged layout fields live in Design conditions', !!sheetEl().querySelector('[data-cond-layout="maxSpan"]') && !!sheetEl().querySelector('[data-cond-layout="beamSize1"]'));
+  check('beams settings: merged layout fields live on Loads & Materials now', renderRoute('app/project/:id/loads', 'p-flag').indexOf('data-prefs-layout="maxSpan"') !== -1 && renderRoute('app/project/:id/loads', 'p-flag').indexOf('data-prefs-layout="beamSize1"') !== -1);
+  check('beams settings: Design conditions links its settings to Loads & Materials', !!sheetEl().querySelector('[data-cond-goto-loads]'));
   check('beams settings: no design-code select in Design conditions', sheetHTML().indexOf('Eurocode 2') === -1 && sheetHTML().indexOf('ACI 318') === -1);
   closeTopSheet();
   // Removal Worker B (1 Jan 2027, §5.1 SURFACE) — the tap-again-
@@ -1819,7 +1824,10 @@ console.log('\n== Design conditions picker (Stage B: approach + settings) ==');
   // glance) but no button: the single entry is the top-bar
   // Conditions button.
   check('cond: panel has a Conditions glance section, no button', e.html.indexOf('Conditions') !== -1 && e.html.indexOf('Approach: Main frame only — 0 of 19 accepted') !== -1 && !e.root.querySelector('[data-wb-conditions]'));
-  check('cond: panel glance shows grades and cover', e.html.indexOf('C30') !== -1 && e.html.indexOf('cover 25 mm') !== -1 && e.html.indexOf('finishes 1') !== -1);
+  // DD5 (2 Jan 2027) — the panel glance line (grades, cover,
+  // finishes) repeated the Loads page; the Conditions card links
+  // there now instead. This pin moves to the link.
+  check('cond: panel links the settings to Loads & Materials (no restated glance)', e.html.indexOf('Loads &amp; Materials') !== -1 && e.html.indexOf('C30 · fy') === -1);
 
   // Picker: both approaches with trade-offs and current figures.
   const sheet1 = openPicker(e.root);
@@ -1829,7 +1837,13 @@ console.log('\n== Design conditions picker (Stage B: approach + settings) ==');
   check('cond: picker shows the live footing totals', sh.indexOf('3771.8') !== -1 && sh.indexOf('8243.3') !== -1 && sh.indexOf('4471.6') !== -1, sh.slice(0, 600));
   check('cond: picker shows the parking-floor trade-off', sh.indexOf('19 new columns in the parking floor') !== -1 && sh.indexOf('no new columns in the parking floor') !== -1);
   check('cond: picker has Accept all 19, Reject all 19 and per-point', !!sheet1.querySelector('[data-cond-accept-all]') && !!sheet1.querySelector('[data-cond-reject-all]') && !!sheet1.querySelector('[data-cond-per-point]'));
-  check('cond: picker has the settings fields with standards', sh.indexOf('Concrete grade fcu') !== -1 && sh.indexOf('C30 (BS 8110-1:1997)') !== -1 && sh.indexOf('460 N/mm² (BS 8110-1:1997)') !== -1 && sh.indexOf('BS 8110 Table 3.3') !== -1 && sh.indexOf('1.0 kN/m²') !== -1);
+  // DD5 (2 Jan 2027) — the picker no longer carries the settings
+  // fields with their standards; they live on the Loads &
+  // Materials page (the one home — the standards are asserted
+  // there by DD5 D1–D4) and the picker links there. This pin
+  // moves to the link. (The stub keeps '&amp;' literal in text
+  // nodes, so the text check uses the escaped form.)
+  check('cond: picker links its settings to Loads & Materials', sh.indexOf('Loads &amp; Materials') !== -1 && !!sheetEl().querySelector('[data-cond-goto-loads]'));
 
   // Accept-all is gated on the engineer name, then applies and
   // re-runs: the sheet refreshes and the page behind re-renders.
@@ -1876,22 +1890,23 @@ console.log('\n== Design conditions picker (Stage B: approach + settings) ==');
   check('cond: report Transfer proposal row names the approach', rep.html.indexOf('Main frame only — 0 of 19 accepted') !== -1);
 
   // Settings: a deviation is flagged by name and still allowed;
-  // Apply is gated on the engineer name, then saves once and
-  // re-runs once.
-  const e4 = renderNavC('app/project/:id/editor', 'p-cond');
-  const sheet4 = openPicker(e4.root);
-  setVal(sheetEl().querySelector('[data-cond-set="finishes"]'), '0.5');
-  check('cond: finishes below standard is flagged by name', sheetText().indexOf('Finishes + partitions 0.5 kN/m² is below the standard 1 kN/m²') !== -1, sheetText().slice(sheetText().indexOf('Deviation'), sheetText().indexOf('Deviation') + 200));
-  setVal(sheetEl().querySelector('[data-cond-set="fcu"]'), '35');
-  check('cond: cover follows the staged grade (C35 / Mild = 20 mm)', sheetText().indexOf('Nominal cover: 20 mm for C35 / Mild exposure') !== -1);
-  setVal(sheetEl().querySelector('[data-cond-set="fcu"]'), '30');
-  sheetEl().querySelector('[data-cond-name]').value = '';
-  sheetEl().querySelector('[data-cond-apply-settings]').click();
-  check('cond: Apply settings without a name is blocked', e4.toasts.some(function (t) { return t.indexOf('Enter your name') !== -1; }) && saved().analysis.settings.finishes === 1, 'finishes ' + saved().analysis.settings.finishes);
-  setVal(sheetEl().querySelector('[data-cond-name]'), 'B. K. Ayomide');
-  sheetEl().querySelector('[data-cond-apply-settings]').click();
-  check('cond: Apply settings closes the picker and re-renders', openSheets().length === 0 && e4.navs.indexOf('#/app/project/p-cond/editor') !== -1, 'sheets ' + openSheets().length + ' navs ' + e4.navs.join(', '));
-  check('cond: Apply settings saves the loads setting and the name', saved().analysis.settings.finishes === 0.5 && saved().analysis.designSettings.engineerName === 'B. K. Ayomide', 'finishes ' + saved().analysis.settings.finishes);
+  // the cover follows the grade; edits save on change.
+  // DD5 (2 Jan 2027) — the settings fields moved from this
+  // picker to the Loads & Materials page (the one home); the
+  // staged Apply + name gate went with them (the name gate
+  // still applies to approach decisions above, not to settings
+  // edits). This block drives the Loads page instead: the same
+  // deviation warning, the same cover line, and save-on-change.
+  const e4 = renderNavC('app/project/:id/loads', 'p-cond');
+  setVal(e4.root.querySelector('[data-set="finishes"]'), '0.5');
+  check('cond: finishes below standard is flagged by name', e4.root.innerHTML.indexOf('Finishes + partitions 0.5 kN/m² is below the standard 1 kN/m²') !== -1);
+  setVal(e4.root.querySelector('[data-set="fcu"]'), '35');
+  check('cond: cover follows the grade (C35 / Mild = 20 mm)', e4.root.innerHTML.indexOf('Nominal cover: <strong>20 mm</strong> for C35 / Mild exposure') !== -1);
+  check('cond: Loads edit saves on change (no staged Apply)', saved().analysis.settings.finishes === 0.5 && saved().analysis.settings.fcu === 35, 'finishes ' + saved().analysis.settings.finishes + ' fcu ' + saved().analysis.settings.fcu);
+  // Restore the standard values, so later blocks see C30 / 1.0.
+  setVal(e4.root.querySelector('[data-set="fcu"]'), '30');
+  setVal(e4.root.querySelector('[data-set="finishes"]'), '1');
+  check('cond: restoring the standards saves too', saved().analysis.settings.finishes === 1 && saved().analysis.settings.fcu === 30);
   A2S.store.deleteProject('p-cond');
 }
 
@@ -2339,10 +2354,17 @@ console.log('\n== Stage D coverage (viewport tabs, Issue Report gate, Quick Fix)
   // Enter the name through the Design conditions picker (the real
   // path — the top-bar Conditions button, 1 Jan 2027 §5.1), then
   // apply the fix to B17 and to B12.
+  // DD5 (2 Jan 2027) — the picker's Apply button is gone with
+  // its settings fields; the name field saves on change now (the
+  // Loads-page pattern), so the name is recorded as soon as it
+  // is typed. This pin drives the name field, not Apply.
   qfB.root.querySelector('[data-wb-act="design-conditions"]').click();
   check('stageD: conditions picker opens from the top bar', openSheets().length === 1);
-  sheetEl().querySelector('[data-cond-name]').value = 'B. K. Ayomide';
-  sheetEl().querySelector('[data-cond-apply-settings]').click();
+  (function () {
+    var nameEl = sheetEl().querySelector('[data-cond-name]');
+    nameEl.value = 'B. K. Ayomide';
+    (nameEl._listeners.change || []).slice().forEach(function (fn) { fn({ target: nameEl, currentTarget: nameEl, preventDefault: function () {} }); });
+  })();
   check('stageD: name saved through the picker', (A2S.store.getProject('p-staged-flag').analysis.designSettings || {}).engineerName === 'B. K. Ayomide');
   if (openSheets().length) closeTopSheet();
   const qfEd12 = renderNavD('app/project/:id/editor', 'p-staged-flag');
@@ -2633,7 +2655,11 @@ console.log('\n== Stage E coverage (audit trail, Engineer/Checker role toggle) =
   check('stageE: Checker panel shows the Review comment box', !!bmC.root.querySelector('[data-wb-review-comment]'));
   check('stageE: Checker panel shows Accept and Reject with text labels', !!bmC.root.querySelector('[data-wb-review-accept]') && !!bmC.root.querySelector('[data-wb-review-reject]') && panelTextE(bmC.root).indexOf('Accept') !== -1 && panelTextE(bmC.root).indexOf('Reject') !== -1);
   check('stageE: Checker panel has no Quick Fix button', !bmC.root.querySelector('[data-wb-quick-fix]'));
-  check('stageE: Checker panel keeps the traced checks table', panelTextE(bmC.root).indexOf('Beam B17') !== -1 && bmC.html.slice(bmC.html.indexOf('data-wb-panel-body')).indexOf('a2s-checks') !== -1);
+  // DD5 (2 Jan 2027) — the panel's checks table is gone (the
+  // Detail sheet is the one home); the Checker panel keeps the
+  // verdict + fail reason (short) and the "Open full
+  // calculation" link to the sheet.
+  check('stageE: Checker panel keeps the verdict + fail reason (short, no checks table)', panelTextE(bmC.root).indexOf('Beam B17') !== -1 && bmC.html.slice(bmC.html.indexOf('data-wb-panel-body')).indexOf('a2s-checks') === -1 && bmC.html.slice(bmC.html.indexOf('data-wb-panel-body')).indexOf('Open full calculation') !== -1);
   // Reject without a comment is refused and stores nothing.
   bmC.root.querySelector('[data-wb-review-reject]').click();
   check('stageE: Reject without a comment is refused', bmC.toasts.some(function (t) { return t.indexOf('Give a reason for rejecting') !== -1; }), bmC.toasts.join(' | '));
@@ -2647,12 +2673,16 @@ console.log('\n== Stage E coverage (audit trail, Engineer/Checker role toggle) =
   bmC3.root.querySelector('[data-wb-review-comment]').value = 'Width governs — needs widening, not deepening.';
   bmC3.root.querySelector('[data-wb-review-reject]').click();
   check('stageE: Reject disables the button while it records', bmC3.root.querySelector('[data-wb-review-reject]').disabled === true);
-  // Conditions picker: Apply settings is disabled in Checker mode.
+  // Conditions picker: Reset Defaults is refused in Checker mode.
+  // DD5 (2 Jan 2027) — Apply settings is gone with the modal's
+  // settings fields; the checker's review-only refusal is pinned
+  // on Reset Defaults (the remaining settings action in the
+  // picker) instead.
   bmC3.root.querySelector('[data-wb-act="design-conditions"]').click();
   check('stageE: conditions picker opens in Checker mode', openSheets().length === 1);
-  check('stageE: Apply settings is disabled in Checker mode', sheetEl().querySelector('[data-cond-apply-settings]').hasAttribute('disabled'));
-  sheetEl().querySelector('[data-cond-apply-settings]').click();
-  check('stageE: disabled Apply still refuses in Checker mode', bmC3.toasts.some(function (t) { return t.indexOf('review-only') !== -1; }), bmC3.toasts.join(' | '));
+  check('stageE: Reset Defaults exists in the picker (the remaining settings action)', !!sheetEl().querySelector('[data-cond-reset]'));
+  sheetEl().querySelector('[data-cond-reset]').click();
+  check('stageE: Reset Defaults is refused in Checker mode', bmC3.toasts.some(function (t) { return t.indexOf('review-only') !== -1; }), bmC3.toasts.join(' | '));
   if (openSheets().length) closeTopSheet();
   // Modal Fix-it is refused in Checker mode too.
   // DD2 (2 Jan 2027) — the panel's "Open full calculation" now
@@ -3932,7 +3962,12 @@ console.log('\n== Stage 2 (in-workspace tools: sheets/drawers, tabs, tree, 3D wi
   // clears it and a fresh render shows the Conditions card.
   (globalThis.document._listeners.keydown || []).slice().forEach(function (fn) { fn({ key: 'Escape', target: edTr.root }); });
   var edTrA = renderNav2('app/project/:id/editor', 'p-stage2-flag');
-  check('stage2: panel Conditions glance shows the live grades', edTrA.html.indexOf('C30') !== -1 && edTrA.html.indexOf('fy 460') !== -1);
+  // DD5 (2 Jan 2027) — the glance line is gone; the grades live
+  // on the Loads & Materials page and the panel Conditions card
+  // links to it.
+  check('stage2: panel Conditions card links to Loads & Materials', edTrA.html.indexOf('Materials, loads and floor uses') !== -1);
+  var edTrL = renderNav2('app/project/:id/loads', 'p-stage2-flag');
+  check('stage2: the live grades live on the Loads page (C30, fy 460)', edTrL.html.indexOf('C30') !== -1 && edTrL.html.indexOf('Steel fy') !== -1 && edTrL.html.indexOf('460') !== -1);
   check('stage2: panel Conditions card shows the live approach', edTrA.html.indexOf('Main frame only') !== -1);
   check('stage2: status bar shows the live pass counts', edTr.html.indexOf('Beams 82/91') !== -1 || edTr.html.indexOf('82/91') !== -1);
   check('stage2: tree lists the failing B17 row (failing groups open by default)', !!edTr.root.querySelector('[data-wb-member="beam:0:B17"]'));
@@ -4380,8 +4415,13 @@ console.log('\n== Stage 1 (Stitch shell: tokens, top bar, ribbon, pipeline, rail
   gl.analysis = { settings: glSt };
   A2S.store.saveProject(gl);
   var ed1g = renderNav1('app/project/:id/editor', 'p-stage1-glance');
-  check('stage1: panel Conditions glance carries the real settings line', ed1g.html.indexOf('C30') !== -1 && ed1g.html.indexOf('BS 8110 Table 3.3') !== -1);
-  check('stage1: panel settings line is not hardcoded Stitch copy', ed1g.html.indexOf('cover 25 mm (Mild, BS 8110 Table 3.3)') !== -1);
+  // DD5 (2 Jan 2027) — the glance line is gone; the real settings
+  // line lives on the Loads & Materials page and the panel
+  // Conditions card links to it (the values are read from the
+  // project, never hardcoded Stitch copy).
+  check('stage1: panel Conditions card links to Loads & Materials', ed1g.html.indexOf('Materials, loads and floor uses') !== -1);
+  var ed1l = renderNav1('app/project/:id/loads', 'p-stage1-glance');
+  check('stage1: Loads page carries the real settings line (C30, cover 25 mm, BS 8110 Table 3.3)', ed1l.html.indexOf('C30') !== -1 && ed1l.html.indexOf('BS 8110 Table 3.3') !== -1 && ed1l.html.indexOf('25 mm') !== -1);
   A2S.store.deleteProject('p-stage1-glance');
   // Panel head + no sign-in anywhere in the shell.
   check('stage1: properties panel head reads PROPERTIES · CONDITIONS', ed1.html.indexOf('Properties · Conditions') !== -1);
@@ -6344,7 +6384,19 @@ console.log('\n== Stage 3 Item 4 (Push 3: mobile screens re-skin + finding 7) ==
 
   // --- 6. Checks routes: the mobile KPI strip is real, never Stitch.
   const beams4 = renderNav4('app/project/:id/beams', 'p-item4-flag');
-  check('item4: beams strip shows real pass counts (Beams N/91 · Cols N/74)', /Beams \d+\/91/.test(beams4.html) && /Cols \d+\/74/.test(beams4.html));
+  // DD5 (2 Jan 2027) — the count chips are gone from the mobile
+  // strip; each kind's count lives in that kind's own page
+  // summary line (the status bar carries the same counts on the
+  // editor page). The strip keeps the Transfer chip and the
+  // Failures button.
+  check('item4: per-kind pass count lives in the Beams page summary (Beams: N of 91 pass)', /Beams: \d+ of 91 pass/.test(beams4.html));
+  var cols4 = renderNav4('app/project/:id/columns', 'p-item4-flag');
+  check('item4: per-kind pass count lives in the Columns page summary (Columns: N of 74 pass)', /Columns: \d+ of 74 pass/.test(cols4.html));
+  check('item4: mobile strip carries no count chips (Transfer + Failures only)', (function () {
+    var s = beams4.html.slice(beams4.html.indexOf('a2s-m-checks'));
+    s = s.slice(0, s.indexOf('</div>'));
+    return s.indexOf('Beams ') === -1 && s.indexOf('Cols ') === -1 && s.indexOf('Transfer ') !== -1;
+  })());
   check('item4: beams strip shows the real unresolved transfer load', /Transfer [\d.]+ kN/.test(beams4.html));
   check('item4: beams strip shows the real fail count as a Failures-sheet button', /✗ \d+ FAIL/.test(beams4.html) && !!beams4.root.querySelector('[data-wb-act="failures-sheet"]'));
   check('item4: beams strip carries no Stitch fake (no 4049.9, no 0.95·fy = 437 in the strip itself)', (function () {

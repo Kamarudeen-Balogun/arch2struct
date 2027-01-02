@@ -1020,9 +1020,13 @@ check('O3: picking a soil type NEVER fills the bearing pressure — the fresh pr
 check('O4: the presumed ranges are shown as REFERENCE ONLY on the Loads page (never a design value)',
   freshHTML.indexOf('Soil type') !== -1 && freshHTML.indexOf('reference only') !== -1 && freshHTML.indexOf('150–300') !== -1,
   'soil select present=' + (freshHTML.indexOf('Soil type') !== -1));
-check('O5: the Complete-your-inputs step surfaces the foundations inputs by name (soil type, bearing, depth, water table)',
-  freshHTML.indexOf('Foundations — confirm before footings can be designed') !== -1 && freshHTML.indexOf('Soil type') !== -1 && freshHTML.indexOf('Foundation depth') !== -1 && freshHTML.indexOf('Water table') !== -1,
-  'foundations subsection present=' + (freshHTML.indexOf('Foundations — confirm') !== -1));
+// DD5 (2 Jan 2027) — the Complete card repeated the checklist's
+// foundations list; the checklist is the one home for the list
+// now, and the card keeps the link to the Foundations inputs.
+// This pin moves to the checklist (the new home) + the link.
+check('O5: the checklist (one home) surfaces the foundations inputs by name (soil type, bearing, depth, water table)',
+  freshHTML.indexOf('Soil type') !== -1 && freshHTML.indexOf('Soil bearing capacity') !== -1 && freshHTML.indexOf('Foundation depth') !== -1 && freshHTML.indexOf('Water table') !== -1 && freshHTML.indexOf('data-goto-input="input-foundations-bearing"') !== -1,
+  'foundations items in checklist=' + (freshHTML.indexOf('Soil bearing capacity') !== -1));
 check('O6: entering the bearing pressure unblocks footing design — footings are then designed like every other member',
   !!IN && (function () {
     var run = dd2RunDesign(flagComplete, flagComplete.analysis.settings);

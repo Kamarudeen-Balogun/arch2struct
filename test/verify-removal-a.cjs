@@ -221,6 +221,14 @@ function renderRoute(route, id) {
   A2S.routes[route](root, ctx);
   return { root: root, html: root.innerHTML, ctx: ctx, navs: navs, toasts: toasts };
 }
+// DD5 (2 Jan 2027) — dispatch a change event on a stub element
+// (needed by the Loads-page edit checks; the stub has no
+// dispatchEvent, only the _listeners map).
+function fireChange(el) {
+  if (!el || !el._listeners || !el._listeners.change) return;
+  var ev = { currentTarget: el, target: el, preventDefault: function () {} };
+  el._listeners.change.slice().forEach(function (fn) { fn(ev); });
+}
 function elText(el) {
   let t = '';
   (el.children || []).forEach(function (c) {
@@ -373,20 +381,28 @@ async function main() {
   check('surface: Conditions button in top bar (single entry)', condBtns.length === 1);
   check('surface: Export stays the sole primary button', ed.root.querySelectorAll('.a2s-btn-primary').filter(function (b) { return elText(b).indexOf('Export') !== -1; }).length === 1);
   check('surface: no panel Design conditions entry', ed.root.querySelectorAll('[data-wb-conditions]').length === 0);
-  // Click Conditions → the modal opens with the merged layout
-  // fields; change max span, Apply, and the prefs persist.
+  // Click Conditions → the modal opens with the approach
+  // decision and a link to Loads & Materials. DD5 (2 Jan 2027)
+  // — the merged layout fields moved from this modal to the
+  // Loads & Materials page (the one home for design settings);
+  // the max-span edit + persist is asserted on the Loads page
+  // below instead of through a modal Apply (gone with the
+  // fields). This pin moves to the link + the new home.
   condBtns[0].click();
-  const maxSpanInput = bodyEl.querySelector('[data-cond-layout="maxSpan"]');
-  check('surface: conditions modal opens with merged layout fields', !!maxSpanInput && !!bodyEl.querySelector('[data-cond-layout="minSpan"]') && !!bodyEl.querySelector('[data-cond-layout="colSize0"]') && !!bodyEl.querySelector('[data-cond-layout="beamSize1"]'));
+  // (The modal body is painted into the live tree, so read it
+  // with allText — the stub's innerHTML stays the stale string
+  // the sheet was first set with.)
+  check('surface: conditions modal opens with the approach + a link to Loads & Materials', !!bodyEl.querySelector('[data-cond-goto-loads]') && allText(bodyEl).indexOf('Main frame only') !== -1);
   check('surface: conditions modal has no design-code select', !bodyEl.querySelector('[data-cond-code]') && (bodyEl.innerHTML || '').indexOf('Eurocode') === -1);
-  if (maxSpanInput) {
-    maxSpanInput.value = '7.5';
-    const applyBtn = bodyEl.querySelector('[data-cond-apply-settings]');
-    check('surface: conditions Apply button present', !!applyBtn);
-    if (applyBtn) {
-      applyBtn.click();
+  {
+    const loadsR = renderRoute('app/project/:id/loads', 'p-rem-a-flag');
+    const maxSpanInput = loadsR.root.querySelector('[data-prefs-layout="maxSpan"]');
+    check('surface: Loads page carries the editable max-span field (the one home)', !!maxSpanInput);
+    if (maxSpanInput) {
+      maxSpanInput.value = '7.5';
+      fireChange(maxSpanInput);
       const after = A2S.store.getProject('p-rem-a-flag');
-      eq('surface: Apply persists the merged layout pref', after && after.prefs && after.prefs.maxSpan, 7.5);
+      eq('surface: Loads page edit persists the max-span pref', after && after.prefs && after.prefs.maxSpan, 7.5);
     }
   }
 
