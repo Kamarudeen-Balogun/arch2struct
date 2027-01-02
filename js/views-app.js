@@ -1151,14 +1151,47 @@
       // or the status bar; no fixed positioning is left here.
       // (The phone top bar itself is one compact row — see the
       // max-width:900px rule with the top-bar styles.)
-      // Stitch mobile worksheet (390px): no view controls, no tool
-      // rail, no layer toggles; pinch zoom and the compact corner
-      // zoom control remain (owner 31 Dec ~23:40). The plan sheet
-      // is full-width; storey pills carry the word-form name +
-      // the live count (Ground / First / Second — Worker 6,
-      // C1/M2, 1 Jan 2027; the old F1/F2/F3 pills were wrong)
-      // with the live FAIL count beside them.
-      '.a2s-ws-top .a2s-vp-tabs{display:none}' +
+      // Stitch mobile worksheet (390px): no tool rail, no layer
+      // toggles; pinch zoom and the compact corner zoom control
+      // remain (owner 31 Dec ~23:40). The plan sheet is
+      // full-width; storey pills carry the word-form name + the
+      // live count (Ground / First / Second — Worker 6, C1/M2,
+      // 1 Jan 2027; the old F1/F2/F3 pills were wrong) with the
+      // live FAIL count beside them.
+      // Fix round 3 Worker 5 (F5, 2 Jan 2027) — the rule that
+      // used to sit here, `.a2s-ws-top .a2s-vp-tabs{display:none}`,
+      // hid the whole Viewport views tablist at <=899px ("no view
+      // controls" on the Stitch mobile worksheet), so on a phone
+      // there was NO discoverable path to the 3D Frame view in a
+      // fresh session: the tablist IS in the DOM at every width
+      // (wbWorksheetTopRowHTML always emits it) but display:none
+      // made it invisible and untappable, and no other mobile
+      // entry exists — the open-drawings 3D tab only appears once
+      // the drawing is already open, the landing 3D button only
+      // previews, and the ribbons / tree / command line / bottom
+      // nav hold no 3D entry. The tabs are shown now, in a
+      // mobile-fitting form: the top row wraps, so the four tabs
+      // take a full-width first row (they scroll internally if
+      // they ever exceed the width) and the storey pills + FAIL
+      // badge keep their own second row on the plan tab. Desktop
+      // is unchanged (this block never applies there); the tabs
+      // keep the 32px top-row form at every width. The top row
+      // is two rows (80px) on the plan tab at <=899px now — the
+      // W11 wsTop pin is updated for it, dated here.
+      // The storey pills + FAIL badge share the second row: the
+      // pills' flex-basis is 0 on the phone, so the row packs as
+      // pills (growing, scrolling internally — as before) + badge
+      // instead of wrapping the badge onto a third row (the
+      // base flex:1 1 auto basis is the pills' content width,
+      // ~305px + ~72px badge > 369px at 393px, so without this
+      // the badge wrapped and the top row measured 106px, not
+      // the 80px the W11 chrome model pins). The selector carries
+      // .a2s-ws-top on purpose: the base .a2s-ws-storeys rule sits
+      // LATER in this stylesheet than the <=899px block, so a
+      // bare .a2s-ws-storeys override would lose the cascade.
+      '.a2s-ws-top{flex-wrap:wrap}' +
+      '.a2s-ws-top .a2s-vp-tabs{display:flex;flex:1 1 100%;min-width:0}' +
+      '.a2s-ws-top .a2s-ws-storeys{flex:1 1 0}' +
       '.a2s-ws .a2s-tool-rail{display:none}' +
       '.a2s-ws-sheet{padding:12px}' +
       '.a2s-ws-sheet-card{max-width:none;padding:8px}' +

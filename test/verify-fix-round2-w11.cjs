@@ -857,7 +857,22 @@ function chromeInv(css, r, vw) {
   out.pipeline = collapsed ? 0 : pp.t + pp.b + stepH + stepMarginB;
   out.pipelineOpenH = pp.t + pp.b + stepH + stepMarginB;
   const wt = pad('.a2s-ws-top');
-  out.wsTop = wt.t + Math.max(minH('.a2s-ws-top .a2s-vp-tab'), minH('.a2s-ws-storeys .a2s-tab')) + wt.b;
+  // Fix round 3 Worker 5 (F5, 2 Jan 2027) — the old single-row
+  // formula below encoded the mobile layout that HID the viewport
+  // tabs (the F5 defect itself: .a2s-ws-top .a2s-vp-tabs was
+  // display:none at <=899px, so the top row was one row of storeys
+  // only). With the tabs visible the top row WRAPS at <=899px:
+  // the four tabs take a full-width first row and the storey pills
+  // a second row, so wsTop is padding + tab row + row gap + storey
+  // row + padding (80px), not the old 40px. The gap comes from
+  // the .a2s-ws-top gap (8px); the wrap is read from the cascade
+  // so this stays true if the rule ever moves. Desktop is
+  // unchanged (no wrap, one row, 40px).
+  const wsWrap = cascade(css, '.a2s-ws-top', vw, 'flex-wrap');
+  const wsGap = pxNum(cascade(css, '.a2s-ws-top', vw, 'gap')) || 0;
+  out.wsTop = wsWrap === 'wrap'
+    ? wt.t + minH('.a2s-ws-top .a2s-vp-tab') + wsGap + minH('.a2s-ws-storeys .a2s-tab') + wt.b
+    : wt.t + Math.max(minH('.a2s-ws-top .a2s-vp-tab'), minH('.a2s-ws-storeys .a2s-tab')) + wt.b;
   // View toolbar: one row when nowrap, wrapped rows when wrap.
   const zoom = r.root.querySelector('.a2s-plan-zoom');
   const zp = pad('.a2s-plan-zoom');
@@ -998,7 +1013,12 @@ console.log('\n== Part F: C9 worksheet space (before/after px) ==');
   check(inv.ribbonTabs === 38, 'F ' + vw + 'px: ribbon tabs row is 38 px', 'ribbonTabs=' + inv.ribbonTabs);
   check(inv.pipeline === 0, 'F ' + vw + 'px: pipeline is 0 px when collapsed (was 48 px)', 'pipeline=' + inv.pipeline);
   check(inv.pipelineOpenH === 36, 'F ' + vw + 'px: pipeline open is 36 px (was 48 px — compact 28 px steps)', 'openH=' + inv.pipelineOpenH);
-  check(inv.wsTop === 40, 'F ' + vw + 'px: worksheet top row is 40 px (was 44 px)', 'wsTop=' + inv.wsTop);
+  // Fix round 3 Worker 5 (F5, 2 Jan 2027) — the old pin
+  // `wsTop === 40` at 629/390px encoded the single-row mobile top
+  // row, i.e. the layout that hid the viewport tabs (the F5 defect
+  // itself). With the tabs visible the plan tab's top row is two
+  // rows (80px) at <=899px; desktop stays one row (40px).
+  check(inv.wsTop === (vw <= 899 ? 80 : 40), 'F ' + vw + 'px: worksheet top row is ' + (vw <= 899 ? '80 px (two rows: tabs + storeys, F5)' : '40 px (was 44 px)'), 'wsTop=' + inv.wsTop);
   check(inv.planZoom === 40, 'F ' + vw + 'px: View toolbar is 40 px, one row', 'planZoom=' + inv.planZoom);
   check(inv.wsTabs === 40, 'F ' + vw + 'px: drawing tabs row is 40 px', 'wsTabs=' + inv.wsTabs);
   check(inv.cmd === 40, 'F ' + vw + 'px: command line is 40 px (was 44 px)', 'cmd=' + inv.cmd);
