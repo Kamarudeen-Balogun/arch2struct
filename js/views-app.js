@@ -516,6 +516,17 @@
       });
     });
     overlay.addEventListener('click', function (e) { if (e.target === overlay && !opts.modal) close(); });
+    // DD3 — a "documents" link inside any modal sets the pending
+    // anchor and closes the modal; the href then navigates to the
+    // document, whose route scrolls to the member's section.
+    sheet.querySelectorAll('[data-doc-link]').forEach(function (a) {
+      a.addEventListener('click', function () {
+        var href = a.getAttribute('href') || '';
+        var doc = href.indexOf('/documents/calculations') !== -1 ? 'calculations' : 'detailing';
+        wbState.documentAnchor = { doc: doc, anchor: a.getAttribute('data-doc-anchor') };
+        close();
+      });
+    });
     host.appendChild(overlay);
     // Workbench <=760px rule (Stage A): a modal/sheet and the
     // properties sheet must not both be usable at once. The modal
@@ -869,6 +880,45 @@
       '.a2s-bbs-line{border-top:1px solid #E4BEB9;padding:8px 0;font-size:13px;line-height:1.5}' +
       '.a2s-detail-svg svg{max-width:100%;height:auto;display:block}' +
       '.a2s-loads-big{font-size:20px;font-weight:700}' +
+      // DD3 (2 Jan 2027) — real equations (owner 09:02 WAT):
+      // stacked fractions with a vinculum, sub/superscripts,
+      // each step on its own line with its value, clause and
+      // "where …" substituted values. At 390px a long equation
+      // scrolls inside its own step (overflow-x:auto) instead of
+      // pushing the page wider; in print the step wraps.
+      '.a2s-frac{display:inline-block;vertical-align:middle;text-align:center;line-height:1.15;margin:0 2px}' +
+      '.a2s-frac-num{display:block;padding:0 4px}' +
+      '.a2s-frac-den{display:block;border-top:1px solid currentColor;padding:0 4px}' +
+      '.a2s-sqrt{white-space:nowrap}' +
+      '.a2s-radicand{border-top:1px solid currentColor;padding:0 2px}' +
+      '.a2s-eq{font-size:15px}' +
+      '.a2s-eq-val{font-weight:600;white-space:nowrap}' +
+      '.a2s-eq-clause{color:#5B403D;font-size:13px;white-space:nowrap}' +
+      '.a2s-eq-step{display:block;overflow-x:auto;padding:6px 0;border-bottom:1px solid #F1E4E1}' +
+      '.a2s-eq-inputs{display:block;font-size:12px;color:#5B403D;margin-top:2px;overflow-wrap:break-word}' +
+      '.a2s-eq-block{margin:12px 0;padding:12px;border:1px solid #E4BEB9;border-radius:4px;background:#FAF9F8}' +
+      '.a2s-eq-title{font-weight:700;margin:0 0 8px}' +
+      '.a2s-eq-meaning{color:#5B403D;font-size:13px}' +
+      // DD3 — the two documents: cover, TOC, floor/member
+      // sections, tables that scroll at 390px instead of
+      // overflowing, and print rules (each floor starts a clean
+      // page, a member section never breaks mid-diagram).
+      '.a2s-document{max-width:900px;margin:0 auto}' +
+      '.a2s-doc-cover{padding:16px 0;border-bottom:2px solid #0F172A}' +
+      '.a2s-doc-sub{font-size:16px;color:#5B403D}' +
+      '.a2s-doc-summary{font-size:16px;line-height:1.5}' +
+      '.a2s-doc-complete{border:1px solid #E4BEB9;border-radius:4px;padding:12px;margin:12px 0;background:#FAF2EE}' +
+      '.a2s-doc-toc ul{list-style:none;padding:0}' +
+      '.a2s-doc-toc li{padding:6px 0;border-bottom:1px solid #F1E4E1}' +
+      '.a2s-doc-section{margin:24px 0}' +
+      '.a2s-doc-floor{margin:32px 0}' +
+      '.a2s-doc-member{margin:20px 0;padding:16px;border:1px solid #E4BEB9;border-radius:4px}' +
+      '.a2s-doc-table-wrap{overflow-x:auto}' +
+      '.a2s-doc-table{border-collapse:collapse;width:100%;font-size:13px}' +
+      '.a2s-doc-table th,.a2s-doc-table td{border:1px solid #E4BEB9;padding:6px 8px;text-align:left}' +
+      '.a2s-doc-diagram svg{max-width:660px;width:100%;height:auto;display:block}' +
+      '.a2s-doc-xref{margin-top:12px;font-size:13px}' +
+      '@media print{.a2s-doc-cover{break-after:page}.a2s-doc-floor{break-before:page}.a2s-doc-member{break-inside:avoid}.a2s-doc-section{break-inside:avoid}.a2s-eq-step{overflow-x:visible}.a2s-doc-table-wrap{overflow-x:visible}}' +
       // Member list + modals (ui-redesign-spec §3.7, Piece 2): rows
       // are full-width tap targets (56px min-height, >=44px), never
       // colour alone — the verdict words travel with the badge.
@@ -4920,8 +4970,8 @@
       '<div><dt>ULS — ultimate (reduced)</dt><dd>' + esc(AN.renderTraced(sel.ultimateLoadReduced)) + '</dd></div>' +
       '<div><dt>Build-up</dt><dd>beam reactions ' + esc(AN.renderTraced(sel.beamReactionService)) + ' + wall ' + esc(AN.renderTraced(sel.wallLoad)) + ' + self-weight ' + esc(AN.renderTraced(sel.selfWeight)) + '</dd></div>' +
       '</dl>' +
-      '<p class="a2s-formula">' + esc(AN.traceLine(sel.serviceLoad)) + '</p>' +
-      '<p class="a2s-formula">' + esc(AN.traceLine(sel.ultimateLoadReduced)) + '</p></div>';
+      traceStepHTML(sel.serviceLoad, AN) +
+      traceStepHTML(sel.ultimateLoadReduced, AN) + '</div>';
     return h;
   }
 
@@ -11076,7 +11126,7 @@
         '<div><dt>Imposed Qk</dt><dd>' + esc(AN.renderTraced(p.qkTraced)) + '</dd></div>' +
         '<div><dt>Panel service load</dt><dd>' + esc(AN.renderTraced(p.loadService)) + '</dd></div>' +
         '<div><dt>Edge conditions</dt><dd>' + cont + ' continuous · ' + simp + ' simply supported</dd></div>' +
-        '</dl><p class="a2s-formula">' + esc(AN.traceLine(p.gk)) + '</p></div></div>';
+        '</dl>' + traceStepHTML(p.gk, AN) + '</div></div>';
     }
 
     function columnTakedownHTML(col, result) {
@@ -11109,10 +11159,11 @@
         '</dl>' + transferNote +
         '<p class="a2s-muted" style="font-size:13px">' + esc(col.note) + '</p>' +
         '<details class="a2s-details"><summary>How was this worked out?</summary>' +
-        '<p class="a2s-formula">' + esc(AN.traceLine(col.serviceLoad)) + '</p>' +
-        '<p class="a2s-formula">' + esc(AN.traceLine(col.ultimateLoad)) + '</p>' +
-        '<p class="a2s-formula">' + esc(AN.traceLine(col.ultimateLoadReduced)) + '</p>' +
-        '<p class="a2s-formula">' + esc(AN.traceLine(col.gk)) + ' · ' + esc(AN.traceLine(col.qk)) + '</p>' +
+        traceStepHTML(col.serviceLoad, AN) +
+        traceStepHTML(col.ultimateLoad, AN) +
+        traceStepHTML(col.ultimateLoadReduced, AN) +
+        traceStepHTML(col.gk, AN) +
+        traceStepHTML(col.qk, AN) +
         '</details></div></div>';
     }
 
@@ -11853,6 +11904,46 @@
     catch (e) { return null; }
   }
 
+  // DD3 (2 Jan 2027) — the context the two documents are built
+  // from: the SAME run, BBS and detail sheets as the per-member
+  // views, and the SAME calcViewHTML builder (single source of
+  // truth — the document's per-member section shows the same
+  // numbers as the member's sheet).
+  function documentsCtxFor(project, run) {
+    var bbs = run ? buildBBSForRun(run) : null;
+    var details = (bbs && A2S.detailing && A2S.detailing.buildDetails) ? A2S.detailing.buildDetails(bbs, run.design) : [];
+    return {
+      project: project, run: run, bbs: bbs, details: details,
+      AN: A2S.analysis, DS: A2S.design,
+      diagrams: A2S.diagrams || null, equations: A2S.equations || null,
+      calcHTML: function (kind, entry, opts) {
+        return calcViewHTML(kind, entry, { AN: A2S.analysis, run: run, open: opts && opts.open });
+      },
+      floorName: floorName,
+      today: new Date().toISOString().slice(0, 10)
+    };
+  }
+  // DD3 — one member's links to its place in both documents.
+  function docLinksHTML(kind, id, floorIndex, projectId, label) {
+    var anchors = (A2S.documents && A2S.documents.docAnchorFor) ? A2S.documents.docAnchorFor(kind, id, floorIndex) : null;
+    if (!anchors) return '';
+    return '<p class="a2s-doc-xref">In the documents: <a href="#/app/project/' + esc(projectId) + '/documents/detailing" data-doc-anchor="' + esc(anchors.det) + '" data-doc-link="1">Detailing Package §' + esc(label) + ' →</a> · <a href="#/app/project/' + esc(projectId) + '/documents/calculations" data-doc-anchor="' + esc(anchors.calc) + '" data-doc-link="1">Design Calculations §' + esc(label) + ' →</a></p>';
+  }
+  // DD3 — a cross-document or per-member link sets the pending
+  // anchor before navigating; the document route consumes it and
+  // scrolls to the member's section. No hash fragments — the app
+  // routes on the hash, so a fragment deep-link would be eaten.
+  function bindDocLinks(rootEl) {
+    if (!rootEl || !rootEl.querySelectorAll) return;
+    rootEl.querySelectorAll('[data-doc-link]').forEach(function (a) {
+      a.addEventListener('click', function () {
+        var href = a.getAttribute('href') || '';
+        var doc = href.indexOf('/documents/calculations') !== -1 ? 'calculations' : 'detailing';
+        wbState.documentAnchor = { doc: doc, anchor: a.getAttribute('data-doc-anchor') };
+      });
+    });
+  }
+
   // Worker 7 (A4/H3, 1 Jan 2027) — parseBars is deleted with
   // wbApplyMemberEdit: its only caller was the pop-up's
   // beam/column Apply (bottomBars/topBars/bars fields).
@@ -11876,16 +11967,60 @@
       }).join('') + '</tbody></table></div>';
   }
 
+  // ---- DD3 (2 Jan 2027): real equations, not plain text ----
+  // One shared equation helper renders the traced formula strings
+  // as structured markup (stacked fractions, subscripts,
+  // superscripts) — the same helper the two documents use
+  // (js/equations.js). Presentation only: the value is the
+  // engine's number, rendered by AN.renderTraced exactly as
+  // traceLine does (same 2dp rounding), and the clause is the
+  // engine's clause. The short plain summary stays plain text;
+  // the FULL calculation behind the tap is where the equations
+  // live. When the module is not loaded (old cached page), the
+  // helper falls back to the plain traceLine text.
+  function renderFormula(str) {
+    var EQ = (typeof A2S !== 'undefined' && A2S.equations) ? A2S.equations : null;
+    if (EQ && EQ.renderFormula) {
+      try { return EQ.renderFormula(str); } catch (e) { return esc(str); }
+    }
+    return esc(str);
+  }
+  // One traced step as an equation line: the formula rendered,
+  // "= value unit", the clause, and a "where …" line with the
+  // substituted input values the traceLine header promised but
+  // never showed. Sentence steps (formula contains ':', e.g. the
+  // compression-steel-yields indicator) carry no "= value" —
+  // their value is a 1/0 indicator, not a number.
+  function traceStepHTML(st, AN) {
+    if (!st) return '';
+    var formula = (st.formula || '').trim();
+    if (!formula) return '<p class="a2s-formula">' + esc(AN.traceLine(st)) + '</p>';
+    var sentence = formula.indexOf(':') !== -1;
+    var valueText = AN.renderTraced(st);
+    // Inputs are bare {name, value, unit, source} — renderTraced
+    // refuses them (it requires a full traced value with formula
+    // and clause), so the substituted values are formatted here,
+    // same 2dp rounding as renderTraced.
+    var inputs = (st.inputs || []).map(function (inp) {
+      var v = (typeof inp.value === 'number') ? fmtNum(inp.value, 2) : esc(String(inp.value == null ? '' : inp.value));
+      return esc(inp.name) + ' = ' + v + (inp.unit ? ' ' + esc(inp.unit) : '');
+    }).join(' · ');
+    var h = '<div class="a2s-eq-step"><span class="a2s-eq">' + renderFormula(formula) + '</span>';
+    if (!sentence && valueText) h += ' <span class="a2s-eq-val">= ' + esc(valueText) + '</span>';
+    if (st.clause) h += ' <span class="a2s-eq-clause">(' + esc(st.clause) + ')</span>';
+    if (inputs) h += '<span class="a2s-eq-inputs">where ' + inputs + '</span>';
+    return h + '</div>';
+  }
   function stepsDetails(steps, AN) {
     if (!steps || !steps.length) return '';
-    var lines = [];
+    var seen = [], out = [];
     steps.forEach(function (st) {
-      var line = AN.traceLine(st);
-      if (lines.indexOf(line) === -1) lines.push(line);
+      var key = AN.traceLine(st);
+      if (seen.indexOf(key) === -1) { seen.push(key); out.push(traceStepHTML(st, AN)); }
     });
-    if (!lines.length) return '';
+    if (!out.length) return '';
     return '<details class="a2s-details"><summary>Full steps — formula, substituted values, clause</summary>' +
-      lines.map(function (l) { return '<p class="a2s-formula">' + esc(l) + '</p>'; }).join('') + '</details>';
+      out.join('') + '</details>';
   }
 
   function allSteps(design) {
@@ -11921,9 +12056,12 @@
     if (!bars) return 'no bars fit';
     return bars.count + 'Y' + bars.dia + ' = ' + fmtNum(asProv, 1) + ' mm²';
   }
-  function calcSection(kind, shortHTML, fullHTML) {
+  function calcSection(kind, shortHTML, fullHTML, opts) {
     var h = '<section class="a2s-calc" data-calc-kind="' + esc(kind) + '"><p class="a2s-calc-short">' + shortHTML + '</p>';
-    if (fullHTML) h += '<details class="a2s-details a2s-calc-full"><summary>Show the full calculation</summary>' + fullHTML + '</details>';
+    // DD3: the documents show the full calculation expanded (the
+    // document IS the long version) — opts.open renders the
+    // <details> open. The per-member views keep it behind a tap.
+    if (fullHTML) h += '<details class="a2s-details a2s-calc-full"' + ((opts && opts.open) ? ' open' : '') + '><summary>Show the full calculation</summary>' + fullHTML + '</details>';
     return h + '</section>';
   }
   function calcHookGap() {
@@ -11939,14 +12077,13 @@
   // it shows after that tap, including the steps.
   function stepsParagraphs(steps, AN) {
     if (!steps || !steps.length) return '';
-    var lines = [];
+    var seen = [], out = [];
     steps.forEach(function (st) {
-      var line = AN.traceLine(st);
-      if (lines.indexOf(line) === -1) lines.push(line);
+      var key = AN.traceLine(st);
+      if (seen.indexOf(key) === -1) { seen.push(key); out.push(traceStepHTML(st, AN)); }
     });
-    if (!lines.length) return '';
-    return '<p class="a2s-formula">Traced steps — formula, substituted values, clause:</p>' +
-      lines.map(function (l) { return '<p class="a2s-formula">' + esc(l) + '</p>'; }).join('');
+    if (!out.length) return '';
+    return '<p class="a2s-formula">Traced steps — formula, substituted values, clause:</p>' + out.join('');
   }
   // Materials live on the LOADS settings (fcu/fy), not the design
   // settings — run.design.settings has no fcu/fy. '—' when absent,
@@ -12209,7 +12346,7 @@
   function calcViewHTML(kind, entry, opts) {
     var short = calcShortHTML(kind, entry);
     if (!short) return '';
-    return calcSection(kind, short, calcFullHTML(kind, entry, opts));
+    return calcSection(kind, short, calcFullHTML(kind, entry, opts), opts);
   }
   // The Checks pages link to Detailing for the how (spec F).
   function detailLinkHTML(kind, id, floorIndex) {
@@ -14538,7 +14675,7 @@
   // the same "Show the full calculation" tap (flagged exception).
   // The Checks modal leads SHORT; the checks table and steps live
   // inside the tap, never on first sight.
-  function roofMemberCard(member, DS, AN, settings, run) {
+  function roofMemberCard(member, DS, AN, settings, run, projectId) {
     var d = member.design;
     var roleWord = member.role === 'top' ? 'Top chord' : (member.role === 'bottom' ? 'Bottom chord (ceiling tie)' : 'Web member');
     var html = '<article class="a2s-member' + (member.pass ? '' : ' a2s-member-fail') + '">' +
@@ -14548,6 +14685,7 @@
       '<div class="a2s-member-body">' +
       '<p class="a2s-formula">Member forces (pin-jointed truss analysis — joint equilibrium): long ' + roofForceWords(member.forces.long) + ' · medium ' + roofForceWords(member.forces.medium) + ' · short ' + roofForceWords(member.forces.short) + (member.forces['very-short'] != null ? ' · very-short ' + roofForceWords(member.forces['very-short']) : ' · very-short case blocked (no wind speed)') + ' · governing: ' + esc(d.worstLabel || '—') + ' in the ' + esc(d.worstCase || '—') + ' case</p>' +
       calcViewHTML('roof-member', member, { AN: AN, run: run });
+    if (projectId) html += docLinksHTML('roof-member', member.id, 0, projectId, member.id);
     if (!member.pass) {
       html += '<div class="a2s-warn"><strong>Problem:</strong> ' + d.failReasons.map(esc).join('; ') + '</div>';
       html += fixButtons(member, DS, settings);
@@ -14575,7 +14713,7 @@
 
   // DD2 (2 Jan 2027, spec F): like roofMemberCard — no Detail
   // sheet, so short first + full behind the tap, in this modal.
-  function roofPurlinCard(p, DS, AN, settings, run) {
+  function roofPurlinCard(p, DS, AN, settings, run, projectId) {
     var html = '<article class="a2s-member' + (p.pass ? '' : ' a2s-member-fail') + '">' +
       '<div class="a2s-member-head"><div><strong>Purlin at joint ' + esc(p.atJoint) + '</strong> · ' + p.bMm + '×' + p.hMm + ' mm · spans ' + fmtNum(p.spanM, 2) + ' m between trusses · tributary slope ' + fmtNum(p.tribSlopeM, 2) + ' m' +
       (p.override ? ' · <span class="a2s-muted">edited by ' + esc(p.override.by || 'engineer') + '</span>' : '') + '</div>' +
@@ -14583,6 +14721,7 @@
       '<div class="a2s-member-body">' +
       '<p class="a2s-formula">Simply supported beam between trusses · load ' + fmtNum(p.wMedKNm, 3) + ' kN/m (medium case: covering + imposed on the tributary slope width + self-weight) · reaction ' + fmtNum(p.bearingReactionKN || 0, 2) + ' kN at each end</p>' +
       calcViewHTML('roof-purlin', p, { AN: AN, run: run });
+    if (projectId) html += docLinksHTML('roof-purlin', p.id, 0, projectId, 'Purlin ' + p.atJoint);
     if (!p.pass) {
       html += '<div class="a2s-warn"><strong>Problem:</strong> ' + esc(p.failReason || 'Purlin fails — see the checks above.') + '</div>';
       html += fixButtons(p, DS, settings);
@@ -14706,10 +14845,10 @@
       var title = '', bodyHTML = '';
       if (member.kind === 'roof-member') {
         title = member.id + ' — Truss member';
-        bodyHTML = roofMemberCard(member, DS, AN, s, run);
+        bodyHTML = roofMemberCard(member, DS, AN, s, run, project.id);
       } else if (member.kind === 'roof-purlin') {
         title = 'Purlin at joint ' + member.atJoint;
-        bodyHTML = roofPurlinCard(member, DS, AN, s, run);
+        bodyHTML = roofPurlinCard(member, DS, AN, s, run, project.id);
       } else if (member.kind === 'roof-slab') {
         title = member.id + ' — Roof slab' + (member.roomName ? ' · ' + member.roomName : '');
         bodyHTML = slabCard(member, DS, AN, s);
@@ -15314,6 +15453,8 @@
         html += '<p class="a2s-muted" style="font-size:13px">There is no one-tap Fix-it for shear walls yet. To fix this wall, open “Designate shear walls” above and change its thickness, or untick the wall to undesignate it — the lateral design re-runs.</p>';
       }
       html += calcViewHTML('shear-wall', w, opts);
+      // DD3 — this wall's place in both documents (Roof/Lateral sections).
+      if (typeof project !== 'undefined' && project) html += docLinksHTML('shear-wall', w.id, 0, project.id, 'Shear wall ' + w.id);
       html += '</div></article>';
       return html;
     }
@@ -15614,6 +15755,8 @@
         html += '<p class="a2s-muted" style="font-size:13px">No drawn detail sheet for ' + esc(m.kind) + 's yet — the bars above are the schedule; the detail is drawn on the general arrangement.</p>';
       }
       html += calcViewHTML(m.kind, designEntryFor(m), { AN: A2S.analysis, run: run });
+      // DD3 (2 Jan 2027) — this member's place in both documents.
+      html += docLinksHTML(m.kind, m.id, m.floorIndex, project.id, m.title);
       return html;
     }
     function openSheetModal(key) {
@@ -15675,7 +15818,13 @@
         // ---- filters + print ----
         html += floorTabs() + typeTabs(counts) +
           '<div class="a2s-fix-row"><button type="button" class="a2s-btn a2s-btn-primary" data-print="1">Print / Save as PDF</button></div>' +
-          '<p class="a2s-muted" style="font-size:13px">Printing prints the filtered selection below — the full sheet for each member listed, one sheet per page. To print one sheet only, open it and use “Print this sheet”. No HTML file is ever served with a .pdf name.</p>';
+          '<p class="a2s-muted" style="font-size:13px">Printing prints the filtered selection below — the full sheet for each member listed, one sheet per page. To print one sheet only, open it and use “Print this sheet”. No HTML file is ever served with a .pdf name.</p>' +
+          // DD3 (2 Jan 2027) — the two full documents, reachable
+          // from the Detail stage: the whole building in the
+          // Detailing Package and the Design Calculations.
+          '<div class="a2s-card"><h2 style="margin-top:0">Documents — the full package</h2>' +
+          '<p style="margin:0">The whole building in two documents — the Detailing Package and the Design Calculations — floor by floor, every member, with the diagrams and the calculations. Both print to PDF from the browser.</p>' +
+          '<div class="a2s-fix-row"><a class="a2s-btn a2s-btn-primary" href="#/app/project/' + esc(project.id) + '/documents">Open the Documents</a></div></div>';
         // ---- members: one row per sheet (§3.10) ----
         // A row opens ONE sheet in a modal (full-width, SVG drawing,
         // bar lines, notes) — the sheet is read one at a time, like
@@ -15796,6 +15945,101 @@
     }
     render();
   };
+
+  /* ---------- DD3 (2 Jan 2027): the two documents (spec H) ---------- */
+  // The Detailing Package and the Design Calculations — in-web
+  // documents, floor by floor, every member, from the same engine
+  // run as the per-member views. Downloadable as PDF via
+  // print-to-PDF (the user picks "Save as PDF"); no client-side
+  // PDF library — print-to-PDF meets the requirement (proper page
+  // breaks: each floor starts a clean page, a member section never
+  // breaks mid-diagram).
+  A2S.routes['app/project/:id/documents'] = function (rootEl, ctx) {
+    injectStyle();
+    var project = loadProjectOrError(rootEl, ctx, 'documents');
+    if (!project) return;
+    var run = null, runError = '';
+    try { run = computeDesignFor(project); } catch (e) { runError = e.message; run = null; }
+    var comp = null;
+    if (run && A2S.documents) {
+      try { comp = A2S.documents.completeness(documentsCtxFor(project, run)); } catch (e) { comp = null; }
+    }
+    var html = wbShellOpen(project, 'detailing', ctx) +
+      '<h1>' + esc(project.name) + ' — Documents</h1>' +
+      (runError ? '<div class="a2s-error">Could not run the design: ' + esc(runError) + '</div>' : '') +
+      '<p class="a2s-doc-summary">The whole building in two documents — floor by floor, every member, with the diagrams and the calculations. Both print to PDF from the browser (Print / Save as PDF).</p>' +
+      (comp ? '<p><strong>Completeness check: ' + comp.full + ' of ' + comp.total + ' members have a full section in each document' + (comp.gaps.length ? '; ' + comp.gaps.length + ' are flagged gaps — listed in the documents, none silently omitted.' : ' — no member is missing.') + '</strong></p>' : '') +
+      '<div class="a2s-project-grid">' +
+      '<article class="a2s-card"><h2 style="margin-top:0">Detailing Package</h2><p>Reinforcement detailing for the whole project — floor plans, every beam, column, slab and stair, footings, and the full bar bending schedule.</p><div class="a2s-fix-row"><a class="a2s-btn a2s-btn-primary" href="#/app/project/' + esc(project.id) + '/documents/detailing">Open the Detailing Package</a></div></article>' +
+      '<article class="a2s-card"><h2 style="margin-top:0">Design Calculations</h2><p>The calculation for every member — RC section, bending moment and shear force diagrams, deflection, and the full traced calculation with real equations.</p><div class="a2s-fix-row"><a class="a2s-btn a2s-btn-primary" href="#/app/project/' + esc(project.id) + '/documents/calculations">Open the Design Calculations</a></div></article>' +
+      '</div>' + wbShellClose(project, 'detailing', ctx);
+    rootEl.innerHTML = html;
+    bindWorkbench(rootEl, project, 'detailing', ctx);
+  };
+  function documentsDocRoute(rootEl, ctx, which) {
+    injectStyle();
+    var project = loadProjectOrError(rootEl, ctx, 'documents');
+    if (!project) return;
+    var run = null, runError = '';
+    try { run = computeDesignFor(project); } catch (e) { runError = e.message; run = null; }
+    var DOCS = A2S.documents;
+    var title = which === 'detailing' ? 'Detailing Package' : 'Design Calculations';
+    var other = which === 'detailing' ? 'calculations' : 'detailing';
+    var otherTitle = which === 'detailing' ? 'Design Calculations →' : 'Detailing Package →';
+    var html = wbShellOpen(project, 'detailing', ctx) +
+      '<p><a class="a2s-btn" href="#/app/project/' + esc(project.id) + '/documents">← Documents</a></p>' +
+      '<h1>' + esc(project.name) + ' — ' + title + '</h1>' +
+      (runError ? '<div class="a2s-error">Could not run the design: ' + esc(runError) + '</div>' : '') +
+      (!DOCS ? '<div class="a2s-error">The documents module (js/documents.js) did not load.</div>' : '') +
+      '<div class="a2s-fix-row"><button type="button" class="a2s-btn a2s-btn-primary" data-print="1">Print / Save as PDF</button> <a class="a2s-btn" href="#/app/project/' + esc(project.id) + '/documents/' + other + '">' + otherTitle + '</a></div>' +
+      '<p class="a2s-muted" style="font-size:13px">Print / Save as PDF prints this whole document — use “Save as PDF” in the print dialog. Each floor starts a clean page.</p>';
+    var docHTML = '';
+    if (DOCS && run) {
+      try {
+        var dctx = documentsCtxFor(project, run);
+        docHTML = which === 'detailing' ? DOCS.detailingHTML(dctx) : DOCS.calculationsHTML(dctx);
+      } catch (e) { docHTML = '<div class="a2s-error">Could not build the document: ' + esc(e.message) + '</div>'; }
+    }
+    html += docHTML + wbShellClose(project, 'detailing', ctx);
+    rootEl.innerHTML = html;
+    bindWorkbench(rootEl, project, 'detailing', ctx);
+    bindDocLinks(rootEl);
+    // In-document jumps (TOC, summary table, analysis table):
+    // a plain href="#..." would change the route hash and the
+    // router would take over — scroll instead, without touching
+    // the hash. (Caught by the headless probe, 2 Jan 2027: after
+    // a TOC click the print button was gone — the page had
+    // re-rendered off the document.) Written as tag + filter
+    // (not a descendant selector) so the harness stub, which
+    // matches tag/class/id/[attr="val"] only, binds it too.
+    rootEl.querySelectorAll('a').forEach(function (a) {
+      if (a.hasAttribute('data-doc-link')) return;
+      var href = a.getAttribute('href') || '';
+      if (href.charAt(0) !== '#' || href.charAt(1) === '/') return;
+      if (!a.closest || !a.closest('.a2s-document')) return;
+      a.addEventListener('click', function (e) {
+        e.preventDefault();
+        var id = href.slice(1);
+        var el = id && rootEl.querySelector('#' + id);
+        if (el && el.scrollIntoView) el.scrollIntoView();
+      });
+    });
+    rootEl.querySelectorAll('[data-print]').forEach(function (b) {
+      b.addEventListener('click', function () { a2sPrintHTML(docHTML); });
+    });
+    // Pending anchor (from a cross-doc link or a per-member view):
+    // scroll to the member's section, then clear the request.
+    if (wbState.documentAnchor && wbState.documentAnchor.doc === which) {
+      var anchor = wbState.documentAnchor.anchor;
+      wbState.documentAnchor = null;
+      try {
+        var el = rootEl.querySelector('#' + anchor);
+        if (el && el.scrollIntoView) el.scrollIntoView();
+      } catch (e) { /* anchor unknown — the document still shows */ }
+    }
+  }
+  A2S.routes['app/project/:id/documents/detailing'] = function (rootEl, ctx) { documentsDocRoute(rootEl, ctx, 'detailing'); };
+  A2S.routes['app/project/:id/documents/calculations'] = function (rootEl, ctx) { documentsDocRoute(rootEl, ctx, 'calculations'); };
 
   /* ---------- Export ---------- */
   A2S.routes['app/project/:id/export'] = function (rootEl, ctx) {
@@ -16008,6 +16252,13 @@
       exportCard('drawing', 'Structural drawing DXF', 'Walls, columns, beams and labels for visual checking.', esc(base) + '-whole-drawing.dxf' + (multiFloor ? ' · ' + esc(base) + '-ground-floor-drawing.dxf …' : '')) +
       exportCard('report-json', 'Calculation report (JSON)', 'The traced design: every number with value + source + formula + clause + inputs.', esc(base) + '-whole-report.json' + (multiFloor ? ' · ' + esc(base) + '-ground-floor-report.json …' : '')) +
       exportCard('bbs', 'Bar bending schedule (CSV)', 'The bar bending schedule (Phase H2): bar mark, member, shape, size, length, count and weight per bar.', esc(base) + '-whole-bbs.csv' + (multiFloor ? ' · ' + esc(base) + '-ground-floor-bbs.csv …' : '')) +
+      // DD3 (2 Jan 2027) — the two full documents: a navigation
+      // card, not a download (there is no file to scope — the
+      // documents print to PDF from the browser).
+      '<article class="a2s-card a2s-m-export-card"><h2 style="margin-top:0">Documents — Detailing Package + Design Calculations</h2>' +
+      '<p>The whole building in two documents — floor by floor, every member, with the diagrams and the calculations.</p>' +
+      '<p class="a2s-muted">Files: print to PDF (Save as PDF) from each document.</p>' +
+      '<div class="a2s-fix-row"><a class="a2s-btn a2s-btn-primary" href="#/app/project/' + esc(project.id) + '/documents">Open the Documents</a></div></article>' +
       '</div></div>' + wbShellClose(project, 'export', ctx);
     rootEl.innerHTML = html;
 
@@ -16359,6 +16610,7 @@
   A2S.routes['app/report'] = bareStageRoute('report', 'Report', null);
   A2S.routes['app/issue'] = bareStageRoute('issue', 'Issue report', null);
   A2S.routes['app/export'] = bareStageRoute('export', 'Export', null);
+  A2S.routes['app/documents'] = bareStageRoute('documents', 'Documents', 'detail');
   A2S.routes['app/footings'] = bareStageRoute('footings', 'Footings', 'checks');
   A2S.routes['app/roof'] = bareStageRoute('roof', 'Roof Truss', 'checks');
   A2S.routes['app/frame'] = bareStageRoute('frame', '3D Frame', 'editor');
@@ -16455,6 +16707,19 @@
       wbState.detailMember = sel ? { kind: sel.kind, id: sel.id, floorIndex: sel.floorIndex } : null;
     },
     pendingDetailMember: function () { return wbState.detailMember || null; },
+    // DD3 (2 Jan 2027) — the same, for a document link: a
+    // cross-document or per-member link lands on the member's
+    // section in the other document; the document route consumes
+    // the request and scrolls to the anchor. calcViewHTML and
+    // floorName are exported so the harness can verify the
+    // documents contain the exact same calculation HTML as the
+    // per-member views (single source of truth).
+    requestDocumentAnchor: function (sel) {
+      wbState.documentAnchor = sel ? { doc: sel.doc, anchor: sel.anchor } : null;
+    },
+    pendingDocumentAnchor: function () { return wbState.documentAnchor || null; },
+    calcViewHTML: calcViewHTML,
+    floorName: floorName,
     selectionPanelHTML: function (sel, project) {
       var cached = wbDesignRun(project);
       return wbSelectionPanelHTML(sel, cached, project);
