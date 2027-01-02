@@ -192,9 +192,10 @@ function analyseSvg(svgHtml) {
   // beyond them — the fit is member-based, so the column bbox is
   // the honest measure of whether the model fills the view.
   // visColBbox counts only points inside the 800 x 560 canvas: a
-  // stray cluster still DRAWS (at its true position, off-canvas),
-  // so the all-columns bbox spans it and is meaningless; the
-  // visible columns are the building, and they must fill the view.
+  // far stray cluster is pruned from the draw since fix round 3 W1
+  // (2 Jan 2027, A2 — drawn == fitted), so the all-columns bbox no
+  // longer spans it; the visible columns are the building, and they
+  // must fill the view.
   const colPolys = [...svgHtml.matchAll(/<polygon points="([^"]+)"[^>]*class="a2s-f3-col"/g)];
   let cMinX = Infinity, cMinY = Infinity, cMaxX = -Infinity, cMaxY = -Infinity;
   let vMinX = Infinity, vMinY = Infinity, vMaxX = -Infinity, vMaxY = -Infinity;
@@ -612,11 +613,19 @@ function renderPreset(project, layouts, preset) {
   console.log('  stray wall y=-20: visible column bbox ' + Math.round(aB.visColBboxW) + ' x ' + Math.round(aB.visColBboxH) + ' px');
   check(aB.visColBboxW > 400 && aB.visColBboxH > 400,
     'stray wall y=-20: the building still fills the canvas (visible column bbox ' + Math.round(aB.visColBboxW) + ' x ' + Math.round(aB.visColBboxH) + ' px of 800 x 560) — the live frame showed only a sliver');
-  // The stray members still DRAW at their true positions (off-canvas),
-  // so the user can zoom out to them — the fit ignores them, the
-  // drawing does not hide them.
-  check((svgB.innerHTML || '').indexOf('CX1') !== -1 && (svgB.innerHTML || '').indexOf('BX1') !== -1,
-    'stray wall y=-20: the stray column + beam still draw (off-canvas, at their true positions)');
+  // PIN CHANGE 2 Jan 2027 (fix round 3 W1, A2): the stray members
+  // no longer DRAW at all in 3D. The old pin asserted they drew
+  // off-canvas at their true positions while the fit ignored them —
+  // that fit/draw split IS the A2 root cause (fit correct, drawing
+  // overflowed the canvas, Fit visibly changed nothing). The fix
+  // makes drawn == fitted: faces failing the fit test are skipped.
+  // The members stay in the data (tree/checks) — only the drawing
+  // drops them. The 2D plan still shows a far wall as a stub to
+  // the frame edge, so the stray remains discoverable there.
+  check((svgB.innerHTML || '').indexOf('CX1') === -1 && (svgB.innerHTML || '').indexOf('BX1') === -1,
+    'stray wall y=-20: the stray column + beam no longer draw (far faces pruned — fix round 3 W1, 2 Jan 2027)');
+  check(layoutsB[0].columns.some((c) => c.id === 'CX1') && layoutsB[0].beams.some((b) => b.id === 'BX1'),
+    'stray wall y=-20: the stray members still exist in the data (only the drawing drops them)');
 }
 
 /* --- Stray column (1 Jan 2027, owner: a column stands alone above
@@ -625,18 +634,25 @@ function renderPreset(project, layouts, preset) {
  * column top (the near corner column C27 on floor 2) sits within
  * 3px of the roof slab's highest projected corner — a column top
  * more than 3px above the roof slab's highest point is a stray.
- * The same y=-20 stray columns Fix 1's fit test uses DO project
- * ~100px above the roof line in iso view — a 3 m ground-floor
- * column far in negative Y lifts toward the top of the screen,
- * because screen Y decreases as (x+y) decreases. So the frame
- * renders stored geometry truthfully: the stray column in the
- * owner's screenshot is stored bad geometry (a hand-drawn wall /
- * moved / added column around y=-20, as Fix 1 already found in
- * the live plan's -20 m ruler), not a frame rendering error — and
- * removing it means removing the stored member at source, which
- * this harness cannot do (the stored project lives in the owner's
- * browser localStorage). These checks pin both halves: clean data
- * draws no stray, and far stored geometry explains the screenshot.
+ * PIN CHANGE 2 Jan 2027 (fix round 3 W1, A2): the same y=-20
+ * stray columns used to project ~100px above the roof line in iso
+ * view — a 3 m ground-floor column far in negative Y lifts toward
+ * the top of the screen, because screen Y decreases as (x+y)
+ * decreases — and the old pin asserted exactly that projection.
+ * That projection was the A2 defect in the frame: the fit ignored
+ * the far columns while the renderer drew them, so the model
+ * overflowed and Fit changed nothing. The fix makes drawn ==
+ * fitted: far faces are skipped, so no column projects above the
+ * roof and the check below now asserts worst <= 3px with the
+ * strays present. The stray members still exist in the stored data
+ * (and the 2D plan stubs the far wall to the frame edge); only the
+ * 3D drawing drops them. The stored bad geometry itself (a
+ * hand-drawn wall / moved / added column around y=-20, as Fix 1
+ * already found in the live plan's -20 m ruler) still has to be
+ * removed at source by the owner — this harness cannot do that
+ * (the stored project lives in the owner's browser localStorage).
+ * These checks pin both halves: clean data draws no stray, and
+ * far stored geometry no longer overflows the frame.
  * Defect 1's tap-to-inspect is how the live re-check identifies
  * the stray member (tap it, read its id/floor/position from the
  * pop-up). */
@@ -672,15 +688,18 @@ function renderPreset(project, layouts, preset) {
   const clean = worstAboveRoof(renderIso(baseLayouts));
   console.log('  clean flagship: highest column top is ' + clean.worst.toFixed(1) + 'px above the roof slab\'s highest point (roof min Y ' + clean.roofMinY.toFixed(1) + ')');
   check(clean.worst <= 3, 'stray column: clean flagship has no column above the roof (worst ' + clean.worst.toFixed(1) + 'px above the roof slab, tolerance 3px)');
-  // The y=-20 stray columns (Fix 1's live failure mode) DO project
-  // far above the roof — the mechanism behind the owner's screenshot.
+  // PIN CHANGE 2 Jan 2027 (fix round 3 W1, A2): the y=-20 stray
+  // columns (Fix 1's live failure mode) used to project far above
+  // the roof — the mechanism behind the owner's screenshot. The
+  // fix prunes their faces from the draw, so they no longer
+  // project above the roof at all.
   const layoutsS = JSON.parse(JSON.stringify(baseLayouts));
   layoutsS[0].columns.push({ id: 'CX1', x: 10, y: -20, size: [225, 225], status: 'new' });
   layoutsS[0].columns.push({ id: 'CX2', x: 20, y: -20, size: [225, 225], status: 'new' });
   layoutsS[0].beams.push({ id: 'BX1', x1: 10, y1: -20, x2: 20, y2: -20, size: [225, 450], span: 10 });
   const stray = worstAboveRoof(renderIso(layoutsS));
-  console.log('  with y=-20 stray columns: a column top is ' + stray.worst.toFixed(1) + 'px above the roof slab\'s highest point');
-  check(stray.worst > 3, 'stray column: y=-20 stored columns project above the roof line (' + stray.worst.toFixed(1) + 'px) — the screenshot mechanism');
+  console.log('  with y=-20 stray columns: highest drawn column top is ' + stray.worst.toFixed(1) + 'px above the roof slab\'s highest point');
+  check(stray.worst <= 3, 'stray column: y=-20 stored columns no longer project above the roof line (' + stray.worst.toFixed(1) + 'px) — far faces pruned, fix round 3 W1, 2 Jan 2027');
 }
 
 

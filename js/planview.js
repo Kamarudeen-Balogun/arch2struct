@@ -267,6 +267,58 @@
     return { minX: minX, minY: minY, maxX: maxX, maxY: maxY };
   }
 
+  // Fix round 3 Worker 1 (A2, 2 Jan 2027) — the pruned structural
+  // column set, shared by the fit AND the drawing. The fit
+  // (fitBounds) has pruned far columns since Fix 1/2, but the
+  // drawing still used every column — so a stray column 20 m out
+  // moved the A/1 origin, added a gridline + bubble at its
+  // position, and drew itself off-canvas while the fit framed the
+  // building: the plan loaded with its furniture cut off at the
+  // canvas bottom and Fit changed nothing, because the fit was
+  // already correct for the building. The drawing now frames the
+  // same columns the fit frames. A column more than max(20 m, 3x
+  // the median distance from the median column position) away is
+  // not part of the building for framing or drawing purposes; it
+  // stays in the data, the tree and the checks — only the plan
+  // drawing skips it. With fewer than 3 columns, or when the
+  // prune would keep nothing, every finite column counts.
+  function prunedCols(layout) {
+    var cols = ((layout && layout.columns) || []).filter(function (c) { return num2(c.x) && num2(c.y); });
+    if (cols.length < 3) return cols;
+    var cxs = cols.map(function (c) { return c.x; }).sort(function (a, b) { return a - b; });
+    var cys = cols.map(function (c) { return c.y; }).sort(function (a, b) { return a - b; });
+    var medX = cxs[Math.floor(cxs.length / 2)], medY = cys[Math.floor(cys.length / 2)];
+    var ds = cols.map(function (c) { return Math.hypot(c.x - medX, c.y - medY); }).sort(function (a, b) { return a - b; });
+    var medD = ds[Math.floor(ds.length / 2)] || 0;
+    var thresh = Math.max(20, 3 * medD);
+    var kept = cols.filter(function (c) { return Math.hypot(c.x - medX, c.y - medY) <= thresh; });
+    return kept.length ? kept : cols;
+  }
+
+  // Fix round 3 Worker 1 (A2, 2 Jan 2027) — clip a model segment
+  // to the framed rect (the padded fit bounds, Liang–Barsky). A
+  // wall or beam that runs from the building to a far point draws
+  // only its in-frame part, a stub at the frame edge; a segment
+  // wholly outside the frame draws nothing. Returns
+  // [x1, y1, x2, y2] or null. A null rect means "no frame known":
+  // the segment draws whole.
+  function clipSegToRect(x1, y1, x2, y2, r) {
+    if (!r) return [x1, y1, x2, y2];
+    var dx = x2 - x1, dy = y2 - y1;
+    var t0 = 0, t1 = 1;
+    var p = [-dx, dx, -dy, dy];
+    var q = [x1 - r.minX, r.maxX - x1, y1 - r.minY, r.maxY - y1];
+    for (var i = 0; i < 4; i++) {
+      if (p[i] === 0) { if (q[i] < 0) return null; }
+      else {
+        var t = q[i] / p[i];
+        if (p[i] < 0) { if (t > t1) return null; if (t > t0) t0 = t; }
+        else { if (t < t0) return null; if (t < t1) t1 = t; }
+      }
+    }
+    return [x1 + dx * t0, y1 + dy * t0, x1 + dx * t1, y1 + dy * t1];
+  }
+
   // Fix 1/2 (1 Jan, live browser) — the bounds the FIT uses, not
   // the bounds the drawing uses. The fit frames the STRUCTURAL
   // members: columns + beams define the extent, and wall / room /
@@ -276,11 +328,12 @@
   // floorBounds directly, so one stored wall above the building
   // dragged the whole plan to the bottom of a tall sheet (the live
   // editor showed -20 m on the ruler and the plan sitting low).
-  // The drawing itself still uses floorBounds (the grid, the
-  // dimensions and the walls draw at their true extents — a stray
-  // wall still draws, off-canvas, and the user can zoom out to
-  // it). With no columns/beams the floor bounds stand, so a
-  // wall-only floor still fits.
+  // Fix round 3 Worker 1 (A2, 2 Jan 2027) — the drawing now uses
+  // these same bounds (see render()): the grid, the dimensions
+  // and the walls are framed by the fit bounds, so a stray wall
+  // can no longer stretch the furniture off the canvas while the
+  // fit frames the building. With no columns/beams the floor
+  // bounds stand, so a wall-only floor still fits.
   function fitBounds(floor, layout) {
     var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     function pt(x, y) {
@@ -294,24 +347,13 @@
     // median and the prune threshold (a NaN threshold keeps
     // nothing, so the fallback framed every column including the
     // strays and the fit halved) and to drag the origin to NaN.
-    var cols = ((layout && layout.columns) || []).filter(function (c) { return num2(c.x) && num2(c.y); });
     var beams = (layout && layout.beams) || [];
-    // Prune far outliers from the structural extent (the same
-    // median-distance rule as the 3D frame's main cluster): a
-    // column more than max(20 m, 3x the median distance from the
-    // median column position) away is not part of the building
-    // for framing purposes. It still draws at its true position.
-    var useCols = cols;
-    if (cols.length >= 3) {
-      var cxs = cols.map(function (c) { return c.x; }).sort(function (a, b) { return a - b; });
-      var cys = cols.map(function (c) { return c.y; }).sort(function (a, b) { return a - b; });
-      var medX = cxs[Math.floor(cxs.length / 2)], medY = cys[Math.floor(cys.length / 2)];
-      var ds = cols.map(function (c) { return Math.hypot(c.x - medX, c.y - medY); }).sort(function (a, b) { return a - b; });
-      var medD = ds[Math.floor(ds.length / 2)] || 0;
-      var thresh = Math.max(20, 3 * medD);
-      var kept = cols.filter(function (c) { return Math.hypot(c.x - medX, c.y - medY) <= thresh; });
-      if (kept.length) useCols = kept;
-    }
+    // Prune far outliers from the structural extent (prunedCols —
+    // the same median-distance rule as the 3D frame's main
+    // cluster): a column more than max(20 m, 3x the median
+    // distance from the median column position) away is not part
+    // of the building for framing purposes.
+    var useCols = prunedCols(layout);
     useCols.forEach(function (c) { pt(c.x, c.y); });
     // A beam counts only when both ends sit near the surviving
     // columns — a beam from the building to a pruned column must
@@ -852,7 +894,24 @@
 
     /* ----- drawing ----- */
     function render() {
-      var b = floorBounds(state.floor);
+      // Fix round 3 Worker 1 (A2, 2 Jan 2027) — the drawing frames
+      // the same bounds the fit frames (fitBounds, not the raw
+      // floorBounds): the grid, the gridlines and bubbles, the
+      // dimensions and the origin are all computed from the PRUNED
+      // structural columns, and wall / beam segments are clipped
+      // to the padded fit bounds, so a stray wall 20 m out can no
+      // longer stretch the furniture off the canvas while the fit
+      // frames the building — the live failure, where the depth
+      // dimension read 33.95 m for a 9.01 m building, the wall and
+      // the dimension line ran 25 m past the canvas bottom, and
+      // Fit changed nothing because the fit was already correct.
+      // A pruned column draws nowhere on the plan; it stays in the
+      // data, the tree and the checks.
+      var b = fitBounds(state.floor, state.layout);
+      var drawCols = prunedCols(state.layout);
+      var drawColSet = new Set();
+      drawCols.forEach(function (c) { drawColSet.add(c); });
+      var clipR = paddedFitBounds();
       // Stage 3 Item 1 — the plan origin: the A/1 grid corner, the
       // intersection of the first x-gridline (letter A) and the
       // first y-gridline (number 1) — the first column centrelines.
@@ -861,7 +920,7 @@
       // With no columns there is no grid, so the origin falls back
       // to the floor-bounds corner — bottom-left on screen, which
       // is (minX, maxY) in the flipped render coordinates.
-      var oCols = state.layout.columns || [];
+      var oCols = drawCols;
       var oXs = uniqueSorted(oCols.map(function (c) { return c.x; }));
       var oYs = uniqueSorted(oCols.map(function (c) { return c.y; }));
       // Internal (flipped) origin: the A/1 grid corner — the
@@ -901,8 +960,8 @@
       // numbered/lettered bubble at each end. No columns means no
       // gridlines and no labels — never an invented grid.
       if (state.layers.gridlabels) {
-        var gxs = uniqueSorted((state.layout.columns || []).map(function (c) { return c.x; }));
-        var gys = uniqueSorted((state.layout.columns || []).map(function (c) { return c.y; }));
+        var gxs = uniqueSorted(drawCols.map(function (c) { return c.x; }));
+        var gys = uniqueSorted(drawCols.map(function (c) { return c.y; }));
         // Worker 3 follow-up, 1 Jan 2027 (E2) — stagger the
         // bubbles on tight runs (see gridStagger): a far bubble
         // sits 0.75 m further out, and its gridline extends to
@@ -974,6 +1033,10 @@
       });
       if (state.layers.rooms) (state.floor.rooms || []).forEach(function (r) {
         if (r.labelAt && num2(r.labelAt[0]) && num2(r.labelAt[1])) {
+          // Fix round 3 Worker 1 (A2) — a room label whose anchor
+          // sits outside the framed rect is a far label: it would
+          // draw off-canvas while the fit frames the building.
+          if (clipR && (r.labelAt[0] < clipR.minX || r.labelAt[0] > clipR.maxX || r.labelAt[1] < clipR.minY || r.labelAt[1] > clipR.maxY)) return;
           // Worker 7 (landing retouch, 1 Jan 2027): the landing
           // flagship preview must show the real room names, never
           // the word "Unlabelled" — a room with no name in the
@@ -1026,6 +1089,14 @@
       if (state.layers.walls) (state.floor.walls || []).forEach(function (w, wi) {
         // A wall with a bad end is skipped, never drawn at 0.
         if (!num2(w.x1) || !num2(w.y1) || !num2(w.x2) || !num2(w.y2)) return;
+        // Fix round 3 Worker 1 (A2) — clip the wall to the framed
+        // rect: a wall running from the building to a far point
+        // draws only its in-frame stub, and a wall wholly outside
+        // the frame draws nothing. The tap target follows the
+        // visible stub.
+        var wc = clipSegToRect(w.x1, w.y1, w.x2, w.y2, clipR);
+        if (!wc) return;
+        var wx1 = wc[0], wy1 = wc[1], wx2 = wc[2], wy2 = wc[3];
         // A hand-placed wall (Stage F draw tool) draws blue, so the
         // engineer can tell it from a drawing wall at a glance —
         // the legend says so in words, never colour alone.
@@ -1036,8 +1107,8 @@
         // is still a 44 px target.
         var wStroke = w.handPlaced ? BLUE : (opts.highlightWalls ? '#D97706' : NAVY);
         s += '<g class="pv-wall" data-wall-idx="' + wi + '">';
-        s += '<line x1="' + fmt(w.x1, 2) + '" y1="' + fmt(w.y1, 2) + '" x2="' + fmt(w.x2, 2) + '" y2="' + fmt(w.y2, 2) + '" stroke="rgba(0,0,0,0)" stroke-width="' + fmt(hit, 3) + '" pointer-events="stroke"/>';
-        s += '<line x1="' + fmt(w.x1, 2) + '" y1="' + fmt(w.y1, 2) + '" x2="' + fmt(w.x2, 2) + '" y2="' + fmt(w.y2, 2) + '" stroke="' + wStroke + '" stroke-width="0.07" stroke-linecap="square"/>';
+        s += '<line x1="' + fmt(wx1, 2) + '" y1="' + fmt(wy1, 2) + '" x2="' + fmt(wx2, 2) + '" y2="' + fmt(wy2, 2) + '" stroke="rgba(0,0,0,0)" stroke-width="' + fmt(hit, 3) + '" pointer-events="stroke"/>';
+        s += '<line x1="' + fmt(wx1, 2) + '" y1="' + fmt(wy1, 2) + '" x2="' + fmt(wx2, 2) + '" y2="' + fmt(wy2, 2) + '" stroke="' + wStroke + '" stroke-width="0.07" stroke-linecap="square"/>';
         s += '</g>';
       });
       // Stage F — Room Loads layer: the imposed load per room, as
@@ -1046,6 +1117,9 @@
       // supplied nothing is drawn — the plan never invents a load.
       if (state.layers.roomloads && state.roomLoads) (state.roomLoads || []).forEach(function (rl) {
         if (rl == null || !isFinite(rl.x) || !isFinite(rl.y) || !rl.text) return;
+        // Fix round 3 Worker 1 (A2) — a load text outside the
+        // framed rect would draw off-canvas.
+        if (clipR && (rl.x < clipR.minX || rl.x > clipR.maxX || rl.y < clipR.minY || rl.y > clipR.maxY)) return;
         s += '<text class="pv-roomload" x="' + fmt(rl.x, 2) + '" y="' + fmt(rl.y + 0.5, 2) + '" font-size="0.28" font-weight="600" fill="#1E40AF" text-anchor="middle" pointer-events="none">' + esc(rl.text) + '</text>';
       });
       // Stair flights (from the floor's stored `stairs` — the cleanup
@@ -1121,6 +1195,12 @@
       if (state.layers.beams) (state.layout.beams || []).forEach(function (bm) {
         // A beam with a bad end is skipped, never drawn at 0.
         if (!num2(bm.x1) || !num2(bm.y1) || !num2(bm.x2) || !num2(bm.y2)) return;
+        // Fix round 3 Worker 1 (A2) — clip the beam to the framed
+        // rect, as for walls: a beam to a pruned far column draws
+        // only its in-frame stub, never a line off the canvas.
+        var bc = clipSegToRect(bm.x1, bm.y1, bm.x2, bm.y2, clipR);
+        if (!bc) return;
+        var bx1 = bc[0], by1 = bc[1], bx2 = bc[2], by2 = bc[3];
         // Beams are tappable like columns (ui-redesign-spec §3.5): a
         // wide invisible hit stroke carries the tap, so a 50 mm beam
         // line is still a 44 px target; the visible line never
@@ -1134,9 +1214,9 @@
         var bmStroke = selBm ? BLUE : failBm ? '#93000B' : hiBm ? '#D97706' : BEAM;
         var bmWidth = selBm ? '0.14' : (failBm || hiBm) ? '0.09' : '0.05';
         s += '<g class="pv-beam" data-beam-id="' + esc(bm.id) + '" data-floor="' + (bm.floor != null ? bm.floor : '') + '">';
-        s += '<line x1="' + fmt(bm.x1, 2) + '" y1="' + fmt(bm.y1, 2) + '" x2="' + fmt(bm.x2, 2) + '" y2="' + fmt(bm.y2, 2) + '" stroke="rgba(0,0,0,0)" stroke-width="' + fmt(hit, 3) + '" pointer-events="stroke"/>';
-        if (selBm) s += '<line x1="' + fmt(bm.x1, 2) + '" y1="' + fmt(bm.y1, 2) + '" x2="' + fmt(bm.x2, 2) + '" y2="' + fmt(bm.y2, 2) + '" stroke="' + BLUE + '" stroke-width="0.14" stroke-linecap="round"/>';
-        s += '<line x1="' + fmt(bm.x1, 2) + '" y1="' + fmt(bm.y1, 2) + '" x2="' + fmt(bm.x2, 2) + '" y2="' + fmt(bm.y2, 2) + '" stroke="' + bmStroke + '" stroke-width="' + bmWidth + '"/>';
+        s += '<line x1="' + fmt(bx1, 2) + '" y1="' + fmt(by1, 2) + '" x2="' + fmt(bx2, 2) + '" y2="' + fmt(by2, 2) + '" stroke="rgba(0,0,0,0)" stroke-width="' + fmt(hit, 3) + '" pointer-events="stroke"/>';
+        if (selBm) s += '<line x1="' + fmt(bx1, 2) + '" y1="' + fmt(by1, 2) + '" x2="' + fmt(bx2, 2) + '" y2="' + fmt(by2, 2) + '" stroke="' + BLUE + '" stroke-width="0.14" stroke-linecap="round"/>';
+        s += '<line x1="' + fmt(bx1, 2) + '" y1="' + fmt(by1, 2) + '" x2="' + fmt(bx2, 2) + '" y2="' + fmt(by2, 2) + '" stroke="' + bmStroke + '" stroke-width="' + bmWidth + '"/>';
         s += '</g>';
       });
       // Stage F — Moment Curves layer (OFF by default): the
@@ -1184,7 +1264,7 @@
       var colLabelBelow = {};
       (function () {
         var byY = {};
-        (state.layout.columns || []).forEach(function (c) {
+        drawCols.forEach(function (c) {
           if (!num2(c.x) || !num2(c.y)) return;
           var k = Math.round(c.y * 100) / 100;
           (byY[k] = byY[k] || []).push(c);
@@ -1207,6 +1287,10 @@
         // A column with a bad position is skipped, never drawn at
         // 0 — the old code drew it as a phantom at the origin.
         if (!num2(col.x) || !num2(col.y)) return;
+        // Fix round 3 Worker 1 (A2) — a pruned far column draws
+        // nowhere on the plan (see prunedCols): it would sit
+        // off-canvas while the fit frames the building.
+        if (!drawColSet.has(col)) return;
         var box = colBox(col);
         // A column with status "discontinued" is a REAL column on this
         // floor (it exists here; it just has no column above it). Only

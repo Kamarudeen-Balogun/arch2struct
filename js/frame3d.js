@@ -315,6 +315,30 @@
       return { minX: minX, minY: minY, maxX: maxX, maxY: maxY };
     }
 
+    // Fix round 3 Worker 1 (A2, 2 Jan 2027) — the slab plate spans
+    // the PRUNED floor footprint, not the raw wall extents: a wall
+    // point counts only when it lies within the main cluster's
+    // near-field test (the same median + prune-radius test the
+    // fit applies to faces), so a stray wall to y = -20 m can no
+    // longer stretch the slab plate 25 m past the fitted frame.
+    // With no cluster, or when no wall point passes the test, the
+    // raw floor bounds stand. For clean data every wall point is
+    // inside the radius, so the slab is unchanged.
+    function prunedFloorBounds(floor, cluster) {
+      var raw = floorBounds(floor);
+      if (!cluster || !cluster.median || !cluster.thresh) return raw;
+      var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      function pt(x, y) {
+        if (typeof x !== 'number' || typeof y !== 'number' || !isFinite(x) || !isFinite(y)) return;
+        if (Math.hypot(x - cluster.median.x, y - cluster.median.y) > cluster.thresh) return;
+        if (x < minX) minX = x; if (y < minY) minY = y;
+        if (x > maxX) maxX = x; if (y > maxY) maxY = y;
+      }
+      (floor.walls || []).forEach(function (w) { pt(w.x1, w.y1); pt(w.x2, w.y2); });
+      if (!isFinite(minX)) return raw;
+      return { minX: minX, minY: minY, maxX: maxX, maxY: maxY };
+    }
+
     // Elevations are cumulative: the base of floor fi is the SUM of
     // the heights below it. (level × height) only agrees when every
     // floor is the same height — with a taller ground floor it puts
@@ -352,7 +376,7 @@
       return { x0: minX0, y0: minY0, x1: maxX1, y1: maxY1 };
     }
 
-    function collectFaces() {
+    function collectFaces(cluster) {
       var faces = [];
       var hitLines = [];
       var beamLines = [];
@@ -362,7 +386,7 @@
         var floor = storeys[fi] || { level: fi, height: 3.0, walls: [] };
         var elev = (elevs[fi] != null) ? elevs[fi] : fi * 3.0;
         var h = floor.height || 3.0;
-        var b = floorBounds(floor);
+        var b = prunedFloorBounds(floor, cluster);
         // Slab: thin plate at the top of the storey. Skipped in Top
         // view (a solid plate would cover the whole layout) and when
         // the Slabs toggle is off. The plate is CUT around the
@@ -668,7 +692,12 @@
     function render() {
       var W = svg.clientWidth || (el.clientWidth || 800);
       var H = height;
-      var data = collectFaces();
+      // Fix round 3 Worker 1 (A2, 2 Jan 2027) — the cluster is
+      // computed BEFORE the faces, so the slab plates are built
+      // from the pruned footprint (see prunedFloorBounds) and the
+      // draw below can skip the faces the fit skips.
+      var cluster = mainClusterCols();
+      var data = collectFaces(cluster);
       // Fit (31 Dec, Frame audit #1; hardened 1 Jan, Fix 1;
       // reworked 1 Jan, follow-up Worker 4, A1/F2): the fit frames
       // the whole DRAWN model — columns, beams, stairs AND the
@@ -702,11 +731,15 @@
       // near-building slab strips count; a beam to a column 100 m
       // away, a wall at y = -20 and a wall at (100, 100) stay
       // outside it, so the far stray still cannot shrink the fit
-      // to a sliver — it draws off-canvas at its true position and
-      // the user can zoom out to it. The fit centres the model
-      // with 24px padding on every render, so load, Iso and tab
-      // switch all re-fit.
-      var cluster = mainClusterCols();
+      // to a sliver. Fix round 3 Worker 1 (A2, 2 Jan 2027) — the
+      // far stray is not DRAWN either: the draw below skips the
+      // faces that fail this same test, and the slab plate is
+      // built from the pruned footprint, so the drawn model is
+      // the fitted model and Fit frames it (before, the model
+      // drew off-canvas past the fitted frame and Fit changed
+      // nothing). A pruned member stays in the data, the tree and
+      // the checks. The fit centres the model with 24px padding
+      // on every render, so load, Iso and tab switch all re-fit.
       var fitMedian = cluster ? cluster.median : null;
       var fitThresh = cluster ? cluster.thresh : 0;
       function fitFace(f) {
@@ -723,6 +756,7 @@
         }
         return true;
       }
+      var fitFellBack = false;
       var all = [];
       data.faces.forEach(function (f) {
         if (!fitFace(f)) return;
@@ -733,6 +767,9 @@
         // fall back to every finite face, then the default.
         // Defect 1: the fallback needs the same finite guard — a
         // bad face here would poison the fit exactly as above.
+        // Fix round 3 Worker 1 (A2): remember the fallback, so
+        // the draw below does not skip the faces this fit framed.
+        fitFellBack = true;
         data.faces.forEach(function (f) {
           if (!faceFinite(f)) return;
           (f.pts3 || []).forEach(function (p) { all.push(project3(p[0], p[1], p[2])); });
@@ -774,6 +811,15 @@
       state.pickCols = [];
       state.pickBeams = [];
       data.faces.forEach(function (f) {
+        // Fix round 3 Worker 1 (A2, 2 Jan 2027) — draw only the
+        // faces the fit frames (the same fitFace test): a face
+        // outside the cluster's near field would draw off-canvas
+        // past the fitted frame, so after Fit the model stayed
+        // cut off and Fit changed nothing. When the fit fell back
+        // to every finite face, draw them all (that IS the fit).
+        // A skipped face is not pickable either (its pick entry
+        // is built in this same loop).
+        if (!fitFellBack && !fitFace(f)) return;
         // NOTE: never `.map(project3)` here — Array.map calls its
         // callback as (value, index, array), so project3 would receive
         // the corner array as x, the index as y and the whole corner
@@ -859,7 +905,15 @@
       // projects to a point (plan from above has no z) — X and Y
       // still draw.
       (function () {
+        // Fix round 3 Worker 1 (A2, 2 Jan 2027) — the origin is
+        // the A/1 corner of the PRUNED building: the ground
+        // floor's columns that belong to the main cluster. A
+        // stored wall that adds a far column used to drag the
+        // origin (and the "Origin (0, 0, 0)" marker) 20 m off the
+        // model. For clean data no column is pruned, so the
+        // origin is unchanged.
         var oCols = (state.layouts[0] && state.layouts[0].columns) || [];
+        if (cluster && cluster.cols) oCols = oCols.filter(function (c) { return cluster.cols.has(c); });
         if (!oCols.length) {
           state.layouts.forEach(function (lay) { oCols = oCols.concat(lay.columns || []); });
         }

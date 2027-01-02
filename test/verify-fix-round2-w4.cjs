@@ -40,6 +40,11 @@
  * (flex, margin 0) and carries back/left/bottom visual faces;
  * the frame sheet card is top-aligned.
  *
+ * NOTE 2 Jan 2027 (fix round 3 W1, A2): the renderer now ALSO
+ * excludes far strays from the DRAW (drawn == fitted) — the
+ * section E pin below changed accordingly: a far stray's faces
+ * no longer draw at all, while the member stays in the data.
+ *
  * FAIL-BEFORE: run this suite against the pre-fix files from remote
  * HEAD dae592a4 (js/frame3d.js + js/views-app.js) and it fails on
  * B (side/top with C40), C (iso with C40 + stray wall), D (Top
@@ -210,8 +215,10 @@ function measure(svgHtml, W, H) {
   }
   // Visible column bbox: column faces only, points inside the
   // canvas — the honest measure of whether the BUILDING fills the
-  // view when a far stray still draws (off-canvas) at its true
-  // position (verify-frame.mjs pattern).
+  // view (verify-frame.mjs pattern). Before fix round 3 W1 a far
+  // stray still drew off-canvas at its true position; since 2 Jan
+  // 2027 far faces are pruned from the draw, so the visible bbox
+  // is the building by construction.
   let vMinX = Infinity, vMinY = Infinity, vMaxX = -Infinity, vMaxY = -Infinity;
   for (const m of svgHtml.matchAll(/<polygon ([^>]*)>/g)) {
     const tag = m[1];
@@ -375,7 +382,11 @@ function cloneLayouts(ls) { return JSON.parse(JSON.stringify(ls)); }
 }
 
 /* --- E. Far strays still excluded (the fit must not shrink for
- * them — verify-frame.mjs Fix 1 cases, at the live 742x520 size) --- */
+ * them — verify-frame.mjs Fix 1 cases, at the live 742x520 size).
+ * PIN CHANGE 2 Jan 2027 (fix round 3 W1, A2): the stray-draw pin
+ * below used to assert the far column + beam still drew off-canvas;
+ * the fix prunes far faces from the draw (drawn == fitted), so it
+ * now asserts they do NOT draw while the members stay in data. --- */
 {
   console.log('\n== E. far strays still excluded from the fit ==');
   {
@@ -398,8 +409,15 @@ function cloneLayouts(ls) { return JSON.parse(JSON.stringify(ls)); }
       Math.round(r.m.visColBboxW) + ' x ' + Math.round(r.m.visColBboxH) + ' px of 742x520)',
       r.m.visColBboxW > 0.6 * 742 && r.m.visColBboxH > 0.6 * 520,
       'visCol ' + Math.round(r.m.visColBboxW) + 'x' + Math.round(r.m.visColBboxH));
-    check('E stray wall at y=-20: the stray column + beam still draw (off-canvas, at their true positions)',
-      (r.svg.innerHTML || '').indexOf('CX1') !== -1 && (r.svg.innerHTML || '').indexOf('BX1') !== -1);
+    // PIN CHANGE 2 Jan 2027 (fix round 3 W1, A2): the old pin
+    // asserted the stray column + beam still drew off-canvas at
+    // their true positions. That fit/draw split IS the A2 root
+    // cause — the fix makes drawn == fitted, so far faces are
+    // skipped in the render. Members stay in the data.
+    check('E stray wall at y=-20: the stray column + beam no longer draw (far faces pruned — fix round 3 W1, 2 Jan 2027)',
+      (r.svg.innerHTML || '').indexOf('CX1') === -1 && (r.svg.innerHTML || '').indexOf('BX1') === -1);
+    check('E stray wall at y=-20: the stray members still exist in the data (only the drawing drops them)',
+      lays[0].columns.some((c) => c.id === 'CX1') && lays[0].beams.some((b) => b.id === 'BX1'));
   }
 }
 
