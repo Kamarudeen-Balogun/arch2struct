@@ -3655,13 +3655,30 @@
         (run.design.transferProposal.points || []).forEach(function (pp) { if (pp.colId === sel.id) fPt = pp; });
         if (fPt && fPt.footing) f = fPt.footing;
       }
-      if (!f) return null;
+      if (!f && fPt) {
+        // DD6 (2 Jan 2027): a proposed column whose footing is not
+        // designed yet (no bearing pressure, or awaiting a decision)
+        // still answers the tap — the plan no longer carries the long
+        // status text, so the panel is where it lives now.
+        title = 'Footing ' + sel.id;
+        var ptStatus = fPt.status === 'accepted' ? 'ACCEPTED — built pad' : fPt.status === 'rejected' ? 'REJECTED — load stays unresolved' : 'PROPOSED — awaiting decision';
+        rows = dlRow('Status', esc(ptStatus)) +
+          dlRow('Column at', wbPosText(fPt.x, fPt.y, wbFloorOriginRun(run, 0))) +
+          dlRow('Service', fPt.serviceN != null ? fmtNum(fPt.serviceN, 1) + ' kN' : '—') +
+          dlRow('Ultimate', fPt.ultN != null ? fmtNum(fPt.ultN, 1) + ' kN' : '—') +
+          dlRow('Footing', 'No footing yet (' + esc(fPt.status) + ') — ' + (fPt.footing ? 'designed, see the proposal card.' : 'no bearing pressure entered, so no pad can be checked yet.')) +
+          dlRow('Floor', 'Ground');
+        badge = '';
+        if (fPt.status === 'rejected' && fPt.rejectReason) extra = '<div class="a2s-warn"><strong>Rejected by ' + esc(fPt.decidedBy || 'engineer') + '.</strong> Reason: ' + esc(fPt.rejectReason) + ' The load stays unresolved.</div>';
+        else if (fPt.status === 'proposed') extra = '<p class="a2s-muted" style="font-size:13px">Accept or reject this column from the transfer proposal — the button is on the Footings page, below the plan.</p>';
+      } else if (!f) return null;
+      else {
       var fx = f.x != null ? f.x : (fPt ? fPt.x : 0);
       var fy = f.y != null ? f.y : (fPt ? fPt.y : 0);
       var fService = f.serviceN != null ? f.serviceN : (fPt ? fPt.serviceN : null);
       var fUlt = f.ultN != null ? f.ultN : (fPt ? fPt.ultN : null);
       title = 'Footing ' + sel.id;
-      rows = dlRow('Size', fmtNum(f.L, 2) + ' × ' + fmtNum(f.B, 2) + ' m · ' + f.h + ' mm deep') +
+      rows = dlRow('Size', fmtNum(f.L, 2) + ' × ' + fmtNum(f.B, 2) + ' mm · ' + f.h + ' mm deep') +
         dlRow('Column at', wbPosText(fx, fy, wbFloorOriginRun(run, 0))) +
         dlRow('Service', fService != null ? fmtNum(fService, 1) + ' kN' : '—') +
         dlRow('Ultimate', fUlt != null ? fmtNum(fUlt, 1) + ' kN' : '—') +
@@ -3670,6 +3687,7 @@
       checks = f.checks; pass = f.pass; worst = f.worstRatio; fails = f.failReasons;
       badge = verdictBadge(f);
       if (f.override) extra = '<p class="a2s-muted" style="font-size:13px">Edited by ' + esc(f.override.by || 'engineer') + '.</p>';
+      }
     } else if (sel.kind === 'stair') {
       var st = findIn(run.design.stairs && run.design.stairs.stairs);
       if (!st) return null;
@@ -4073,15 +4091,27 @@
         (run.design.transferProposal.points || []).forEach(function (pp) { if (pp.colId === sel.id) fPt = pp; });
         if (fPt && fPt.footing) f = fPt.footing;
       }
-      if (!f) return null;
+      if (!f && fPt) {
+        // DD6 (2 Jan 2027): same as the panel — a proposed column
+        // whose footing is not designed yet still answers the tap.
+        d.title = 'Footing ' + sel.id;
+        d.icon = 'foundation';
+        d.status = null;
+        d.rows = [row('Status', fPt.status === 'accepted' ? 'Accepted — built pad' : fPt.status === 'rejected' ? 'Rejected — load stays unresolved' : 'Proposed — awaiting decision'), row('Service', fPt.serviceN != null ? fmtNum(fPt.serviceN, 1) + ' kN' : '—'), row('Floor', 'Ground')];
+        d.key = 'No footing yet (' + fPt.status + ') — no bearing pressure entered, so no pad can be checked yet.';
+        d.detail = null;
+        d.note = 'Accept or reject this column from the transfer proposal on the Footings page.';
+      } else if (!f) return null;
+      else {
       var fService = f.serviceN != null ? f.serviceN : (fPt ? fPt.serviceN : null);
       d.title = 'Footing ' + sel.id;
       d.icon = 'foundation';
       d.status = { pass: f.pass, worst: f.worstRatio };
-      d.rows = [row('Size', fmtNum(f.L, 2) + ' × ' + fmtNum(f.B, 2) + ' m · ' + f.h + ' mm deep'), row('Service', fService != null ? fmtNum(fService, 1) + ' kN' : '—'), row('Bearing', fmtNum(f.bearingMax, 1) + ' / ' + fmtNum(f.bearingAllowable, 1) + ' kN/m²'), row('Floor', 'Ground')];
+      d.rows = [row('Size', fmtNum(f.L, 2) + ' × ' + fmtNum(f.B, 2) + ' mm · ' + f.h + ' mm deep'), row('Service', fService != null ? fmtNum(fService, 1) + ' kN' : '—'), row('Bearing', fmtNum(f.bearingMax, 1) + ' / ' + fmtNum(f.bearingAllowable, 1) + ' kN/m²'), row('Floor', 'Ground')];
       d.key = 'Worst ' + ratioText(f.worstRatio) + ' · Bearing ' + fmtNum(f.bearingMax, 1) + ' / ' + fmtNum(f.bearingAllowable, 1) + ' kN/m²';
       d.detail = 'modal';
       if (f.override) d.note = 'Edited by ' + esc(f.override.by || 'engineer') + '.';
+      }
     } else if (sel.kind === 'stair') {
       var st = findIn(run.design.stairs && run.design.stairs.stairs);
       if (!st) {
@@ -11722,6 +11752,10 @@
             '<div class="a2s-field" id="input-foundations-water-table"><label>Water table — recorded if known</label>' +
             '<input type="text" data-recorded="foundations-water-table" value="' + esc(recWT) + '" placeholder="e.g. 1.5 m below ground, or blank if unknown">' +
             '<div class="a2s-std">Standard: optional — enter it if known. Recorded — the footing design does not yet use it.</div></div>' +
+            // DD6 (2 Jan 2027) — the footing-type recommendation lives
+            // on the Footings page; this section links to it and does
+            // not repeat it (one home per fact).
+            '<p><a href="#/app/project/' + esc(project.id) + '/footings">Footing-type recommendation</a> — what footing type the whole building needs, from the total load, this soil and the bearing pressure above. It lives on the Footings page.</p>' +
             '</div>';
 
           // DD4 — Sections: the defaults new members are placed
@@ -14051,6 +14085,14 @@
   // dashed outlines — never as built pads. When the footing design
   // is blocked (no bearing pressure), the plan still draws the
   // columns and says plainly that no pad can be checked yet.
+  //   DD6 (2 Jan 2027, owner phone screenshot): the plan shows ONLY
+  //   the pad id on each pad. The long labels that used to be drawn
+  //   here ("NC1 — no footing yet (proposed)", "Footing C1 ·
+  //   145.9/150 kN/m²") overlapped into unreadable red jumbles at
+  //   390px. The long status was NOT deleted — it lives in the
+  //   properties panel / pop-up on tap and in the list below the
+  //   plan. A red pad fails; the caption says so and the list below
+  //   states the reason in words.
   function wbFootingPlanSvg(project, run, layouts) {
     var ground = (layouts && layouts[0]) || {};
     // Stage F — the footing plan draws the ground floor's walls
@@ -14075,7 +14117,7 @@
     var W = Math.ceil(spanX * s) + 40, H = Math.ceil(spanY * s) + 40;
     function px(x) { return 20 + (x - minX) * s; }
     function py(y) { return 20 + (y - minY) * s; }
-    var parts = ['<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Footing plan — pad footings with bearing pressures" class="a2s-footing-plan-svg">'];
+    var parts = ['<svg width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Footing plan — pad footings, each labelled with its id" class="a2s-footing-plan-svg">'];
     parts.push('<rect x="1" y="1" width="' + (W - 2) + '" height="' + (H - 2) + '" fill="#F9FAFB" stroke="#9CA3AF" stroke-width="1"/>');
     walls.forEach(function (w) {
       parts.push('<line x1="' + px(w.x1).toFixed(1) + '" y1="' + py(w.y1).toFixed(1) + '" x2="' + px(w.x2).toFixed(1) + '" y2="' + py(w.y2).toFixed(1) + '" stroke="#D1D5DB" stroke-width="1"/>');
@@ -14084,17 +14126,37 @@
       var sz = 0.225 * s;
       parts.push('<rect x="' + (px(c.x) - sz / 2).toFixed(1) + '" y="' + (py(c.y) - sz / 2).toFixed(1) + '" width="' + Math.max(4, sz).toFixed(1) + '" height="' + Math.max(4, sz).toFixed(1) + '" fill="#9CA3AF" stroke="#0F172A" stroke-width="1"/>');
     });
+    // DD6 (2 Jan 2027) — plan labels are id-only, and they are
+    // placed so no two overlap: pads that stand close together (a
+    // proposed column beside its existing column, e.g. C1/NC1) used
+    // to print their ids on top of each other even after the long
+    // text was removed. Labels are collected first, then placed
+    // top-to-bottom trying, in order: above-centre, below-centre,
+    // above-left, below-left, above-right, below-right — the first
+    // spot that is inside the drawing and clear of every label
+    // already placed wins. A label that finds no clear spot keeps
+    // the default above-centre spot (best effort; the plan never
+    // drops a label).
+    var drawn = [];
     function padRect(f, id, label, dashed, fail) {
       var wM = (f.L || 0) / 1000, hM = (f.B || 0) / 1000;
       var x = px(f.x) - wM * s / 2, y = py(f.y) - hM * s / 2;
       var w = Math.max(6, wM * s), h = Math.max(6, hM * s);
       var stroke = fail ? '#93000B' : '#0F172A';
       var fill = fail ? '#FFDAD6' : (dashed ? 'none' : '#fff');
-      parts.push('<g data-wb-footing="' + esc(id) + '"><rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + h.toFixed(1) + '" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + (fail ? 2 : 1.5) + '"' + (dashed ? ' stroke-dasharray="4 3"' : '') + '/>' +
-        '<text x="' + (x + w / 2).toFixed(1) + '" y="' + (y - 4).toFixed(1) + '" font-size="9" fill="' + stroke + '" text-anchor="middle">' + esc(label) + '</text></g>');
+      drawn.push({ id: id, label: label, stroke: stroke,
+        rect: '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + h.toFixed(1) + '" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + (fail ? 2 : 1.5) + '"' + (dashed ? ' stroke-dasharray="4 3"' : '') + '/>',
+        cx: x + w / 2, top: y, bottom: y + h, left: x, right: x + w });
+    }
+    function pointSquare(p, colId) {
+      var sz = Math.max(10, 0.225 * s);
+      var cx = px(p.x), cy = py(p.y);
+      drawn.push({ id: colId, label: colId, stroke: '#93000B',
+        rect: '<rect x="' + (cx - sz / 2).toFixed(1) + '" y="' + (cy - sz / 2).toFixed(1) + '" width="' + sz.toFixed(1) + '" height="' + sz.toFixed(1) + '" fill="none" stroke="#93000B" stroke-width="2" stroke-dasharray="4 3"/>',
+        cx: cx, top: cy - sz / 2, bottom: cy + sz / 2, left: cx - sz / 2, right: cx + sz / 2 });
     }
     pads.forEach(function (f) {
-      padRect(f, f.id, 'Footing ' + f.id + ' · ' + fmtNum(f.bearingMax, 1) + '/' + fmtNum(f.bearingAllowable, 1) + ' kN/m²' + (f.pass ? '' : ' · ✗ FAIL'), false, !f.pass);
+      padRect(f, f.id, f.id, false, !f.pass);
     });
     (tp && tp.points || []).forEach(function (p) {
       if (p.status === 'accepted') {
@@ -14102,27 +14164,55 @@
         // pads list (the engine keeps accepted proposal footings on
         // the points, not in footings.footings), so they must be
         // drawn here as solid pads or they vanish from the plan.
-        if (p.footing) {
-          padRect(p.footing, p.colId, p.colId + ' · accepted · ' + fmtNum(p.footing.bearingMax, 1) + '/' + fmtNum(p.footing.bearingAllowable, 1) + ' kN/m²', false, !p.footing.pass);
-        } else {
-          var asz = Math.max(10, 0.225 * s);
-          parts.push('<g data-wb-footing="' + esc(p.colId) + '"><rect x="' + (px(p.x) - asz / 2).toFixed(1) + '" y="' + (py(p.y) - asz / 2).toFixed(1) + '" width="' + asz.toFixed(1) + '" height="' + asz.toFixed(1) + '" fill="none" stroke="#93000B" stroke-width="2" stroke-dasharray="4 3"/>' +
-            '<text x="' + (px(p.x) + asz / 2 + 3).toFixed(1) + '" y="' + (py(p.y) + 4).toFixed(1) + '" font-size="9" fill="#93000B">' + esc(p.colId) + ' — accepted, no footing yet (bearing blocked)</text></g>');
-        }
+        if (p.footing) padRect(p.footing, p.colId, p.colId, false, !p.footing.pass);
+        else pointSquare(p, p.colId);
         return;
       }
-      if (p.footing) {
-        padRect(p.footing, p.colId, p.colId + ' · proposed · ' + fmtNum(p.footing.bearingMax, 1) + '/' + fmtNum(p.footing.bearingAllowable, 1) + ' kN/m²', true, !p.footing.pass);
-      } else {
-        var sz = Math.max(10, 0.225 * s);
-        parts.push('<g data-wb-footing="' + esc(p.colId) + '"><rect x="' + (px(p.x) - sz / 2).toFixed(1) + '" y="' + (py(p.y) - sz / 2).toFixed(1) + '" width="' + sz.toFixed(1) + '" height="' + sz.toFixed(1) + '" fill="none" stroke="#93000B" stroke-width="2" stroke-dasharray="4 3"/>' +
-          '<text x="' + (px(p.x) + sz / 2 + 3).toFixed(1) + '" y="' + (py(p.y) + 4).toFixed(1) + '" font-size="9" fill="#93000B">' + esc(p.colId) + ' — no footing yet (' + esc(p.status) + ')</text></g>');
+      if (p.footing) padRect(p.footing, p.colId, p.colId, true, !p.footing.pass);
+      else pointSquare(p, p.colId);
+    });
+    // Place the labels top-to-bottom, so the upper pad of a close
+    // pair keeps the default spot and the lower one moves.
+    var placedLabels = [];
+    function labelBox(x, anchor, baseY, lw) {
+      var x1 = anchor === 'middle' ? x - lw / 2 : anchor === 'start' ? x : x - lw;
+      return { x1: x1, x2: x1 + lw, y1: baseY - 9, y2: baseY + 2 };
+    }
+    function labelSpotFree(b) {
+      if (b.x1 < 0 || b.y1 < 0 || b.x2 > W || b.y2 > H) return false;
+      for (var i = 0; i < placedLabels.length; i++) {
+        var o = placedLabels[i];
+        if (b.x1 < o.x2 - 0.5 && o.x1 < b.x2 - 0.5 && b.y1 < o.y2 - 0.5 && o.y1 < b.y2 - 0.5) return false;
       }
+      return true;
+    }
+    drawn.slice().sort(function (a, b) { return a.top - b.top || a.left - b.left; }).forEach(function (d) {
+      var lw = d.label.length * 5.4 + 2;
+      var cands = [
+        { x: d.cx, y: d.top - 4, anchor: 'middle' },
+        { x: d.cx, y: d.bottom + 12, anchor: 'middle' },
+        { x: d.left, y: d.top - 4, anchor: 'start' },
+        { x: d.left, y: d.bottom + 12, anchor: 'start' },
+        { x: d.right, y: d.top - 4, anchor: 'end' },
+        { x: d.right, y: d.bottom + 12, anchor: 'end' }
+      ];
+      var pick = cands[0];
+      for (var i = 0; i < cands.length; i++) {
+        if (labelSpotFree(labelBox(cands[i].x, cands[i].anchor, cands[i].y, lw))) { pick = cands[i]; break; }
+      }
+      d.lx = pick.x; d.ly = pick.y; d.anchor = pick.anchor;
+      placedLabels.push(labelBox(pick.x, pick.anchor, pick.y, lw));
+    });
+    drawn.forEach(function (d) {
+      parts.push('<g data-wb-footing="' + esc(d.id) + '">' + d.rect +
+        '<text x="' + d.lx.toFixed(1) + '" y="' + d.ly.toFixed(1) + '" font-size="9" fill="' + d.stroke + '" text-anchor="' + d.anchor + '">' + esc(d.label) + '</text></g>');
     });
     parts.push('</svg>');
-    var cap = 'Footing plan — each pad shows its bearing pressure (max / allowable, kN/m²) from the design. ' +
+    var cap = 'Footing plan — each pad shows only its id. ' +
+      'Tap a pad to inspect it in the pop-up beside it — its bearing pressure (max / allowable, kN/m²), its status and its reason are there, and in the list below the plan. ' +
+      'A red pad fails — the list below states why in words. ' +
       (fs && fs.blocked ? 'Footing design is blocked — no bearing pressure entered, so no pad can be checked yet. ' : '') +
-      'Tap a pad to inspect it in the properties panel. Solid pads labelled “accepted” are transfer-proposal columns the engineer accepted — built pads. Dashed pads are transfer-proposal points awaiting a decision or rejected — not built pads.';
+      'Solid pads labelled “accepted” are transfer-proposal columns the engineer accepted — built pads. Dashed pads are transfer-proposal points awaiting a decision or rejected — not built pads.';
     return '<div class="a2s-section a2s-footing-plan">' + parts.join('') + '<div class="a2s-section-cap">' + esc(cap) + '</div></div>';
   }
 
@@ -14430,6 +14520,70 @@
         '</button>';
     }
 
+    // DD6 (2 Jan 2027) — the footing-type recommendation card, the
+    // ONE home of the recommendation (the Loads page Foundations
+    // section links here; it does not repeat it). Short plain
+    // summary first; the reasoning (types considered, numbers,
+    // sources, open decisions) lives behind an explicit "See why"
+    // tap. The recommendation never changes the user's choice by
+    // itself — the "Apply" button writes the per-column footingTypes
+    // and re-runs. A user-picked type that FAILS is stated plainly
+    // with the numbers, never silently switched back.
+    function footingRecCardHTML(project, run) {
+      var REC = (typeof A2S !== 'undefined' && A2S.footingsRecommend) ? A2S.footingsRecommend : null;
+      if (!REC) return '';
+      var rec;
+      try { rec = REC.recommend(run, project); } catch (e) { return ''; }
+      if (!rec) return '';
+      var typeWord = { pad: 'Pads', combined: 'Combined footings', raft: 'Raft', piles: 'Piles' };
+      var html = '<div class="a2s-card a2s-footing-rec"><h2 style="margin-top:0">Footing-type recommendation</h2>';
+      if (rec.blocked) {
+        html += '<p class="a2s-summary-line">' + esc(rec.summary) + '</p>' +
+          '<p><a class="a2s-btn a2s-btn-primary" href="#/app/project/' + esc(project.id) + '/loads">Enter the soil and bearing inputs on the Loads &amp; Materials page</a></p>';
+      } else {
+        html += '<p class="a2s-summary-line">Recommended: <strong>' + esc(typeWord[rec.recommended] || rec.recommended) + '</strong> — ' + esc(rec.summary.replace(/^Recommended:[^—]*—\s*/, '')) + '</p>' +
+          '<p>Total service load to the footings <strong>' + fmtNum(rec.totals.serviceTotal, 1) + ' kN</strong>' +
+          (rec.totals.unresolved > 0 ? ' · <strong>' + fmtNum(rec.totals.unresolved, 1) + ' kN still unresolved</strong> (not in the footing totals)' : ' · nothing unresolved') +
+          ' · allowable bearing pressure <strong>' + fmtNum(rec.bearing.pressure, 1) + ' kN/m²</strong>' + (rec.bearing.source ? ' (' + esc(rec.bearing.source.replace(/-/g, ' ')) + ')' : '') +
+          (rec.soil.label ? ' · soil: ' + esc(rec.soil.label) : '') +
+          ' · pads cover <strong>' + (rec.coverage.ratio != null ? Math.round(rec.coverage.ratio * 100) + '%' : '—') + '</strong> of the plan (' + fmtNum(rec.coverage.padAreaM2, 1) + ' m² over ' + fmtNum(rec.coverage.footprintM2, 1) + ' m²)' +
+          ' · heaviest column <strong>' + fmtNum(rec.maxColLoadKN, 1) + ' kN</strong></p>' +
+          '<p><strong>Your choice:</strong> ' + esc(rec.chosen.note) + ' ' +
+          (rec.chosen.byType.pad + ' pad · ' + rec.chosen.byType.combined + ' combined · ' + rec.chosen.byType.raft + ' raft · ' + rec.chosen.byType.piles + ' pile caps') + '</p>';
+        if (rec.chosen.failures.length) {
+          html += '<div class="a2s-error"><strong>Your choice fails on ' + rec.chosen.failures.length + ' footing' + (rec.chosen.failures.length === 1 ? '' : 's') + ' — nothing was switched back:</strong><ul>' +
+            rec.chosen.failures.map(function (fl) {
+              return '<li><strong>' + esc(fl.colId) + '</strong> (' + esc(fl.type) + ') — ' + esc(fl.why) + (fl.numbers ? ' ' + esc(fl.numbers) : '') + '</li>';
+            }).join('') + '</ul></div>';
+        }
+        if (rec.recommended && !rec.chosen.matchesRecommendation) {
+          html += '<p><button type="button" class="a2s-btn a2s-btn-primary" data-rec-apply>Apply the recommendation to all columns</button> <span class="a2s-muted" style="font-size:13px">Sets every ground column to its recommended type and re-runs the design. Your per-column picks stay yours until you tap this.</span></p>';
+        }
+      }
+      // "See why" — the reasoning, behind an explicit tap.
+      var consideredRows = (rec.considered || []).map(function (c) {
+        var label = { pad: 'Pad', strip: 'Strip', combined: 'Combined', raft: 'Raft', piles: 'Piles' }[c.type] || c.type;
+        var verdict = { recommended: '✓ Recommended', fits: 'Fits', 'does-not-fit': '✗ Does not fit', 'not-needed': 'Not needed', 'not-available': 'Not available', blocked: 'Blocked' }[c.verdict] || c.verdict;
+        return '<div><dt>' + esc(label) + '</dt><dd><strong>' + esc(verdict) + '</strong> — ' + esc(c.why) + '</dd></div>';
+      }).join('');
+      html += '<details class="a2s-details"><summary>See why — which types were considered, with the numbers</summary>' +
+        '<dl class="a2s-kv">' + consideredRows + '</dl>';
+      if (!rec.blocked && rec.bearing) {
+        html += '<p class="a2s-formula">Bearing pressure <span class="a2s-eq">' + renderFormula('p = N / A = ' + fmtNum(rec.totals.serviceTotal, 1) + ' / ' + fmtNum(rec.coverage.footprintM2, 1)) + '</span> = <strong>' + fmtNum(rec.raftAvgPressure, 1) + ' kN/m²</strong> average over the whole footprint vs allowable ' + fmtNum(rec.bearing.pressure, 1) + ' kN/m² (BS 8110 §3.11 — the raft screening number; the engine’s raft design adds the raft’s own weight and checks the max corner pressure, bending and punching).</p>';
+      }
+      (rec.reasons || []).forEach(function (r) { html += '<p>' + esc(r) + '</p>'; });
+      (rec.flags || []).forEach(function (f) { html += '<p class="a2s-muted" style="font-size:13px">' + esc(f) + '</p>'; });
+      html += '<p class="a2s-muted" style="font-size:13px"><strong>Sources:</strong> ' + (rec.sources || []).map(esc).join('; ') + '.</p>';
+      if (rec.openDecisions && rec.openDecisions.length) {
+        html += '<p class="a2s-muted" style="font-size:13px"><strong>Open decisions (for Chief / the engineer):</strong></p><ul>' + rec.openDecisions.map(function (o) { return '<li>' + esc(o) + '</li>'; }).join('') + '</ul>';
+      }
+      html += '<dl class="a2s-kv">' + (rec.inputs || []).map(function (inp) {
+        return '<div><dt>' + esc(inp.label) + '</dt><dd>' + esc(inp.value) + ' — ' + esc(inp.source) + '</dd></div>';
+      }).join('') + '</dl>';
+      html += '</details></div><!-- /a2s-footing-rec -->';
+      return html;
+    }
+
     function render() {
       try { run = computeDesignFor(project); runError = ''; } catch (e) { run = null; runError = e.message; }
       // Stage C — pending member modal / selection sync (see
@@ -14471,6 +14625,11 @@
           '</div>';
         var d = run.design, sum = d.summary, fs = d.footings, tp = d.transferProposal;
         var bearing = fs.bearing;
+        // DD6 (2 Jan 2027) — the footing-type recommendation, computed
+        // once per render from the same run; the per-column type
+        // selects below take their hint from it (no second source).
+        var recMod = null;
+        try { if (typeof A2S !== 'undefined' && A2S.footingsRecommend) recMod = A2S.footingsRecommend.recommend(run, project); } catch (e) { recMod = null; }
 
         // ---- one-line summary + worst 3 (spec §3.8) ----
         html += '<div class="a2s-card"><p class="a2s-summary-line">' + (fs.blocked ? 'Footings: Blocked — needs bearing pressure' : 'Footings: ' + fs.passCount + ' of ' + fs.count + ' pass — ' + (fs.count - fs.passCount) + ' fail') + '</p>' +
@@ -14495,6 +14654,10 @@
           html += '<p>Transfer columns — proposed fix: none — every transfer load already has a path to the footings.</p>';
         }
         html += '</div>';
+
+        // DD6 (2 Jan 2027) — the footing-type recommendation card,
+        // the ONE home of the recommendation.
+        html += footingRecCardHTML(project, run);
 
         // ---- bearing pressure (required input, no invented default) ----
         html += '<div class="a2s-card"><h2 style="margin-top:0">Bearing pressure — required</h2>' +
@@ -14527,8 +14690,6 @@
           h3.combinedFootings.forEach(function (cf) { (cf.columns || []).forEach(function (c) { h3Replaced[c] = 'combined footing ' + cf.id; }); });
           if (h3.rafts.length) fs.footings.forEach(function (f) { h3Replaced[f.id] = 'raft RF1'; });
           h3.pileCaps.forEach(function (pc) { h3Replaced[pc.colId] = 'pile cap ' + pc.id; });
-          var overlapWith = {};
-          fs.overlapPairs.forEach(function (pr) { overlapWith[pr.a] = pr.b; overlapWith[pr.b] = pr.a; });
           html += '<div class="a2s-card"><h2 style="margin-top:0">Foundations (Phase H3) — footing type per column</h2>' +
             '<p class="a2s-muted" style="font-size:13px">Pad is the default. A combined footing is the answer where two pads overlap (not a fail of either pad); a raft replaces every pad; a pile cap needs the pile capacity entered below — the site never invents it. Changing a type re-runs the design.</p>' +
             '<div class="a2s-edit-grid">' +
@@ -14541,9 +14702,12 @@
           html += '<h3>Footing type — ground-floor columns</h3><div class="a2s-edit-grid">';
           fs.footings.forEach(function (f) {
             var cur = (s.footingTypes && s.footingTypes[f.id]) || 'pad';
-            var rec = 'Pad (default)';
-            if (overlapWith[f.id]) rec = 'Combined recommended — this pad overlaps ' + overlapWith[f.id];
-            else if (!f.pass && f.failReasons && f.failReasons.some(function (r) { return r.indexOf('bearing') !== -1; })) rec = 'Piles or raft recommended — bearing fails on the pad';
+            // DD6 (2 Jan 2027) — the per-column hint comes from the
+            // recommendation module (same source as the card above),
+            // not from a second inline rule.
+            var pc = (recMod && !recMod.blocked && recMod.perColumn && recMod.perColumn[f.id]) || null;
+            var typeWord = { pad: 'Pad', combined: 'Combined', raft: 'Raft', piles: 'Piles' };
+            var rec = pc ? typeWord[pc.type] + ' (recommended) — ' + pc.why : 'Pad (default)';
             html += '<div><label>Column ' + esc(f.id) + ' — ' + esc(rec) + '</label><select data-dset="footingType:' + esc(f.id) + '">' +
               '<option value="pad"' + (cur === 'pad' ? ' selected' : '') + '>Pad</option>' +
               '<option value="combined"' + (cur === 'combined' ? ' selected' : '') + '>Combined</option>' +
@@ -14670,6 +14834,24 @@
       });
       rootEl.querySelectorAll('[data-dset]').forEach(function (el) {
         el.addEventListener('change', onDesignSettingChange);
+      });
+      // DD6 (2 Jan 2027) — "Apply the recommendation": writes the
+      // module's per-column map into the design settings and
+      // re-runs. The recommendation never applies itself.
+      rootEl.querySelectorAll('[data-rec-apply]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          if (wbCheckerBlocksEdit(ctx)) return;
+          var REC2 = (typeof A2S !== 'undefined' && A2S.footingsRecommend) ? A2S.footingsRecommend : null;
+          if (!REC2 || !run) return;
+          var r2;
+          try { r2 = REC2.recommend(run, project); } catch (e) { return; }
+          if (!r2 || !r2.recommended) return;
+          var st = designSettingsFor(project);
+          st.footingTypes = REC2.recommendedFootingTypes(r2);
+          saveDesignSettings(project, st);
+          toast(ctx, 'Footing types set to the recommendation (' + r2.recommended + ') — design re-run.');
+          render();
+        });
       });
       var proposalBtn = rootEl.querySelector('[data-proposal-open]');
       if (proposalBtn) proposalBtn.addEventListener('click', openProposalModal);

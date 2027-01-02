@@ -132,7 +132,9 @@
  *     ASSUMED on every footing card, the report line and every export.
  *   - footing OVERLAP check: adjacent pads that overlap or come
  *     within 100 mm are flagged — the fix offered is a combined
- *     footing note (combined/strip design is Phase H, not this phase).
+ *     footing, designed in Phase H (js/lateral.js computeH3); strip
+ *     footings are still not designed (DD6, 2 Jan 2027 — corrected
+ *     the stale "combined/strip design is Phase H" note).
  *   - the 19 transfer columns (Phase B headline): the PROPOSED fix —
  *     a new 225×225 ground column under EACH transfer point, on its
  *     own pad footing sized from that point's transfer load. Each
@@ -145,8 +147,12 @@
  *     its reason.
  *
  * Method honesty — what Phase D does NOT do (stated, not hidden):
- *   - No combined/strip/raft/pile design (Phase H): overlap is flagged
- *     and warned, not designed around.
+ *   - No strip-footing design: overlap is flagged and the combined /
+ *     raft / pile-cap designs ARE built in Phase H (js/lateral.js
+ *     computeH3 — designCombinedFooting, designRaft, designPileCap);
+ *     only strip footings are still not designed (DD6, 2 Jan 2027 —
+ *     corrected the stale "No combined/strip/raft/pile design
+ *     (Phase H)" note; strip is the remaining gap).
  *   - No 1.25× corner-pressure allowance: civilvillage mentions it as
  *     "many codes let a corner go up to 1.25×", but no BS 8110 clause
  *     was found for it — it is MUST-VERIFY and is NOT applied.

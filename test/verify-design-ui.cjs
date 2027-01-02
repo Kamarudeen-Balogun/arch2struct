@@ -2267,8 +2267,23 @@ console.log('\n== Stage D coverage (viewport tabs, Issue Report gate, Quick Fix)
   // as solid pads (the engine keeps them on the proposal points,
   // not in footings.footings — a plan that skipped them would lose
   // all 19 accepted pads).
+  // DD6 (2 Jan 2027): the plan labels are id-only now — the long
+  // "· accepted ·" label text was removed from the plan because it
+  // overlapped into unreadable red jumbles at 390px (owner report).
+  // The accepted-vs-proposed distinction is now the pad's own
+  // rendering: accepted pads are solid rects, proposed/rejected are
+  // dashed. Assert that instead, and assert the ACCEPTED status
+  // still lives in the list below the plan (proposal cards).
   const ftO = renderNavD('app/project/:id/footings', 'p-staged-ovl');
-  check('stageD: footing plan draws accepted pads as solid pads', ftO.html.indexOf('· accepted ·') !== -1 && ftO.root.querySelectorAll('[data-wb-footing]').length === 41, 'pads ' + ftO.root.querySelectorAll('[data-wb-footing]').length);
+  const ftPads = ftO.root.querySelectorAll('[data-wb-footing]');
+  let ftSolid = 0, ftDashed = 0;
+  ftPads.forEach(function (el) { if ((el.innerHTML || '').indexOf('stroke-dasharray') !== -1) ftDashed++; else ftSolid++; });
+  check('stageD: footing plan draws accepted pads as solid pads', ftPads.length === 41 && ftSolid === 41 && ftDashed === 0, 'pads ' + ftPads.length + ' solid ' + ftSolid + ' dashed ' + ftDashed);
+  // ...and the ACCEPTED status itself lives one tap away, in the
+  // transfer-proposal modal (the page carries only the button).
+  ftO.root.querySelector('[data-proposal-open]').click();
+  check('stageD: proposal modal shows all 19 as ACCEPTED', (sheetHTML().match(/✓ ACCEPTED/g) || []).length === 19, 'accepted ' + (sheetHTML().match(/✓ ACCEPTED/g) || []).length);
+  if (openSheets().length) closeTopSheet();
   ftO.root.querySelector('[data-wb-footing="NC1"]').click();
   check('stageD: tapping an accepted pad selects that footing', panelTextD(ftO.root).indexOf('NC1') !== -1);
   A2S.store.deleteProject('p-staged-ovl');

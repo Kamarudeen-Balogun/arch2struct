@@ -301,6 +301,47 @@
     out += '</svg><p class="a2s-muted" style="font-size:13px">General arrangement — ' + esc(floorName(ctx, fi)) + ' · walls, rooms, slabs, beams (blue) and columns (black, labelled). Schematic, not to scale; dimensions are in the member sections below.</p>';
     return out;
   }
+  // DD6 (2 Jan 2027) — the footing-type recommendation, cited in
+  // the Design Calculations document's Footings section (wired
+  // through from js/footings-recommend.js, not a second copy).
+  // Same numbers as the Footings page card — if they disagree, that
+  // is a bug. Graceful when the module is not loaded: the section
+  // simply has no recommendation block.
+  function calcRecommendationHTML(ctx) {
+    var REC = (typeof A2S !== 'undefined' && A2S.footingsRecommend) ? A2S.footingsRecommend : null;
+    if (!REC || !ctx.run || !ctx.project) return '';
+    var rec;
+    try { rec = REC.recommend(ctx.run, ctx.project); } catch (e) { return ''; }
+    if (!rec) return '';
+    var h = '<h3>Footing-type recommendation</h3>';
+    if (rec.blocked) {
+      h += '<p>' + esc(rec.summary) + ' ' + esc(rec.blockedReason) + '</p>';
+      return h;
+    }
+    var typeWord = { pad: 'pads', combined: 'combined footings', raft: 'a raft', piles: 'piles' };
+    h += '<p><strong>Recommended: ' + esc(typeWord[rec.recommended] || rec.recommended) + '.</strong> ' + esc(rec.summary) + '</p>';
+    h += eqLine(ctx, 'p = N / A = ' + fmt(rec.totals.serviceTotal, 1) + ' / ' + fmt(rec.coverage.footprintM2, 1), fmt(rec.raftAvgPressure, 1) + ' kN/m²', 'average pressure over the whole footprint vs allowable ' + fmt(rec.bearing.pressure, 1) + ' kN/m² (BS 8110 §3.11 — the raft screening number)');
+    h += '<p>Total service load to the footings ' + fmt(rec.totals.serviceTotal, 1) + ' kN' +
+      (rec.totals.unresolved > 0 ? ' · ' + fmt(rec.totals.unresolved, 1) + ' kN still unresolved (not in the footing totals)' : ' · nothing unresolved') +
+      ' · allowable bearing pressure ' + fmt(rec.bearing.pressure, 1) + ' kN/m²' + (rec.bearing.source ? ' — source ' + esc(rec.bearing.source.replace(/-/g, ' ')) : '') +
+      (rec.soil.label ? ' · soil ' + esc(rec.soil.label) : '') +
+      ' · pads cover ' + (rec.coverage.ratio != null ? Math.round(rec.coverage.ratio * 100) + '%' : '—') + ' of the plan · heaviest column ' + fmt(rec.maxColLoadKN, 1) + ' kN.</p>';
+    h += '<p><strong>Chosen type:</strong> ' + esc(rec.chosen.note) + ' ' +
+      (rec.chosen.byType.pad + ' pad · ' + rec.chosen.byType.combined + ' combined · ' + rec.chosen.byType.raft + ' raft · ' + rec.chosen.byType.piles + ' pile caps') + '.</p>';
+    if (rec.chosen.failures.length) {
+      h += '<div class="a2s-warn"><strong>The chosen type fails on ' + rec.chosen.failures.length + ' footing' + (rec.chosen.failures.length === 1 ? '' : 's') + ' — nothing was switched back:</strong><ul>' +
+        rec.chosen.failures.map(function (fl) { return '<li><strong>' + esc(fl.colId) + '</strong> (' + esc(fl.type) + ') — ' + esc(fl.why) + (fl.numbers ? ' ' + esc(fl.numbers) : '') + '</li>'; }).join('') + '</ul></div>';
+    }
+    h += '<p><strong>Types considered:</strong></p><ul>' + (rec.considered || []).map(function (c) {
+      return '<li><strong>' + esc(c.type) + ' — ' + esc(c.verdict) + ':</strong> ' + esc(c.why) + '</li>';
+    }).join('') + '</ul>';
+    h += '<p class="a2s-muted"><strong>Sources:</strong> ' + (rec.sources || []).map(esc).join('; ') + '.</p>';
+    if (rec.openDecisions && rec.openDecisions.length) {
+      h += '<p class="a2s-muted"><strong>Open decisions:</strong> ' + rec.openDecisions.map(esc).join(' ') + '</p>';
+    }
+    return h;
+  }
+
   function footingPlanSVG(ctx) {
     var footings = ((ctx.run.design && ctx.run.design.footings && ctx.run.design.footings.footings) || []);
     if (!footings.length) return '';
@@ -698,6 +739,7 @@
     var footings2 = items.filter(function (it) { return it.kind === 'footing'; });
     h += '<section class="a2s-doc-section" id="' + sectionAnchor('calc', 'footings') + '"><h2>Footings</h2>';
     h += footingPlanSVG(ctx);
+    h += calcRecommendationHTML(ctx);
     footings2.forEach(function (it) { h += memberCalcSection(ctx, it); });
     h += '</section>';
 
