@@ -140,6 +140,12 @@ console.log('\n== D. notes (views-app.js / report.js) ==');
   check(va.indexOf('Design stress 0.87·fy = ') !== -1, 'views-app.js: Phase B/C/D/E headers state "Design stress 0.87·fy = "');
   check(va.indexOf('(0.87 * (run && run.loads.settings.fy || 460))') !== -1, 'views-app.js: header value computed as 0.87 × fy (not hard-coded)');
   check(va.indexOf('BS 8110 Amendment 3, γm = 1.15') !== -1, 'views-app.js: headers cite Amendment 3, γm = 1.15');
+  // DD4 (2 Jan 2027, coordinator note): the Materials design-stress
+  // line is now rendered as a real equation via js/equations.js
+  // ("Design stress = 0.87 × fy = 0.87 × 460 = 400.2 N/mm²") — the
+  // pin below asserts the equation's left side AND the live
+  // computation "(0.87 * s.fy)", so the value is still computed, not
+  // hard-coded. Presentation only; no check deleted or weakened.
   check(va.indexOf('Design stress = 0.87 × fy = 0.87 × ') !== -1, 'views-app.js: Materials formula line states 0.87 × fy');
   check(va.indexOf('(0.87 * s.fy)') !== -1, 'views-app.js: Materials value computed as 0.87 × fy');
   check(va.indexOf('The 0.95·fy design-stress question is open') === -1, 'views-app.js: the "question is open" comment is gone');

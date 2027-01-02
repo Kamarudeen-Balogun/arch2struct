@@ -237,7 +237,7 @@
     // moment AT THE LOAD, two different positions, so for a
     // single span with an off-centre point load the retained
     // value exceeds the true peak of the curve (B9: retained
-    // 384.2 kN·m, true peak 373.1 kN·m at the load — a
+    // 384.2 kN·m, true peak 372.048 kN·m at the load — a
     // conservative ~3% overstatement in the engine, NOT changed
     // here). Mirror the solver's own value for the verification
     // and state the difference plainly on the diagram.

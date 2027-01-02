@@ -622,8 +622,15 @@ console.log('\n== Footings route (Phase D) — blocked, no bearing pressure ==')
   check('footings: route renders without throwing', html.length > 1000);
   check('footings: stepper shows Footings live', html.indexOf('Footings — live') !== -1);
   check('footings: blocked message names the missing bearing pressure', html.indexOf('needs bearing pressure') !== -1);
-  check('footings: bearing settings present', html.indexOf('Allowable bearing pressure') !== -1);
-  check('footings: bearing source select present', html.indexOf('Soil / site investigation report') !== -1 && html.indexOf('Assumed (no report)') !== -1);
+  // DD4 (2 Jan 2027) — the bearing pressure editor moved to
+  // its one home, the Loads & Materials page: the Footings page
+  // shows the value (or the blocked message) with a link there,
+  // and no longer edits it. The old pins (bearing editor +
+  // source select on Footings) are replaced, not weakened: the
+  // editor is asserted at its new home below, and the Footings
+  // link is asserted here.
+  check('footings: bearing settings live on the Loads page, Footings links there (DD4)', html.indexOf('/loads') !== -1 && html.indexOf('Loads &amp; Materials') !== -1);
+  check('footings: bearing source select present on the Loads page (DD4)', (function () { var l = renderRoute('app/project/:id/loads', 'p-flag'); return l.indexOf('Soil / site investigation report') !== -1 && l.indexOf('Assumed (no report)') !== -1 && l.indexOf('Allowable bearing pressure') !== -1; })());
   check('footings: no invented soil value', html.indexOf('never invents a soil value') !== -1);
   // Piece 3: the proposal is a decision in its own modal, not a list
   // item — nothing is applied silently. The page only has the button.

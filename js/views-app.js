@@ -899,6 +899,23 @@
       '.a2s-eq-block{margin:12px 0;padding:12px;border:1px solid #E4BEB9;border-radius:4px;background:#FAF9F8}' +
       '.a2s-eq-title{font-weight:700;margin:0 0 8px}' +
       '.a2s-eq-meaning{color:#5B403D;font-size:13px}' +
+      // DD4 (2 Jan 2027) — the Inputs system (spec I): the
+      // completeness checklist rows wrap at 390px (no fixed
+      // widths anywhere — the card is the standard a2s-card),
+      // and the source tags (REQUIRED / DEFAULT / USER /
+      // COMPUTED / MISSING / ATTENTION / ADOPTED / OPTIONAL).
+      '.a2s-input-row{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start;justify-content:space-between;padding:8px 0;border-bottom:1px solid #F1E4E1}' +
+      '.a2s-input-row-main{flex:1 1 220px;min-width:0}' +
+      '.a2s-input-row-val{font-size:13px;margin-top:2px;overflow-wrap:break-word}' +
+      '.a2s-input-tag{display:inline-block;font-size:11px;font-weight:700;padding:1px 6px;border-radius:3px;margin-left:4px;white-space:nowrap}' +
+      '.a2s-input-tag-required{background:#FDE8E8;color:#9B1C1C}' +
+      '.a2s-input-tag-missing{background:#FDE8E8;color:#9B1C1C}' +
+      '.a2s-input-tag-default{background:#E8F0FE;color:#1A56DB}' +
+      '.a2s-input-tag-user{background:#E6F4EA;color:#137333}' +
+      '.a2s-input-tag-computed{background:#F1F3F4;color:#3C4043}' +
+      '.a2s-input-tag-attention{background:#FEF3C7;color:#92400E}' +
+      '.a2s-input-tag-adopted{background:#F1F3F4;color:#5F6368}' +
+      '.a2s-input-tag-optional{background:#F1F3F4;color:#5F6368}' +
       // DD3 — the two documents: cover, TOC, floor/member
       // sections, tables that scroll at 390px instead of
       // overflowing, and print rules (each floor starts a clean
@@ -3263,6 +3280,15 @@
       }
       html += '</div></div>';
     });
+    // DD4 (2 Jan 2027) — one compact Loads & Materials node at
+    // the end of the tree: a link to the inputs home, with the
+    // short completeness summary. It never repeats the input
+    // values (the tree is 252 px; the values live on the page).
+    (function () {
+      var sum = inputsSummaryFor(project, layouts, true);
+      var label = 'Loads &amp; Materials' + (sum ? ' · ' + sum.missing + ' missing' + (sum.pendingReview ? ' · unconfirmed' : '') : '');
+      html += '<div class="a2s-wb-tree-group-head"><a class="a2s-wb-tree-btn" data-wb-tree-inputs href="#/app/project/' + esc(project.id) + '/loads"><span class="material-symbols-outlined" aria-hidden="true">description</span><span class="a2s-wb-tree-label">' + label + '</span></a></div>';
+    })();
     // Full-scan §3.19 — the tree is for members only. The bottom
     // rows are removed: Storey stack… (the ribbon Model tab is the
     // one entry), the Footings / 3D Frame links (the viewport tabs
@@ -5421,13 +5447,16 @@
         '<div class="a2s-field"><label for="a2s-cond-slab">Slab thickness (mm)</label>' +
         '<input id="a2s-cond-slab" type="number" step="any" data-cond-set="slabThicknessMm" value="' + s.slabThicknessMm + '" inputmode="decimal">' +
         '<div class="a2s-std">Standard: 150 mm (starting default)</div></div>' +
-        // Stage 2 — the soil bearing pressure lives in the design
-        // settings (footings are blocked without it); the modal is
-        // the Settings sheet now, so it is entered here, not only
-        // on the Footings page. Empty = not entered yet.
-        '<div class="a2s-field"><label for="a2s-cond-bearing">Allowable bearing pressure (kN/m²)</label>' +
-        '<input id="a2s-cond-bearing" type="number" step="any" data-cond-bearing value="' + ((ds && ds.bearingPressure != null) ? ds.bearingPressure : '') + '" inputmode="decimal" placeholder="e.g. 150">' +
-        '<div class="a2s-std">Standard: from the soil report — no default is assumed. Footings stay blocked until this is entered.</div></div>' +
+        // DD4 (2 Jan 2027) — the bearing pressure lives on the
+        // Loads & Materials page now (its one home). This modal
+        // shows the value and links there; it no longer edits it.
+        // The Apply handler's [data-cond-bearing] read stays (it
+        // reads only if present) and Reset still clears the
+        // pressure — both are no-ops for a field that is gone.
+        '<div class="a2s-field"><label>Allowable bearing pressure (kN/m²)</label>' +
+        '<div style="min-height:44px;padding:8px 0">' + ((ds && ds.bearingPressure != null) ? '<strong>' + ds.bearingPressure + ' kN/m²</strong>' + (ds.bearingSource ? ' — source: ' + esc(ds.bearingSource) : ' — source not stated') : 'Not entered yet') + '</div>' +
+        '<div class="a2s-std">Standard: from the soil report — no default is assumed. Footings stay blocked until this is entered.</div>' +
+        '<p><button type="button" class="a2s-btn" data-cond-goto-loads>Edit on the Loads &amp; Materials page</button></p></div>' +
         '<div class="a2s-field"><label for="a2s-cond-maxspan">Max span (m)</label>' +
         '<input id="a2s-cond-maxspan" type="number" step="0.1" min="0" data-cond-layout="maxSpan" value="' + fmtNum(lp.maxSpan, 1) + '" inputmode="decimal">' +
         '<div class="a2s-std">Standard: 6.0 m (BS 8110).</div></div>' +
@@ -5640,6 +5669,14 @@
             wbState.pendingProposalModal = true;
             close();
             go(ctx, '#/app/project/' + id + '/footings');
+          });
+          // DD4 (2 Jan 2027) — the bearing pressure is edited on
+          // the Loads & Materials page (its one home).
+          body.querySelectorAll('[data-cond-goto-loads]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+              close();
+              go(ctx, '#/app/project/' + id + '/loads');
+            });
           });
           var applyBtn = body.querySelector('[data-cond-apply-settings]');
           if (applyBtn) applyBtn.addEventListener('click', function () {
@@ -6472,6 +6509,24 @@
   // now), progress modal + disabled button while it runs, then
   // the Failures sheet — or the plain word that it passes.
   function wbRunAnalysis(project, ctx, active, btn) {
+    // DD4 (2 Jan 2027) — validation before Run: a fresh project
+    // with required inputs missing (or its import step
+    // unconfirmed) does not run — the modal lists exactly what is
+    // missing, with a link to each. Pre-DD4 projects are adopted
+    // (their values become tagged defaults) and are never blocked.
+    // A gate failure never blocks a run by itself — the run
+    // reports its own errors.
+    var IN = A2S.inputs;
+    if (IN) {
+      try {
+        if (!IN.getRecord(project)) wbAdoptInputsBaseline(project);
+        var gateLayouts = [];
+        try { gateLayouts = computeLayouts(project); } catch (e) { gateLayouts = []; }
+        var gateOpts = inputsOptsFor(project, gateLayouts, null, false);
+        var v = gateOpts ? IN.validateRun(project, gateOpts) : null;
+        if (v && v.blocked) { openRunBlockedModal(project, ctx, v); return; }
+      } catch (e) { /* fall through to the run */ }
+    }
     if (btn) setBusy(btn, true, 'Running…');
     var prog = openProgressModal({ title: 'Running analysis', status: 'Re-running the design…' });
     setTimeout(function () {
@@ -7546,6 +7601,12 @@
     copy.prefs = getSavedPrefs();
     copy.overrides = {};
     copy.sourceExampleId = sample.id;
+    // DD4 (2 Jan 2027) — a fresh copy is a new project: its
+    // inputs start pendingReview, so the "Complete your inputs"
+    // step shows on the Loads page and Run stays blocked until
+    // the engineer confirms them. An EXISTING copy returned by
+    // openExampleOnce is never re-stamped here.
+    if (A2S.inputs) A2S.inputs.stampNewProject(copy, { fromImport: true });
     return copy;
   }
 
@@ -7786,6 +7847,19 @@
             if (cols || beams) t = cols + ' cols · ' + beams + ' beams';
             if (ext) t += (t ? ' · ' : '') + ext.w + ' × ' + ext.d + ' m';
             return t ? '<p class="a2s-m-card-counts" style="margin:0 0 8px">' + esc(t) + '</p>' : '';
+          } catch (e) { return ''; }
+        })() +
+        // DD4 (2 Jan 2027) — the inputs checklist line: what is
+        // provided / missing / using defaults, linked to the
+        // Loads & Materials page (the one home of inputs). User
+        // projects only; never on the built-in examples. Guarded
+        // — a card must never fail because the summary did.
+        (function () {
+          if (isBuiltin) return '';
+          try {
+            var sum = inputsSummaryFor(p, null, true);
+            if (!sum) return '';
+            return '<p class="a2s-muted" style="margin:0 0 8px;font-size:13px"><a href="#/app/project/' + esc(p.id) + '/loads">' + esc(sum.text) + '</a></p>';
           } catch (e) { return ''; }
         })() +
         '<p style="margin:0 0 12px"><span class="a2s-badge a2s-badge-' + esc(p.status || 'Draft') + '">' + esc(p.status || 'Draft') + '</span>' + ((!isBuiltin && p.id === openId) ? ' <span class="a2s-badge" style="background:#E6EEF5;color:#00497F">Current</span>' : '') + '</p>' +
@@ -8717,6 +8791,12 @@
           });
         });
       }
+      // DD4 (2 Jan 2027) — the wizard's new project starts with
+      // its inputs pendingReview (see createUserCopy for the
+      // sample path): the "Complete your inputs" step shows on
+      // the Loads page and Run stays blocked until the engineer
+      // confirms them.
+      if (A2S.inputs) A2S.inputs.stampNewProject(project, { fromImport: true });
       return project;
     }
 
@@ -11035,6 +11115,21 @@
       else if (el.type === 'number') val = el.value === '' ? null : parseFloat(el.value);
       else val = el.value;
       setPath(s, key, val);
+      // DD4 — record where the value came from: the engineer
+      // changed it here, so it is user-entered, not a default.
+      if (A2S.inputs) {
+        var inputIdByKey = {
+          'fcu': 'materials-fcu', 'fy': 'materials-fy', 'exposure': 'materials-exposure',
+          'slabThicknessMm': 'loads-slab-thickness', 'finishes': 'loads-finishes',
+          'wallType': 'loads-wall-type', 'stairUse': 'loads-stair-use',
+          'storeyHeightM': 'geometry-storey-height', 'stairWaistMm': 'stairs-waist',
+          'roof.deadBuildUp': 'loads-roof-dead', 'roof.access': 'loads-roof-access',
+          'wind.speedMs': 'loads-wind', 'wind.source': 'loads-wind', 'wind.notGoverning': 'loads-wind',
+          'groundSlabCarried': 'loads-ground-slab'
+        };
+        var iid = inputIdByKey[key];
+        if (iid) { try { A2S.inputs.recordUserInput(project, iid); } catch (e) { /* record only */ } }
+      }
       saveLoadsSettings(project, s);
       render();
     }
@@ -11384,13 +11479,29 @@
       }
       var cover = AN.coverFor(s.exposure, s.fcu);
       var ww = AN.wallWeight(s);
+      var ds = designSettingsFor(project);
+      // DD4 (2 Jan 2027) — the inputs catalogue: adopt a
+      // pre-DD4 project on its first Loads visit (its values
+      // become tagged defaults, never blockers), then read the
+      // completeness + validation for this render.
+      var inputsComp = null, inputsVal = null;
+      if (A2S.inputs) {
+        try {
+          if (!A2S.inputs.getRecord(project)) wbAdoptInputsBaseline(project);
+          var iOpts = inputsOptsFor(project, layouts, result, false);
+          if (iOpts) {
+            inputsComp = A2S.inputs.completeness(project, iOpts);
+            inputsVal = A2S.inputs.validateRun(project, iOpts);
+          }
+        } catch (e) { inputsComp = null; inputsVal = null; }
+      }
       var conf = (project.analysis && project.analysis.confirmation) || null;
       var confState = conf && result ? AN.isConfirmationStale(result, conf) : { confirmed: false, stale: false };
 
       var html = wbShellOpen(project, 'loads', ctx, { layouts: layouts }) +
         wbMobileChecksStripHTML(project) +
-        '<h1>' + esc(project.name) + ' — Loads &amp; takedown</h1>' +
-        '<p class="a2s-muted" style="font-size:13px">Phase A: loads and the load path down to the footings. No member is designed here — the engineer confirms the loads first, and member design (Phase B) comes after.</p>' +
+        '<h1>' + esc(project.name) + ' — Loads &amp; Materials — Project inputs</h1>' +
+        '<p class="a2s-muted" style="font-size:13px">Phase A: loads and the load path down to the footings. This page is the one home of the project inputs — every value shows its source, and nothing required runs unentered. No member is designed here — the engineer confirms the loads first, and member design (Phase B) comes after.</p>' +
         (loadError ? '<div class="a2s-error">' + esc(loadError) + '</div>' : '') +
         (c.error ? '<div class="a2s-error">Could not compute the loads: ' + esc(c.error) + '</div>' : '');
 
@@ -11402,6 +11513,14 @@
           '</div>';
 
         if (state.view === 'inputs') {
+          // DD4 — the "Complete your inputs" step and the
+          // completeness checklist sit at the top of the Inputs
+          // view: the inputs home, before the status and the
+          // fields themselves.
+          if (inputsComp) {
+            if (inputsComp.pendingReview) html += inputsCompleteCardHTML(project, inputsComp);
+            html += inputsChecklistHTML(project, inputsComp, inputsVal);
+          }
           // ---- status ----
           var totalRooms = 0, unresRooms = 0, totalPanels = 0, roomFacePanels = 0;
           result.perFloor.forEach(function (f) {
@@ -11445,18 +11564,50 @@
             '<p class="a2s-muted" style="font-size:13px">Every setting is editable. The standard sits beside it; a deviation warns by name and is always allowed.</p>' +
             numField('Concrete grade fcu (N/mm²)', 'fcu', s.fcu, 'C30 (BS 8110-1:1997)') +
             numField('Steel fy (N/mm²)', 'fy', s.fy, '460 N/mm² (BS 8110-1:1997)') +
-            '<p class="a2s-formula">Design stress = 0.87 × fy = 0.87 × ' + s.fy + ' = <strong>' + (0.87 * s.fy) + ' N/mm²</strong> (BS 8110 Amendment 3, γm,steel = 1.15). Do not confuse with the lever-arm cap z ≤ 0.95d.</p>' +
+            // DD4 (2 Jan 2027) — the design stress is a real
+            // equation (shared js/equations.js helper), not plain
+            // text. Steel stays 0.87·fy (Amendment 3, γm = 1.15).
+            '<p class="a2s-formula"><span class="a2s-eq">' + renderFormula('Design stress = 0.87 × fy = 0.87 × ' + s.fy + ' = ' + fmtNum((0.87 * s.fy), 1) + ' N/mm²') + '</span> (BS 8110 Amendment 3, γm,steel = 1.15). Do not confuse with the lever-arm cap z ≤ 0.95d.</p>' +
             '<p class="a2s-formula">' + (cover.permitted
               ? 'Nominal cover: <strong>' + cover.coverMm + ' mm</strong> for C' + s.fcu + ' / ' + esc(s.exposure) + ' exposure (BS 8110 Table 3.3).'
               : '⚠ ' + esc(cover.message)) + '</p>' +
             numField('Slab thickness (mm)', 'slabThicknessMm', s.slabThicknessMm, '150 mm (starting default)') +
+            // DD4 — slab self-weight as a real equation: thickness
+            // × 24 kN/m³, computed, never typed.
+            (function () {
+              var sw = (s.slabThicknessMm != null && s.unitWeight) ? (s.slabThicknessMm * s.unitWeight) / 1000 : null;
+              if (sw == null) return '';
+              return '<p class="a2s-formula">Slab self-weight <span class="a2s-eq">' + renderFormula('w = t × 24 / 1000 = ' + s.slabThicknessMm + ' × 24 / 1000') + '</span> = <strong>' + fmtNum(sw, 1) + ' kN/m²</strong> (computed — thickness × 24 kN/m³, never typed).</p>';
+            })() +
             '<p><button type="button" class="a2s-btn" data-act="slab-trial">Try another thickness</button> <span class="a2s-muted" style="font-size:13px">Preview the slab design at 125 / 150 / 175 / 200 mm before changing it — one thickness for the whole project.</span></p>' +
             numField('Finishes + partitions (kN/m²)', 'finishes', s.finishes, '1.0 kN/m²') +
+            // DD4 — aggregate size is a recorded-only input: the
+            // engine does not size aggregate. Commonly 20 mm for
+            // RC — confirm from the mix design, never assumed.
+            '<div class="a2s-field" id="input-materials-aggregate"><label>Aggregate size (mm) — recorded for the documents</label>' +
+            '<input type="number" step="any" data-recorded="materials-aggregate" value="' + esc((A2S.inputs && A2S.inputs.recordedValue(project, 'materials-aggregate') != null) ? String(A2S.inputs.recordedValue(project, 'materials-aggregate')) : '') + '" inputmode="decimal" placeholder="e.g. 20">' +
+            '<div class="a2s-std">Standard: commonly 20 mm for RC — confirm from the mix design. Recorded only — the engine does not size aggregate.</div></div>' +
             selectField('Wall construction', 'wallType', s.wallType, Object.keys(AN.WALL_TYPES).map(function (k) { return [k, AN.WALL_TYPES[k].label]; }), '225 mm hollow sandcrete block wall — 3.0 kN/m² (verified)') +
             '<p class="a2s-formula">Wall weight: <strong>' + ww.weight + ' kN/m² of wall face</strong>. ' + esc(ww.type ? ww.type.derivation : '') + ' Source: ' + esc(ww.type ? ww.type.source : '') + '</p>' +
+            // DD4 — the wall line load on a beam as a real
+            // equation (weight × storey height), plus the flagged
+            // gap: no wall member is designed in the engine.
+            (function () {
+              if (ww.weight == null) return '';
+              var wh = null, whFallback = false;
+              if (ds && ds.storeyHeightMm) wh = ds.storeyHeightMm / 1000;
+              else if (s.storeyHeightM != null) wh = s.storeyHeightM;
+              else if (Array.isArray(s.storeyHeightByFloor)) { for (var k = 0; k < s.storeyHeightByFloor.length; k++) { if (s.storeyHeightByFloor[k] != null) { wh = s.storeyHeightByFloor[k]; break; } } }
+              if (wh == null) { wh = 3.0; whFallback = true; }
+              return '<p class="a2s-formula">Wall line load <span class="a2s-eq">' + renderFormula('q = w × h = ' + fmtNum(ww.weight, 1) + ' × ' + fmtNum(wh, 1)) + '</span> = <strong>' + fmtNum(ww.weight * wh, 1) + ' kN/m</strong>' + (whFallback ? ' (using the 3.0 m fallback height — enter the real storey height)' : '') + '</p>' +
+                '<p class="a2s-warn">Wall design gap — the wall type and thickness above are recorded as inputs, but no wall member is designed in the engine (axial + moments + bars). The gap stays flagged, never silently omitted.</p>';
+            })() +
             selectField('Stair use', 'stairUse', s.stairUse, [['dwelling', 'Within one dwelling — 1.5 kN/m²'], ['shared-stair', 'Shared stair in a block of flats — 3.0 kN/m²']], '1.5 kN/m² dwelling / 3.0 kN/m² shared (BS 6399-1 Table 1)') +
-            numField('Floor-to-floor height for every floor (m)', 'storeyHeightM', s.storeyHeightM, '3.0 m (default when blank)', 'The project height — sets every floor. Wall loads, column slenderness and stairs all use it. Enter the real height from the drawings.') +
-            numField('Stair waist thickness (mm) — assumption, confirm from the drawing', 'stairWaistMm', s.stairWaistMm, '150 mm (assumption)') +
+            // DD4 — the floor-to-floor height moved to the
+            // Geometry card below (it is a geometry input, not a
+            // material). The field keeps its data-set, so the
+            // same handler saves it.
+            '<div id="input-stairs-waist">' + numField('Stair waist thickness (mm) — assumption, confirm from the drawing', 'stairWaistMm', s.stairWaistMm, '150 mm (assumption)') + '</div>' +
             '</div>';
 
           // ---- ground-floor slab: carried by the frame, or ground-bearing? ----
@@ -11474,7 +11625,7 @@
             project.storeys.map(function (f, i) {
               var u = s.floorUses[i] || 'dwelling';
               var custom = (s.customQk && s.customQk[String(i)] != null) ? s.customQk[String(i)] : '';
-              var out = '<div class="a2s-field"><label>' + esc(f.name || floorName(i)) + '</label>' +
+              var out = '<div class="a2s-field" id="input-loads-floor-use-' + i + '"><label>' + esc(f.name || floorName(i)) + '</label>' +
                 '<select data-floor-use="' + i + '">' + useOptions().map(function (o) {
                   return '<option value="' + esc(o[0]) + '"' + (o[0] === u ? ' selected' : '') + '>' + esc(o[1]) + '</option>';
                 }).join('') + '</select></div>';
@@ -11485,11 +11636,24 @@
               if (u === 'parking-G') {
                 out += '<div class="a2s-warn">Parking category G (vehicles over 2500 kg) is "to be determined" in BS 6399-1 Table 1 — there is no default. Ask the engineer; the imposed load on this floor is excluded until a value is entered.</div>';
               }
+              // DD4 — a use per ROOM, not just per floor: an
+              // explicit room use beats the floor use (the engine
+              // already applies that precedence). Blank follows
+              // the room's label or its floor's use.
+              (f.rooms || []).forEach(function (room, ri) {
+                var cur = (s.roomUses && s.roomUses[String(i)] && s.roomUses[String(i)][String(ri)]) || '';
+                out += '<div class="a2s-field"><label>' + esc(room.name || ('Room ' + (ri + 1))) + ' — use (per room)</label>' +
+                  '<select data-room-use="' + i + ':' + ri + '">' +
+                  '<option value=""' + (cur === '' ? ' selected' : '') + '>Follows its label or floor use</option>' +
+                  useOptions().map(function (o) {
+                    return '<option value="' + esc(o[0]) + '"' + (o[0] === cur ? ' selected' : '') + '>' + esc(o[1]) + '</option>';
+                  }).join('') + '</select></div>';
+              });
               return out;
             }).join('') + '</div>';
 
           // ---- wind ----
-          html += '<div class="a2s-card"><h2 style="margin-top:0">Wind — BS 6399-2</h2>' +
+          html += '<div class="a2s-card" id="input-loads-wind"><h2 style="margin-top:0">Wind — BS 6399-2</h2>' +
             '<p class="a2s-muted" style="font-size:13px">A basic wind speed is REQUIRED, or an explicit "not governing" assumption. No wind speed is ever invented. Wind checks stay blocked until one of the two is entered; the gravity takedown is not blocked.</p>' +
             numField('Basic wind speed (m/s)', 'wind.speedMs', s.wind.speedMs, 'none — enter a value with its source') +
             '<div class="a2s-field"><label>Source of the wind speed</label>' +
@@ -11502,10 +11666,99 @@
           var topFloor = result.perFloor[nFloors - 1];
           html += '<div class="a2s-card"><h2 style="margin-top:0">Roof — top storey only</h2>' +
             '<p class="a2s-muted" style="font-size:13px">The roof load is taken as the entered build-up value, stated plainly. The timber truss / concrete slab design is Phase F.</p>' +
-            numField('Roof dead build-up (kN/m²) — required, no default', 'roof.deadBuildUp', s.roof.deadBuildUp, 'none — enter the build-up') +
+            '<div id="input-loads-roof-dead">' + numField('Roof dead build-up (kN/m²) — required, no default', 'roof.deadBuildUp', s.roof.deadBuildUp, 'none — enter the build-up') + '</div>' +
             selectField('Roof access', 'roof.access', s.roof.access, [[false, 'No access — imposed 0.75 kN/m²'], [true, 'With access — imposed 1.5 kN/m²']], '0.75 kN/m² no access / 1.5 kN/m² with access (BS 6399-1 Table 1)') +
             (topFloor.roofMissing ? '<div class="a2s-warn">Roof dead load has not been entered — the top-storey takedown excludes roof dead load until the build-up is entered (no default is invented).</div>' : '') +
             '</div>';
+
+          // DD4 (2 Jan 2027) — Geometry: the storey height
+          // (moved here from Materials — it is a geometry input,
+          // not a material) and the plan geometry computed from
+          // the drawing.
+          var planItem = inputsComp ? inputsItemById(inputsComp, 'geometry-plan') : null;
+          html += '<div class="a2s-card"><h2 style="margin-top:0">Geometry — from the plan</h2>' +
+            '<div id="input-geometry-storey-height">' + numField('Floor-to-floor height for every floor (m)', 'storeyHeightM', s.storeyHeightM, '3.0 m (default when blank)', 'The project height — sets every floor. Wall loads, column slenderness and stairs all use it. Enter the real height from the drawings.') + '</div>' +
+            (planItem ? '<p>' + esc(planItem.valueText) + '</p><p class="a2s-muted" style="font-size:13px">Source: computed from the plan — imported from the DWG/DXF. Spans and walls come from the drawing; they are not typed.</p>' : '') +
+            '</div>';
+
+          // DD4 — Foundations: the bearing pressure editor lives
+          // here now (its one home). The Footings page and the
+          // Conditions modal show the value and link here.
+          var bearingItem = inputsComp ? inputsItemById(inputsComp, 'foundations-bearing') : null;
+          var recDepth = (A2S.inputs && A2S.inputs.recordedValue(project, 'foundations-depth') != null) ? A2S.inputs.recordedValue(project, 'foundations-depth') : null;
+          var recWT = (A2S.inputs && A2S.inputs.recordedValue(project, 'foundations-water-table') != null) ? String(A2S.inputs.recordedValue(project, 'foundations-water-table')) : '';
+          var soilKey = (A2S.inputs && A2S.inputs.recordedValue(project, 'foundations-soil-type') != null) ? String(A2S.inputs.recordedValue(project, 'foundations-soil-type')) : '';
+          html += '<div class="a2s-card" id="input-foundations-bearing"><h2 style="margin-top:0">Foundations — bearing pressure (required)</h2>' +
+            '<p>' + (bearingItem ? esc(bearingItem.valueText) : '—') + '</p>' +
+            '<p class="a2s-muted" style="font-size:13px">The site never invents a soil value — not even a "typical" one. Enter the allowable bearing pressure from the soil report, or mark it assumed and say so. An assumed value is flagged ASSUMED on every footing card, the report line and every export.</p>' +
+            // DD4 scope addition (2 Jan 2027 ~10:05 WAT) — soil
+            // type: the input the footing-type recommendation
+            // (DD6) needs. The presumed range beside each type is
+            // REFERENCE ONLY (BS 8004:1986 Table 1) — picking a
+            // type never fills the bearing pressure below.
+            '<div class="a2s-field" id="input-foundations-soil-type"><label>Soil type — for the footing-type recommendation</label>' +
+            '<select data-recorded="foundations-soil-type">' +
+            '<option value=""' + (!soilKey ? ' selected' : '') + '>— not picked yet —</option>' +
+            ((A2S.inputs && A2S.inputs.SOIL_TYPES) ? Object.keys(A2S.inputs.SOIL_TYPES).map(function (k) {
+              var t = A2S.inputs.SOIL_TYPES[k];
+              return '<option value="' + esc(k) + '"' + (k === soilKey ? ' selected' : '') + '>' + esc(t.label) + (t.range ? ' — presumed ' + t.range + ' (reference only)' : ' — no presumed value') + '</option>';
+            }).join('') : '') +
+            '</select>' +
+            '<div class="a2s-std">Standard: BS 8004:1986 Table 1 presumed bearing values (kN/m²) — shown as REFERENCE ONLY. A soil type never fills the bearing pressure and its range is never used in a calculation; the bearing pressure below is entered from the soil report.</div></div>' +
+            '<div class="a2s-edit-grid">' +
+            '<div><label>Allowable bearing pressure (kN/m²)</label><input type="number" step="any" data-bearing="pressure" value="' + (ds.bearingPressure == null ? '' : ds.bearingPressure) + '" inputmode="decimal"><div class="a2s-std">Standard: none — the engineer enters it. Leave blank to block the footing design.</div></div>' +
+            '<div><label>Source</label><select data-bearing="source">' +
+            '<option value=""' + (!ds.bearingSource ? ' selected' : '') + '>— choose —</option>' +
+            '<option value="soil-report"' + (ds.bearingSource === 'soil-report' ? ' selected' : '') + '>Soil / site investigation report</option>' +
+            '<option value="assumed"' + (ds.bearingSource === 'assumed' ? ' selected' : '') + '>Assumed (no report)</option>' +
+            '<option value="local-knowledge"' + (ds.bearingSource === 'local-knowledge' ? ' selected' : '') + '>Local knowledge / nearby trial pits</option>' +
+            '<option value="other"' + (ds.bearingSource === 'other' ? ' selected' : '') + '>Other (see note)</option>' +
+            '</select><div class="a2s-std">Standard: soil report. "Assumed" is flagged ASSUMED everywhere.</div></div>' +
+            '<div><label>Source note (report reference, trial pit, date)</label><input type="text" data-bearing="note" value="' + esc(ds.bearingSourceNote || '') + '" placeholder="e.g. Geotech report GT-2026-014, §4.2"><div class="a2s-std">Recorded on every footing card</div></div>' +
+            '</div>' +
+            '<div class="a2s-field" id="input-foundations-depth"><label>Foundation depth (m) — recorded</label>' +
+            '<input type="number" step="any" data-recorded="foundations-depth" value="' + (recDepth != null ? recDepth : '1.10') + '" inputmode="decimal">' +
+            '<div class="a2s-std">Standard: default 1.10 m — tutor\u2019s founding depth (confirm on site). Recorded — the footing design does not yet use a founding depth.</div></div>' +
+            '<div class="a2s-field" id="input-foundations-water-table"><label>Water table — recorded if known</label>' +
+            '<input type="text" data-recorded="foundations-water-table" value="' + esc(recWT) + '" placeholder="e.g. 1.5 m below ground, or blank if unknown">' +
+            '<div class="a2s-std">Standard: optional — enter it if known. Recorded — the footing design does not yet use it.</div></div>' +
+            '</div>';
+
+          // DD4 — Sections: the defaults new members are placed
+          // with. Editing stays in Design conditions (one home
+          // for the editor, not two).
+          var prefs = project.prefs || getSavedPrefs();
+          var beamSize = prefs.beamSize || [225, 450];
+          var colSize = prefs.colSize || [225, 225];
+          html += '<div class="a2s-card"><h2 style="margin-top:0">Sections — defaults for new members</h2>' +
+            '<p>Default beam section <strong>' + beamSize[0] + ' × ' + beamSize[1] + ' mm</strong> · default column section <strong>' + colSize[0] + ' × ' + colSize[1] + ' mm</strong></p>' +
+            '<p class="a2s-muted" style="font-size:13px">Defaults from the tutor/plan — the sizes new members are placed with. Change them in Design conditions.</p>' +
+            '<p><button type="button" class="a2s-btn" data-act="open-conditions">Change in Design conditions</button></p></div>';
+
+          // DD4 — Supports: the fixity the model uses, with the
+          // per-member gap flagged (the engine takes no
+          // per-member fixity input yet).
+          var fixItem = inputsComp ? inputsItemById(inputsComp, 'supports-fixity') : null;
+          html += '<div class="a2s-card"><h2 style="margin-top:0">Supports — fixity (as modelled)</h2>' +
+            '<p>' + (fixItem ? esc(fixItem.valueText) : '—') + '</p>' +
+            (fixItem && fixItem.detail ? '<p class="a2s-muted" style="font-size:13px">' + esc(fixItem.detail) + '</p>' : '') +
+            '</div>';
+
+          // DD4 — Stairs: the going / riser computed from the
+          // drawing's own flights. The waist is set in Materials
+          // above, not repeated here.
+          var grItem = inputsComp ? inputsItemById(inputsComp, 'stairs-going-riser') : null;
+          html += '<div class="a2s-card"><h2 style="margin-top:0">Stairs — going / riser</h2>' +
+            '<p>' + (grItem ? esc(grItem.valueText) : '—') + '</p>' +
+            '<p class="a2s-muted" style="font-size:13px">Going and riser come from the drawing\u2019s own flights — never typed. The waist thickness is set in Materials above.</p></div>';
+
+          // DD4 — Approach: the approach in force, picked on the
+          // Design conditions page — never silently applied.
+          var apItem = inputsComp ? inputsItemById(inputsComp, 'approach') : null;
+          html += '<div class="a2s-card"><h2 style="margin-top:0">Approach</h2>' +
+            '<p>' + (apItem ? esc(apItem.valueText) : '—') + '</p>' +
+            '<p class="a2s-muted" style="font-size:13px">Main frame only is in force until transfer points are accepted, one by one or all, with a reason each. Pick the approach on the Design conditions page — never silently applied.</p>' +
+            '<p><button type="button" class="a2s-btn" data-act="open-conditions">Change in Design conditions</button></p></div>';
 
           // ---- confirmation gate (footer of the Inputs view) ----
           html += '<div class="a2s-card"><h2 style="margin-top:0">Confirm the loads</h2>' +
@@ -11634,6 +11887,7 @@
           var i = parseInt(el.getAttribute('data-floor-use'), 10);
           s2.floorUses[i] = el.value;
           saveLoadsSettings(project, s2);
+          if (A2S.inputs) { try { A2S.inputs.recordUserInput(project, 'loads-floor-use-' + i); saveProject(project); } catch (e) { /* record only */ } }
           render();
         });
       });
@@ -11646,8 +11900,87 @@
           if (el.value === '') delete s2.customQk[i];
           else s2.customQk[i] = parseFloat(el.value);
           saveLoadsSettings(project, s2);
+          if (A2S.inputs) { try { A2S.inputs.recordUserInput(project, 'loads-floor-use-' + i); saveProject(project); } catch (e) { /* record only */ } }
           render();
         });
+      });
+      // DD4 — per-room uses (an explicit room use beats the
+      // floor use; blank follows the label or floor use).
+      rootEl.querySelectorAll('[data-room-use]').forEach(function (el) {
+        el.addEventListener('change', function () {
+          if (wbCheckerBlocksEdit(ctx)) { render(); return; }
+          var parts = el.getAttribute('data-room-use').split(':');
+          var fi = parseInt(parts[0], 10), ri = parts[1];
+          var s2 = getSettings();
+          s2.roomUses = s2.roomUses || {};
+          s2.roomUses[String(fi)] = s2.roomUses[String(fi)] || {};
+          if (!el.value) delete s2.roomUses[String(fi)][ri];
+          else s2.roomUses[String(fi)][ri] = el.value;
+          saveLoadsSettings(project, s2);
+          if (A2S.inputs) { try { A2S.inputs.recordUserInput(project, 'loads-room-uses'); saveProject(project); } catch (e) { /* record only */ } }
+          render();
+        });
+      });
+      // DD4 — the bearing pressure + source + note editor (its
+      // one home is this page). Saving also tags the input
+      // user-entered.
+      rootEl.querySelectorAll('[data-bearing]').forEach(function (el) {
+        el.addEventListener('change', function () {
+          if (wbCheckerBlocksEdit(ctx)) { render(); return; }
+          var kind = el.getAttribute('data-bearing');
+          var next = designSettingsFor(project);
+          if (kind === 'pressure') { var v = parseFloat(el.value); next.bearingPressure = (!isNaN(v) && v > 0) ? v : null; }
+          else if (kind === 'source') next.bearingSource = el.value || '';
+          else if (kind === 'note') next.bearingSourceNote = el.value || '';
+          saveDesignSettings(project, next);
+          if (A2S.inputs) { try { A2S.inputs.recordUserInput(project, 'foundations-bearing'); saveProject(project); } catch (e) { /* record only */ } }
+          render();
+        });
+      });
+      // DD4 — recorded-only inputs (aggregate, foundation depth,
+      // water table, soil type): the value lives in the inputs
+      // record — the engine has no field for it.
+      rootEl.querySelectorAll('[data-recorded]').forEach(function (el) {
+        el.addEventListener('change', function () {
+          if (!A2S.inputs) return;
+          var id = el.getAttribute('data-recorded');
+          try { A2S.inputs.recordValue(project, id, el.value, 'user', 'User-entered'); saveProject(project); } catch (e) { /* record only */ }
+          render();
+        });
+      });
+      // DD4 — a goto link dismisses any open sheet (e.g. the Run
+      // blocked modal) and lands on the input itself.
+      rootEl.querySelectorAll('[data-goto-input]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          wbCloseSheets();
+          var anchor = b.getAttribute('data-goto-input');
+          try {
+            var t = rootEl.querySelector('#' + anchor);
+            if (t && t.scrollIntoView) t.scrollIntoView();
+          } catch (e) { /* the field is on this page */ }
+        });
+      });
+      // DD4 — Confirm inputs: the import step is done. Save
+      // first, audit after — a failed audit must never lose the
+      // confirmation.
+      var confirmInputsBtn = rootEl.querySelector('[data-act="confirm-inputs"]');
+      if (confirmInputsBtn) confirmInputsBtn.addEventListener('click', function () {
+        if (A2S.inputs) {
+          try {
+            var rec = A2S.inputs.ensureRecord(project);
+            rec.pendingReview = false;
+            saveProject(project);
+          } catch (e) { /* confirm anyway */ }
+          try { wbRecordAudit(project, 'setting', 'Inputs confirmed on the Loads & Materials page'); saveProject(project); } catch (e) { /* audit only */ }
+        }
+        toast(ctx, 'Inputs confirmed.');
+        render();
+      });
+      rootEl.querySelectorAll('[data-act="run-inputs"]').forEach(function (b) {
+        b.addEventListener('click', function () { wbRunAnalysis(project, ctx, 'loads', b); });
+      });
+      rootEl.querySelectorAll('[data-act="open-conditions"]').forEach(function (b) {
+        b.addEventListener('click', function () { openConditionsModal(project, ctx, 'loads'); });
       });
       rootEl.querySelectorAll('[data-take-floor]').forEach(function (b) {
         b.addEventListener('click', function () {
@@ -11722,6 +12055,16 @@
         pendingOpenKey = null;
         var okParts = ok.split(':');
         openTakedownModal(okParts[0], parseInt(okParts[1], 10), okParts.slice(2).join(':'));
+      }
+      // DD4 — a Run-blocked goto link landed here: scroll to the
+      // input it named (consumed once).
+      if (wbState.pendingInputAnchor) {
+        var pa = wbState.pendingInputAnchor;
+        wbState.pendingInputAnchor = null;
+        try {
+          var pt = rootEl.querySelector('#' + pa);
+          if (pt && pt.scrollIntoView) pt.scrollIntoView();
+        } catch (e) { /* the anchor is on this page */ }
       }
     }
 
@@ -11984,6 +12327,178 @@
       try { return EQ.renderFormula(str); } catch (e) { return esc(str); }
     }
     return esc(str);
+  }
+  // ---- DD4 (2 Jan 2027): the Inputs system (spec I) ----
+  // The opts the inputs catalogue needs — normalized settings
+  // plus the engine tables it must never duplicate (IMPOSED,
+  // WALL_TYPES, coverFor come from A2S.analysis — single source
+  // of truth). skipDesign: true on the dashboard card and the
+  // tree — no design run there; the approach item reads "not
+  // computed yet" instead of forcing a run per card.
+  function inputsOptsFor(project, layouts, loadsResult, skipDesign) {
+    var IN = A2S.inputs;
+    var AN = A2S.analysis, DS = A2S.design;
+    if (!IN || !AN || !DS) return null;
+    var approach = null;
+    if (!skipDesign) {
+      try {
+        var cached = wbDesignRun(project);
+        var tp = (cached.run && cached.run.design && cached.run.design.transferProposal) || null;
+        approach = { key: !tp || !tp.totalCount ? 'none' : ((tp.acceptedCount || 0) === 0 ? 'main' : 'transfer'), accepted: (tp && tp.acceptedCount) || 0, total: (tp && tp.totalCount) || 0 };
+      } catch (e) { approach = null; }
+    }
+    return {
+      ls: loadsSettings(project),
+      ds: designSettingsFor(project),
+      prefs: project.prefs || getSavedPrefs(),
+      layouts: layouts || [],
+      loadsResult: loadsResult || null,
+      imposed: AN.IMPOSED, wallTypes: AN.WALL_TYPES, coverFor: AN.coverFor,
+      approach: approach
+    };
+  }
+  // One line for the project card and the tree node. Read-only:
+  // a summary must never write (no adoption here).
+  function inputsSummaryFor(project, layouts, skipDesign) {
+    var IN = A2S.inputs;
+    if (!IN) return null;
+    try {
+      var opts = inputsOptsFor(project, layouts, null, skipDesign);
+      if (!opts) return null;
+      return IN.checklistSummary(project, opts);
+    } catch (e) { return null; }
+  }
+  // Adopt a pre-DD4 project's current values as tagged
+  // defaults. Called on the Loads page and at Run — never on
+  // the dashboard card or the tree (a read must never write).
+  function wbAdoptInputsBaseline(project) {
+    var IN = A2S.inputs;
+    if (!IN || !project) return false;
+    try {
+      if (IN.getRecord(project)) return false;
+      IN.adoptBaseline(project);
+      wbRecordAudit(project, 'setting', 'Inputs adopted from the project\u2019s existing values — confirm or change them on the Loads & Materials page');
+      saveProject(project);
+      return true;
+    } catch (e) { return false; }
+  }
+  // The tags on one checklist row. A required item that is
+  // missing carries BOTH tags — REQUIRED (it is required) and
+  // MISSING (it has no value yet).
+  function inputsTagsHTML(it) {
+    var out = '';
+    if (it.required) out += '<span class="a2s-input-tag a2s-input-tag-required">REQUIRED</span>';
+    if (it.status === 'missing') out += '<span class="a2s-input-tag a2s-input-tag-missing">MISSING</span>';
+    else if (it.status === 'default') out += '<span class="a2s-input-tag a2s-input-tag-default">DEFAULT</span>';
+    else if (it.status === 'provided' && it.sourceKind === 'user') out += '<span class="a2s-input-tag a2s-input-tag-user">USER</span>';
+    else if (it.status === 'computed') out += '<span class="a2s-input-tag a2s-input-tag-computed">COMPUTED</span>';
+    else if (it.status === 'attention') out += '<span class="a2s-input-tag a2s-input-tag-attention">ATTENTION</span>';
+    else if (it.status === 'not-entered') out += '<span class="a2s-input-tag a2s-input-tag-optional">OPTIONAL</span>';
+    if (it.sourceKind === 'adopted') out += '<span class="a2s-input-tag a2s-input-tag-adopted">ADOPTED</span>';
+    return out;
+  }
+  function inputsItemById(comp, id) {
+    var found = null;
+    (comp.items || []).forEach(function (it) { if (it.id === id) found = it; });
+    return found;
+  }
+  // One checklist row: label + tags + value + source. Missing
+  // items get a link to the input itself (the anchor is the
+  // field's id on this page).
+  function inputsChecklistRowHTML(it) {
+    var h = '<div class="a2s-input-row"><div class="a2s-input-row-main"><strong>' + esc(it.label) + '</strong>' + inputsTagsHTML(it) +
+      '<div class="a2s-input-row-val">' + esc(it.valueText) + '</div>' +
+      '<div class="a2s-muted" style="font-size:12px">Source: ' + esc(it.source) + '</div>' +
+      (it.detail ? '<div class="a2s-muted" style="font-size:12px">' + esc(it.detail) + '</div>' : '') +
+      (it.link === 'conditions-modal' ? ' <button type="button" class="a2s-btn" data-act="open-conditions">Change in Design conditions</button>' : '') +
+      '</div>';
+    if (it.status === 'missing') h += '<button type="button" class="a2s-btn" data-goto-input="' + esc(it.anchor) + '">Go to input</button>';
+    return h + '</div>';
+  }
+  // The completeness checklist card (Loads page): counts first,
+  // then every input grouped, then Run. Short summaries stay
+  // plain-short; the detail is the row itself.
+  function inputsChecklistHTML(project, comp, validation) {
+    var s = comp.summary;
+    var order = ['Loads', 'Materials', 'Geometry', 'Sections', 'Supports', 'Foundations', 'Stairs', 'Approach', 'Walls'];
+    var groups = {};
+    comp.items.forEach(function (it) { (groups[it.group] = groups[it.group] || []).push(it); });
+    var h = '<div class="a2s-card a2s-input-checklist"><h2 style="margin-top:0">Completeness — inputs checklist</h2>' +
+      '<p>' + s.provided + ' of ' + s.total + ' provided · ' + s.usingDefault + ' using defaults · ' + s.missing + ' missing' +
+      (comp.adopted ? ' (adopted — not blocking)' : '') + (comp.pendingReview ? ' · inputs unconfirmed' : '') + '</p>' +
+      (validation && validation.blocked
+        ? '<p class="a2s-warn">Run is blocked until the missing inputs below are entered' + (comp.pendingReview ? ' and the inputs are confirmed' : '') + '.</p>'
+        : '<p>✓ Nothing required is missing' + (comp.pendingReview ? ' — confirm the inputs to run.' : ' — the project can run.') + '</p>') +
+      order.map(function (g) {
+        var list = groups[g];
+        if (!list || !list.length) return '';
+        return '<h3 style="margin:12px 0 4px">' + esc(g) + '</h3>' + list.map(inputsChecklistRowHTML).join('');
+      }).join('') +
+      '<p style="margin-top:12px"><button type="button" class="a2s-btn a2s-btn-primary" data-act="run-inputs">Run analysis</button></p>' +
+      '</div>';
+    return h;
+  }
+  // The "Complete your inputs" step (after an import): what the
+  // drawing could not tell us, with the defaults pre-filled.
+  function inputsCompleteCardHTML(project, comp) {
+    var missing = comp.items.filter(function (it) { return it.required && it.status === 'missing'; });
+    var h = '<div class="a2s-card" id="input-complete"><h2 style="margin-top:0">Complete your inputs</h2>' +
+      '<p>After the import, these could not be read from the drawing — the defaults below are pre-filled from the code (BS 8110 / BS 6399-1 / the plan). Confirm them or change them before the project can run.</p>';
+    if (missing.length) {
+      h += '<p><strong>Still missing (required):</strong></p><ul>' + missing.map(function (it) {
+        return '<li>' + esc(it.label) + ' — ' + esc(it.valueText) + '</li>';
+      }).join('') + '</ul>';
+    }
+    // DD4 scope addition (2 Jan 2027 ~10:05 WAT) — the
+    // foundations inputs are unmissable: soil type, bearing
+    // capacity, depth and water table are listed here by name,
+    // with a link straight to the Foundations card, even though
+    // only the bearing pressure blocks Run. Footings are F 0/0
+    // and blocked today because these inputs are invisible.
+    var fndIds = ['foundations-soil-type', 'foundations-bearing', 'foundations-depth', 'foundations-water-table'];
+    var fndItems = [];
+    fndIds.forEach(function (id) { var it = inputsItemById(comp, id); if (it) fndItems.push(it); });
+    if (fndItems.length) {
+      h += '<p><strong>Foundations — confirm before footings can be designed:</strong></p><ul>' + fndItems.map(function (it) {
+        return '<li>' + esc(it.label) + ' — ' + esc(it.valueText) + '</li>';
+      }).join('') + '</ul>' +
+      '<p><button type="button" class="a2s-btn" data-goto-input="input-foundations-bearing">Go to the Foundations inputs</button></p>';
+    }
+    h += '<p><button type="button" class="a2s-btn a2s-btn-primary" data-act="confirm-inputs">Confirm inputs</button></p></div>';
+    return h;
+  }
+  // The Run-blocked modal: exactly what is missing, each with a
+  // link to its input — no silent run on incomplete data.
+  function openRunBlockedModal(project, ctx, validation) {
+    var missing = validation.missing || [];
+    var body = '<p>Run is blocked — no silent run on incomplete data. Enter the missing inputs below, then run again.</p>';
+    if (validation.pendingReview) body += '<p><strong>Complete your inputs</strong> — the import step is still unconfirmed. Confirm the inputs on the Loads &amp; Materials page first.</p>';
+    if (missing.length) {
+      body += '<ul>' + missing.map(function (it) {
+        return '<li><button type="button" class="a2s-link" data-goto-input="' + esc(it.anchor) + '">' + esc(it.label) + '</button> — ' + esc(it.valueText) + '</li>';
+      }).join('') + '</ul>';
+    } else {
+      body += '<p>Every required input is entered — only the unconfirmed import step is left.</p>';
+    }
+    openA2sModal({
+      title: 'Run blocked',
+      bodyHTML: body,
+      actions: [{ label: 'Close' }],
+      onOpen: function (sheet, close) {
+        sheet.querySelectorAll('[data-goto-input]').forEach(function (b) {
+          b.addEventListener('click', function () {
+            var anchor = b.getAttribute('data-goto-input');
+            close();
+            wbState.pendingInputAnchor = anchor;
+            try {
+              var el = (typeof document !== 'undefined' && document.querySelector) ? document.querySelector('#' + anchor) : null;
+              if (el && el.scrollIntoView) { el.scrollIntoView(); wbState.pendingInputAnchor = null; return; }
+            } catch (e) { /* fall through to navigation */ }
+            try { go(ctx, '#/app/project/' + project.id + '/loads'); } catch (e) { /* already on the page */ }
+          });
+        });
+      }
+    });
   }
   // One traced step as an equation line: the formula rendered,
   // "= value unit", the clause, and a "where …" line with the
@@ -13984,19 +14499,17 @@
         // ---- bearing pressure (required input, no invented default) ----
         html += '<div class="a2s-card"><h2 style="margin-top:0">Bearing pressure — required</h2>' +
           (fs.blocked
-            ? '<div class="a2s-error"><strong>Footing design is blocked.</strong> ' + esc(fs.blockedReason) + '</div>'
+            ? '<div class="a2s-error"><strong>Footing design is blocked.</strong> ' + esc(fs.blockedReason) + ' <a href="#/app/project/' + esc(project.id) + '/loads">Enter the soil and bearing inputs on the Loads &amp; Materials page</a></div>'
             : '<p>' + bearingBadge(bearing) + ' Allowable bearing pressure <strong>' + bearing.pressure + ' kN/m²</strong>' + (bearing.source ? ' — source: ' + esc(bearing.source.replace(/-/g, ' ')) : '') + (bearing.note ? ' (' + esc(bearing.note) + ')' : '') + '</p>') +
           '<p class="a2s-muted" style="font-size:13px">The site never invents a soil value — not even a "typical" one. Enter the allowable bearing pressure from the soil report, or mark it assumed and say so. An assumed value is flagged ASSUMED on every footing card, the report line and every export.</p>' +
+          // DD4 (2 Jan 2027) — the bearing pressure + source +
+          // note are edited on the Loads & Materials page now
+          // (their one home). This page shows the value above
+          // and links there; it no longer edits them. Footing
+          // cover, max size and max depth stay here (footing
+          // design settings, not inputs).
+          '<p><a class="a2s-btn" href="#/app/project/' + esc(project.id) + '/loads">Edit bearing pressure on the Loads &amp; Materials page</a></p>' +
           '<div class="a2s-edit-grid">' +
-          '<div><label>Allowable bearing pressure (kN/m²)</label><input type="number" step="any" data-dset="bearingPressure" value="' + (s.bearingPressure == null ? '' : s.bearingPressure) + '" inputmode="decimal"><div class="a2s-std">Standard: none — the engineer enters it. Leave blank to block the footing design.</div></div>' +
-          '<div><label>Source</label><select data-dset="bearingSource">' +
-          '<option value=""' + (s.bearingSource === '' ? ' selected' : '') + '>— choose —</option>' +
-          '<option value="soil-report"' + (s.bearingSource === 'soil-report' ? ' selected' : '') + '>Soil / site investigation report</option>' +
-          '<option value="assumed"' + (s.bearingSource === 'assumed' ? ' selected' : '') + '>Assumed (no report)</option>' +
-          '<option value="local-knowledge"' + (s.bearingSource === 'local-knowledge' ? ' selected' : '') + '>Local knowledge / nearby trial pits</option>' +
-          '<option value="other"' + (s.bearingSource === 'other' ? ' selected' : '') + '>Other (see note)</option>' +
-          '</select><div class="a2s-std">Standard: soil report. "Assumed" is flagged ASSUMED everywhere.</div></div>' +
-          '<div><label>Source note (report reference, trial pit, date)</label><input type="text" data-dset="bearingSourceNote" value="' + esc(s.bearingSourceNote || '') + '" placeholder="e.g. Geotech report GT-2026-014, §4.2"><div class="a2s-std">Recorded on every footing card</div></div>' +
           '<div><label>Footing cover (mm)</label><input type="number" data-dset="footingCoverMm" value="' + s.footingCoverMm + '"><div class="a2s-std">Standard: 40 mm on blinding, 75 mm cast directly against earth (Table 3.3)</div></div>' +
           '<div><label>Maximum footing size (mm)</label><input type="number" data-dset="maxFootingSizeMm" value="' + s.maxFootingSizeMm + '"><div class="a2s-std">Standard: 4000 mm (site limit for Fix-it enlargement)</div></div>' +
           '<div><label>Maximum footing depth (mm)</label><input type="number" data-dset="maxFootingDepthMm" value="' + s.maxFootingDepthMm + '"><div class="a2s-std">Standard: 900 mm (site limit for Fix-it deepening)</div></div>' +
@@ -16407,6 +16920,11 @@
           try {
             var made = A2S.modelimport.toProject(state.model, 'Imported — ' + state.fileName);
             var project = made.project;
+            // DD4 (2 Jan 2027) — an imported project starts with
+            // its inputs pendingReview: the Loads page opens on
+            // the "Complete your inputs" step and Run stays
+            // blocked until the engineer confirms them.
+            if (A2S.inputs) A2S.inputs.stampNewProject(project, { fromImport: true });
             storeAPI().saveProject(project);
             toast(ctx, 'Project created — opening the Loads page. Enter the bearing pressure, wind speed and storey height to run the design checks.');
             go(ctx, '#/app/project/' + project.id + '/loads');

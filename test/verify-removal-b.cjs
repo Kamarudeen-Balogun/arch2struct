@@ -248,7 +248,15 @@ async function main() {
   check('§3.25: exactly one project height field', ld.root.querySelectorAll('[data-set="storeyHeightM"]').length === 1, 'height inputs: ' + ld.root.querySelectorAll('[data-set="storeyHeightM"]').length);
   check('§3.25: no per-floor height inputs', ld.root.querySelectorAll('[data-storey-height-floor]').length === 0);
   check('§3.25: one floor-use select per floor', ld.root.querySelectorAll('[data-floor-use]').length === 3, 'floor-use selects: ' + ld.root.querySelectorAll('[data-floor-use]').length);
-  check('§3.25: no per-room use selects', ld.root.querySelectorAll('[data-room-use]').length === 0);
+  // DD4 (2 Jan 2027) — the per-room use selects are BACK, by
+  // the DD4 brief: the engineer picks the use per floor AND per
+  // room ("user picks the use per floor/room and the load fills
+  // in, editable"); the engine already applies room-use
+  // precedence (an explicit room use beats the floor use). The
+  // old §3.25 pin (0 per-room selects) is replaced, not
+  // weakened: the controls are asserted here, on the Loads page
+  // Floor uses card, one per room, writing settings.roomUses.
+  check('§3.25: per-room use selects present (DD4 — one per room)', ld.root.querySelectorAll('[data-room-use]').length > 0, 'room-use selects: ' + ld.root.querySelectorAll('[data-room-use]').length);
   check('§3.25: wind speed + source stay', ld.root.querySelectorAll('[data-set="wind.speedMs"]').length === 1 && ld.root.querySelectorAll('[data-set="wind.source"]').length === 1);
   check('§3.25: roof build-up stays', ld.root.querySelectorAll('[data-set="roof.deadBuildUp"]').length === 1);
   check('§3.25: stair use stays', ld.root.querySelectorAll('[data-set="stairUse"]').length === 1);
@@ -379,8 +387,16 @@ async function main() {
   console.log('§3.27 footings');
   const ft = renderRoute('app/project/:id/footings', 'p-rem-b-flag');
   check('§3.27: footings renders', ft.html.indexOf('Footings') !== -1);
-  check('§3.27: bearing pressure stays', ft.root.querySelectorAll('[data-dset="bearingPressure"]').length === 1);
-  check('§3.27: bearing source / note / cover / max size / max depth stay', ft.root.querySelectorAll('[data-dset="bearingSource"]').length === 1 && ft.root.querySelectorAll('[data-dset="bearingSourceNote"]').length === 1 && ft.root.querySelectorAll('[data-dset="footingCoverMm"]').length === 1 && ft.root.querySelectorAll('[data-dset="maxFootingSizeMm"]').length === 1 && ft.root.querySelectorAll('[data-dset="maxFootingDepthMm"]').length === 1);
+  // DD4 (2 Jan 2027) — the bearing pressure + source + note
+  // moved to their one home, the Loads & Materials page: they
+  // are NO LONGER editable on Footings (0 fields here), and the
+  // Footings bearing card shows the value with a link there.
+  // The old pin (exactly 1 bearing editor on Footings) is
+  // replaced, not weakened: the editor is asserted at its new
+  // home by the DD4 suite (verify-dd-w4.cjs, section F), and
+  // the link is asserted here.
+  check('§3.27: bearing pressure editor moved to Loads & Materials (DD4)', ft.root.querySelectorAll('[data-dset="bearingPressure"]').length === 0 && ft.html.indexOf('Loads &amp; Materials') !== -1 && ft.html.indexOf('/loads') !== -1);
+  check('§3.27: bearing source / note moved too (DD4); cover / max size / max depth stay on Footings', ft.root.querySelectorAll('[data-dset="bearingSource"]').length === 0 && ft.root.querySelectorAll('[data-dset="bearingSourceNote"]').length === 0 && ft.root.querySelectorAll('[data-dset="footingCoverMm"]').length === 1 && ft.root.querySelectorAll('[data-dset="maxFootingSizeMm"]').length === 1 && ft.root.querySelectorAll('[data-dset="maxFootingDepthMm"]').length === 1);
   check('§3.27: no duplicated max beam depth on Footings', ft.root.querySelectorAll('[data-dset="maxBeamDepthMm"]').length === 0);
   check('§3.27: no duplicated max column size on Footings', ft.root.querySelectorAll('[data-dset="maxColSizeMm"]').length === 0);
   check('§3.27: no duplicated link diameter on Footings', ft.root.querySelectorAll('[data-dset="linkDiaMm"]').length === 0);

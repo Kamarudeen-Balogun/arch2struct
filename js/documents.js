@@ -602,6 +602,38 @@
     var ls = (run.loads && run.loads.settings) || {};
     var ds = (run.design && run.design.settings) || {};
     var wind = (run.loads && run.loads.wind) || {};
+    // DD4 (2 Jan 2027) — the basis used to print "undefined":
+    // ls.partitions / ls.qkDwelling / ls.qkParking / ls.qkStair /
+    // ls.qkRoof do not exist on the normalized settings.
+    // Finishes + partitions is ONE allowance (ls.finishes); the
+    // imposed values come from the engine table (BS 6399-1
+    // Table 1) via ctx.AN; the wall load carries its type,
+    // weight and source. Nothing here is ever "undefined".
+    function fmtQk(v) { if (!isNum(v)) return '—'; var s = (Math.round(v * 100) / 100).toFixed(2); return s.replace(/0$/, ''); }
+    var IMP = (ctx.AN && ctx.AN.IMPOSED) || {};
+    function impQk(key) { var d = IMP[key]; return d ? d.qk : null; }
+    var wallBasisText = 'as drawn';
+    (function () {
+      var wt = (ctx.AN && ctx.AN.WALL_TYPES && ctx.AN.WALL_TYPES[ls.wallType]) || null;
+      if (wt) wallBasisText = wt.label + ' — ' + fmtQk(wt.weight) + ' kN/m² of wall face (' + wt.source + ')';
+    })();
+    // DD4 scope addition (2 Jan 2027 ~10:05 WAT) — the soil type
+    // the engineer picked, with its BS 8004 presumed range as
+    // reference only. Read from the project's inputs record
+    // (project.inputs.values['foundations-soil-type']); the
+    // label/range come from A2S.inputs.SOIL_TYPES when loaded.
+    var soilNote = '';
+    (function () {
+      try {
+        var iv = ctx.project && ctx.project.inputs && ctx.project.inputs.values;
+        var sk = iv && iv['foundations-soil-type'] && iv['foundations-soil-type'].value;
+        if (!sk) return;
+        var sLabel = String(sk), sRange = null;
+        var ST = (typeof A2S !== 'undefined' && A2S.inputs && A2S.inputs.SOIL_TYPES) ? A2S.inputs.SOIL_TYPES : null;
+        if (ST && ST[sk]) { sLabel = ST[sk].label; sRange = ST[sk].range; }
+        soilNote = ' · soil: ' + sLabel + (sRange ? ' (BS 8004 Table 1 presumed ' + sRange + ' kN/m² — reference only, never a design value)' : ' (no presumed bearing value in BS 8004 Table 1)');
+      } catch (e) { soilNote = ''; }
+    })();
     h += '<section class="a2s-doc-section" id="' + sectionAnchor('calc', 'basis') + '"><h2>Design basis</h2>' +
       '<dl class="a2s-kv">' +
       '<div><dt>Standard</dt><dd>BS 8110-1:1997 (Amendment 3) — design steel stress ' + fmt(mat.factor, 2) + '·fy = ' + fmt(mat.factor * (typeof mat.fy === 'number' ? mat.fy : 460), 1) + ' N/mm², γm = 1.15</dd></div>' +
@@ -610,10 +642,11 @@
       '<div><dt>Cover</dt><dd>' + esc(String(mat.coverMm)) + ' mm (superstructure) · ' + (mat.footingCoverMm != null ? mat.footingCoverMm + ' mm (footings)' : '') + '</dd></div>' +
       '<div><dt>Analysis method</dt><dd>' + esc(String(ds.analysisMethod || '')) + ' — BS 8110 coefficient method where its limits apply (≥3 spans, spans within 15%, Qk ≤ Gk, no significant point load), otherwise the substitute frame (slope-deflection), and a frame (matrix-stiffness) solve where requested</dd></div>' +
       '<div><dt>Support fixity</dt><dd>' + esc(String(ds.baseFixity || 'pinned')) + ' (input — not a per-member output)</dd></div>' +
-      '<div><dt>Dead load</dt><dd>self-weight 24 kN/m³ · finishes ' + esc(String(ls.finishes)) + ' kN/m² · partitions ' + esc(String(ls.partitions)) + ' kN/m² · walls as drawn</dd></div>' +
-      '<div><dt>Imposed load</dt><dd>by room use (BS 6399-1) — dwelling ' + esc(String(ls.qkDwelling)) + ' kN/m² · parking ' + esc(String(ls.qkParking)) + ' kN/m² · stairs ' + esc(String(ls.qkStair)) + ' kN/m² · roof ' + esc(String(ls.qkRoof)) + ' kN/m²</dd></div>' +
+      '<div><dt>Dead load</dt><dd>self-weight 24 kN/m³ · finishes + partitions ' + fmtQk(ls.finishes) + ' kN/m² · walls: ' + esc(wallBasisText) + '</dd></div>' +
+      '<div><dt>Imposed load</dt><dd>by use (BS 6399-1 Table 1) — dwelling ' + fmtQk(impQk('dwelling')) + ' kN/m² · parking ' + fmtQk(impQk('parking-F')) + ' kN/m² · stairs ' + fmtQk(impQk('shared-stair')) + ' kN/m² · roof ' + fmtQk(impQk('roof-no-access')) + ' kN/m²</dd></div>' +
       '<div><dt>Wind</dt><dd>' + (wind && wind.state === 'missing' ? 'basic wind speed NOT entered — no wind speed is ever invented; the wind load cases are blocked' : 'basic wind speed ' + esc(String(wind.speedMps || '')) + ' m/s, source ' + esc(String(wind.source || ''))) + '</dd></div>' +
-      '<div><dt>Bearing pressure</dt><dd>' + (ds.bearingPressure != null ? esc(String(ds.bearingPressure)) + ' kN/m² — source ' + esc(String(ds.bearingSource || 'not stated')) + ' (required input, no default)' : 'NOT entered — footings cannot be designed until it is entered with its source') + '</dd></div>' +
+      '<div><dt>Bearing pressure</dt><dd>' + (ds.bearingPressure != null ? esc(String(ds.bearingPressure)) + ' kN/m² — source ' + esc(String(ds.bearingSource || 'not stated')) + ' (required input, no default)' : 'NOT entered — footings cannot be designed until it is entered with its source') + esc(soilNote) + '</dd></div>' +
+      '<div><dt>Inputs</dt><dd>Every input above, with its source, lives on the Loads &amp; Materials page (Project inputs) — the one home of inputs.</dd></div>' +
       '<div><dt>Assumptions</dt><dd>Every number in this document comes from the loads and design runs for THIS project — nothing is invented. Where an input is missing, the affected calculation is blocked and flagged, not guessed.</dd></div>' +
       '</dl></section>';
 

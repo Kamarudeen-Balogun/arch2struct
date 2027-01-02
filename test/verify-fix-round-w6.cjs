@@ -564,9 +564,22 @@ console.log('\n== fix round W6: C7 + A7 + A12 (left sidebar) ==');
   check('c7: tree lists individual member rows (' + members.length + ')', members.length > 0);
   const treeStart = ed.html.indexOf('<nav class="a2s-wb-tree');
   const treeHtml = treeStart === -1 ? '' : ed.html.slice(treeStart, ed.html.indexOf('</nav>', treeStart));
-  ['Storey stack', 'Footings', '3D Frame', 'Materials', 'Check status', 'Approach'].forEach(function (gone) {
+  ['Storey stack', 'Footings', '3D Frame', 'Check status', 'Approach'].forEach(function (gone) {
     check('c7: tree does NOT carry the removed row "' + gone + '"', treeHtml.indexOf(gone) === -1);
   });
+  // DD4 (2 Jan 2027) — the tree gains ONE "Loads & Materials"
+  // LINK node (data-wb-tree-inputs), the single home of the
+  // inputs: it links to the Loads route and carries only the
+  // missing count — it repeats no values, so it is NOT the
+  // removed read-only Materials section (§3.19). The old pin (no
+  // "Materials" text anywhere in the tree) is replaced, not
+  // weakened: the link node is asserted here, and no OTHER
+  // "Materials" text may appear in the tree.
+  (function () {
+    var inputsLinks = ed.root.querySelectorAll('[data-wb-tree-inputs]');
+    var occ = treeHtml.split('Materials').length - 1;
+    check('c7: tree carries exactly one Materials link node — the DD4 inputs home (not the removed section)', inputsLinks.length === 1 && occ === 1, 'inputs links=' + inputsLinks.length + ' Materials occurrences=' + occ);
+  })();
   check('c7: the top-bar pill is the ONE tree toggle', ed.root.querySelectorAll('[data-wb-tree-pill]').length === 1);
   // The far-left cut-off strip is gone: a closed tree is
   // display:none on desktop (0px grid track), never a narrow
