@@ -241,7 +241,17 @@ body.project-page .site-footer { display: none; }
 @media (max-width: 899px) {
   .a2s-mnav {
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    /* Worker 6 (fix round 3, 2 Jan 2027) — M6: repeat(5,1fr) is
+       repeat(5,minmax(auto,1fr)): each track's floor is the widest
+       item's min-content. When Material Symbols fails to load, the
+       icon span renders its ligature word as text ("architecture"
+       ~94px at 20px), so the tracks measure 69/94/71/90/69px and
+       the grid overflows the viewport at 360px (Settings past the
+       right edge, measured 364.3px in headless Chromium) and sits
+       29px from overflowing at 393px. minmax(0,1fr) lets every
+       track shrink below its content: five equal tracks at every
+       width, whatever the font state. */
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     height: 56px;
     position: fixed;
     left: 0; right: 0; bottom: 0;
@@ -257,6 +267,13 @@ body.project-page .site-footer { display: none; }
     justify-content: center;
     gap: 2px;
     min-height: 56px;
+    /* Worker 6 (fix round 3, 2 Jan 2027) — M6: min-width:0 so a
+       long label can never force its item (and track) wider than
+       its share; overflow:hidden clips it inside the item instead
+       of painting over the neighbour (the "labels run together"
+       symptom at narrow widths). */
+    min-width: 0;
+    overflow: hidden;
     padding: 4px 0;
     background: none;
     border: none;
@@ -267,7 +284,14 @@ body.project-page .site-footer { display: none; }
     text-decoration: none;
     cursor: pointer;
   }
-  .a2s-mnav-item .material-symbols-outlined { font-size: 20px; }
+  /* Worker 6 (fix round 3, 2 Jan 2027) — M6: the icon is a 20px
+     glyph box. When the icon font fails to load the ligature word
+     would otherwise render as text ~94px wide and size the whole
+     track (see the grid note above); the fixed box + overflow
+     clips it to the glyph box. With the font loaded the glyph
+     advance is exactly 20px (measured in headless Chromium), so
+     this changes nothing visible. */
+  .a2s-mnav-item .material-symbols-outlined { font-size: 20px; width: 20px; height: 20px; overflow: hidden; flex: none; }
   .a2s-mnav-item[aria-current="page"] { color: var(--primary); font-weight: 700; }
   /* Fix round W5 (defect 6) — the clearance tracks the nav's real
      height, 56px + the safe-area inset: on a notched phone the nav

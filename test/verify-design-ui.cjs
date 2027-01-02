@@ -4571,7 +4571,12 @@ console.log('\n== Stage 3b (mobile workspace: bottom nav, back-link top bar, pho
 
   // --- CSS: nav hidden on desktop, 56px five-stage grid on the phone.
   check('stage3b: bottom nav is hidden on desktop', styleText3b.indexOf('.a2s-wb-mnav{display:none') !== -1);
-  check('stage3b: bottom nav is a 56px five-column grid on the phone', styleText3b.indexOf('.a2s-wb-mnav{flex:none;display:grid;grid-template-columns:repeat(5,1fr);height:56px') !== -1);
+  // Worker 6 (fix round 3, M6, 2 Jan 2027) — the pinned string
+  // repeat(5,1fr) IS the defect (1fr = minmax(auto,1fr): the track
+  // floor is the content min-content, so a failed icon font blows
+  // the tracks out and the nav overflows at 360px). Now asserts
+  // repeat(5,minmax(0,1fr)); 56px height unchanged, not weakened.
+  check('stage3b: bottom nav is a 56px five-column grid on the phone', styleText3b.indexOf('.a2s-wb-mnav{flex:none;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));height:56px') !== -1);
   check('stage3b: nav items are 56px touch targets', styleText3b.indexOf('.a2s-wb-mnav-item{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:56px') !== -1);
   check('stage3b: the active stage is red + bold', styleText3b.indexOf('.a2s-wb-mnav-item[aria-current="page"]{color:#93000B') !== -1);
   check('stage3b: back link is hidden on desktop', styleText3b.indexOf('.a2s-topbar-back{display:none') !== -1);

@@ -1222,9 +1222,23 @@
       // grid, the last fixed child of the 100dvh shell (command
       // above status above nav). The active stage is red + bold;
       // every item is a 56px touch target with its Material Symbol.
-      '.a2s-wb-mnav{flex:none;display:grid;grid-template-columns:repeat(5,1fr);height:56px;background:#fff;border-top:1px solid #E4BEB9}' +
-      '.a2s-wb-mnav-item{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:56px;padding:4px 0;background:none;border:none;font:inherit;font-size:11px;line-height:1.2;color:#5B403D;text-decoration:none;cursor:pointer}' +
-      '.a2s-wb-mnav-item .material-symbols-outlined{font-size:20px}' +
+      // Worker 6 (fix round 3, 2 Jan 2027) — M6: repeat(5,1fr) is
+      // repeat(5,minmax(auto,1fr)), so each track's floor is the
+      // widest item's min-content. When Material Symbols fails to
+      // load, the icon span renders its ligature word as text
+      // ("architecture" ~94px at 20px), the tracks measure
+      // 69/94/71/90/69px, and the grid overflows the viewport at
+      // 360px (Settings past the right edge, measured 364.3px in
+      // headless Chromium) and sits 29px from overflowing at
+      // 393px. minmax(0,1fr) lets every track shrink below its
+      // content: five equal tracks at every width, whatever the
+      // font state. The item's min-width:0 + overflow:hidden and
+      // the icon's fixed 20px box (below) are the same fix: a long
+      // label can never widen its track, and the ligature word
+      // can never size or spill the item.
+      '.a2s-wb-mnav{flex:none;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));height:56px;background:#fff;border-top:1px solid #E4BEB9}' +
+      '.a2s-wb-mnav-item{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:56px;min-width:0;overflow:hidden;padding:4px 0;background:none;border:none;font:inherit;font-size:11px;line-height:1.2;color:#5B403D;text-decoration:none;cursor:pointer}' +
+      '.a2s-wb-mnav-item .material-symbols-outlined{font-size:20px;width:20px;height:20px;overflow:hidden;flex:none}' +
       '.a2s-wb-mnav-item[aria-current="page"]{color:#93000B;font-weight:700}' +
       // Stage 3 — the mobile back-link top bar: back link (flex-1,
       // truncated) + compact Eng/Chk role control + tree /
@@ -3911,11 +3925,31 @@
       var sl = findIn(sel.kind === 'slab' ? run.design.slabs : (run.design.roof && run.design.roof.slabs));
       if (!sl) return null;
       var sd = sl.design || {};
+      // Worker 6 (fix round 3, 2 Jan 2027) — slab pop-up dims: a
+      // ground-bearing (or undesigned) slab has design:null, so
+      // sd.lx/ly/h are missing and the pop-up rendered "Size
+      // 0 × 0 m" / "Thickness — mm" (fmtNum(undefined) is '0')
+      // although the real dimensions live in the Phase A loads
+      // panel for the same slab id (the selection panel already
+      // renders them) and the thickness is the project's
+      // slab-thickness setting — the same value the takedown
+      // already uses for this slab's self-weight. Fall back to
+      // those; when even the panel has no size, show '—', never
+      // a 0 that looks like a measured 0 m. (Both slab kinds come
+      // from the same per-floor panels, so one lookup covers
+      // roof slabs too.)
+      var slPn = null;
+      var slFl = run.loads && run.loads.perFloor ? run.loads.perFloor[sl.floorIndex] : null;
+      (slFl && slFl.panels || []).forEach(function (p) { if (p.id === sl.id) slPn = p; });
+      var slLx = sd.lx != null ? sd.lx : (slPn ? slPn.lx : null);
+      var slLy = sd.ly != null ? sd.ly : (slPn ? slPn.ly : null);
+      var slH = sd.h != null ? sd.h : (run.loads && run.loads.settings && run.loads.settings.slabThicknessMm != null ? run.loads.settings.slabThicknessMm : null);
+      var slType = sd.type || (slPn ? slPn.type : null);
       d.title = 'Slab ' + sl.id + (sl.roomName ? ' · ' + sl.roomName : '');
       d.icon = 'grid_view';
       d.status = (sl.groundBearing || sl.undesigned) ? null : { pass: sl.pass, worst: sd.worstRatio };
-      d.rows = [row('Type', esc(sd.type || '—')), row('Size', fmtNum(sd.lx, 2) + ' × ' + fmtNum(sd.ly, 2) + ' m'), row('Thickness', (sd.h != null ? sd.h : '—') + ' mm'), row('Floor', esc(floorName(sl.floorIndex))), row('Material', mat)];
-      d.key = 'Worst ' + ratioText(sd.worstRatio) + (sd.h != null ? ' · Thickness ' + sd.h + ' mm' : '');
+      d.rows = [row('Type', esc(slType || '—')), row('Size', (slLx != null ? fmtNum(slLx, 2) : '—') + ' × ' + (slLy != null ? fmtNum(slLy, 2) : '—') + ' m'), row('Thickness', (slH != null ? slH : '—') + ' mm'), row('Floor', esc(floorName(sl.floorIndex))), row('Material', mat)];
+      d.key = 'Worst ' + ratioText(sd.worstRatio) + (slH != null ? ' · Thickness ' + slH + ' mm' : '');
       d.detail = 'modal';
       if (sl.groundBearing) d.note = 'Ground-bearing panel — bears on the ground, not designed as a suspended slab.';
       else if (sl.undesigned) d.note = esc(sl.reason || 'This slab was not designed.');
