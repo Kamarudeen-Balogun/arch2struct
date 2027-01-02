@@ -12,17 +12,16 @@
  * THE PROBLEM IT SOLVES (confirmed from the code + fixtures —
  * see test/verify-fix-round2-w2.cjs, test/verify-fix-round2-w5.cjs,
  * test/verify-fix-round2-w10.cjs, test/verify-fix-round2-w2-full.cjs):
- *   - The owner's stored flagship copy (id p-mybfeh5v-eguj01,
- *     created 31 Dec 2026 10:33 UTC) is a JSON deep clone made by
+ *   - A stored flagship copy is a JSON deep clone made by
  *     store.openExample() at open time. Nothing ever refreshes a
  *     stored copy from the example data afterwards: getProject()
  *     reads the localStorage user project first, and
  *     openExampleOnce() returns the EXISTING copy instead of
- *     re-cloning. The copy therefore still carries the room data
+ *     re-cloning. A copy therefore still carries the room data
  *     from BEFORE the Stage A room-label import fix and the
  *     1 Jan plan-drawing fix — every room 'Unlabelled', no
  *     project.roomLabels table at all (tracker E1).
- *   - The same copy carries overrides.movedColumns
+ *   - A stored copy can also carry overrides.movedColumns
  *     { C40: { x: 23.15, y: -3.5 } } — C40 moved outside the
  *     footprint (tracker F3). applyOverrides re-runs rebuildBeams
  *     with C40 off its wall lines: each upper floor loses the 4
@@ -40,9 +39,33 @@
  *     0.868). This migration NEVER deletes C40 — it removes the
  *     MOVE (the override), restoring C40 to its real position.
  *
+ * SCOPE — BY MATCH, NOT BY ONE ID (2 Jan 2027, fix round 3,
+ * Worker 2 — GENERAL MIGRATION): the 1 Jan version of this
+ * module targeted ONE hardcoded stored id, p-mybfeh5v-eguj01,
+ * only. The 2 Jan ~00:49 WAT live re-check proved that copy
+ * does NOT exist in the browser Chief actually uses
+ * ("Project not found. It may have been deleted.") — the copy
+ * he uses is p-mydlhhud-4a0ibk ("2-Storey Apartment Block with
+ * Ground-Floor Parking", created 1 Jan 22:59:18 UTC), and it
+ * was NEVER migrated: Editor rooms still 6/8/8 "Unlabelled",
+ * C40 at (15.75, 5.35) on First/Second floors, NOT (20.7,
+ * 11.05). This module now finds its targets at run time from
+ * the stored data — every stored copy of the same flagship
+ * content (same example id / same flagship content signature)
+ * and every stored record with the old data shape — via
+ * findTargets() + isFlagshipCopy() / hasOldFlagshipShape().
+ * No stored id is hardcoded as a gate any more:
+ * STORED_FLAGSHIP_ID survives only as the legacy known id of
+ * the first copy, never as a refusal. See
+ * test/verify-fix-round3-w2.cjs for the proof (fail-before on
+ * the pre-fix tree: the old module refuses p-mydlhhud-4a0ibk).
+ *
  * WHAT THE MIGRATION DOES (rooms + walls + C40 override):
- *   1. Reads the stored flagship copy (p-mybfeh5v-eguj01) and the
- *      live EXAMPLES[0] ('apartment-3storey').
+ *   1. Reads EVERY stored flagship copy (findTargets: every
+ *      stored project that matches the flagship by
+ *      sourceExampleId, by name+fingerprint, or by the old data
+ *      shape — see hasOldFlagshipShape) and the live
+ *      EXAMPLES[0] ('apartment-3storey').
  *   2. Replaces ONLY, per floor: storeys[i].rooms,
  *      storeys[i].walls; and project.roomLabels — with deep
  *      clones of the example's. (Columns and grid are
@@ -60,9 +83,9 @@
  *   5. Appends one audit entry (kind 'model') describing the
  *      full migration.
  *   6. The wiring writes a backup of the pre-migration copy
- *      first (arch2struct.v1.projects.backup-p-mybfeh5v-eguj01),
- *      once — an existing backup is never overwritten — so the
- *      migration can be undone by hand.
+ *      first (arch2struct.v1.projects.backup-<id>, one key per
+ *      migrated copy), once — an existing backup is never
+ *      overwritten — so the migration can be undone by hand.
  * It does NOT touch stairs (a stairs difference is reported as a
  * warning and left as stored — scope is rooms + walls + C40),
  * and it does NOT touch the 0.95 vs 0.87 steel question or bar
@@ -70,8 +93,13 @@
  *
  * WHAT IT REFUSES (default-deny — a refusal is a report, not a
  * crash; the caller decides, the module never silently destroys):
- *   - the stored project id is not p-mybfeh5v-eguj01 → refuses
- *     (this migration runs ONLY for that one copy);
+ *   - the stored project does not match the flagship at all
+ *     (no sourceExampleId, no name+fingerprint match, no old
+ *     data shape) → refuses; a non-flagship project is never
+ *     touched. (2 Jan 2027 round 3: the old refusal on a
+ *     non-matching stored ID is gone — the id was never the
+ *     proof of flagship content, and it excluded the copy the
+ *     owner actually uses.)
  *   - the project is not a flagship copy (no sourceExampleId and
  *     the legacy name+fingerprint match fails) → refuses;
  *   - the example is not 'apartment-3storey' → refuses;
@@ -90,11 +118,15 @@
  * HOW IT RUNS (owner's browser, once, on next site load):
  *   - index.html loads this file BEFORE js/views-app.js.
  *   - The dashboard route runs migrateFlagshipStoredCopy() next
- *     to migrateStaleExampleNames(), inside try/catch: dryRun
- *     first; if blocked or already current, nothing happens; if
- *     clear, the pre-migration copy is backed up, migrate() runs,
- *     store.saveProject() writes the result. A failure anywhere
- *     leaves the stored copy untouched and never breaks load.
+ *     to migrateStaleExampleNames(), inside try/catch: findTargets
+ *     first, then dryRun per matching copy; if blocked or already
+ *     current, nothing happens for that copy; if clear, the
+ *     pre-migration copy is backed up (one key per id), migrate()
+ *     runs, store.saveProject() writes the result. A failure
+ *     anywhere leaves the stored copy untouched and never breaks
+ *     load. The runner is also exposed as A2S.runFlagshipMigration
+ *     and called from the central route dispatcher (js/app.js),
+ *     so a deep-link migrates before its handler renders.
  *   - The push delivers code + wiring only. The migration runs
  *     in the owner's browser when he loads the site.
  *
@@ -113,6 +145,14 @@
   var A2S = root.A2S;
 
   var FLAGSHIP_EXAMPLE_ID = 'apartment-3storey';
+  // LEGACY known id (2 Jan 2027 round 3): the first stored flagship
+  // copy, p-mybfeh5v-eguj01 (created 31 Dec 2026 10:33 UTC). It is
+  // NOT a gate any more — the 2 Jan ~00:49 live re-check proved
+  // that copy does not exist in the browser Chief uses, while the
+  // copy he uses (p-mydlhhud-4a0ibk) was never migrated because
+  // dryRun refused every other id. Scoping is by match now
+  // (isFlagshipCopy / hasOldFlagshipShape / findTargets). The
+  // export stays so existing callers and pins keep compiling.
   var STORED_FLAGSHIP_ID = 'p-mybfeh5v-eguj01';
   var STALE_FLAGSHIP_NAME = '3-Storey Apartment Block with Ground-Floor Parking';
   var CURRENT_FLAGSHIP_NAME = '2-Storey Apartment Block with Ground-Floor Parking';
@@ -148,6 +188,66 @@
     if (p.sourceExampleId === ex.id) return true;
     return (p.name === ex.name || p.name === STALE_FLAGSHIP_NAME || p.name === CURRENT_FLAGSHIP_NAME) &&
       fingerprintMatches(p, ex);
+  }
+
+  // The OLD DATA SHAPE (2 Jan 2027 round 3): a stored record that
+  // is the flagship content but carries none of the identity above
+  // — e.g. a copy opened before sourceExampleId was stamped, then
+  // renamed by hand, so neither the sourceExampleId nor the
+  // name+fingerprint path matches. The anchor is the same legacy
+  // fingerprint (storey count + ground-floor wall count) AND the
+  // shape a pre-fix copy has: rooms never labelled (no roomLabels
+  // table at all and every room on every floor still 'Unlabelled').
+  // A moved C40 on its own is NOT enough to match: a renamed
+  // flagship clone whose rooms are already named (or any other
+  // 3-storey, 27-ground-wall project with a moved column called
+  // C40) is not the old shape, and the migration must not claim
+  // it — test/verify-fix-round2-w2-full.cjs section D pins exactly
+  // that restraint (a renamed full clone with a moved C40 stays
+  // untouched). A genuinely different project cannot match without
+  // sharing the storey count, the exact ground-floor wall count,
+  // AND the never-labelled rooms — and the hand label / room-use
+  // refusals below still protect any user edits a match would
+  // overwrite.
+  function hasOldFlagshipShape(p, ex) {
+    if (!p || !ex || ex.id !== FLAGSHIP_EXAMPLE_ID) return false;
+    if (!fingerprintMatches(p, ex)) return false;
+    var labels = p.roomLabels;
+    var hasLabels = labels && typeof labels === 'object' && Object.keys(labels).length > 0;
+    if (hasLabels) return false;
+    var allUnlabelled = (p.storeys || []).length > 0 && (p.storeys || []).every(function (f) {
+      return (f.rooms || []).every(function (r) { return !r || !r.name || r.name === 'Unlabelled'; });
+    });
+    return allUnlabelled;
+  }
+
+  // How a stored project matched, for the dry-run report:
+  // 'sourceExampleId' | 'name+fingerprint' | 'old-shape' | null.
+  function matchedBy(p, ex) {
+    if (!p || !ex || ex.id !== FLAGSHIP_EXAMPLE_ID) return null;
+    if (p.sourceExampleId === ex.id) return 'sourceExampleId';
+    if ((p.name === ex.name || p.name === STALE_FLAGSHIP_NAME || p.name === CURRENT_FLAGSHIP_NAME) &&
+      fingerprintMatches(p, ex)) return 'name+fingerprint';
+    if (hasOldFlagshipShape(p, ex)) return 'old-shape';
+    return null;
+  }
+
+  // Every stored project that is a flagship copy, by any match —
+  // the migration's target list, found at run time from the stored
+  // data. Built-ins are never targets. A match is returned even
+  // when its dry run is blocked or already current: the caller
+  // classifies (migrate / refuse-by-name / no-op) and reports
+  // every matching instance, so a refused copy is named, never
+  // silently skipped.
+  function findTargets(projects, example) {
+    var out = [];
+    (Array.isArray(projects) ? projects : []).forEach(function (p) {
+      if (!p || p.builtin) return;
+      var dry = null;
+      try { dry = dryRun(p, example); } catch (e) { return; }
+      if (dry && dry.isMatch) out.push({ project: p, report: dry });
+    });
+    return out;
   }
 
   // Hand labels: a stored roomLabels entry the engineer changed
@@ -238,6 +338,8 @@
   function dryRun(stored, example) {
     var report = {
       isFlagshipCopy: false,
+      isMatch: false,
+      matchedBy: null,
       exampleId: (example && example.id) || '',
       storedId: (stored && stored.id) || '',
       perFloor: [],
@@ -258,13 +360,11 @@
       report.blocked.push('example is not the flagship (id ' + (example.id || '(none)') + ', want ' + FLAGSHIP_EXAMPLE_ID + ')');
       return report;
     }
-    if (stored.id !== STORED_FLAGSHIP_ID) {
-      report.blocked.push('stored project ' + (stored.id || '(no id)') + ' is not the flagship stored copy (want id ' + STORED_FLAGSHIP_ID + ') — this migration runs ONLY for that one copy');
-      return report;
-    }
     report.isFlagshipCopy = isFlagshipCopy(stored, example);
-    if (!report.isFlagshipCopy) {
-      report.blocked.push('stored project ' + (stored.id || '(no id)') + ' is not a flagship copy (no sourceExampleId, name+fingerprint do not match) — refusing to touch a non-flagship project');
+    report.matchedBy = matchedBy(stored, example);
+    report.isMatch = report.isFlagshipCopy || report.matchedBy === 'old-shape';
+    if (!report.isMatch) {
+      report.blocked.push('stored project ' + (stored.id || '(no id)') + ' is not a flagship copy (no sourceExampleId, name+fingerprint do not match, no old data shape) — refusing to touch a non-flagship project');
       return report;
     }
     report.perFloor = perFloorDiff(stored, example);
@@ -368,6 +468,9 @@
     C40_HOME: C40_HOME,
     backupKeyFor: backupKeyFor,
     isFlagshipCopy: isFlagshipCopy,
+    hasOldFlagshipShape: hasOldFlagshipShape,
+    matchedBy: matchedBy,
+    findTargets: findTargets,
     findHandLabels: findHandLabels,
     findRoomUseOverrides: findRoomUseOverrides,
     findMovedColumns: findMovedColumns,

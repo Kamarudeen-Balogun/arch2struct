@@ -102,6 +102,17 @@
  * walls + C40 override) — a stairs difference is reported as a
  * warning and left as stored; see Part B.
  *
+ * NOTE (2 Jan 2027, fix round 3, Worker 2 — GENERAL
+ * MIGRATION): this suite's scope was the ONE stored copy
+ * p-mybfeh5v-eguj01. The 2 Jan ~00:49 live re-check proved that
+ * copy does not exist in Chief's browser — the copy he uses is
+ * p-mydlhhud-4a0ibk, never migrated by the single-id wiring.
+ * js/migrate-flagship-full.js + the wiring now scope by MATCH
+ * (findTargets), and test/verify-fix-round3-w2.cjs proves the
+ * mydlhhud copy migrates. This suite still proves the eguj01
+ * copy end to end; its one defect-encoding pin (section E, the
+ * stored-id refusal) was updated with a dated note — see there.
+ *
  * How to run: node test/verify-fix-round2-w2-full.cjs
  * (run from ~/workspace/arch2struct/mvp.)
  */
@@ -625,12 +636,45 @@ check('code path: the full migration module is pure — no localStorage, no DOM,
     var code = s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\n)\s*\/\/[^\n]*/g, '$1');
     return code.indexOf('localStorage') === -1 && code.indexOf('document.') === -1 && code.indexOf('fetch(') === -1 && code.indexOf('XMLHttpRequest') === -1;
   })());
-check('code path: the full migration module refuses on a non-matching stored id (ONLY p-mybfeh5v-eguj01)',
+// PIN UPDATE (2 Jan 2027, Worker 2 fix round 3 — GENERAL
+// MIGRATION): the old pin below asserted the module refuses any
+// stored id other than p-mybfeh5v-eguj01 ("this migration runs
+// ONLY for that one copy"). That pin encoded the defect itself:
+// the copy Chief actually uses is p-mydlhhud-4a0ibk (created 1
+// Jan 22:59:18 UTC), which the old migration never touched — the
+// 2 Jan ~00:49 live re-check proved it (rooms still Unlabelled,
+// C40 at (15.75, 5.35), "Project not found" for
+// p-mybfeh5v-eguj01). The module now scopes by MATCH
+// (sourceExampleId / name+fingerprint / old data shape via
+// findTargets), never by one hardcoded id. The new pins assert
+// the new rule; the fail-before run of
+// test/verify-fix-round3-w2.cjs against the pre-fix tree proves
+// the fix moved them (the old module refuses the mydlhhud
+// fixture; the new one migrates it). STORED_FLAGSHIP_ID stays
+// exported only as the legacy known id of the first copy.
+check('code path (round 3): the full migration module does NOT gate on a stored id — no stored.id !== STORED_FLAGSHIP_ID refusal',
+  (function () {
+    var s = '';
+    try { s = src('js/migrate-flagship-full.js'); } catch (e) { return false; } // absent pre-fix: fail, do not crash
+    var code = s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\n)\s*\/\/[^\n]*/g, '$1');
+    return code.indexOf('stored.id !== STORED_FLAGSHIP_ID') === -1;
+  })());
+check('code path (round 3): the module scopes by match — findTargets exists and is used by the wiring over store.listProjects()',
+  (function () {
+    var s = '';
+    try { s = src('js/migrate-flagship-full.js'); } catch (e) { return false; } // absent pre-fix: fail, do not crash
+    var w = '';
+    try { w = src('js/views-app.js'); } catch (e) { return false; }
+    return /function findTargets\(projects, example\)/.test(s) &&
+      /mig\.findTargets\(list, ex\)/.test(w) &&
+      /store\.listProjects\(\)/.test(w);
+  })());
+check('code path (round 3): STORED_FLAGSHIP_ID stays exported only as the legacy known id (no gate)',
   (function () {
     var s = '';
     try { s = src('js/migrate-flagship-full.js'); } catch (e) { return false; } // absent pre-fix: fail, do not crash
     return /STORED_FLAGSHIP_ID = 'p-mybfeh5v-eguj01'/.test(s) &&
-      /stored\.id !== STORED_FLAGSHIP_ID/.test(s);
+      /STORED_FLAGSHIP_ID: STORED_FLAGSHIP_ID/.test(s);
   })());
 check('code path: the rooms-only module is untouched — it still says rooms-only and does NOT touch walls',
   /It does NOT touch walls/.test(src('js/migrate-flagship-rooms.js')));

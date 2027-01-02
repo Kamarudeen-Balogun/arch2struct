@@ -7466,46 +7466,76 @@
 
   // Full flagship migration (1 Jan 2027, owner decision ~21:55
   // WAT — "do the migration"): a one-time, idempotent pass over
-  // the stored flagship copy (p-mybfeh5v-eguj01) that refreshes
-  // rooms + roomLabels + walls from the live example and clears
-  // ONLY the moved-column override for C40 (restoring it to
-  // (20.7, 11.05)). C40 itself is never deleted. Runs on the
-  // dashboard load, next to migrateStaleExampleNames. It never
-  // throws: any failure leaves the stored copy untouched and the
-  // dashboard still loads. Before writing, the pre-migration copy
-  // is backed up under arch2struct.v1.projects.backup-<id> — once;
-  // an existing backup is never overwritten, so the migration can
-  // be undone by hand. Refusals (hand labels, per-room load
+  // EVERY stored flagship copy that refreshes rooms + roomLabels
+  // + walls from the live example and clears ONLY the
+  // moved-column override for C40 (restoring it to (20.7, 11.05)).
+  // C40 itself is never deleted. Runs on the dashboard load, next
+  // to migrateStaleExampleNames. It never throws: any failure
+  // leaves the stored copy untouched and the dashboard still
+  // loads. Before writing, each pre-migration copy is backed up
+  // under arch2struct.v1.projects.backup-<id> — once per id; an
+  // existing backup is never overwritten, so the migration can be
+  // undone by hand. Refusals (hand labels, per-room load
   // overrides, a non-flagship copy) are reports, not crashes: the
   // copy is left exactly as it was. The module itself
   // (js/migrate-flagship-full.js) is pure — no storage, no DOM.
+  // SCOPE (2 Jan 2027, fix round 3, Worker 2 — GENERAL
+  // MIGRATION): the 1 Jan wiring read ONE hardcoded id
+  // (p-mybfeh5v-eguj01) with store.getProject(). The 2 Jan ~00:49
+  // live re-check proved that copy does not exist in the browser
+  // Chief uses — the copy he uses is p-mydlhhud-4a0ibk, never
+  // migrated. The runner now lists every stored project and
+  // migrates EVERY matching copy (mig.findTargets: same example
+  // id / same flagship content signature / old data shape), one
+  // backup per id, and returns a summary naming the migrated,
+  // already-current and refused ids — so a refused copy is named,
+  // never silently skipped. The dashboard and the route
+  // dispatcher both call it; the return value is a report only.
   function migrateFlagshipStoredCopy() {
     try {
       var store = storeAPI();
       var mig = (typeof window !== 'undefined' && window.A2S && window.A2S.migrateFlagship) || null;
-      if (!mig || !store.getProject || !store.saveProject) return null;
+      if (!mig || !mig.findTargets || !store.listProjects || !store.saveProject) return null;
       var ex = findSample('apartment-3storey');
       if (!ex) return null;
-      var stored = null;
-      try { stored = store.getProject(mig.STORED_FLAGSHIP_ID); } catch (e) { return null; }
-      if (!stored || stored.builtin) return null;
-      var dry = null;
-      try { dry = mig.dryRun(stored, ex); } catch (e) { return null; }
-      if (!dry || (dry.blocked && dry.blocked.length) || dry.alreadyCurrent) return dry || null;
-      // Backup FIRST, once: the pre-migration copy under its own
-      // key. An existing backup is never overwritten — it is the
-      // original. If the backup cannot be written, do NOT migrate.
-      try {
-        var bkey = mig.backupKeyFor(mig.STORED_FLAGSHIP_ID);
-        if (!window.localStorage || window.localStorage.getItem(bkey) === null) {
-          window.localStorage.setItem(bkey, JSON.stringify(stored));
+      var list = [];
+      try { list = store.listProjects() || []; } catch (e) { return null; }
+      var targets = [];
+      try { targets = mig.findTargets(list, ex) || []; } catch (e) { return null; }
+      var summary = { migrated: [], alreadyCurrent: [], refused: [] };
+      targets.forEach(function (t) {
+        var stored = t && t.project;
+        if (!stored || stored.builtin) return;
+        var dry = null;
+        try { dry = mig.dryRun(stored, ex); } catch (e) {
+          summary.refused.push({ id: stored.id, blocked: ['dry run failed: ' + (e && e.message ? e.message : 'unknown error')] });
+          return;
         }
-      } catch (e) { return dry; }
-      var res = null;
-      try { res = mig.migrate(stored, ex, {}); } catch (e) { return dry; }
-      if (!res || !res.changed || !res.project) return dry;
-      try { store.saveProject(res.project); } catch (e) { return dry; }
-      return res.report || dry;
+        if (!dry || (dry.blocked && dry.blocked.length)) {
+          summary.refused.push({ id: stored.id, blocked: (dry && dry.blocked) ? dry.blocked.slice() : ['dry run failed'] });
+          return;
+        }
+        if (dry.alreadyCurrent) { summary.alreadyCurrent.push(stored.id); return; }
+        // Backup FIRST, once per id: the pre-migration copy under
+        // its own key. An existing backup is never overwritten —
+        // it is the original. If the backup cannot be written, do
+        // NOT migrate that copy.
+        try {
+          var bkey = mig.backupKeyFor(stored.id);
+          if (!window.localStorage || window.localStorage.getItem(bkey) === null) {
+            window.localStorage.setItem(bkey, JSON.stringify(stored));
+          }
+        } catch (e) {
+          summary.refused.push({ id: stored.id, blocked: ['backup failed: ' + (e && e.message ? e.message : 'unknown error')] });
+          return;
+        }
+        var res = null;
+        try { res = mig.migrate(stored, ex, {}); } catch (e) { return; }
+        if (!res || !res.changed || !res.project) return;
+        try { store.saveProject(res.project); } catch (e) { return; }
+        summary.migrated.push(stored.id);
+      });
+      return summary;
     } catch (e) { return null; }
   }
 
@@ -7531,10 +7561,12 @@
     // before the 30 Dec flagship rename still carries "3-Storey…"
     // in storage — rename it to the example's current name now.
     // Nothing is deleted; the pass is idempotent. The full
-    // flagship migration (1 Jan 2027) runs right after it, once:
-    // rooms + walls + the moved-C40 override on the stored
-    // flagship copy only, with a backup first. Either pass
-    // failing leaves the first project read in place.
+    // flagship migration (1 Jan 2027, generalised 2 Jan 2027 to
+    // EVERY matching stored copy — the copy Chief uses is
+    // p-mydlhhud-4a0ibk, not the old single id) runs right after
+    // it, once per copy: rooms + walls + the moved-C40 override
+    // on each stored flagship copy, with a backup first. Either
+    // pass failing leaves the first project read in place.
     try { migrateStaleExampleNames(); migrateFlagshipStoredCopy(); projects = storeAPI().listProjects() || []; } catch (e) { /* keep the first read */ }
     // Dashboard sections (31 Dec 2026): user projects and built-in
     // examples are SEPARATE lists. The old single grid rendered the
