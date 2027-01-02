@@ -10233,7 +10233,7 @@
     var methodName = (rep.methods && rep.methods.analysisMethod === 'solver') ? 'Frame solver — matrix stiffness (Phase H1)' : 'BS 8110 Table 3.5 coefficients (default — substitute frame where the conditions do not hold)';
     var html = '<div class="a2s-card"><h2 style="margin-top:0">Full report (Phase G)</h2>' +
       '<p style="margin:0"><strong>' + esc(verdictWords(rep.verdict)) + '</strong></p>' +
-      '<p class="a2s-muted" style="margin:8px 0 0">PROPOSAL — design proposal for the engineer of record to check and sign. Not stamped, not permit-ready, not construction-ready. Code: BS 8110-1:1997 · loads BS 6399-1/-2 · timber BS 5268-2 (WITHDRAWN — see must-verify). Design stress 0.87·fy (BS 8110 Amendment 3, γm = 1.15).</p>' +
+      '<p class="a2s-muted" style="margin:8px 0 0">PROPOSAL — design proposal for the engineer of record to check and sign. Not stamped, not permit-ready, not construction-ready. Code: BS 8110-1:1997 · loads BS 6399-1/-2 · timber BS 5268-2 (WITHDRAWN — see must-verify). Design stress 0.87·fy = ' + (0.87 * (run.loads.settings.fy || 460)) + ' N/mm² (BS 8110 Amendment 3, γm = 1.15).</p>' +
       '<p style="margin:8px 0 0"><strong>Analysis method:</strong> ' + esc(methodName) + ' — ' + esc(rep.methods.beams) + ' ' + esc(rep.methods.columns) + '</p>' +
       '<p style="margin:8px 0 0"><strong>Design approach in force:</strong> ' + esc(wbApproachText(run.design.transferProposal)) + (sum.transferProposalAccepted ? ' — the accepted transfer loads reach the footings on new 225 × 225 ground columns with their own pad footings; ' + fmtNum(run.design.transferProposal.remainingService, 1) + ' kN transfer service still unresolved.' : ' — the transfer loads stay unresolved and excluded from the footing totals.') + '</p>' +
       (rep.methods.frameSolverNote ? '<div class="a2s-mustverify"><strong>Must verify:</strong> ' + esc(rep.methods.frameSolverNote) + '</div>' : '') +
@@ -12117,9 +12117,15 @@
       var why = tb.status === 'no-geometry' ? (tb.reason || 'No transfer beam can be drawn.') :
         tb.status === 'fail' ? (tb.reason || '') :
         (sp ? worstCheckText({ kind: 'transfer', pass: true, design: sp }) : '');
-      return '<button type="button" class="a2s-member-row' + (tb.status === 'pass' ? '' : ' a2s-member-row-fail') + '" data-member="transfer:' + tb.floorIndex + ':' + esc(tb.id) + '">' +
+      // A transfer beam with no geometry has no span — it was never
+      // drawn, so it must not read "span 0 m" (fmtNum(undefined)
+      // is '0'). It also carries no red FAIL tint: NO GEOMETRY is
+      // its own badge, and the point is not a failing beam (fix
+      // round 3, Worker 3, Q2).
+      var spanText = tb.status === 'no-geometry' ? 'no span — no beam drawn' : 'span ' + fmtNum(tb.L, 2) + ' m';
+      return '<button type="button" class="a2s-member-row' + (tb.status === 'fail' ? ' a2s-member-row-fail' : '') + '" data-member="transfer:' + tb.floorIndex + ':' + esc(tb.id) + '">' +
         '<span class="a2s-member-row-id">' + esc(tb.id) + ' · Transfer beam</span>' +
-        '<span class="a2s-member-row-sub">at ' + wbPosText(tb.x, tb.y, origin) + ' · span ' + fmtNum(tb.L, 2) + ' m</span>' +
+        '<span class="a2s-member-row-sub">at ' + wbPosText(tb.x, tb.y, origin) + ' · ' + spanText + '</span>' +
         '<span>' + badge + ' <span class="a2s-muted">worst ratio ' + (ratio >= 99 ? '—' : fmtNum(ratio, 2)) + '</span></span>' +
         (why ? '<span class="a2s-member-row-why">' + esc(why) + '</span>' : '') +
         '</button>';
@@ -12274,8 +12280,23 @@
         floorMembers.sort(function (a, b) { return (b.design.worstRatio || 0) - (a.design.worstRatio || 0); });
         var floorFail = floorMembers.filter(function (m) { return !m.pass; });
         var floorPass = floorMembers.filter(function (m) { return m.pass; });
-        var tbs = isBeams ? d.transferBeams : [];
-        var tbFail = tbs.filter(function (t) { return t.status !== 'pass'; });
+        // Transfer beams, floor-scoped: a transfer beam sits at the
+        // top of the storey BELOW its source column, so it belongs
+        // to that floor's list only — the same 19 points must not
+        // reappear on every floor (fix round 3, Worker 3, Q2:
+        // the unscoped list showed all 19 on floors 1 and 2 too).
+        var tbs = isBeams ? d.transferBeams.filter(function (t) { return t.floorIndex === state.floor; }) : [];
+        // Failed means a real member that fails a check — a
+        // no-geometry transfer point is NOT a failing beam: no beam
+        // was drawn, nothing was designed, and its load is already
+        // listed honestly as an unresolved transfer (Checks page
+        // critical issue + Report Unresolved items). Only a
+        // transfer beam that was actually designed and FAILED
+        // (status 'fail') joins the Failed filter; no-geometry
+        // points live under the Transfer filter only (fix round 3,
+        // Worker 3, Q2: the old status !== 'pass' test counted all
+        // 19 no-geometry points as failures on every floor).
+        var tbFail = tbs.filter(function (t) { return t.status === 'fail'; });
         var tbPass = tbs.filter(function (t) { return t.status === 'pass'; });
         var pf = sum.perFloor[state.floor] || { beams: 0, beamsPass: 0, columns: 0, columnsPass: 0 };
         html += '<div class="a2s-card"><h2 style="margin-top:0">' + esc(project.storeys[state.floor].name || floorName(state.floor)) + ' — ' + (isBeams ? pf.beamsPass + ' of ' + pf.beams + ' beams pass' : pf.columnsPass + ' of ' + pf.columns + ' columns pass') + '</h2>' + floorTabs();

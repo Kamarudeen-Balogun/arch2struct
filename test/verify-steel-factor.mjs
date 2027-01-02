@@ -144,7 +144,15 @@ console.log('\n== D. notes (views-app.js / report.js) ==');
   check(va.indexOf('(0.87 * s.fy)') !== -1, 'views-app.js: Materials value computed as 0.87 × fy');
   check(va.indexOf('The 0.95·fy design-stress question is open') === -1, 'views-app.js: the "question is open" comment is gone');
   check(va.indexOf('0.87·fy confirmed by the owner 1 Jan 2027') !== -1, 'views-app.js: comment records the resolved decision');
-  check(va.indexOf('Design stress 0.87·fy (BS 8110 Amendment 3') !== -1, 'views-app.js: report PROPOSAL line states Design stress 0.87·fy (Amendment 3)');
+  // FIX ROUND 3, WORKER 3 (Q2), 2 Jan 2027: the Report PROPOSAL
+  // line now states the value too — "Design stress 0.87·fy =
+  // 400.2 N/mm² (BS 8110 Amendment 3, γm = 1.15)", computed from
+  // fy like the Beams/Columns headers. The old pin asserted the
+  // value-less line, which was the reported defect (the live
+  // re-check found "400.2" nowhere on the Report page); the pin
+  // encoded the defect itself, so it is updated, not weakened —
+  // the value is now asserted, where before it was not.
+  check(va.indexOf("Design stress 0.87·fy = ' + (0.87 * (run.loads.settings.fy || 460)) + ' N/mm² (BS 8110 Amendment 3") !== -1, 'views-app.js: report PROPOSAL line states Design stress 0.87·fy = 400.2 N/mm² (Amendment 3)');
 
   var rep = src('js/report.js');
   check(rep.indexOf("value: '0.87·fy = '") !== -1, "report.js: assumptions table states 0.87·fy");

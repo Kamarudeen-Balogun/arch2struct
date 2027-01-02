@@ -307,12 +307,21 @@ console.log('== Beams route (Piece 2: list + member modal) ==');
   check('beams: traced steps are NOT on the page (they live in the modal)', html.indexOf('Full steps') === -1);
   check('beams: Fix-it buttons are NOT on the page (they live in the modal)', html.indexOf('Deepen the beam by 50 mm') === -1);
   check('beams: edit form is NOT on the page (§3.26 — removed, not moved to the modal)', html.indexOf('Edit this beam') === -1);
-  check('beams: failing shown by default — Failed filter counts 9 beams + 19 transfer beams', html.indexOf('Failed (28)') !== -1);
+  // FIX ROUND 3, WORKER 3 (Q2), 2 Jan 2027: the Failed filter
+  // counts ONLY real failing beams now (9 under these suite
+  // settings). The 19 no-geometry transfer points are NOT failing
+  // beams — they were counted here before (Failed (28)), which was
+  // the reported defect (live: "Failed — 27 of 46 rows" on Ground
+  // under the live/default settings: 8 real beams + 19 transfer
+  // points). The old pin encoded the defect itself, so it is
+  // updated, not weakened — the 19 points are still asserted, but
+  // under the Transfer filter below, where they belong.
+  check('beams: failing shown by default — Failed filter counts 9 real beams (no-geometry transfer points are not failing beams)', html.indexOf('Failed (9)') !== -1);
   check('beams: passing hidden by default but counted', html.indexOf('Passing (18)') !== -1);
   check('beams: All filter counts 27 beams + 19 transfer beams', html.indexOf('All (46)') !== -1);
   check('beams: transfer is a filter, not a section', html.indexOf('Transfer (19)') !== -1 && html.indexOf('Transfer beams (19)') === -1);
-  check('beams: transfer rows are NO GEOMETRY', html.indexOf('NO GEOMETRY') !== -1);
-  check('beams: transfer reason names the column-below fix', html.indexOf('column below') !== -1);
+  check('beams: no transfer row in the Failed list (no NO GEOMETRY badge, no transfer row)', html.indexOf('NO GEOMETRY') === -1 && html.indexOf('· Transfer beam</span>') === -1);
+  check('beams: no "span 0 m" in the Failed list', html.indexOf('span 0 m') === -1);
   check('beams: Design settings button present in the header', html.indexOf('Design settings') !== -1);
   check('beams: engineer name field is NOT on the page (it lives in the modal)', html.indexOf('Engineer name') === -1);
   check('beams: must-verify is NOT on the page (it lives in the modal)', html.indexOf('Must verify') === -1);
@@ -327,9 +336,13 @@ console.log('== Beams route (Piece 2: list + member modal) ==');
   // Removal Worker B (1 Jan 2027, §5.1 SURFACE) — a row tap opens
   // the full calculation DIRECTLY in the modal now; the properties
   // panel is the extra step, not the way in.
+  // FIX ROUND 3, WORKER 3 (Q2), 2 Jan 2027: 3 worst + 9 shown —
+  // the 19 no-geometry transfer points no longer ride in the
+  // Failed list (see the note above line 310). The Transfer
+  // filter below asserts them instead.
   const r = renderRouteCtx('app/project/:id/beams', 'p-flag');
   const rows = r.root.querySelectorAll('[data-member]');
-  check('beams modal: rows are bound (3 worst + 28 shown)', rows.length === 31, 'got ' + rows.length);
+  check('beams modal: rows are bound (3 worst + 9 shown)', rows.length === 12, 'got ' + rows.length);
   const beamKey = rows[0].getAttribute('data-member');
   rows[0].click();
   check('beams modal: row tap opens the member modal directly', openSheets().length === 1);
@@ -359,7 +372,19 @@ console.log('== Beams route (Piece 2: list + member modal) ==');
   check('beams filter: Passing shows 21 rows (3 worst + 18 passing)', r.root.querySelectorAll('[data-member]').length === 21, 'got ' + r.root.querySelectorAll('[data-member]').length);
   const failBtn = r.root.querySelector('[data-filter="failed"]');
   failBtn.click();
-  check('beams filter: Failed back to 31 rows', r.root.querySelectorAll('[data-member]').length === 31, 'got ' + r.root.querySelectorAll('[data-member]').length);
+  check('beams filter: Failed back to 12 rows', r.root.querySelectorAll('[data-member]').length === 12, 'got ' + r.root.querySelectorAll('[data-member]').length);
+  // FIX ROUND 3, WORKER 3 (Q2), 2 Jan 2027: the Transfer filter
+  // is the no-geometry points' honest home — all 19 here, with
+  // their NO GEOMETRY badge, the column-below fix in the reason,
+  // and "no span — no beam drawn" (never "span 0 m"), and none of
+  // them fail-tinted.
+  const trBtn = r.root.querySelector('[data-filter="transfer"]');
+  trBtn.click();
+  check('beams filter: Transfer shows 22 rows (3 worst + 19)', r.root.querySelectorAll('[data-member]').length === 22, 'got ' + r.root.querySelectorAll('[data-member]').length);
+  check('beams filter: Transfer rows are NO GEOMETRY', r.root.innerHTML.indexOf('NO GEOMETRY') !== -1);
+  check('beams filter: Transfer reason names the column-below fix', r.root.innerHTML.indexOf('column below') !== -1);
+  check('beams filter: Transfer rows read "no span — no beam drawn", never "span 0 m"', r.root.innerHTML.indexOf('no span — no beam drawn') !== -1 && r.root.innerHTML.indexOf('span 0 m') === -1);
+  check('beams filter: Transfer rows carry no FAIL tint', r.root.querySelectorAll('.a2s-member-row-fail').length === 0, 'got ' + r.root.querySelectorAll('.a2s-member-row-fail').length);
 
   // Design settings modal: must-verify + engineer name live here.
   const dsBtn = r.root.querySelector('[data-design-settings]');
@@ -1436,13 +1461,19 @@ console.log('\n== Beams/Columns filters (Issue 4, revised: colour + showing line
   A2S.store.saveProject(filt);
   const r = renderRouteCtx('app/project/:id/beams', 'p-filt2');
   check('beams colour: worst-3 labelled as unfiltered', r.html.indexOf('Worst 3 overall') !== -1);
-  check('beams colour: showing line names the Failed filter + count', r.html.indexOf('Showing <strong>Failed</strong> — 28 of 46 rows on this floor') !== -1);
-  check('beams colour: Failed mode shows 31 rows (3 worst + 28)', r.root.querySelectorAll('[data-member]').length === 31);
-  check('beams colour: every shown member row in Failed mode is fail-tinted', r.root.querySelectorAll('.a2s-member-row').length === 28 && r.root.querySelectorAll('.a2s-member-row-fail').length === 28, 'rows ' + r.root.querySelectorAll('.a2s-member-row').length + ' fail ' + r.root.querySelectorAll('.a2s-member-row-fail').length);
+  // FIX ROUND 3, WORKER 3 (Q2), 2 Jan 2027: the Failed list is 9
+  // real failing beams now (3 worst + 9), and the fail tint
+  // counts 9 — the 19 no-geometry transfer points are no longer
+  // counted or tinted as failures (see the note above line 310).
+  // All/Transfer/Passing counts are unchanged (the points are
+  // still listed, under All and Transfer).
+  check('beams colour: showing line names the Failed filter + count', r.html.indexOf('Showing <strong>Failed</strong> — 9 of 46 rows on this floor') !== -1);
+  check('beams colour: Failed mode shows 12 rows (3 worst + 9)', r.root.querySelectorAll('[data-member]').length === 12);
+  check('beams colour: every shown member row in Failed mode is fail-tinted', r.root.querySelectorAll('.a2s-member-row').length === 9 && r.root.querySelectorAll('.a2s-member-row-fail').length === 9, 'rows ' + r.root.querySelectorAll('.a2s-member-row').length + ' fail ' + r.root.querySelectorAll('.a2s-member-row-fail').length);
   r.root.querySelector('[data-filter="all"]').click();
   check('beams colour: All shows 49 rows', r.root.querySelectorAll('[data-member]').length === 49);
   check('beams colour: All showing line updates', r.root.innerHTML.indexOf('Showing <strong>All</strong> — 46 of 46 rows on this floor') !== -1);
-  check('beams colour: All mode keeps 28 fail-tinted rows of 46', r.root.querySelectorAll('.a2s-member-row').length === 46 && r.root.querySelectorAll('.a2s-member-row-fail').length === 28, 'rows ' + r.root.querySelectorAll('.a2s-member-row').length + ' fail ' + r.root.querySelectorAll('.a2s-member-row-fail').length);
+  check('beams colour: All mode keeps 9 fail-tinted rows of 46', r.root.querySelectorAll('.a2s-member-row').length === 46 && r.root.querySelectorAll('.a2s-member-row-fail').length === 9, 'rows ' + r.root.querySelectorAll('.a2s-member-row').length + ' fail ' + r.root.querySelectorAll('.a2s-member-row-fail').length);
   check('beams colour: active filter button is pressed', r.root.querySelector('[data-filter="all"]').getAttribute('aria-pressed') === 'true');
   r.root.querySelector('[data-filter="passing"]').click();
   check('beams colour: Passing shows 21 rows (3 worst + 18)', r.root.querySelectorAll('[data-member]').length === 21);
