@@ -34,6 +34,11 @@
 //   F. 390px + desktop: sheets are SVG (max-width 100%), the
 //      summary rows wrap; CSS pins + a headless-Chromium probe
 //      (see the build log) cover the widths.
+//   G. Generality (owner, 2 Jan ~08:28 WAT — "building for general
+//      not just this particular flagship example"): a synthetic
+//      non-flagship project (2 storeys, different id/name/bearing)
+//      gets the same summary list, sheets and totals from ITS run —
+//      no flagship id, name, count or figure leaks into its page.
 //
 // Test settings: the flagship under the TEST-ONLY load settings
 // (parking-F ground, dwelling upper, shared-stair, roof dead 4.6,
@@ -786,6 +791,65 @@ console.log('\n== D. 390px + desktop (CSS pins; headless-Chromium probe in the b
     dd1Html.indexOf('width:360px') === -1 && dd1Html.indexOf('width: 360px') === -1);
   check('D4: the short summary is plain text, no long paragraph before the list',
     dd1Html.indexOf('a2s-detail-summary') !== -1 && dd1Html.indexOf('a2s-detail-summary') < dd1Html.indexOf('data-detail-sheet'));
+}
+
+console.log('\n== G. Generality — a non-flagship project gets the same detailing (owner, 2 Jan ~08:28 WAT) ==');
+{
+  // A different project: 2 storeys (not 3), different id/name,
+  // different bearing pressure (200, not the flagship test 150),
+  // different floor uses — the views must render from ITS run.
+  const gen = JSON.parse(JSON.stringify(A2S.data.EXAMPLES[0]));
+  gen.id = 'p-dd1-gen';
+  gen.name = 'Generality House — two storeys';
+  delete gen.builtin;
+  gen.storeys = gen.storeys.slice(0, 2);
+  const genSt = A2S.analysis.defaultSettings(2);
+  genSt.floorUses = ['dwelling', 'dwelling'];
+  genSt.stairUse = 'shared-stair';
+  genSt.roof = { deadBuildUp: 4.6, access: false };
+  gen.analysis = {
+    settings: genSt,
+    designSettings: {
+      bearingPressure: 200, bearingSource: 'soil-report',
+      bearingSourceNote: 'TEST INPUT — generality probe, not a site default',
+      storeyHeightMm: 3000
+    }
+  };
+  A2S.store.saveProject(gen);
+  const genRun = dd1RunDesign(gen, genSt);
+  const genBBS = A2S.bbs.buildBBS(genRun.design, dd1BbsContext(genRun));
+  const genDetails = A2S.detailing.buildDetails(genBBS, genRun.design);
+  const genRoute = renderRouteCtx('app/project/:id/detailing', 'p-dd1-gen');
+  const genHtml = genRoute.html;
+  const genRows = (genHtml.match(/data-detail-sheet="/g) || []).length;
+  check('G1: the synthetic project has its own member count (not the flagship 231)',
+    genBBS.members.length > 0 && genBBS.members.length !== 231, 'members=' + genBBS.members.length);
+  eq('G2: the synthetic page lists exactly its own members (one row each)',
+    genRows, genBBS.members.length);
+  check('G3: the synthetic summary shows its own steel total, not the flagship 11,494.59 kg',
+    genHtml.indexOf('11,494.59') === -1 && genBBS.totalWeightKg > 0 && genBBS.totalWeightKg !== 11494.59,
+    'total=' + genBBS.totalWeightKg);
+  // Whole-token id match: 'p-dd1-gen' is the synthetic's OWN id and
+  // contains 'p-dd1' — a leak is the flagship id as its own token
+  // (followed by /, a quote, or end), never the synthetic's id.
+  function hasId(html, id) {
+    var esc = id.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&');
+    return new RegExp(esc + '(?![A-Za-z0-9_-])').test(html);
+  }
+  check('G4: no flagship id or name leaks into the synthetic page',
+    !hasId(genHtml, 'p-dd1') && !hasId(genHtml, 'p-flag') &&
+    genHtml.indexOf(A2S.data.EXAMPLES[0].name) === -1);
+  const genKinds = {};
+  genDetails.forEach(function (d) { genKinds[d.kind] = (genKinds[d.kind] || 0) + 1; });
+  check('G5: the synthetic has beam + column + slab + footing sheets from its own run',
+    (genKinds.beam || 0) > 0 && (genKinds.column || 0) > 0 && (genKinds.slab || 0) > 0 && (genKinds.footing || 0) > 0,
+    JSON.stringify(genKinds));
+  const genBeam = genDetails.find(function (d) { return d.kind === 'beam' && d.pass; });
+  check('G6: a synthetic beam sheet has elevation + cross-section',
+    !!genBeam && !!genBeam.extra && genBeam.extra.svg.indexOf('<svg') === 0);
+  const genSlab = genDetails.find(function (d) { return d.kind === 'slab'; });
+  check('G7: a synthetic slab sheet has plan + sectional cut',
+    !!genSlab && !!genSlab.extra && genSlab.extra.svg.indexOf('<svg') === 0);
 }
 
 console.log('\n' + passes + ' passed, ' + failures + ' failed.');
