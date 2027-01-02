@@ -776,12 +776,20 @@
 
   function legendHTML() {
     return '<div class="a2s-legend" role="note" aria-label="Plan legend">' +
-      '<span><i style="background:' + NAVY + '"></i>Continuing column</span>' +
+      legendSpansHTML() +
+      '</div>';
+  }
+  // Fix round 3 Worker 4 (J1, 2 Jan 2027) — the static key, spans
+  // only (no wrapper): updateLegend writes the count + these spans
+  // into the legend element itself, so the wrapper must not nest
+  // inside itself (the old updateLegend put a whole legendHTML()
+  // div inside the legend div).
+  function legendSpansHTML() {
+    return '<span><i style="background:' + NAVY + '"></i>Continuing column</span>' +
       '<span><i style="background:' + BLUE + '"></i>New column — starts here</span>' +
       '<span><i style="background:#fff;border:2px dashed ' + GREY + '"></i>Discontinued — stops below (ghost)</span>' +
       '<span><i style="background:' + NAVY + ';height:3px"></i>Wall</span>' +
-      '<span><i style="background:' + BEAM + ';height:2px"></i>Beam</span>' +
-      '</div>';
+      '<span><i style="background:' + BEAM + ';height:2px"></i>Beam</span>';
   }
 
   // Layer visibility: every key defaults on except momentcurves
@@ -886,10 +894,22 @@
       // appendChild is the fallback when insertBefore is missing:
       // the svg is the last child, so appending lands the legend
       // right below the plan.)
-      if (svgEl.parentNode && typeof svgEl.parentNode.insertBefore === 'function') svgEl.parentNode.insertBefore(legend.firstChild, svgEl.nextSibling);
-      else if (svgEl.parentNode && typeof svgEl.parentNode.appendChild === 'function') svgEl.parentNode.appendChild(legend.firstChild);
-      else if (host) host.appendChild(legend.firstChild);
-      state.legendEl = legend.firstChild;
+      // Fix round 3 Worker 4 (J1, 2 Jan 2027) — capture the node
+      // BEFORE moving it: insertBefore / appendChild MOVE the node
+      // out of its temporary parent in a real browser, so
+      // legend.firstChild is null after the move and legendEl
+      // stayed null forever — updateLegend() early-returned and
+      // the overlay count never reached the DOM (the live re-check
+      // of 2 Jan ~00:49 WAT found NO legend count anywhere). The
+      // DOM-stub harness masked it: its appendChild never
+      // detached, so firstChild still answered in the harness and
+      // verify-fix-round2-w9.cjs passed while the live site was
+      // broken. Capture first, move second, store the live node.
+      var legendNode = legend.firstChild;
+      if (svgEl.parentNode && typeof svgEl.parentNode.insertBefore === 'function') svgEl.parentNode.insertBefore(legendNode, svgEl.nextSibling);
+      else if (svgEl.parentNode && typeof svgEl.parentNode.appendChild === 'function') svgEl.parentNode.appendChild(legendNode);
+      else if (host) host.appendChild(legendNode);
+      state.legendEl = legendNode;
     }
 
     /* ----- drawing ----- */
@@ -1539,11 +1559,12 @@
       // the A/1 grid corner is the datum for the status-bar X/Y.
       if (state.origin) notes += '<span><i style="background:#93000B;height:3px"></i>Origin (0, 0) — the A/1 grid corner; X/Y in the status bar are measured from it.</span>';
       if (opts.momentCurve) notes += '<span>Moment curve: support + midspan moments from the design run (kNm); the curve between them is the parabolic shape for a uniformly loaded span.</span>';
-      // Storey overlay (J1), in words (never colour alone): one
-      // entry per ghosted storey, and the misaligned-column count
-      // with the beam-below split — a column with no column below
-      // is carried by the beam below it when one passes under it,
-      // and needs a transfer beam or a column below when none does.
+      // Storey overlay (J1), in words (never colour alone): the
+      // misaligned-column count with the beam-below split for THIS
+      // floor leads (first, full-width, bold), then one count line
+      // per ghosted floor — a column with no column below is
+      // carried by the beam below it when one passes under it, and
+      // needs a transfer beam or a column below when none does.
       // Worker 9 follow-up, 1 Jan 2027 (J1) — the overlay count
       // is the FIRST line of the legend, full-width, not the last
       // note appended after the static entries: the count WAS in
@@ -1555,23 +1576,61 @@
       // First cannot be clipped below the fold. The numbers come
       // from the live overlayHi (the engine's numbers for this
       // floor), never hardcoded.
+      // Fix round 3 Worker 4 (J1, 2 Jan 2027) — the lead names the
+      // floor ("First floor — 26 columns…"): the 2 Jan ~00:49 WAT
+      // live re-check found no count at all, and a bare count
+      // never says which floor it belongs to. Each ghosted floor
+      // gets its own count line too, from the same live
+      // overlayMisaligned numbers for that floor against the floor
+      // below it (the current floor's layout when that floor is
+      // directly below the ghost, else the ghost below it) — so
+      // the legend states the split per overlaid floor on any
+      // drawing. The count lines carry class a2s-ov-count: at
+      // <=899px the phone rule shows ONLY them (see views-app.js),
+      // so the count is visible at 393px without hunting. The
+      // legend element itself carries a2s-legend-overlay while
+      // the overlay is on, which is what the phone rule keys on.
       var lead = '';
+      var ghostLines = '';
       if (state.overlay) {
+        var curName = (state.floor && state.floor.name) || ('Floor ' + ((state.overlay.currentFloor || 0) + 1));
         var hi = state.overlayHi || [];
         if (hi.length) {
           var overBeam = hi.filter(function (h) { return h.overBeam; }).length;
           var noBeam = hi.length - overBeam;
           var continuing = (state.layout.columns || []).length - hi.length;
-          lead += '<span style="flex-basis:100%;font-weight:600"><i style="background:' + OVERLAY_HI + ';height:3px"></i>! ' + hi.length + ' column' + (hi.length === 1 ? '' : 's') + ' with no column below — ' + overBeam + ' over a beam below, ' + noBeam + ' with no beam below (needs a transfer beam or a column below) · ' + continuing + ' continue' + (continuing === 1 ? 's' : '') + ' from below</span>';
+          lead += '<span class="a2s-ov-count" style="flex-basis:100%;font-weight:600"><i style="background:' + OVERLAY_HI + ';height:3px"></i>! ' + esc(curName) + ' — ' + hi.length + ' column' + (hi.length === 1 ? '' : 's') + ' with no column below — ' + overBeam + ' over a beam below, ' + noBeam + ' with no beam below (needs a transfer beam or a column below) · ' + continuing + ' continue' + (continuing === 1 ? 's' : '') + ' from below</span>';
         } else {
           var nCols = (state.layout.columns || []).length;
-          lead += '<span style="flex-basis:100%;font-weight:600">All ' + nCols + ' columns continue from the floor below — none highlighted.</span>';
+          lead += '<span class="a2s-ov-count" style="flex-basis:100%;font-weight:600">' + esc(curName) + ' — All ' + nCols + ' columns continue from the floor below — none highlighted.</span>';
         }
+        state.overlay.storeys.forEach(function (st) {
+          var cols = (st.layout.columns || []);
+          var line = '';
+          if (st.floorIndex === 0) {
+            line = esc(st.name) + ' — ' + cols.length + ' column' + (cols.length === 1 ? '' : 's') + ', no floor below';
+          } else {
+            var belowLay = null;
+            state.overlay.storeys.forEach(function (o) { if (o.floorIndex === st.floorIndex - 1) belowLay = o.layout; });
+            if (!belowLay && st.floorIndex - 1 === state.overlay.currentFloor) belowLay = state.layout;
+            if (belowLay) {
+              var ghi = overlayMisaligned(cols, belowLay.columns, belowLay.beams);
+              if (ghi.length) {
+                var gover = ghi.filter(function (h) { return h.overBeam; }).length;
+                line = esc(st.name) + ' — ' + ghi.length + ' column' + (ghi.length === 1 ? '' : 's') + ' with no column below — ' + gover + ' over a beam below, ' + (ghi.length - gover) + ' with no beam below';
+              } else {
+                line = esc(st.name) + ' — all ' + cols.length + ' columns continue from below';
+              }
+            }
+          }
+          if (line) ghostLines += '<span class="a2s-ov-count" style="flex-basis:100%"><i style="background:' + st.color + ';height:3px"></i>' + line + '</span>';
+        });
         state.overlay.storeys.forEach(function (st) {
           notes += '<span><i style="background:' + st.color + ';height:3px"></i>' + esc(st.name) + ' — ghosted overlay</span>';
         });
       }
-      state.legendEl.innerHTML = lead + legendHTML() + notes;
+      state.legendEl.className = 'a2s-legend' + (state.overlay ? ' a2s-legend-overlay' : '');
+      state.legendEl.innerHTML = lead + ghostLines + legendSpansHTML() + notes;
     }
 
     function applyTransform() {

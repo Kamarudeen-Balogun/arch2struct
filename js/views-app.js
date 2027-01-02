@@ -1135,6 +1135,17 @@
       '.a2s-wb-panel.a2s-wb-panel-tall{max-height:42vh}' +
       '.a2s-wb-panel-drag{display:block;touch-action:none;cursor:grab}' +
       '.a2s-wb .a2s-legend{display:none}' +
+      // Fix round 3 Worker 4 (J1, 2 Jan 2027) — the phone rule
+      // above hid the whole legend, so the overlay count was
+      // invisible at 390px even though updateLegend wrote it.
+      // While the overlay is on the legend carries
+      // a2s-legend-overlay (set in planview updateLegend) and
+      // shows — but only its count lines: the static key spans
+      // stay hidden on the phone, so the legend is the counts
+      // and nothing else at <=899px. Overlay off keeps the old
+      // hidden legend (the phone space decision is unchanged).
+      '.a2s-wb .a2s-legend.a2s-legend-overlay{display:flex}' +
+      '.a2s-wb .a2s-legend.a2s-legend-overlay span:not(.a2s-ov-count){display:none}' +
       // Stage 3 — the tree pill and the Properties FAB live in
       // the fixed top bar now, never floating over the worksheet
       // or the status bar; no fixed positioning is left here.
@@ -9484,11 +9495,29 @@
       // user's view across the resize (setHeight). Called
       // synchronously after render (no 520px flash on first paint),
       // then on rAF + ResizeObserver.
+      // Fix round 3 Worker 4 (J1, 2 Jan 2027) — while the storey
+      // overlay is on, the legend is taller than the static key
+      // (three count lines: ~129 px at 393 px, ~121 px at desktop),
+      // so the 140 px allowance left its last line ~15 px below
+      // the fold of the scrollable sheet at 393 px — visible only
+      // after scrolling the sheet, i.e. hunting. Leave 180 px
+      // instead while the overlay is on, so the whole legend fits
+      // without scrolling at desktop and 393 px (measured in
+      // headless Chromium after the change: at 393 px the legend
+      // bottom is 609.5 against the sheet bottom 631, and every
+      // count line's centre hits the line itself; at desktop the
+      // legend bottom is 630.8, in-viewport). Overlay off keeps
+      // 140 (the plan returns to full height). The fit itself is
+      // untouched — only the room left for the legend changes.
+      // Many-storey caveat: each extra ghost floor adds one count
+      // line (~20 px at 393 px), so a 5+-storey legend can still
+      // need a small sheet scroll for its last line; the lead (this
+      // floor's count) is always fully visible.
       function fitPlanHeight() {
         if (wbState.planHandle !== planHandle || !planHandle || !planHandle.setHeight) return;
         var wsBody = rootEl.querySelector('.a2s-ws-body');
         var h = wsBody ? wsBody.clientHeight : 0;
-        if (h > 200) planHandle.setHeight(h - 140);
+        if (h > 200) planHandle.setHeight(h - (wbState.overlayStoreys ? 180 : 140));
       }
       fitPlanHeight();
       if (typeof requestAnimationFrame !== 'undefined') {
