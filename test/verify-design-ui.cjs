@@ -1103,22 +1103,25 @@ console.log('\n== Detailing route (Phase H2) ==');
   check('detailing: BBS totals card present', html.indexOf('Bar bending schedule — whole project') !== -1);
   check('detailing: totals show total steel in kg', html.indexOf('Total steel') !== -1 && html.indexOf('kg') !== -1);
   check('detailing: totals table has bar sizes', html.indexOf('R8') !== -1 && html.indexOf('Y16') !== -1);
-  // Worker 8, 1 Jan 2027 (all-pages retouch, D2): the Stitch
-  // detailing screen draws ONE section on the page ("SECTION A-A ·
-  // BEAM B14"), so the list page now carries exactly one inline
-  // section preview — the first failing member's sheet — while
-  // every other member's sheet still lives in its modal. The old
-  // "no bar marks on the page" pin is replaced by the one-preview
-  // pins below (not deleted: one preview, not zero, not many).
-  check('detailing: exactly one section preview is drawn inline (the Stitch section)', (html.match(/Detail sheet/g) || []).length === 1 && html.indexOf('Section — ') !== -1);
+  // DD1 (2 Jan 2027, spec B plain-short) — the one inline section
+  // preview is GONE: a full detail sheet on the page by default is
+  // the long version, and the long version lives behind an explicit
+  // tap. The sheet moved to its one home (the member's own row,
+  // one tap away — see verify-dd-w1.cjs B2b/B6). The old "exactly
+  // one preview" pin is replaced by the no-preview pins below (not
+  // deleted: zero previews on the page, not one, not many).
+  check('detailing: NO section preview is drawn inline (plain-short — the sheet lives on its member row)', (html.match(/Detail sheet/g) || []).length === 0 && html.indexOf('Section — ') === -1);
   check('detailing: FAILED members are flagged in words', html.indexOf('✗ FAILED') !== -1);
   check('detailing: TO CONFIRM lines live in the sheets, not on the list page', html.indexOf('TO CONFIRM') === -1);
   check('detailing: sheet rows are listed (member, verdict, weight, bar lines)', html.indexOf('data-detail-sheet=') !== -1 && html.indexOf('bar line(s)') !== -1);
-  // Worker 8, 1 Jan 2027 (all-pages retouch, D2): see the pin
-  // above — one inline section preview (Stitch), all other sheets
-  // in their modals. The preview carries a "Section — <member>"
-  // heading with the member's verdict.
-  check('detailing: the inline preview has a Section heading with the member verdict', html.indexOf('Section — ') !== -1 && html.indexOf('✗ FAILED') !== -1);
+  // DD1 (2 Jan 2027, spec B + D) — the short plain summary leads
+  // the page (headline numbers only); the long explanation and the
+  // notes live behind explicit taps; every row states the section
+  // and the bars provided; the flagged gaps are stated on the page.
+  check('detailing: short plain summary leads the page (total steel, members, pass/fail)', html.indexOf('a2s-detail-summary') !== -1 && html.indexOf('pass,') !== -1 && html.indexOf('fail.') !== -1);
+  check('detailing: long explanation is behind an explicit tap (<details>)', html.indexOf('<details') !== -1 && html.indexOf('Show the full explanation') !== -1);
+  check('detailing: every member row states the bars provided', html.indexOf('bottom') !== -1 && html.indexOf('Y12') !== -1);
+  check('detailing: flagged gaps stated on the page (pedestal, hooks, walls)', html.toLowerCase().indexOf('pedestal') !== -1 && html.toLowerCase().indexOf('hook') !== -1 && html.indexOf('no wall') !== -1);
   check('detailing: notes card tells the engineer to read before cutting steel', html.indexOf('read before cutting steel') !== -1);
   check('detailing: hanger-bar note present', html.indexOf('hanger bars') !== -1);
   check('detailing: stairs-blocked note present (no invented stair steel)', html.indexOf('Stairs blocked') !== -1);
@@ -6253,12 +6256,12 @@ console.log('\n== Stage 3 Item 4 (Push 3: mobile screens re-skin + finding 7) ==
   // marks stay off the page).
   const det4 = renderNav4('app/project/:id/detailing', 'p-item4-flag');
   check('item4: detailing mobile section card gone', det4.html.indexOf('a2s-m-detail-card') === -1 && det4.html.indexOf('Open full sheet') === -1);
-  // Worker 8, 1 Jan 2027 (all-pages retouch, D2): the Stitch
-  // detailing screen draws one section on the page — the list page
-  // now carries exactly one inline section preview (first failing
-  // member); the §3.31 mobile duplicate card stays gone (pin
-  // above) and every other sheet stays in its modal.
-  check('item4: detailing draws exactly one section inline (Stitch preview, not the §3.31 duplicate card)', (det4.html.match(/Detail sheet/g) || []).length === 1 && det4.html.indexOf('Section — ') !== -1);
+  // DD1 (2 Jan 2027, spec B plain-short) — the one inline section
+  // preview is GONE: the long version lives behind an explicit tap
+  // and the sheet moved to its one home (the member's own row).
+  // This replaces the old "exactly one section inline" pin (not
+  // deleted: zero previews on the page, and the short summary leads).
+  check('item4: detailing draws NO section inline (DD1 plain-short — the sheet lives on its member row)', (det4.html.match(/Detail sheet/g) || []).length === 0 && det4.html.indexOf('Section — ') === -1 && det4.html.indexOf('a2s-detail-summary') !== -1);
 
   // --- 9. Landing preview card: real plan, real longest beam, real KPI.
   const land4 = renderPublic4('');

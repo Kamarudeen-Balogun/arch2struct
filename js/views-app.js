@@ -4175,13 +4175,14 @@
   }
 
   // Pop-up buttons: Close (close in place — no re-render, no
-  // save), "Full detail" (close the pop-up, open the Properties
-  // panel), and "Open full calculation" (bound by the existing
-  // bindWorkbenchPanel, data-wb-open-member). "Label" re-opens
-  // the room label picker the room tap used to open. Worker 7
-  // (A4/H3, 1 Jan 2027) — the Apply bindings are deleted with
-  // the pop-up edit form: there is no staged edit left to apply
-  // or discard, so Close just closes, with no toast.
+  // save), "Full detail" (close the pop-up, open that member's
+  // detail sheet on the Detailing stage — DD1, spec F), and "Open
+  // full calculation" (bound by the existing bindWorkbenchPanel,
+  // data-wb-open-member). "Label" re-opens the room label picker
+  // the room tap used to open. Worker 7 (A4/H3, 1 Jan 2027) — the
+  // Apply bindings are deleted with the pop-up edit form: there is
+  // no staged edit left to apply or discard, so Close just closes,
+  // with no toast.
   function wbBindMemberPop(rootEl, project, active, ctx) {
     if (!rootEl || !rootEl.querySelectorAll) return;
     var popEl = rootEl.querySelector('[data-wb-member-pop]');
@@ -4200,10 +4201,20 @@
     });
     popEl.querySelectorAll('[data-wb-pop-detail]').forEach(function (b) {
       b.addEventListener('click', function () {
+        // DD1 (2 Jan 2027, spec F) — "Full detail" opens THAT
+        // member's detail on the Detailing stage, that member open
+        // (its calculation + diagram) — not the generic Properties
+        // panel and not a generic page. The pop-up's own selection
+        // (kind 'transfer') maps to the BBS kind 'transfer-beam'.
+        var pop = wbState.memberPop;
         wbState.memberPop = null;
-        wbState.panelOpen = true;
-        wbState.panelCollapsed = false;
-        go(ctx, '#/app/project/' + project.id + '/' + wbRouteFor(active));
+        if (pop) {
+          wbState.detailMember = {
+            kind: pop.kind === 'transfer' ? 'transfer-beam' : pop.kind,
+            id: pop.id, floorIndex: pop.floorIndex
+          };
+        }
+        go(ctx, '#/app/project/' + project.id + '/detailing');
       });
     });
     popEl.querySelectorAll('[data-wb-pop-label]').forEach(function (b) {
@@ -15082,6 +15093,74 @@
         return '<button type="button" class="a2s-tab" role="tab" aria-selected="' + (state.type === t) + '" data-detail-type="' + t + '"' + (state.type === t ? ' aria-current="page"' : '') + '>' + esc(TYPE_LABELS[t]) + ' (' + (counts[t] || 0) + ')</button>';
       }).join('') + '</div>';
     }
+    // DD1 (2 Jan 2027) — the summary list states the section and the
+    // bars provided for every member, from the same design run and
+    // BBS the sheets draw — never a second source, never invented.
+    // The beam title carries no section ("Beam B17 · span 1 of 5"),
+    // so the section comes from the design entry, not the title.
+    function designEntryFor(m) {
+      if (!run || !run.design) return null;
+      var list = null;
+      if (m.kind === 'beam') list = run.design.beams || [];
+      else if (m.kind === 'column') list = run.design.columns || [];
+      else if (m.kind === 'slab') list = run.design.slabs || [];
+      else if (m.kind === 'roof-slab') list = (run.design.roof && run.design.roof.slabs) || [];
+      else if (m.kind === 'transfer-beam') list = run.design.transferBeams || [];
+      else if (m.kind === 'footing') list = (run.design.footings && run.design.footings.footings) || [];
+      else if (m.kind === 'stair') list = (run.design.stairs && run.design.stairs.stairs) || [];
+      if (!list) return null;
+      var found = null;
+      list.forEach(function (e) {
+        if (m.kind === 'footing') { if (e.id === m.id) found = e; }
+        else if (e.id === m.id && e.floorIndex === m.floorIndex) found = e;
+      });
+      return found;
+    }
+    function memberSection(m) {
+      if (m.kind === 'transfer-beam') {
+        var tb = designEntryFor(m);
+        var sd = tb && tb.design && tb.design.spans ? tb.design.spans[0] : null;
+        return sd && sd.b && sd.h ? sd.b + '×' + sd.h + ' mm' : 'no geometry — no beam drawn';
+      }
+      if (m.kind === 'slab' || m.kind === 'roof-slab') {
+        var sl = designEntryFor(m);
+        var h = sl && sl.design && sl.design.h;
+        return h ? 'thickness ' + h + ' mm' : '';
+      }
+      if (m.kind === 'stair') {
+        var st = designEntryFor(m);
+        var f = st && st.design;
+        return f && f.widthMm && f.h ? f.widthMm + ' mm wide · waist ' + f.h + ' mm' : '';
+      }
+      if (m.kind === 'beam' || m.kind === 'column') {
+        var e = designEntryFor(m);
+        var d = e && e.design;
+        if (d && d.b && d.h) return d.b + '×' + d.h + ' mm';
+        if (e && e.b && e.h) return e.b + '×' + e.h + ' mm';
+        return '';
+      }
+      return '';
+    }
+    function barsProvided(m) {
+      if (!m.lines.length) return 'no steel scheduled';
+      function shortRole(l) {
+        if (l.role === 'bottom') return 'bottom';
+        if (l.role === 'top-left') return 'top (left)';
+        if (l.role === 'top-right') return 'top (right)';
+        if (l.role === 'links') return 'links';
+        if (l.role === 'main') return 'main';
+        if (l.role === 'bottom-x') return 'along L';
+        if (l.role === 'bottom-y') return 'along B';
+        if (l.role === 'punching-links') return 'punching links';
+        if (l.role === 'distribution') return 'distribution';
+        if (l.role === 'X') return 'x';
+        if (l.role === 'Y') return 'y';
+        if (l.role.indexOf('torsion') === 0) return 'torsion';
+        if (l.role.indexOf('top-') === 0) return 'top';
+        return l.roleLabel || l.role;
+      }
+      return m.lines.map(function (l) { return l.count + l.sizeLabel + ' ' + shortRole(l); }).join(' · ');
+    }
 
     // Stage C — one sheet's full content (bar lines, SVG drawing,
     // notes), shared by the sheet modal and the print area. The
@@ -15094,9 +15173,17 @@
       m.lines.forEach(function (l) { html += lineCard(l); });
       if (sheet) {
         html += '<h3 style="margin:16px 0 8px">Detail sheet</h3><div class="a2s-detail-svg">' + sheet.svg + '</div>';
+        // DD1 (2 Jan 2027): the second view of the member — the beam
+        // cross-section beside its elevation, the slab sectional cut
+        // beside its whole-slab plan. Same sheet, same print.
+        if (sheet.extra) html += '<h3 style="margin:16px 0 8px">' + esc(sheet.extra.label) + '</h3><div class="a2s-detail-svg">' + sheet.extra.svg + '</div>';
         sheet.notes.forEach(function (n) { html += '<p class="a2s-muted" style="font-size:13px">' + esc(n) + '</p>'; });
-      } else if (m.lines.length && (m.kind === 'footing' || m.kind === 'stair')) {
-        html += '<p class="a2s-muted" style="font-size:13px">No drawn detail sheet for ' + esc(m.kind) + 's in Phase H2 — the bars above are the schedule; the detail is drawn on the general arrangement.</p>';
+      } else if (m.lines.length) {
+        // DD1 (2 Jan 2027): footings and stairs HAVE drawn sheets now;
+        // the kinds left without one (combined footings, rafts, pile
+        // caps, shear walls, no-geometry transfer beams) are a flagged
+        // gap, stated here — never silently omitted.
+        html += '<p class="a2s-muted" style="font-size:13px">No drawn detail sheet for ' + esc(m.kind) + 's yet — the bars above are the schedule; the detail is drawn on the general arrangement.</p>';
       }
       return html;
     }
@@ -15128,7 +15215,6 @@
       var html = wbShellOpen(project, 'detailing', ctx, { layouts: run ? run.layouts : null }) +
         '<h1>' + esc(project.name) + ' — Detailing</h1>' +
         warningsBanner(normPrefs(project.prefs)) +
-        '<p class="a2s-muted" style="font-size:13px">Phase H2: the bar bending schedule (BBS) and the RC detail sheets — beam elevations, column elevations + sections, slab plans. Bar marks are unique per floor and member and are the same marks used in the report and in the CSV export. A member whose design FAILED is shown as FAILED with the reason — never drawn as if it passed. Lap lengths: BS 8110 Table 3.27. The BBS is computed live from the design on every render, so it can never go stale.</p>' +
         (runError ? '<div class="a2s-error">Could not run the design: ' + esc(runError) + '</div>' : '') +
         (!bbs ? '<div class="a2s-error">The BBS could not be built — js/bbs.js did not load.</div>' : '');
 
@@ -15137,7 +15223,51 @@
         if (state.floor != null && A2S.bbs.bbsForFloor) scoped = A2S.bbs.bbsForFloor(bbs, state.floor);
         var counts = { all: scoped.members.length };
         scoped.members.forEach(function (m) { var t = typeOf(m); counts[t] = (counts[t] || 0) + 1; });
-        // ---- totals ----
+        var passCount = 0;
+        scoped.members.forEach(function (m) { if (m.pass) passCount++; });
+        var failCount = scoped.members.length - passCount;
+        // DD1 (2 Jan 2027) — plain and short (spec B): the page leads
+        // with a SHORT plain summary, headline numbers only. The long
+        // explanation lives behind an explicit tap, never on the page
+        // by default. The summary list comes first; the BBS stays as
+        // the summary table; nothing the page showed is lost — the
+        // first-sheet preview moved to its one home (the member's own
+        // row, one tap away) and the notes moved behind a tap.
+        html += '<p class="a2s-detail-summary"><strong>Detailing — ' + scoped.totalWeightKg + ' kg of steel in ' + scoped.members.length + ' members · ' + passCount + ' pass, ' + failCount + ' fail.</strong><br>' +
+          'Beams ' + (counts.beam || 0) + ' · Columns ' + (counts.column || 0) + ' · Slabs ' + (counts.slab || 0) + ' · Footings ' + (counts.footing || 0) + ' · Stairs ' + (counts.stair || 0) + '. ' +
+          'Every member is listed below with the bars provided — tap a row for its detail sheet.</p>' +
+          '<details class="a2s-details"><summary>Show the full explanation</summary>' +
+          '<p class="a2s-muted" style="font-size:13px">Phase H2: the bar bending schedule (BBS) and the RC detail sheets — beam elevations, column elevations + sections, slab plans. Bar marks are unique per floor and member and are the same marks used in the report and in the CSV export. A member whose design FAILED is shown as FAILED with the reason — never drawn as if it passed. Lap lengths: BS 8110 Table 3.27. The BBS is computed live from the design on every render, so it can never go stale.</p>' +
+          '</details>';
+        // ---- notes (behind a tap — the long version, never default) ----
+        html += '<div class="a2s-card"><details class="a2s-details"><summary>Notes — read before cutting steel</summary><ul>' +
+          scoped.notes.map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') +
+          '</ul></details></div>';
+        // ---- filters + print ----
+        html += floorTabs() + typeTabs(counts) +
+          '<div class="a2s-fix-row"><button type="button" class="a2s-btn a2s-btn-primary" data-print="1">Print / Save as PDF</button></div>' +
+          '<p class="a2s-muted" style="font-size:13px">Printing prints the filtered selection below — the full sheet for each member listed, one sheet per page. To print one sheet only, open it and use “Print this sheet”. No HTML file is ever served with a .pdf name.</p>';
+        // ---- members: one row per sheet (§3.10) ----
+        // A row opens ONE sheet in a modal (full-width, SVG drawing,
+        // bar lines, notes) — the sheet is read one at a time, like
+        // a drawing sheet in CAD. Nothing expands on this page.
+        // DD1 (2 Jan 2027): the row states the section and the bars
+        // provided, so the list IS the short version of the detailing.
+        var shown = scoped.members.filter(function (m) { return state.type === 'all' || typeOf(m) === state.type; });
+        if (!shown.length) html += '<div class="a2s-card"><p style="margin:0">No members of this type' + (state.floor == null ? '' : ' on this floor') + '.</p></div>';
+        shown.forEach(function (m) {
+          var sec = memberSection(m);
+          var sub = (sec ? sec + ' · ' : '') + barsProvided(m) + ' · ' + m.lines.length + ' bar line(s)' + (m.lines.length ? ' · ' + memberWeight(m) + ' kg' : '');
+          html += '<button type="button" class="a2s-member-row' + (m.pass ? '' : ' a2s-member-row-fail') + '" data-detail-sheet="' + esc(m.kind + '|' + m.id + '|' + m.floorIndex) + '">' +
+            '<span class="a2s-member-row-id">' + esc(m.title) + '</span>' +
+            '<span class="a2s-member-row-sub">' + esc(sub) + '</span>' +
+            '<span>' + (m.pass ? '<span class="a2s-verdict a2s-verdict-pass">✓ PASS</span>' : '<span class="a2s-verdict a2s-verdict-fail">✗ FAILED</span>') + '</span>' +
+            (m.pass ? '' : '<span class="a2s-member-row-why">' + esc(m.failReasons[0] || '') + '</span>') +
+            '</button>';
+        });
+        // ---- totals (DD1, 2 Jan 2027 — AFTER the summary list: the
+        // task order is short summary, then summary list first; the
+        // BBS stays as the summary table, here below the rows) ----
         html += '<div class="a2s-card"><h2 style="margin-top:0">Bar bending schedule — ' + (state.floor == null ? 'whole project' : esc(project.storeys[state.floor].name || floorName(state.floor))) + '</h2>' +
           '<dl class="a2s-kv">' +
           '<div><dt>Total steel</dt><dd>' + scoped.totalWeightKg + ' kg</dd></div>' +
@@ -15152,52 +15282,27 @@
             return '<tr><td>' + esc(t.label) + '</td><td>' + t.barCount + '</td><td>' + t.totalLengthM + ' m</td><td>' + t.totalWeightKg + ' kg</td></tr>';
           }).join('') +
           '</tbody></table></div>' +
-          // §3.31 — the totals table above IS the totals; the chips
+          // §3.31 — the totals table IS the totals; the chips
           // duplicated it, and the BBS CSV download lives on Export.
-          '</div>' +
-          // Worker 8 (all-pages retouch, 1 Jan 2027, D2) — the
-          // Stitch detailing screen's on-page section drawing
-          // ("SECTION A-A · BEAM B14, 225 × 450, Bottom Main 3Y16,
-          // Links R8 @ 175"): the first sheet, shown on the page
-          // itself — failing members first, else the first member —
-          // drawn by the same detailSheetHTML the sheet modal uses,
-          // so the section, bar lines and notes are the live
-          // design's, never Stitch's static B14. Stitch's "Download
-          // AutoCAD Detail DXF" is NOT added: no detail-DXF writer
-          // exists (grep-verified); the BBS CSV download lives on
-          // Export (§3.31) and the sheet modal's "Print this sheet"
-          // is the page's export for one sheet.
-          (function () {
-            if (!scoped.members.length) return '';
-            var first = null;
-            scoped.members.forEach(function (m) { if (!first && !m.pass) first = m; });
-            if (!first) first = scoped.members[0];
-            var sheet = null;
-            (details || []).forEach(function (d) { if (d.kind === first.kind && d.id === first.id && d.floorIndex === first.floorIndex) sheet = d; });
-            return '<div class="a2s-card"><h2 style="margin-top:0">Section — ' + esc(first.title) + '</h2>' + detailSheetHTML(first, sheet) + '</div>';
-          })();
-        // ---- notes ----
-        html += '<div class="a2s-card"><h2 style="margin-top:0">Notes — read before cutting steel</h2><ul>' +
-          scoped.notes.map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') +
-          '</ul></div>';
-        // ---- filters + print ----
-        html += floorTabs() + typeTabs(counts) +
-          '<div class="a2s-fix-row"><button type="button" class="a2s-btn a2s-btn-primary" data-print="1">Print / Save as PDF</button></div>' +
-          '<p class="a2s-muted" style="font-size:13px">Printing prints the filtered selection below — the full sheet for each member listed, one sheet per page. To print one sheet only, open it and use “Print this sheet”. No HTML file is ever served with a .pdf name.</p>';
-        // ---- members: one row per sheet (§3.10) ----
-        // A row opens ONE sheet in a modal (full-width, SVG drawing,
-        // bar lines, notes) — the sheet is read one at a time, like
-        // a drawing sheet in CAD. Nothing expands on this page.
-        var shown = scoped.members.filter(function (m) { return state.type === 'all' || typeOf(m) === state.type; });
-        if (!shown.length) html += '<div class="a2s-card"><p style="margin:0">No members of this type' + (state.floor == null ? '' : ' on this floor') + '.</p></div>';
-        shown.forEach(function (m) {
-          html += '<button type="button" class="a2s-member-row' + (m.pass ? '' : ' a2s-member-row-fail') + '" data-detail-sheet="' + esc(m.kind + '|' + m.id + '|' + m.floorIndex) + '">' +
-            '<span class="a2s-member-row-id">' + esc(m.title) + '</span>' +
-            '<span class="a2s-member-row-sub">' + m.lines.length + ' bar line(s)' + (m.lines.length ? ' · ' + memberWeight(m) + ' kg' : '') + '</span>' +
-            '<span>' + (m.pass ? '<span class="a2s-verdict a2s-verdict-pass">✓ PASS</span>' : '<span class="a2s-verdict a2s-verdict-fail">✗ FAILED</span>') + '</span>' +
-            (m.pass ? '' : '<span class="a2s-member-row-why">' + esc(m.failReasons[0] || '') + '</span>') +
-            '</button>';
+          '</div>';
+        // ---- flagged gaps (DD1, 2 Jan 2027) ----
+        // What the engine cannot design is stated here, never silently
+        // omitted and never invented: no pedestal design, no hook data,
+        // no wall member design. Kinds with a schedule but no drawn
+        // sheet are named with their count when any are present.
+        var noSheetKinds = {};
+        scoped.members.forEach(function (m) {
+          var hasSheet = false;
+          (details || []).forEach(function (d) { if (d.kind === m.kind && d.id === m.id && d.floorIndex === m.floorIndex) hasSheet = true; });
+          if (!hasSheet) noSheetKinds[m.kind] = (noSheetKinds[m.kind] || 0) + 1;
         });
+        var noSheetLine = Object.keys(noSheetKinds).map(function (k) { return noSheetKinds[k] + ' ' + k + '(s)'; }).join(', ');
+        html += '<div class="a2s-card"><h2 style="margin-top:0">Known gaps — shown, not hidden</h2><ul>' +
+          '<li>Pedestal: the engine has no pedestal design — footing sheets show pads with no pedestal.</li>' +
+          '<li>Hooks: the engine has no hook data — the BBS lists bar shapes only, hook lengths are not scheduled.</li>' +
+          '<li>Walls: no wall member design in the engine — walls are not detailed on this page.</li>' +
+          (noSheetLine ? '<li>Drawn sheet missing for ' + esc(noSheetLine) + ' — their bars are in the schedule above; the sheet says so too.</li>' : '') +
+          '</ul></div>';
         html += '<p><a class="a2s-btn" href="#/app/project/' + project.id + '/roof">← Back to Roof</a> <a class="a2s-btn a2s-btn-primary" href="#/app/project/' + project.id + '/report">Continue to Report →</a></p>';
       }
       html += '</div>' + wbShellClose(project, 'detailing', ctx);
@@ -15234,6 +15339,18 @@
           a2sPrintHTML(sheets);
         });
       });
+      // DD1 (2 Jan 2027) — the member pop-up's "Full detail" lands
+      // here with the member pending (wbState.detailMember): open
+      // THAT member's sheet, then clear the request so a plain
+      // re-render opens nothing. An unknown member never throws.
+      if (wbState.detailMember) {
+        var dm = wbState.detailMember;
+        wbState.detailMember = null;
+        var dmFound = false;
+        (bbs ? bbs.members : []).forEach(function (x) { if (x.kind === dm.kind && x.id === dm.id && x.floorIndex === dm.floorIndex) dmFound = true; });
+        if (dmFound) openSheetModal(dm.kind + '|' + dm.id + '|' + dm.floorIndex);
+        else toast(ctx, 'That member is no longer in the schedule.');
+      }
     }
     render();
   };
@@ -15887,6 +16004,15 @@
     floorOriginRun: wbFloorOriginRun,
     posText: wbPosText,
     memberPopData: wbMemberPopData,
+    // DD1 (2 Jan 2027, spec F) — the member pop-up's "Full detail"
+    // lands on the Detailing stage with the member pending; the
+    // route opens that member's sheet and consumes the request.
+    // Exported so the harness can drive the same path the click
+    // handler uses, without a plan tap.
+    requestDetailMember: function (sel) {
+      wbState.detailMember = sel ? { kind: sel.kind, id: sel.id, floorIndex: sel.floorIndex } : null;
+    },
+    pendingDetailMember: function () { return wbState.detailMember || null; },
     selectionPanelHTML: function (sel, project) {
       var cached = wbDesignRun(project);
       return wbSelectionPanelHTML(sel, cached, project);

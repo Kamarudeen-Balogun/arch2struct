@@ -14,8 +14,10 @@
  *   - members with no drawable geometry (ground-bearing slabs,
  *     no-geometry transfer beams): no sheet, the BBS member still
  *     records the reason;
- *   - the flagship FIRST (179 sheets: 91 beams + 74 columns +
- *     14 designed slabs): every sheet is well-formed SVG with no
+ *   - the flagship FIRST (212 sheets: 91 beams + 74 columns +
+ *     19 designed slabs + 22 footings + 6 stairs — was 184 before
+ *     DD1, 2 Jan 2027, when footings/stairs had no drawn sheets):
+ *     every sheet is well-formed SVG with no
  *     NaN, every mark on a sheet is a BBS mark, every BBS mark of
  *     a sheeted member appears on its sheet;
  *   - lap/curtailment rules applied: interior top bars extend
@@ -266,7 +268,7 @@ var flagRun = runDesign(flagship, flagSettings);
 var flagBBS = bbs.buildBBS(flagRun.design, bbsContext(flagRun));
 var details = detailing.buildDetails(flagBBS, flagRun.design);
 console.log('  flagship detail sheets: ' + details.length);
-eq(details.length, 184, 'flagship: 184 detail sheets (91 beams + 74 columns + 19 designed slabs; was 179 before the z=3 slab-level fix — the 5 ceiling slabs are now designed)');
+eq(details.length, 212, 'flagship: 212 detail sheets (91 beams + 74 columns + 19 designed slabs + 22 footings + 6 stairs; was 184 before DD1, 2 Jan 2027 — footings/stairs had no drawn sheets)');
 eq(details.filter(function (d) { return d.kind === 'beam'; }).length, 91, 'flagship: 91 beam sheets');
 eq(details.filter(function (d) { return d.kind === 'column'; }).length, 74, 'flagship: 74 column sheets');
 eq(details.filter(function (d) { return d.kind === 'slab'; }).length, 19, 'flagship: 19 slab sheets (designed slabs only; was 14 before the z=3 slab-level fix)');
@@ -341,14 +343,17 @@ eq(details.filter(function (d) { return d.kind === 'slab'; }).length, 19, 'flags
     if (!member) badS.push(d.id + ': sheet with no BBS member');
   });
   var drawable = flagBBS.members.filter(function (m) {
-    return m.kind === 'beam' || m.kind === 'column' || m.kind === 'slab';
+    // DD1 (2 Jan 2027): footings and stairs are drawable now — the
+    // old filter (beam/column/slab only) encoded the Phase H2
+    // absence of footing/stair sheets, which DD1 built.
+    return m.kind === 'beam' || m.kind === 'column' || m.kind === 'slab' || m.kind === 'footing' || m.kind === 'stair';
   });
   drawable.forEach(function (m) {
     var k = m.kind + ':' + m.id + ':' + m.floorIndex;
     if (!sheetKeys[k]) badS.push(m.id + ': BBS member with no sheet');
   });
   check(badS.length === 0, 'flagship: sheet list and BBS member list agree exactly' + (badS.length ? ' — ' + badS.slice(0, 3).join('; ') : ''));
-  eq(drawable.length, 184, 'flagship: 184 drawable BBS members (91 beams + 74 columns + 19 slabs) = 184 sheets (was 179 before the z=3 slab-level fix)');
+  eq(drawable.length, 212, 'flagship: 212 drawable BBS members (91 beams + 74 columns + 19 slabs + 22 footings + 6 stairs) = 212 sheets (was 184 before DD1, 2 Jan 2027 — footings/stairs had no drawn sheets)');
 }
 eq(detailing.detailFor('slab',
   flagRun.design.slabs.find(function (e) { return e.groundBearing; }),
@@ -356,8 +361,9 @@ eq(detailing.detailFor('slab',
   flagRun.design), null, 'flagship: ground-bearing slab has no detail sheet (nothing to draw)');
 check(!details.some(function (d) { return d.kind === 'transfer-beam'; }),
   'flagship: no-geometry transfer beams have no detail sheets');
-check(!details.some(function (d) { return d.kind === 'footing' || d.kind === 'stair'; }),
-  'flagship: footings and stairs have no drawn sheets in Phase H2 (BBS only)');
+check(details.filter(function (d) { return d.kind === 'footing'; }).length === 22 &&
+  details.filter(function (d) { return d.kind === 'stair'; }).length === 6,
+  'flagship: footings (22) and stairs (6) HAVE drawn sheets now (DD1, 2 Jan 2027 — the old pin asserted the Phase H2 absence)');
 // A flagship slab plan: directions, spacing, top bands, torsion.
 {
   var slabMember = flagBBS.members.find(function (m) {

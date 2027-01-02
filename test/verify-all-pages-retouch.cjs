@@ -486,10 +486,16 @@ check('T0: no Settings item in either topbar nav (H7 BLOCKED — no link added)'
   check('R1: BBS totals card present with the REAL total steel (' + bbsKg + ' kg)', bbsKg != null && html.indexOf(bbsKg + ' kg') !== -1);
   check('R1: BBS totals card present with the REAL bar-line count (' + bbs.lines.length + ' lines)', html.indexOf(String(bbs.lines.length)) !== -1);
   check('R1: BBS by-size table present (Bar size / Bars / Total length / Weight)', html.indexOf('Bar size') !== -1 && html.indexOf('Total length') !== -1);
-  check('R1: on-page section preview present (Stitch SECTION A-A)', html.indexOf('Section — ') !== -1);
+  // DD1 (2 Jan 2027, spec B plain-short) — the on-page section
+  // preview is GONE: a full detail sheet on the page by default is
+  // the long version, and the long version lives behind an explicit
+  // tap. The sheet moved to its one home (the member's own row).
+  // The old "preview present / first failing member" pins are
+  // replaced by the no-preview pin below (not deleted).
+  check('R1: NO on-page section preview (plain-short — the sheet lives on its member row)', html.indexOf('Section — ') === -1);
+  check('R1: short plain summary leads the page instead', html.indexOf('a2s-detail-summary') !== -1);
   if (firstFail) {
-    check('R1: section preview is the first FAILING member (' + firstFail.title + '), not a passing one', html.indexOf('Section — ' + firstFail.title) !== -1);
-    check('R1: section preview carries its bar lines (real BBS, not Stitch\'s 3Y16/R8@175)', html.indexOf(firstFail.title) !== -1 && html.indexOf('bar line') !== -1);
+    check('R1: the first FAILING member (' + firstFail.title + ') is listed with its bars provided', html.indexOf(firstFail.title) !== -1 && html.indexOf('bar line') !== -1);
   }
   check('R1: no "Download AutoCAD Detail DXF" (no such writer exists — not invented)', html.indexOf('Detail DXF') === -1 && html.indexOf('Download AutoCAD Detail DXF') === -1);
   check('R1: member rows open sheets (worst-first, FAIL shown with reason)', html.indexOf('a2s-member-row') !== -1);
