@@ -690,9 +690,13 @@ console.log('\n== E. the sanctioned correction path stays: panel Quick Fix + mod
   check('E3: Quick Fix states the real Fix-it proposal (Deepen the beam by 50 mm, Depth 450 mm → 500 mm)', panelBodyHTML(bm.root).indexOf('Quick fix: Deepen the beam by 50 mm') !== -1 && panelBodyHTML(bm.root).indexOf('Depth 450 mm → 500 mm') !== -1, panelBodyHTML(bm.root).slice(0, 200));
   var openBtn = bm.root.querySelector('[data-wb-open-member]');
   check('E4: the panel still offers Open full calculation', !!openBtn);
-  if (openBtn) openBtn.click();
-  renderNav('app/project/:id/beams', 'p-w7-flag');
-  check('E5: Open full calculation opens the B17 member modal', openSheets().length === 1 && sheetHTML().indexOf('B17 — Beam') !== -1, 'sheets ' + openSheets().length);
+  // DD2 (2 Jan 2027) — the panel's "Open full calculation" now
+  // goes to the member's Detail sheet (spec F), not the Checks
+  // modal, so the modal is reached here by tapping the member's
+  // row on the Checks page. The modal Fix-it buttons themselves
+  // are unchanged — this section pins them.
+  bm.root.querySelector('[data-member="beam:0:B17"]').click();
+  check('E5: the B17 member modal opens from its Checks row', openSheets().length === 1 && sheetHTML().indexOf('B17 — Beam') !== -1, 'sheets ' + openSheets().length);
   var sh = sheetHTML();
   check('E6: the modal carries the one-tap Fix-it buttons ([data-fix])', sh.indexOf('data-fix=') !== -1);
   check('E7: the modal Fix-it includes "Deepen the beam by 50 mm"', sh.indexOf('Deepen the beam by 50 mm') !== -1, sh.slice(0, 200));

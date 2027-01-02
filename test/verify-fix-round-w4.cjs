@@ -852,11 +852,15 @@ console.log('\n== Fix round W4 — defect 5: the modal Fix-it saves (deferred) =
   check('w4 apply: tree row B17 navigates to Beams (Fix-it path)', edAT.navs.indexOf('#/app/project/p-w4-apply/beams') !== -1, edAT.navs.join(' | '));
   var bmA = renderNav('app/project/:id/beams', 'p-w4-apply');
   check('w4 apply: the panel offers Open full calculation (Fix-it path)', !!bmA.root.querySelector('[data-wb-open-member]'));
-  bmA.root.querySelector('[data-wb-open-member]').click();
-  renderNav('app/project/:id/beams', 'p-w4-apply');
+  // DD2 (2 Jan 2027) — the panel's "Open full calculation" now
+  // goes to the member's Detail sheet (spec F), not the Checks
+  // modal, so the modal is reached here by tapping the member's
+  // row on the Checks page. The modal Fix-it path itself is
+  // unchanged.
+  bmA.root.querySelector('[data-member="beam:0:B17"]').click();
   function sheetElW4() { var sh = openSheets(); return sh.length ? sh[sh.length - 1].children[0] : null; }
   function sheetHTMLW4() { var el = sheetElW4(); return el ? el.innerHTML : ''; }
-  check('w4 apply: Open full calculation opens the B17 member modal', openSheets().length === 1 && sheetHTMLW4().indexOf('B17 — Beam') !== -1, 'sheets ' + openSheets().length);
+  check('w4 apply: the B17 member modal opens from its Checks row', openSheets().length === 1 && sheetHTMLW4().indexOf('B17 — Beam') !== -1, 'sheets ' + openSheets().length);
   var fixBtnA = sheetElW4() ? sheetElW4().querySelector('[data-fix-id="deepen-50"]') : null;
   check('w4 apply: the modal Fix-it "Deepen the beam by 50 mm" is offered for B17', !!fixBtnA && sheetHTMLW4().indexOf('Deepen the beam by 50 mm') !== -1, fixBtnA ? 'button present' : '(none)');
   if (fixBtnA) fixBtnA.click();

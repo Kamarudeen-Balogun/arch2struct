@@ -859,6 +859,13 @@
       '.a2s-check-row input{width:20px;height:20px;flex:none;margin-top:2px}' +
       '.a2s-details{border:1px solid #E4BEB9;border-radius:4px;padding:10px 12px;margin:8px 0}' +
       '.a2s-details summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600}' +
+      // DD2 (2 Jan 2027) — the calculation view: short summary
+      // first, full calculation behind a tap. Full-width, wraps
+      // at 390px — no fixed width, no nowrap anywhere.
+      '.a2s-calc{margin-top:16px;border-top:1px solid #E4BEB9;padding-top:12px}' +
+      '.a2s-calc-short{font-size:15px;line-height:1.5;overflow-wrap:break-word}' +
+      '.a2s-calc-full{margin-top:8px}' +
+      '.a2s-calc-link{margin-top:12px}' +
       '.a2s-bbs-line{border-top:1px solid #E4BEB9;padding:8px 0;font-size:13px;line-height:1.5}' +
       '.a2s-detail-svg svg{max-width:100%;height:auto;display:block}' +
       '.a2s-loads-big{font-size:20px;font-weight:700}' +
@@ -3247,6 +3254,33 @@
     'load-column': 'column', 'load-beam': 'beam', 'load-panel': 'panel'
   };
 
+  // DD2 (2 Jan 2027, spec F) — "Open full calculation" goes to
+  // the member's Detail sheet (the calculation's home), not the
+  // Checks modal. The pop-up's selection kind maps to the BBS
+  // kind ('transfer' → 'transfer-beam'). Kinds with no Detail
+  // sheet (roof timber, shear wall, loads) keep the old route:
+  // the Checks modal, where their full calculation lives.
+  var WB_DETAIL_KIND = {
+    beam: 'beam', column: 'column', transfer: 'transfer-beam',
+    slab: 'slab', footing: 'footing', stair: 'stair',
+    'roof-slab': 'roof-slab'
+  };
+  function wbOpenFullCalculation(project, ctx, selOverride) {
+    var sel = selOverride || wbState.selection || (wbState.memberPop ? { kind: wbState.memberPop.kind, id: wbState.memberPop.id, floorIndex: wbState.memberPop.floorIndex } : null);
+    if (!sel) return false;
+    var detailKind = WB_DETAIL_KIND[sel.kind];
+    if (detailKind) {
+      wbState.memberPop = null;
+      wbState.detailMember = { kind: detailKind, id: sel.id, floorIndex: sel.floorIndex };
+      go(ctx, '#/app/project/' + project.id + '/detailing');
+      return true;
+    }
+    wbState.pendingMemberModal = (WB_MEMBER_MODAL_KIND[sel.kind] || sel.kind) + ':' + sel.floorIndex + ':' + sel.id;
+    wbState.pendingFloor = sel.floorIndex;
+    go(ctx, '#/app/project/' + project.id + '/' + (WB_MEMBER_ROUTE[sel.kind] || 'beams'));
+    return true;
+  }
+
   // Select a member into the properties panel. Tapping a row that
   // is already selected deselects it (the panel goes back to the
   // page summary) — the list pages have no empty canvas to tap, so
@@ -4177,8 +4211,10 @@
   // Pop-up buttons: Close (close in place — no re-render, no
   // save), "Full detail" (close the pop-up, open that member's
   // detail sheet on the Detailing stage — DD1, spec F), and "Open
-  // full calculation" (bound by the existing bindWorkbenchPanel,
-  // data-wb-open-member). "Label" re-opens the room label picker
+  // full calculation" (DD2, spec F — bound HERE, in the pop-up's
+  // own scope: the pop-up is appended after render, so the panel
+  // binder never sees it, and the old comment claiming otherwise
+  // left the button dead). "Label" re-opens the room label picker
   // the room tap used to open. Worker 7 (A4/H3, 1 Jan 2027) — the
   // Apply bindings are deleted with the pop-up edit form: there is
   // no staged edit left to apply or discard, so Close just closes,
@@ -4197,6 +4233,17 @@
         wbState.memberPop = null;
         if (popEl.parentNode) popEl.parentNode.removeChild(popEl);
         wbMemberPopEl = null;
+      });
+    });
+    popEl.querySelectorAll('[data-wb-open-member]').forEach(function (b) {
+      // The pop-up is re-bound whenever it is re-shown; the marker
+      // keeps one element from collecting the handler twice.
+      if (b.getAttribute('data-wb-bound')) return;
+      b.setAttribute('data-wb-bound', '1');
+      b.addEventListener('click', function () {
+        var pop = wbState.memberPop;
+        if (!pop) return;
+        wbOpenFullCalculation(project, ctx, { kind: pop.kind, id: pop.id, floorIndex: pop.floorIndex });
       });
     });
     popEl.querySelectorAll('[data-wb-pop-detail]').forEach(function (b) {
@@ -6890,17 +6937,13 @@
         go(ctx, '#/app/project/' + project.id + '/editor');
       });
     });
-    // Stage C — "Open full calculation": the panel is the first
-    // place a member opens; the modal is the expanded view. The
-    // target route consumes pendingMemberModal and opens the modal
-    // after it renders (the design route's existing pattern).
+    // DD2 (2 Jan 2027, spec F) — "Open full calculation" goes to
+    // the member's Detail sheet (wbOpenFullCalculation): the
+    // calculation's home. Kinds with no Detail sheet keep the old
+    // route to the Checks modal.
     rootEl.querySelectorAll('[data-wb-open-member]').forEach(function (b) {
       b.addEventListener('click', function () {
-        var sel = wbState.selection;
-        if (!sel) return;
-        wbState.pendingMemberModal = (WB_MEMBER_MODAL_KIND[sel.kind] || sel.kind) + ':' + sel.floorIndex + ':' + sel.id;
-        wbState.pendingFloor = sel.floorIndex;
-        go(ctx, '#/app/project/' + project.id + '/' + (WB_MEMBER_ROUTE[sel.kind] || 'beams'));
+        wbOpenFullCalculation(project, ctx);
       });
     });
     // Stage D — Quick Fix: the one-tap Fix-it shortcut in the
@@ -11851,6 +11894,339 @@
     return out;
   }
 
+  // ---- DD2 (2 Jan 2027): calculation views (spec E + F) ----
+  // One home for the full calculation: the member's Detail sheet
+  // (spec F). Every member gets a SHORT plain summary first (1–2
+  // lines: the inputs that matter, the headline result, bars
+  // provided vs required, PASS/FAIL) and the FULL calculation only
+  // behind an explicit tap ("Show the full calculation"). The full
+  // calculation shows the steps in order, with the numbers at each
+  // step, from the REAL design run — never invented values. The
+  // Checks pages show only the short summary + a link to Detailing
+  // (calcShortHTML + detailLinkHTML); roof timber members and
+  // shear walls have no Detail sheet, so their full calculation
+  // stays in their own modal behind the same tap (flagged
+  // exception, not a second home). General code path: everything
+  // reads the open project's own design run (run.design /
+  // run.loads) — no member ids, counts, floor names or project
+  // names anywhere in here.
+  function calcTv(x) { return (x && typeof x === 'object' && 'value' in x) ? x.value : x; }
+  function calcFindCheck(design, id) {
+    var found = null;
+    (design.checks || []).forEach(function (c) { if (c.id === id) found = c; });
+    return found;
+  }
+  function calcVerdict(pass) { return pass ? '✓ PASS' : '✗ FAIL'; }
+  function calcBarsFull(bars, asProv) {
+    if (!bars) return 'no bars fit';
+    return bars.count + 'Y' + bars.dia + ' = ' + fmtNum(asProv, 1) + ' mm²';
+  }
+  function calcSection(kind, shortHTML, fullHTML) {
+    var h = '<section class="a2s-calc" data-calc-kind="' + esc(kind) + '"><p class="a2s-calc-short">' + shortHTML + '</p>';
+    if (fullHTML) h += '<details class="a2s-details a2s-calc-full"><summary>Show the full calculation</summary>' + fullHTML + '</details>';
+    return h + '</section>';
+  }
+  function calcHookGap() {
+    return '<p class="a2s-muted" style="font-size:13px">Hooks: the engine has no hook data — the BBS lists bar shapes only, hook lengths are not scheduled.</p>';
+  }
+  function calcCheckWords(design, id, label) {
+    var c = calcFindCheck(design, id);
+    if (!c) return '';
+    return '<p class="a2s-formula">' + label + ': ' + esc(c.demand) + ' vs ' + esc(c.capacity) + ' — ' + (c.result === 'pass' ? 'passes' : 'FAILS') + ' (' + esc(c.clause) + ').</p>';
+  }
+  // The traced steps, FLAT (formula paragraphs, no nested
+  // <details>): the full calculation is one tap — everything in
+  // it shows after that tap, including the steps.
+  function stepsParagraphs(steps, AN) {
+    if (!steps || !steps.length) return '';
+    var lines = [];
+    steps.forEach(function (st) {
+      var line = AN.traceLine(st);
+      if (lines.indexOf(line) === -1) lines.push(line);
+    });
+    if (!lines.length) return '';
+    return '<p class="a2s-formula">Traced steps — formula, substituted values, clause:</p>' +
+      lines.map(function (l) { return '<p class="a2s-formula">' + esc(l) + '</p>'; }).join('');
+  }
+  // Materials live on the LOADS settings (fcu/fy), not the design
+  // settings — run.design.settings has no fcu/fy. '—' when absent,
+  // never an invented value.
+  function calcMaterials(run) {
+    var ls = (run && run.loads && run.loads.settings) || {};
+    return { fcu: ls.fcu != null ? ls.fcu : '—', fy: ls.fy != null ? ls.fy : '—' };
+  }
+  // The compression-reinforcement check, stated plainly per
+  // position (BS 8110 3.4.4, K′ = 0.156): required or not, with
+  // As′ and As when required. Positions carry singly / K / AsReq /
+  // AsCompReq / compBars from the design run.
+  function calcCompressionLine(pos, where) {
+    if (!pos || pos.K == null) return '';
+    if (pos.singly === false) {
+      return '<p class="a2s-formula"><strong>COMPRESSION REINFORCEMENT REQUIRED</strong> at ' + where + ': K = ' + fmtNum(pos.K, 3) + ' &gt; K′ = 0.156 (BS 8110 3.4.4) — As′ = ' + fmtNum(pos.AsCompReq, 1) + ' mm²' + (pos.compBars ? ' (' + calcBarsFull(pos.compBars, pos.AsCompProv) + ')' : '') + ', As = ' + fmtNum(pos.AsReq, 1) + ' mm².</p>';
+    }
+    return '<p class="a2s-formula">Compression reinforcement NOT required at ' + where + ': singly reinforced, K = ' + fmtNum(pos.K, 3) + ' ≤ 0.156 (BS 8110 3.4.4).</p>';
+  }
+  function calcPosBars(pos, where) {
+    if (!pos) return '';
+    return where + ' needs ' + fmtNum(pos.AsReq, 1) + ' mm², provided ' + calcBarsFull(pos.bars, pos.AsProv);
+  }
+  function calcBeamLoads(member, run) {
+    var row = null;
+    var perFloor = run && run.loads && run.loads.perFloor;
+    if (perFloor && perFloor[member.floorIndex] && perFloor[member.floorIndex].beams) {
+      perFloor[member.floorIndex].beams.forEach(function (r) { if (r.id === member.id) row = r; });
+    }
+    var h = '<p class="a2s-formula">Loads — combination 1.4Gk + 1.6Qk (BS 8110 Table 2.1), pattern loading on the spans.';
+    if (row) {
+      h += ' Carried load from the Loads takedown: slab dead ' + fmtNum(calcTv(row.slabDead), 1) + ' kN · wall dead ' + fmtNum(calcTv(row.wallDead), 1) + ' kN · self-weight ' + fmtNum(calcTv(row.selfWeight), 1) + ' kN · roof dead ' + fmtNum(calcTv(row.roofDead), 1) + ' kN · slab imposed ' + fmtNum(calcTv(row.slabImp), 1) + ' kN · roof imposed ' + fmtNum(calcTv(row.roofImp), 1) + ' kN.</p>';
+    } else {
+      h += ' Load split not in this run — see the Loads page.</p>';
+    }
+    return h;
+  }
+  function calcColumnLoads(member, run) {
+    var row = null;
+    var perFloor = run && run.loads && run.loads.perFloor;
+    if (perFloor && perFloor[member.floorIndex] && perFloor[member.floorIndex].columns) {
+      perFloor[member.floorIndex].columns.forEach(function (r) { if (r.id === member.id) row = r; });
+    }
+    if (!row) return '<p class="a2s-formula">Loads — load split not in this run — see the Loads page.</p>';
+    return '<p class="a2s-formula">Loads — Service ' + fmtNum(calcTv(row.serviceLoad), 1) + ' kN (1.0Gk + 1.0Qk) · Ultimate ' + fmtNum(calcTv(row.ultimateLoad), 1) + ' kN (1.4Gk + 1.6Qk) · reduced ultimate ' + fmtNum(calcTv(row.ultimateLoadReduced), 1) + ' kN · floors carried ' + row.floorsCarried + ' · tributary area ' + fmtNum(calcTv(row.slabArea), 1) + ' m² — beam reactions + wall load + self-weight, from the Loads takedown.</p>';
+  }
+  function calcBeamShort(member) {
+    var d = member.design, mid = d.mid || {};
+    return esc(member.id) + ' — ' + d.b + '×' + d.h + ' mm · span ' + fmtNum(member.L, 2) + ' m · midspan M ' + fmtNum(d.midMoment, 1) + ' kN·m, needs ' + fmtNum(mid.AsReq, 1) + ' mm², provided ' + calcBarsFull(mid.bars, mid.AsProv) + ' · links R' + (d.links ? d.links.linkDia : 8) + ' @ ' + (d.links ? d.links.spacing : '—') + ' mm · ' + calcVerdict(member.pass);
+  }
+  function calcBeamFull(member, opts) {
+    var d = member.design, AN = opts.AN, run = opts.run;
+    var mid = d.mid || {};
+    var mat = calcMaterials(run);
+    var methodLabel = (member.method === 'coefficients') ? 'Table 3.5 coefficients (BS 8110 3.4.3)' : 'Substitute frame (BS 8110 3.2.1.2)';
+    var h = '<p class="a2s-formula">Section ' + d.b + ' × ' + d.h + ' mm · effective depth d = ' + fmtNum(mid.d, 0) + ' mm · d′ = ' + fmtNum(mid.dPrime, 0) + ' mm · fcu ' + mat.fcu + ' · fy ' + mat.fy + ' · cover ' + run.design.coverMm + ' mm · span ' + fmtNum(member.L, 2) + ' m · ' + methodLabel + '</p>';
+    h += '<p class="a2s-formula">Midspan M = ' + fmtNum(d.midMoment, 1) + ' kN·m · left support M = ' + fmtNum(d.leftMoment, 1) + ' kN·m · right support M = ' + fmtNum(d.rightMoment, 1) + ' kN·m · shear V = ' + fmtNum(Math.max(d.shearLeft, d.shearRight), 1) + ' kN</p>';
+    h += calcCompressionLine(d.mid, 'the midspan') + calcCompressionLine(d.left, 'the left support') + calcCompressionLine(d.right, 'the right support');
+    h += calcCheckWords(d, 'shear', 'Shear');
+    h += calcCheckWords(d, 'deflection', 'Deflection');
+    h += '<p class="a2s-formula">Bars provided vs required — ' + calcPosBars(d.mid, 'midspan') + (d.left ? ' · ' + calcPosBars(d.left, 'left support') : '') + (d.right ? ' · ' + calcPosBars(d.right, 'right support') : '') + '.</p>';
+    h += checksTable(d.checks);
+    h += stepsParagraphs(allSteps(d), AN);
+    h += calcBeamLoads(member, run);
+    h += '<p class="a2s-formula">Support conditions as modelled: ' + (member.method === 'coefficients' ? 'Table 3.5 coefficients — continuous over internal supports, simply supported at the ends (BS 8110 3.4.3).' : 'substitute frame (BS 8110 3.2.1.2) — outer supports pinned (moment 0), internal supports continuous.') + ' Fixity is an input (default continuous), not a per-member design output.</p>';
+    h += calcHookGap();
+    return h;
+  }
+  function calcColumnShort(member) {
+    var d = member.design;
+    var minChk = calcFindCheck(d, 'min-steel');
+    var minAs = 0.004 * d.b * d.h;
+    if (minChk) {
+      var m = /([\d.]+)\s*mm²/.exec(minChk.demand || '');
+      if (m) minAs = parseFloat(m[1]);
+    }
+    return esc(member.id) + ' — ' + d.b + '×' + d.h + ' mm · N ' + fmtNum(d.N, 1) + ' kN, M ' + fmtNum(d.Mdesign, 1) + ' kN·m, capacity ' + fmtNum(d.mCap, 1) + ' kN·m · provided ' + d.bars.count + 'Y' + d.bars.dia + ' = ' + fmtNum(d.bars.area, 1) + ' mm² (min ' + fmtNum(minAs, 1) + ' mm²) · links R' + d.linkDia + ' @ ' + d.linkSpacing + ' mm · ' + calcVerdict(member.pass);
+  }
+  function calcColumnFull(member, opts) {
+    var d = member.design, AN = opts.AN, run = opts.run;
+    var ax = d.perAxis || {};
+    var h = '<p class="a2s-formula">Section ' + d.b + ' × ' + d.h + ' mm · clear height lo = ' + fmtNum(d.lo, 0) + ' mm · axial N = ' + fmtNum(d.N, 1) + ' kN (unreduced ' + fmtNum(d.N_unred, 1) + ' kN) · design moment M = ' + fmtNum(d.Mdesign, 2) + ' kN·m (' + esc(d.govAxis) + '-axis' + (d.biaxial ? ', biaxial' : '') + ') · moment capacity ' + fmtNum(d.mCap, 2) + ' kN·m · axial capacity ' + fmtNum(d.axialCap, 1) + ' kN</p>';
+    h += '<p class="a2s-formula">No K check applies to columns — axial + moment capacity is checked by N–M interaction (BS 8110 3.8.4): interaction ratio ' + fmtNum(d.interactionRatio, 2) + ', axial ratio ' + fmtNum(d.axialRatio, 2) + '.</p>';
+    if (ax.x) {
+      h += '<p class="a2s-formula">Slenderness — x-axis: ' + (ax.x.slender ? 'slender' : 'short') + ', le/h = ' + fmtNum(ax.x.slenderness, 1) + ' (limit ' + ax.x.limit + '), end conditions ' + ((ax.x.endConds || []).join('/') || '—') + ' (BS 8110 Table 3.20); y-axis: ' + (ax.y.slender ? 'slender' : 'short') + ', le/h = ' + fmtNum(ax.y.slenderness, 1) + ' (limit ' + ax.y.limit + '), end conditions ' + ((ax.y.endConds || []).join('/') || '—') + '.</p>';
+    }
+    h += '<p class="a2s-formula">Bars provided vs required: ' + d.bars.count + 'Y' + d.bars.dia + ' = ' + fmtNum(d.bars.area, 1) + ' mm² · links R' + d.linkDia + ' @ ' + d.linkSpacing + ' mm (BS 8110 3.12.7).</p>';
+    h += '<p class="a2s-formula">Lap positions are not a design output — the detail sheet draws the lap zone from the BBS (BS 8110 Table 3.27).</p>';
+    h += checksTable(d.checks);
+    h += stepsParagraphs(allSteps(d), AN);
+    h += calcColumnLoads(member, run);
+    h += calcHookGap();
+    return h;
+  }
+  function calcSlabShort(member) {
+    var d = member.design, gov = d.governingPosition || {};
+    var pos = (d.positions && gov.key) ? d.positions[gov.key] : {};
+    var bars = pos.bars ? slabBarsLabel(pos.bars) : '—';
+    return esc(member.id) + ' — ' + d.h + ' mm thick · ' + fmtNum(d.lx, 2) + '×' + fmtNum(d.ly, 2) + ' m · ' + (d.type === 'one-way' ? 'one-way' : 'two-way') + ', Table ' + esc(d.table) + ' · ' + esc(gov.label || '') + ' needs ' + fmtNum(pos.AsReq, 1) + ' mm²/m, provided ' + bars + ' = ' + fmtNum(pos.AsProv, 1) + ' mm²/m · ' + calcVerdict(member.pass);
+  }
+  function calcSlabFull(member, opts) {
+    var d = member.design, AN = opts.AN;
+    var gov = d.governingPosition || {};
+    var pos = (d.positions && gov.key) ? d.positions[gov.key] : {};
+    var h = '<p class="a2s-formula">' + fmtNum(d.lx, 2) + ' × ' + fmtNum(d.ly, 2) + ' m · ly/lx = ' + fmtNum(d.ratio, 2) + ' · ' + esc(d.caseLabel) + ' · Table ' + esc(d.table) + ' · ' + d.h + ' mm thick, cover ' + d.coverMm + ' mm · fcu ' + d.fcu + ' · fy ' + d.fy + '</p>';
+    h += '<p class="a2s-formula">Moments — short span: midspan M = ' + fmtNum(d.moments.mxMid, 1) + ' kN·m/m' + (d.moments.mxSup != null ? ' · support M = ' + fmtNum(d.moments.mxSup, 1) + ' kN·m/m' : '') + ' · long span: midspan M = ' + fmtNum(d.moments.myMid, 1) + ' kN·m/m' + (d.moments.mySup != null ? ' · support M = ' + fmtNum(d.moments.mySup, 1) + ' kN·m/m' : '') + ' · shear V = ' + fmtNum(d.moments.Vmax, 1) + ' kN/m.</p>';
+    h += calcCompressionLine(pos, 'the governing position (' + (gov.label || '') + ')');
+    var posBits = [];
+    [['xMid', 'short-span midspan'], ['yMid', 'long-span midspan'], ['xSup', 'short-span support'], ['ySup', 'long-span support']].forEach(function (pair) {
+      var p = d.positions[pair[0]];
+      if (p) posBits.push(pair[1] + ' needs ' + fmtNum(p.AsReq, 1) + ' mm²/m, provided ' + (p.bars ? slabBarsLabel(p.bars) + ' = ' + fmtNum(p.AsProv, 1) + ' mm²/m' : '—'));
+    });
+    h += '<p class="a2s-formula">Bars provided vs required — ' + posBits.join(' · ') + '.</p>';
+    h += calcCheckWords(d, 'shear', 'Shear');
+    h += calcCheckWords(d, 'deflection', 'Deflection');
+    h += '<p class="a2s-formula">Punching shear is not checked for this slab: it is carried on beams (Table ' + esc(d.table) + '), with no column head to punch through. Flat-slab punching (BS 8110 3.7.7) is not in the engine.</p>';
+    h += '<p class="a2s-formula">Loads — gk = ' + fmtNum(d.gk, 2) + ' kN/m² · qk = ' + fmtNum(d.qk, 2) + ' kN/m² · n = ' + fmtNum(d.n, 2) + ' kN/m² (1.4Gk + 1.6Qk, BS 8110 Table 2.1).</p>';
+    var cont = 0, simp = 0;
+    (d.edges || []).forEach(function (e) { if (e.condition === 'continuous') cont++; else simp++; });
+    h += '<p class="a2s-formula">Support conditions as modelled: ' + cont + ' continuous edge(s), ' + simp + ' simply supported edge(s) — ' + esc(d.caseLabel) + '.</p>';
+    h += checksTable(d.checks);
+    h += stepsParagraphs(allSteps(d), AN);
+    h += calcHookGap();
+    return h;
+  }
+  function calcFootingShort(f) {
+    var xf = f.xFlex || {};
+    var bars = xf.bars ? 'Y' + xf.bars.dia + ' @ ' + (xf.bars.spacingBand || xf.bars.spacing) : '—';
+    return 'Footing ' + esc(f.id) + ' — ' + f.L + '×' + f.B + '×' + f.h + ' mm · bearing ' + fmtNum(f.bearingMax, 1) + ' / ' + f.bearingAllowable + ' kN/m² (' + esc(f.bearingSource || 'source not stated') + ') · bending needs ' + fmtNum(xf.AsReq, 1) + ' mm²/m, provided ' + bars + ' = ' + fmtNum(xf.AsProvPerM, 1) + ' mm²/m · ' + calcVerdict(f.pass);
+  }
+  function calcFootingFull(f, opts) {
+    var AN = opts.AN;
+    var xf = f.xFlex || {}, yf = f.yFlex || {};
+    var h = '<p class="a2s-formula">' + f.L + ' × ' + f.B + ' × ' + f.h + ' mm · effective depth ' + fmtNum(f.dAvg, 0) + ' mm · cover ' + f.coverMm + ' mm · fcu ' + f.fcu + ' · fy ' + f.fy + '</p>';
+    h += '<p class="a2s-formula">Bearing pressure ' + fmtNum(f.bearingMax, 1) + ' kN/m² (average ' + fmtNum(f.bearingPressure, 1) + ') vs allowable ' + f.bearingAllowable + ' kN/m² — source: ' + esc(f.bearingSource || 'not stated') + (f.bearingNote ? ' — ' + esc(f.bearingNote) : '') + (f.assumed ? ' (ASSUMED — enter the real value)' : '') + '.</p>';
+    h += calcCompressionLine(xf, 'bending (x direction)') + calcCompressionLine(yf, 'bending (y direction)');
+    h += '<p class="a2s-formula">Bending — x: M = ' + fmtNum(xf.MperM, 1) + ' kN·m/m, needs ' + fmtNum(xf.AsReq, 1) + ' mm²/m, provided Y' + (xf.bars ? xf.bars.dia : '—') + ' @ ' + (xf.bars ? (xf.bars.spacingBand || xf.bars.spacing) : '—') + ' = ' + fmtNum(xf.AsProvPerM, 1) + ' mm²/m · y: M = ' + fmtNum(yf.MperM, 1) + ' kN·m/m, needs ' + fmtNum(yf.AsReq, 1) + ' mm²/m, provided Y' + (yf.bars ? yf.bars.dia : '—') + ' @ ' + (yf.bars ? (yf.bars.spacingBand || yf.bars.spacing) : '—') + ' = ' + fmtNum(yf.AsProvPerM, 1) + ' mm²/m.</p>';
+    h += calcCheckWords(f, 'punching', 'Punching shear');
+    h += calcCheckWords(f, 'face-shear', 'Column-face shear');
+    h += checksTable(f.checks);
+    h += stepsParagraphs(allSteps(f), AN);
+    h += '<p class="a2s-formula">Loads — service ' + fmtNum(f.serviceN, 1) + ' kN (1.0Gk + 1.0Qk) · ultimate ' + fmtNum(f.ultN, 1) + ' kN (1.4Gk + 1.6Qk) · pad self-weight ' + fmtNum(f.selfWeight, 1) + ' kN included.</p>';
+    h += '<p class="a2s-muted" style="font-size:13px">Pedestal: the engine has no pedestal design — this pad has no pedestal.</p>';
+    h += calcHookGap();
+    return h;
+  }
+  function calcStairShort(member) {
+    var d = member.design, main = d.main || {};
+    var bars = main.bars ? 'Y' + main.bars.dia + ' @ ' + main.bars.spacing : '—';
+    return esc(member.id) + ' — waist ' + d.h + ' mm · effective span ' + fmtNum(d.leffM, 2) + ' m · M ' + fmtNum(d.M, 1) + ' kN·m/m needs ' + fmtNum(main.AsReq, 1) + ' mm²/m, provided ' + bars + ' = ' + fmtNum(main.AsProv, 1) + ' mm²/m · ' + calcVerdict(member.pass);
+  }
+  function calcStairFull(member, opts) {
+    var d = member.design, AN = opts.AN, main = d.main || {};
+    var h = '<p class="a2s-formula">Waist ' + d.h + ' mm (trial ' + d.trialH + ' mm) · effective depth d = ' + fmtNum(main.d, 0) + ' mm · storey height ' + d.storeyHeightMm + ' mm · riser ' + d.riserMm + ' mm · going ' + d.goingMm + ' mm · 2R+T ' + d.twoRplusT + ' mm · run ' + fmtNum(d.runMm / 1000, 2) + ' m · width ' + fmtNum(d.widthMm / 1000, 2) + ' m · ' + d.treads + ' treads · effective span ' + fmtNum(d.leffM, 2) + ' m.</p>';
+    h += '<p class="a2s-formula">M = ' + fmtNum(d.M, 1) + ' kN·m/m · V = ' + fmtNum(d.V, 1) + ' kN/m.</p>';
+    h += calcCompressionLine(main, 'the main steel');
+    h += '<p class="a2s-formula">Bars provided vs required: main needs ' + fmtNum(main.AsReq, 1) + ' mm²/m, provided ' + (main.bars ? 'Y' + main.bars.dia + ' @ ' + main.bars.spacing + ' = ' + fmtNum(main.AsProv, 1) + ' mm²/m' : '—') + ' · distribution ' + fmtNum(d.distArea, 1) + ' mm²/m (min ' + fmtNum(d.distMin, 1) + ').</p>';
+    h += calcCheckWords(d, 'shear', 'Shear');
+    h += calcCheckWords(d, 'deflection', 'Deflection');
+    h += checksTable(d.checks);
+    h += stepsParagraphs(allSteps(d), AN);
+    h += '<p class="a2s-formula">Loads — waist ' + fmtNum(d.wWaist, 2) + ' + steps ' + fmtNum(d.wSteps, 2) + ' + finishes ' + fmtNum(d.finishes, 2) + ' = dead ' + fmtNum(d.wDead, 2) + ' kN/m² · imposed ' + fmtNum(d.wImp, 2) + ' kN/m² (' + esc(d.stairQkClause || '') + ') · n = ' + fmtNum(d.n, 2) + ' kN/m² (1.4Gk + 1.6Qk) · reaction ' + fmtNum(d.reactionUlt, 1) + ' kN at each end.</p>';
+    h += '<p class="a2s-formula">Landing ' + fmtNum(d.landMm, 0) + ' mm — part of the effective span (' + esc(d.landNote || 'no landing in this strip') + ').</p>';
+    h += '<p class="a2s-formula">Support conditions as modelled: simply supported 1 m strip (BS 8110 3.10), both ends bearing on beams.</p>';
+    h += calcHookGap();
+    return h;
+  }
+  function calcTransferShort(tb) {
+    if (tb.status === 'no-geometry' || !tb.design || !tb.design.spans || !tb.design.spans.length) {
+      return 'Transfer beam ' + esc(tb.id) + ' — no calculation: no transfer beam was drawn (' + esc(tb.reason || '') + '). Nearest ground-column line ' + (tb.nearestLine == null ? '—' : fmtNum(tb.nearestLine, 2) + ' m') + ' away.';
+    }
+    var sp = tb.design.spans[0], mid = sp.mid || {};
+    return 'Transfer beam ' + esc(tb.id) + ' — ' + sp.b + '×' + sp.h + ' mm · span ' + fmtNum(tb.L, 2) + ' m · midspan M ' + fmtNum(sp.midMoment, 1) + ' kN·m, needs ' + fmtNum(mid.AsReq, 1) + ' mm², provided ' + calcBarsFull(mid.bars, mid.AsProv) + ' · ' + (tb.status === 'pass' ? '✓ PASS' : '✗ FAIL');
+  }
+  function calcTransferFull(tb, opts) {
+    if (tb.status === 'no-geometry' || !tb.design || !tb.design.spans || !tb.design.spans.length) return '';
+    var sp = tb.design.spans[0];
+    return calcBeamFull({ id: tb.id, floorIndex: tb.floorIndex, L: tb.L, method: sp.method || 'substitute-frame', design: sp, pass: tb.status === 'pass' }, opts);
+  }
+  function calcRoofMemberShort(member) {
+    var d = member.design;
+    var roleWord = member.role === 'top' ? 'Top chord' : (member.role === 'bottom' ? 'Bottom chord (ceiling tie)' : 'Web member');
+    return esc(member.id) + ' — ' + roleWord + ' · ' + member.bMm + '×' + member.hMm + ' mm ' + esc(member.gradeKey) + ' · ' + fmtNum(member.lengthM, 2) + ' m long · governing: ' + esc(d.worstLabel || '—') + ' in the ' + esc(d.worstCase || '—') + ' case · ' + calcVerdict(member.pass);
+  }
+  function calcRoofMemberFull(member, opts) {
+    var d = member.design, AN = opts.AN;
+    var h = '<p class="a2s-formula">Member forces (pin-jointed truss analysis — joint equilibrium): long ' + roofForceWords(member.forces.long) + ' · medium ' + roofForceWords(member.forces.medium) + ' · short ' + roofForceWords(member.forces.short) + (member.forces['very-short'] != null ? ' · very-short ' + roofForceWords(member.forces['very-short']) : ' · very-short case blocked (no wind speed)') + ' · governing: ' + esc(d.worstLabel || '—') + ' in the ' + esc(d.worstCase || '—') + ' case.</p>';
+    h += '<p class="a2s-formula">No RC compression check applies to timber — this is timber design (BS 5268-2), not BS 8110 flexure.</p>';
+    h += checksTable(d.checks);
+    h += stepsParagraphs(member.steps, AN);
+    return h;
+  }
+  function calcRoofPurlinShort(p) {
+    return 'Purlin at joint ' + esc(p.atJoint) + ' — ' + p.bMm + '×' + p.hMm + ' mm · spans ' + fmtNum(p.spanM, 2) + ' m between trusses · tributary slope ' + fmtNum(p.tribSlopeM, 2) + ' m · load ' + fmtNum(p.wMedKNm, 3) + ' kN/m · worst ratio ' + fmtNum(p.worstRatio, 2) + ' · ' + calcVerdict(p.pass);
+  }
+  function calcRoofPurlinFull(p) {
+    var h = '<p class="a2s-formula">Simply supported beam between trusses · load ' + fmtNum(p.wMedKNm, 3) + ' kN/m (medium case: covering + imposed on the tributary slope width + self-weight) · reaction ' + fmtNum(p.bearingReactionKN || 0, 2) + ' kN at each end.</p>';
+    h += '<p class="a2s-formula">No RC compression check applies to timber — this is timber design (BS 5268-2), not BS 8110 flexure.</p>';
+    h += checksTable(roofPurlinChecks(p));
+    if (p.upliftKN != null) {
+      h += '<p class="a2s-muted" style="font-size:13px">Wind uplift on this purlin: ' + fmtNum(p.upliftKN, 2) + ' kN per truss bay (suction less dead load, very-short case) — the fixing to the top chord must resist it. The site sizes the purlin; it does not design the fixing.</p>';
+    }
+    return h;
+  }
+  function calcShearWallShort(w) {
+    if (w.blocked) return 'Shear wall ' + esc(w.id) + ' — blocked: ' + esc(w.blockedReason || '') + '.';
+    if (w.outsideScope) return 'Shear wall ' + esc(w.id) + ' — outside scope: design in ProtaStructure. ' + esc(w.outsideScope);
+    return 'Shear wall ' + esc(w.id) + ' — ' + w.lengthMm + ' mm long × ' + w.thicknessMm + ' mm thick · V = ' + w.V + ' kN · M = ' + w.M + ' kNm · N = ' + w.N + ' kN · worst ratio ' + fmtNum(w.worstRatio, 2) + ' · ' + calcVerdict(w.pass);
+  }
+  function calcShearWallFull(w, opts) {
+    if (w.blocked || w.outsideScope) return '';
+    var h = '<p class="a2s-formula">V = ' + w.V + ' kN · M = ' + w.M + ' kNm · N = ' + w.N + ' kN · end-zone steel ' + (w.endBars ? w.endBars.count + 'Y' + w.endBars.dia + ' each end (' + w.endZoneMm + ' mm zones)' : '—') + ' · distributed vertical ' + (w.distBars ? w.distBars.count + 'Y' + w.distBars.dia + ' @ ' + w.distBars.spacingMm + ' mm' : '—') + ' · horizontal ' + (w.horizBars ? w.horizBars.dia + ' mm @ ' + w.horizBars.spacingMm + ' mm' : '—') + '</p>';
+    h += '<p class="a2s-muted" style="font-size:13px">No pedestal or hook data for walls — the engine designs the wall panel only; hooks and laps are not scheduled.</p>';
+    h += checksTable(w.checks);
+    h += mustVerifyNotes((w.mustVerify || []).map(function (mv) { return typeof mv === 'string' ? mv : mv.key; }), opts.DS) + stepsParagraphs(w.steps, opts.AN);
+    return h;
+  }
+  // Short summary only (the Checks pages show this + a link).
+  function calcShortHTML(kind, entry) {
+    if (!entry) return '';
+    if (kind === 'beam') return calcBeamShort(entry);
+    if (kind === 'column') return calcColumnShort(entry);
+    if (kind === 'slab' || kind === 'roof-slab') {
+      if (entry.groundBearing) return esc(entry.id) + ' — ground-bearing slab: ' + esc(entry.reason || '') + ' No suspended-slab calculation applies.';
+      if (entry.undesigned || !entry.design) return esc(entry.id) + ' — not designed: ' + esc(entry.reason || 'No design.') + ' No calculation to show.';
+      return calcSlabShort(entry);
+    }
+    if (kind === 'footing') return calcFootingShort(entry);
+    if (kind === 'stair') {
+      if (entry.undesigned || !entry.design) return esc(entry.id) + ' — not designed: ' + esc(entry.reason || 'No design.') + ' No calculation to show.';
+      return calcStairShort(entry);
+    }
+    if (kind === 'transfer-beam') return calcTransferShort(entry);
+    if (kind === 'roof-member') return calcRoofMemberShort(entry);
+    if (kind === 'roof-purlin') return calcRoofPurlinShort(entry);
+    if (kind === 'shear-wall') return calcShearWallShort(entry);
+    return '';
+  }
+  // Full calculation only (behind the tap). '' = no calculation
+  // exists for this entry — a flagged gap, never invented numbers.
+  function calcFullHTML(kind, entry, opts) {
+    if (!entry) return '';
+    if (kind === 'beam') return calcBeamFull(entry, opts);
+    if (kind === 'column') return calcColumnFull(entry, opts);
+    if (kind === 'slab' || kind === 'roof-slab') {
+      if (entry.groundBearing || entry.undesigned || !entry.design) return '';
+      return calcSlabFull(entry, opts);
+    }
+    if (kind === 'footing') return calcFootingFull(entry, opts);
+    if (kind === 'stair') {
+      if (entry.undesigned || !entry.design) return '';
+      return calcStairFull(entry, opts);
+    }
+    if (kind === 'transfer-beam') return calcTransferFull(entry, opts);
+    if (kind === 'roof-member') return calcRoofMemberFull(entry, opts);
+    if (kind === 'roof-purlin') return calcRoofPurlinFull(entry, opts);
+    if (kind === 'shear-wall') return calcShearWallFull(entry, opts);
+    return '';
+  }
+  function calcViewHTML(kind, entry, opts) {
+    var short = calcShortHTML(kind, entry);
+    if (!short) return '';
+    return calcSection(kind, short, calcFullHTML(kind, entry, opts));
+  }
+  // The Checks pages link to Detailing for the how (spec F).
+  function detailLinkHTML(kind, id, floorIndex) {
+    return '<p class="a2s-calc-link"><button type="button" class="a2s-btn a2s-btn-primary" data-wb-goto-detail="' + esc(kind + '|' + id + '|' + floorIndex) + '">See the full calculation — Detailing</button></p>';
+  }
+  function bindGotoDetail(sheet, close, project, ctx) {
+    sheet.querySelectorAll('[data-wb-goto-detail]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var parts = (b.getAttribute('data-wb-goto-detail') || '').split('|');
+        if (parts.length < 3) return;
+        wbState.detailMember = { kind: parts[0], id: parts.slice(1, -1).join('|'), floorIndex: parseInt(parts[parts.length - 1], 10) };
+        close();
+        go(ctx, '#/app/project/' + project.id + '/detailing');
+      });
+    });
+  }
+
   function mustVerifyNotes(keys, DS) {
     if (!keys || !keys.length) return '';
     return keys.map(function (k) {
@@ -11927,6 +12303,10 @@
       '<p class="a2s-muted" style="font-size:13px">Every fix is re-verified before it can show as passing. Accepted members show as accepted, not passing.</p></div>';
   }
 
+  // DD2 (2 Jan 2027, spec F): the Checks modal is SHORT — the
+  // headline + the short calculation summary + the problem and
+  // Fix-it (fixing is the Checks page's job). The full calculation
+  // lives on the member's Detail sheet; the modal links there.
   function beamCard(member, DS, AN, settings) {
     var d = member.design;
     var methodLabel = (DS.METHOD_LABELS_SHORT && DS.METHOD_LABELS_SHORT[member.method]) || (member.method === 'coefficients' ? 'Table 3.5 coefficients (BS 8110 3.4.3)' : 'Substitute frame (BS 8110 3.2.1.2)');
@@ -11938,16 +12318,18 @@
       beamSectionSvg(d) +
       '<p class="a2s-formula">Midspan M = ' + fmtNum(d.midMoment, 1) + ' kNm · left support ' + fmtNum(d.leftMoment, 1) + ' kNm · right support ' + fmtNum(d.rightMoment, 1) + ' kNm · shear ' + fmtNum(Math.max(d.shearLeft, d.shearRight), 1) + ' kN</p>' +
       (member.methodReasons && member.methodReasons.length ? '<p class="a2s-muted" style="font-size:13px">' + member.methodReasons.map(esc).join(' ') + '</p>' : '') +
-      checksTable(d.checks);
+      '<p class="a2s-calc-short">' + calcShortHTML('beam', member) + '</p>' +
+      detailLinkHTML('beam', member.id, member.floorIndex);
     if (!member.pass) {
       html += '<div class="a2s-warn"><strong>Problem:</strong> ' + d.failReasons.map(esc).join('; ') + '</div>';
       html += fixButtons(member, DS, settings);
     }
-    html += stepsDetails(allSteps(d), AN) +
-      '</div></article>';
+    html += '</div></article>';
     return html;
   }
 
+  // DD2 (2 Jan 2027, spec F): the Checks modal is SHORT — see
+  // beamCard. The full calculation lives on the Detail sheet.
   function columnCard(member, DS, AN, settings, origin) {
     var d = member.design;
     var ax = d.perAxis || {};
@@ -11961,17 +12343,20 @@
       '<p class="a2s-formula">Clear height lo = ' + fmtNum(d.lo, 0) + ' mm · design moment M = ' + fmtNum(d.Mdesign, 2) + ' kNm (' + esc(d.govAxis) + '-axis' + (d.biaxial ? ', biaxial M′' : '') + ') · capacity ' + fmtNum(d.mCap, 2) + ' kNm</p>' +
       (ax.x ? '<p class="a2s-formula">x-axis: ' + (ax.x.slender ? 'slender' : 'short') + ', le/h = ' + fmtNum(ax.x.slenderness, 1) + ' (limit ' + ax.x.limit + '), Mdesign = ' + fmtNum(ax.x.Mdesign, 2) + ' kNm' + (ax.x.Madd ? ' (Madd ' + fmtNum(ax.x.Madd, 2) + ' kNm)' : '') + '<br>y-axis: ' + (ax.y.slender ? 'slender' : 'short') + ', le/h = ' + fmtNum(ax.y.slenderness, 1) + ' (limit ' + ax.y.limit + '), Mdesign = ' + fmtNum(ax.y.Mdesign, 2) + ' kNm' + (ax.y.Madd ? ' (Madd ' + fmtNum(ax.y.Madd, 2) + ' kNm)' : '') + '</p>' : '') +
       (d.biaxialNote ? '<p class="a2s-muted" style="font-size:13px">' + esc(d.biaxialNote) + '</p>' : '') +
-      checksTable(d.checks);
+      '<p class="a2s-calc-short">' + calcShortHTML('column', member) + '</p>' +
+      detailLinkHTML('column', member.id, member.floorIndex);
     if (!member.pass) {
       html += '<div class="a2s-warn"><strong>Problem:</strong> ' + d.failReasons.map(esc).join('; ') + '</div>';
       html += fixButtons(member, DS, settings);
     }
     html += mustVerifyNotes(d.mustVerify, DS) +
-      stepsDetails(allSteps(d), AN) +
       '</div></article>';
     return html;
   }
 
+  // DD2 (2 Jan 2027, spec F): the Checks modal is SHORT — the
+  // short calculation summary + a link to the Detail sheet (the
+  // transfer beam's BBS kind). No-geometry beams state the gap.
   function transferCard(tb, DS, AN, settings, origin) {
     var badge = tb.status === 'pass' ? '<span class="a2s-verdict a2s-verdict-pass">✓ PASS</span>' :
       tb.status === 'fail' ? '<span class="a2s-verdict a2s-verdict-fail">✗ FAIL</span>' :
@@ -11981,19 +12366,21 @@
       '<div class="a2s-member-body">';
     if (tb.status === 'no-geometry') {
       html += '<div class="a2s-warn"><strong>No transfer beam can be drawn.</strong> ' + esc(tb.reason || '') + '</div>' +
-        '<p class="a2s-muted" style="font-size:13px">Nearest ground-column line: ' + (tb.nearestLine == null ? '—' : fmtNum(tb.nearestLine, 2) + ' m') + '. Transfer beams are not drawn in the Frame view yet — locate this one by the coordinates above.</p>';
+        '<p class="a2s-muted" style="font-size:13px">Nearest ground-column line: ' + (tb.nearestLine == null ? '—' : fmtNum(tb.nearestLine, 2) + ' m') + '. Transfer beams are not drawn in the Frame view yet — locate this one by the coordinates above.</p>' +
+        '<p class="a2s-calc-short">' + calcShortHTML('transfer-beam', tb) + '</p>' +
+        detailLinkHTML('transfer-beam', tb.id, tb.floorIndex);
     } else {
       var sp = tb.design.spans[0];
       html += beamSectionSvg(sp) +
         '<p class="a2s-formula">Span ' + fmtNum(tb.L, 2) + ' m between ' + esc(tb.aId) + ' and ' + esc(tb.bId) + ' · midspan M = ' + fmtNum(sp.midMoment, 1) + ' kNm · shear ' + fmtNum(Math.max(sp.shearLeft, sp.shearRight), 1) + ' kN</p>' +
-        checksTable(sp.checks);
+        '<p class="a2s-calc-short">' + calcShortHTML('transfer-beam', tb) + '</p>' +
+        detailLinkHTML('transfer-beam', tb.id, tb.floorIndex);
       if (tb.status === 'fail') {
         html += '<div class="a2s-warn"><strong>Problem:</strong> ' + esc(tb.reason || '') + '</div>' +
           fixButtons({ kind: 'transfer', id: tb.id, floorIndex: tb.floorIndex, design: tb.design, h: sp.h, b: sp.b }, DS, settings);
       } else {
         html += '<p class="a2s-info">✓ ' + esc(tb.reason || '') + '</p>';
       }
-      html += stepsDetails(allSteps(sp), AN);
     }
     return html + '</div></article>';
   }
@@ -12065,6 +12452,11 @@
     return h;
   }
 
+  // DD2 (2 Jan 2027, spec F): the Checks modal is SHORT — the
+  // short calculation summary + a link to the Detail sheet. The
+  // thickness trial stays (a design tool, not a calculation
+  // repeat). Ground-bearing and undesigned slabs have no Detail
+  // sheet, so they show the short flagged line and no link.
   function slabCard(member, DS, AN, settings) {
     var head = '<div class="a2s-member-head"><div><strong>' + esc(member.id) + '</strong>' +
       (member.roomName ? ' · ' + esc(member.roomName) : '') +
@@ -12072,12 +12464,12 @@
     if (member.groundBearing) {
       return '<article class="a2s-member"><div class="a2s-member-head"><div><strong>' + esc(member.id) + '</strong>' +
         (member.roomName ? ' · ' + esc(member.roomName) : '') + '</div><div><span class="a2s-verdict a2s-verdict-nogeo">GROUND-BEARING</span></div></div>' +
-        '<div class="a2s-member-body"><div class="a2s-info">' + esc(member.reason) + '</div></div></article>';
+        '<div class="a2s-member-body"><div class="a2s-info">' + esc(member.reason) + '</div><p class="a2s-calc-short">' + calcShortHTML(member.kind, member) + '</p></div></article>';
     }
     if (member.undesigned || !member.design) {
       return '<article class="a2s-member a2s-member-fail"><div class="a2s-member-head"><div><strong>' + esc(member.id) + '</strong>' +
         (member.roomName ? ' · ' + esc(member.roomName) : '') + '</div><div><span class="a2s-verdict a2s-verdict-fail">✗ UNDESIGNED</span></div></div>' +
-        '<div class="a2s-member-body"><div class="a2s-warn"><strong>Not designed:</strong> ' + esc(member.reason || 'No design.') + '</div></div></article>';
+        '<div class="a2s-member-body"><div class="a2s-warn"><strong>Not designed:</strong> ' + esc(member.reason || 'No design.') + '</div><p class="a2s-calc-short">' + calcShortHTML(member.kind, member) + '</p></div></article>';
     }
     var d = member.design;
     var noBars = (d.positions.xMid && d.positions.xMid.noBarsFit) || (d.positions.yMid && d.positions.yMid.noBarsFit);
@@ -12092,7 +12484,8 @@
     } else {
       html += '<p class="a2s-formula">Short span: midspan M = ' + fmtNum(d.moments.mxMid, 1) + ' kNm/m' + (d.moments.mxSup != null ? ' · support M = ' + fmtNum(d.moments.mxSup, 1) : '') + ' kNm/m · Long span: midspan M = ' + fmtNum(d.moments.myMid, 1) + ' kNm/m' + (d.moments.mySup != null ? ' · support M = ' + fmtNum(d.moments.mySup, 1) : '') + ' kNm/m</p>';
     }
-    html += checksTable(d.checks);
+    html += '<p class="a2s-calc-short">' + calcShortHTML(member.kind, member) + '</p>' +
+      detailLinkHTML(member.kind, member.id, member.floorIndex);
     if (!member.pass) {
       html += '<div class="a2s-warn"><strong>Problem:</strong> ' + d.failReasons.map(esc).join('; ') + '</div>';
       html += fixButtons(member, DS, settings);
@@ -12106,7 +12499,6 @@
       html += d.notes.map(function (n) { return '<p class="a2s-muted" style="font-size:13px">' + esc(n) + '</p>'; }).join('');
     }
     html += (member.override ? '<p class="a2s-muted" style="font-size:13px">Edited by ' + esc(member.override.by || 'engineer') + '.</p>' : '') +
-      stepsDetails(allSteps(d), AN) +
       '</div></article>';
     return html;
   }
@@ -12264,6 +12656,9 @@
           sheet.querySelectorAll('[data-fix]').forEach(function (b) {
             b.addEventListener('click', function (ev) { onFix(ev, { container: sheet, closeModal: close, reopenKey: key }); });
           });
+          // DD2 (2 Jan 2027, spec F) — "See the full calculation"
+          // closes this modal and opens the member's Detail sheet.
+          bindGotoDetail(sheet, close, project, ctx);
         }
       });
     }
@@ -12598,6 +12993,9 @@
           sheet.querySelectorAll('[data-fix]').forEach(function (b) {
             b.addEventListener('click', function (ev) { onFix(ev, { container: sheet, closeModal: close, reopenKey: key }); });
           });
+          // DD2 (2 Jan 2027, spec F) — "See the full calculation"
+          // closes this modal and opens the member's Detail sheet.
+          bindGotoDetail(sheet, close, project, ctx);
           // Stage G — trial wiring: every change re-runs the real
           // design (60 ms timer, spinner + status line, selector
           // left enabled but the Apply button disabled while the
@@ -12927,6 +13325,10 @@
     return '<div class="a2s-section">' + parts.join('') + '<div class="a2s-section-cap">' + esc(cap) + '</div></div>';
   }
 
+  // DD2 (2 Jan 2027, spec F): the Checks modal is SHORT — the
+  // short calculation summary + a link to the Detail sheet. The
+  // proposal footing (opts.proposal — a new column with no BBS
+  // sheet yet) shows the short summary and no link.
   function footingCard(f, DS, AN, settings, opts, origin) {
     opts = opts || {};
     var member = { kind: 'footing', id: opts.memberId || f.id, floorIndex: 0, L: f.L, B: f.B, h: f.h, xFlex: f.xFlex, yFlex: f.yFlex, pass: f.pass };
@@ -12946,14 +13348,14 @@
         return '<div class="a2s-warn"><strong>Overlap with footing ' + esc(o.with) + ':</strong> ' + esc(o.note) + ' Combined/strip footing design is Phase H — this is a warning, not a fail of this pad.</div>';
       }).join('');
     }
-    html += checksTable(f.checks);
+    html += '<p class="a2s-calc-short">' + calcShortHTML('footing', f) + '</p>' +
+      (opts.proposal ? '' : detailLinkHTML('footing', f.id, 0));
     if (!f.pass) {
       html += '<div class="a2s-warn"><strong>Problem:</strong> ' + f.failReasons.map(esc).join('; ') + '</div>';
       html += fixButtons(member, DS, settings);
     }
     html += (accepted ? '<p class="a2s-muted" style="font-size:13px">Accepted as-is by ' + esc(accepted.by || 'engineer') + '.</p>' : '') +
       mustVerifyNotes(f.mustVerify, DS) +
-      stepsDetails(f.steps, AN) +
       '</div></article>';
     return html;
   }
@@ -13313,6 +13715,9 @@
           sheet.querySelectorAll('[data-fix]').forEach(function (b) {
             b.addEventListener('click', function (ev) { onFix(ev, { container: sheet, closeModal: close, reopenKey: key }); });
           });
+          // DD2 (2 Jan 2027, spec F) — "See the full calculation"
+          // closes this modal and opens the member's Detail sheet.
+          bindGotoDetail(sheet, close, project, ctx);
         }
       });
     }
@@ -13715,11 +14120,15 @@
     return '<div class="a2s-section">' + svg + '<div class="a2s-section-cap">' + esc(cap) + '</div></div>';
   }
 
+  // DD2 (2 Jan 2027, spec F): the Checks modal is SHORT — the
+  // short calculation summary + a link to the Detail sheet. The
+  // landing paragraphs stay (they explain the strip, they are not
+  // the calculation).
   function stairCard(member, DS, AN, settings) {
     if (member.undesigned || !member.design) {
       return '<article class="a2s-member a2s-member-fail"><div class="a2s-member-head"><div><strong>' + esc(member.id) + '</strong>' +
         (member.floorName ? ' · ' + esc(member.floorName) : '') + '</div><div><span class="a2s-verdict a2s-verdict-fail">✗ UNDESIGNED</span></div></div>' +
-        '<div class="a2s-member-body"><div class="a2s-warn"><strong>Not designed:</strong> ' + esc(member.reason || 'No design.') + '</div></div></article>';
+        '<div class="a2s-member-body"><div class="a2s-warn"><strong>Not designed:</strong> ' + esc(member.reason || 'No design.') + '</div><p class="a2s-calc-short">' + calcShortHTML('stair', member) + '</p></div></article>';
     }
     var d = member.design;
     var html = '<article class="a2s-member' + (member.pass ? '' : ' a2s-member-fail') + '">' +
@@ -13728,7 +14137,8 @@
       '<div class="a2s-member-body">' +
       '<p class="a2s-formula">Storey height ' + d.storeyHeightMm + ' mm · riser ' + d.riserMm + ' mm · going ' + d.goingMm + ' mm · 2R+T ' + d.twoRplusT + ' mm · effective span ' + fmtNum(d.leffM, 2) + ' m (run ' + fmtNum(d.runMm / 1000, 2) + ' m + landings ' + fmtNum(d.landMm / 1000, 2) + ' m + supports) · trial waist ' + d.trialH + ' mm · design waist ' + d.h + ' mm · n = ' + d.n + ' kN/m² · M = ' + d.M + ' kNm/m · V = ' + d.V + ' kN/m · reaction ' + d.reactionUlt + ' kN at each end</p>' +
       stairSectionSvg(d) + stairWaistSvg(d) +
-      checksTable(d.checks);
+      '<p class="a2s-calc-short">' + calcShortHTML('stair', member) + '</p>' +
+      detailLinkHTML('stair', member.id, member.floorIndex);
     if (!member.pass) {
       html += '<div class="a2s-warn"><strong>Problem:</strong> ' + d.failReasons.map(esc).join('; ') + '</div>';
       html += fixButtons(member, DS, settings);
@@ -13736,7 +14146,6 @@
     html += '<p class="a2s-muted" style="font-size:13px">' + esc(d.landNote || 'No landing in this strip — both ends bear on beams.') + '</p>' +
       '<p class="a2s-muted" style="font-size:13px">The landing is part of the effective span, so its steel is the same strip (the uniform flight load is carried over the flat landing, which is conservative — the landing has no steps and no slope). A landing that spans TRANSVERSE to its flight is NOT designed in this phase — must-verify. Top bars are detailed at the waist–landing junctions: the reinforcement must not straighten there and crush the concrete. The ×1.15 span/depth enhancement is NOT applied — must-verify.</p>' +
       (member.override ? '<p class="a2s-muted" style="font-size:13px">Edited by ' + esc(member.override.by || 'engineer') + '.</p>' : '') +
-      stepsDetails(allSteps(d), AN) +
       '</div></article>';
     return html;
   }
@@ -13832,6 +14241,9 @@
           sheet.querySelectorAll('[data-fix]').forEach(function (b) {
             b.addEventListener('click', function (ev) { onFix(ev, { container: sheet, closeModal: close, reopenKey: key }); });
           });
+          // DD2 (2 Jan 2027, spec F) — "See the full calculation"
+          // closes this modal and opens the member's Detail sheet.
+          bindGotoDetail(sheet, close, project, ctx);
         }
       });
     }
@@ -14121,7 +14533,12 @@
     return fmtNum(Math.abs(f), 1) + ' kN ' + (f < 0 ? 'COMPRESSION' : 'TENSION');
   }
 
-  function roofMemberCard(member, DS, AN, settings) {
+  // DD2 (2 Jan 2027, spec F): roof timber members have no Detail
+  // sheet, so the full calculation stays in their own modal behind
+  // the same "Show the full calculation" tap (flagged exception).
+  // The Checks modal leads SHORT; the checks table and steps live
+  // inside the tap, never on first sight.
+  function roofMemberCard(member, DS, AN, settings, run) {
     var d = member.design;
     var roleWord = member.role === 'top' ? 'Top chord' : (member.role === 'bottom' ? 'Bottom chord (ceiling tie)' : 'Web member');
     var html = '<article class="a2s-member' + (member.pass ? '' : ' a2s-member-fail') + '">' +
@@ -14130,13 +14547,12 @@
       '<div>' + verdictBadge(member) + ' <span class="a2s-muted">worst ratio ' + (d.worstRatio >= 99 ? '—' : fmtNum(d.worstRatio, 2)) + '</span></div></div>' +
       '<div class="a2s-member-body">' +
       '<p class="a2s-formula">Member forces (pin-jointed truss analysis — joint equilibrium): long ' + roofForceWords(member.forces.long) + ' · medium ' + roofForceWords(member.forces.medium) + ' · short ' + roofForceWords(member.forces.short) + (member.forces['very-short'] != null ? ' · very-short ' + roofForceWords(member.forces['very-short']) : ' · very-short case blocked (no wind speed)') + ' · governing: ' + esc(d.worstLabel || '—') + ' in the ' + esc(d.worstCase || '—') + ' case</p>' +
-      checksTable(d.checks);
+      calcViewHTML('roof-member', member, { AN: AN, run: run });
     if (!member.pass) {
       html += '<div class="a2s-warn"><strong>Problem:</strong> ' + d.failReasons.map(esc).join('; ') + '</div>';
       html += fixButtons(member, DS, settings);
     }
     html += (member.override ? '<p class="a2s-muted" style="font-size:13px">Edited by ' + esc(member.override.by || 'engineer') + '.</p>' : '') +
-      stepsDetails(member.steps, AN) +
       '</div></article>';
     return html;
   }
@@ -14157,21 +14573,19 @@
     return checks;
   }
 
-  function roofPurlinCard(p, DS, AN, settings) {
-    var checks = roofPurlinChecks(p);
+  // DD2 (2 Jan 2027, spec F): like roofMemberCard — no Detail
+  // sheet, so short first + full behind the tap, in this modal.
+  function roofPurlinCard(p, DS, AN, settings, run) {
     var html = '<article class="a2s-member' + (p.pass ? '' : ' a2s-member-fail') + '">' +
       '<div class="a2s-member-head"><div><strong>Purlin at joint ' + esc(p.atJoint) + '</strong> · ' + p.bMm + '×' + p.hMm + ' mm · spans ' + fmtNum(p.spanM, 2) + ' m between trusses · tributary slope ' + fmtNum(p.tribSlopeM, 2) + ' m' +
       (p.override ? ' · <span class="a2s-muted">edited by ' + esc(p.override.by || 'engineer') + '</span>' : '') + '</div>' +
       '<div>' + verdictBadge(p) + ' <span class="a2s-muted">worst ratio ' + (p.worstRatio >= 99 ? '—' : fmtNum(p.worstRatio, 2)) + '</span></div></div>' +
       '<div class="a2s-member-body">' +
       '<p class="a2s-formula">Simply supported beam between trusses · load ' + fmtNum(p.wMedKNm, 3) + ' kN/m (medium case: covering + imposed on the tributary slope width + self-weight) · reaction ' + fmtNum(p.bearingReactionKN || 0, 2) + ' kN at each end</p>' +
-      checksTable(checks);
+      calcViewHTML('roof-purlin', p, { AN: AN, run: run });
     if (!p.pass) {
       html += '<div class="a2s-warn"><strong>Problem:</strong> ' + esc(p.failReason || 'Purlin fails — see the checks above.') + '</div>';
       html += fixButtons(p, DS, settings);
-    }
-    if (p.upliftKN != null) {
-      html += '<p class="a2s-muted" style="font-size:13px">Wind uplift on this purlin: ' + fmtNum(p.upliftKN, 2) + ' kN per truss bay (suction less dead load, very-short case) — the fixing to the top chord must resist it. The site sizes the purlin; it does not design the fixing.</p>';
     }
     html += '</div></article>';
     return html;
@@ -14292,10 +14706,10 @@
       var title = '', bodyHTML = '';
       if (member.kind === 'roof-member') {
         title = member.id + ' — Truss member';
-        bodyHTML = roofMemberCard(member, DS, AN, s);
+        bodyHTML = roofMemberCard(member, DS, AN, s, run);
       } else if (member.kind === 'roof-purlin') {
         title = 'Purlin at joint ' + member.atJoint;
-        bodyHTML = roofPurlinCard(member, DS, AN, s);
+        bodyHTML = roofPurlinCard(member, DS, AN, s, run);
       } else if (member.kind === 'roof-slab') {
         title = member.id + ' — Roof slab' + (member.roomName ? ' · ' + member.roomName : '');
         bodyHTML = slabCard(member, DS, AN, s);
@@ -14311,6 +14725,9 @@
           sheet.querySelectorAll('[data-fix]').forEach(function (b) {
             b.addEventListener('click', function (ev) { onFix(ev, { container: sheet, closeModal: close, reopenKey: key }); });
           });
+          // DD2 (2 Jan 2027, spec F) — "See the full calculation"
+          // closes this modal and opens the member's Detail sheet.
+          bindGotoDetail(sheet, close, project, ctx);
         }
       });
     }
@@ -14873,7 +15290,13 @@
 
     // The shear-wall modal: the row opens the FULL card — the same
     // checks table, steps and must-verify notes as the old page.
-    function shearWallCardHTML(w) {
+    // DD2 (2 Jan 2027, spec F): shear walls have no Detail sheet,
+    // so the full calculation stays in their own modal behind the
+    // same "Show the full calculation" tap (flagged exception).
+    // The modal leads SHORT; the checks table and steps live
+    // inside the tap, never on first sight.
+    function shearWallCardHTML(w, opts) {
+      opts = opts || {};
       var badge = w.pass ? '<span class="a2s-verdict a2s-verdict-pass">✓ PASS</span>' : '<span class="a2s-verdict a2s-verdict-fail">✗ FAIL</span>';
       var html = '<article class="a2s-member' + (w.pass ? '' : ' a2s-member-fail') + '"><div class="a2s-member-head"><div><strong>Shear wall ' + esc(w.id) + '</strong> · ' + w.lengthMm + ' mm long × ' + w.thicknessMm + ' mm thick</div><div>' + badge + ' <span class="a2s-muted">worst ratio ' + (w.worstRatio >= 99 ? '—' : fmtNum(w.worstRatio, 2)) + '</span></div></div><div class="a2s-member-body">';
       if (w.blocked) html += '<div class="a2s-error"><strong>Blocked.</strong> ' + esc(w.blockedReason || '') + '</div>';
@@ -14890,8 +15313,8 @@
         // of leaving the engineer to guess.
         html += '<p class="a2s-muted" style="font-size:13px">There is no one-tap Fix-it for shear walls yet. To fix this wall, open “Designate shear walls” above and change its thickness, or untick the wall to undesignate it — the lateral design re-runs.</p>';
       }
-      if (w.checks && w.checks.length) html += checksTable(w.checks);
-      html += mustVerifyNotes((w.mustVerify || []).map(function (mv) { return typeof mv === 'string' ? mv : mv.key; }), DS) + stepsDetails(w.steps, AN) + '</div></article>';
+      html += calcViewHTML('shear-wall', w, opts);
+      html += '</div></article>';
       return html;
     }
 
@@ -14903,7 +15326,7 @@
       openA2sModal({
         title: 'Shear wall ' + w.id,
         wide: true,
-        bodyHTML: shearWallCardHTML(w),
+        bodyHTML: shearWallCardHTML(w, { AN: AN, run: run, DS: DS }),
         actions: [{ label: 'Close', kind: 'primary' }]
       });
     }
@@ -15166,6 +15589,11 @@
     // notes), shared by the sheet modal and the print area. The
     // list page shows rows only; the sheet is read one at a time,
     // like a drawing sheet in CAD (§3.10).
+    // DD2 (2 Jan 2027, spec F) — the sheet also carries the
+    // member's calculation view (short summary first, full
+    // calculation behind "Show the full calculation"), from the
+    // same design run the sheet draws — the calculation + diagram
+    // together, the one home of the how.
     function detailSheetHTML(m, sheet) {
       var html = '<h2 style="margin-top:0">' + esc(m.title) + ' — ' + (m.pass ? '✓ PASS' : '✗ FAILED') + '</h2>' +
         '<p class="a2s-muted" style="font-size:13px">' + m.lines.length + ' bar line(s)' + (m.lines.length ? ' · ' + memberWeight(m) + ' kg' : '') + (m.pass ? '' : ' — ' + esc(m.failReasons[0] || '')) + '</p>';
@@ -15185,6 +15613,7 @@
         // gap, stated here — never silently omitted.
         html += '<p class="a2s-muted" style="font-size:13px">No drawn detail sheet for ' + esc(m.kind) + 's yet — the bars above are the schedule; the detail is drawn on the general arrangement.</p>';
       }
+      html += calcViewHTML(m.kind, designEntryFor(m), { AN: A2S.analysis, run: run });
       return html;
     }
     function openSheetModal(key) {
@@ -15297,10 +15726,23 @@
           if (!hasSheet) noSheetKinds[m.kind] = (noSheetKinds[m.kind] || 0) + 1;
         });
         var noSheetLine = Object.keys(noSheetKinds).map(function (k) { return noSheetKinds[k] + ' ' + k + '(s)'; }).join(', ');
+        // DD2 (2 Jan 2027) — a blocked design is a gap too: when
+        // the bearing pressure (footings) or the storey height
+        // (stairs) has not been entered, there is no calculation
+        // at all — the page says which input is missing and where
+        // to enter it, never an invented value.
+        var blockedLines = '';
+        if (run && run.design.footings && run.design.footings.blocked) {
+          blockedLines += '<li>Footings: no footing calculation — bearing pressure has not been entered (required input, no default). Enter the allowable bearing pressure with its source on the Footings page.</li>';
+        }
+        if (run && run.design.stairs && run.design.stairs.blocked) {
+          blockedLines += '<li>Stairs: no stair calculation — the storey height has not been entered (required input, no default). Enter it on the Stairs page.</li>';
+        }
         html += '<div class="a2s-card"><h2 style="margin-top:0">Known gaps — shown, not hidden</h2><ul>' +
           '<li>Pedestal: the engine has no pedestal design — footing sheets show pads with no pedestal.</li>' +
           '<li>Hooks: the engine has no hook data — the BBS lists bar shapes only, hook lengths are not scheduled.</li>' +
           '<li>Walls: no wall member design in the engine — walls are not detailed on this page.</li>' +
+          blockedLines +
           (noSheetLine ? '<li>Drawn sheet missing for ' + esc(noSheetLine) + ' — their bars are in the schedule above; the sheet says so too.</li>' : '') +
           '</ul></div>';
         html += '<p><a class="a2s-btn" href="#/app/project/' + project.id + '/roof">← Back to Roof</a> <a class="a2s-btn a2s-btn-primary" href="#/app/project/' + project.id + '/report">Continue to Report →</a></p>';

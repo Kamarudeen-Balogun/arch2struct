@@ -349,13 +349,23 @@ console.log('== Beams route (Piece 2: list + member modal) ==');
   const modal = sheetHTML();
   check('beams modal: row tap opens the right member', modal.indexOf('B1 — Beam') !== -1);
   check('beams modal: member card has a drawn cross-section', modal.indexOf('<svg') !== -1 && modal.indexOf('Reinforced beam cross-section') !== -1);
-  check('beams modal: checks table has PASS/FAIL words', modal.indexOf('✓ PASS') !== -1 && modal.indexOf('✗ FAIL') !== -1);
-  check('beams modal: checks table is wrapped (no sideways-scroll trap)', modal.indexOf('a2s-table-wrap') !== -1);
-  check('beams modal: traced steps shown', modal.indexOf('Full steps') !== -1);
+  // DD2 (2 Jan 2027, spec F) — the Checks modal is SHORT now: it
+  // states the verdict and links to the member's Detail sheet,
+  // where the checks table and traced steps live. The content
+  // moved, it was not removed — the sheet is asserted below.
+  check('beams modal: SHORT — no checks table repeated', modal.indexOf('a2s-checks') === -1);
+  check('beams modal: SHORT — no traced steps repeated', modal.indexOf('Full steps') === -1 && modal.indexOf('Traced steps') === -1);
+  check('beams modal: links to the full calculation on Detailing', modal.indexOf('data-wb-goto-detail') !== -1);
+  sheetEl().querySelector('[data-wb-goto-detail]').click();
+  renderRouteCtx('app/project/:id/detailing', 'p-flag');
+  check('beams detail sheet: one sheet open (modal closed, sheet opened)', openSheets().length === 1);
+  check('beams detail sheet: checks table has PASS/FAIL words', sheetHTML().indexOf('✓ PASS') !== -1 && sheetHTML().indexOf('✗ FAIL') !== -1);
+  check('beams detail sheet: checks table is wrapped (no sideways-scroll trap)', sheetHTML().indexOf('a2s-table-wrap') !== -1);
+  check('beams detail sheet: traced steps shown', sheetHTML().indexOf('Traced steps') !== -1);
   check('beams modal: Fix-it button offered', modal.indexOf('Deepen the beam by 50 mm') !== -1);
   check('beams modal: no edit form in the modal (§3.26)', modal.indexOf('Edit this beam') === -1);
-  closeTopSheet();
-  check('beams modal: Close dismisses the sheet', openSheets().length === 0);
+  sheetEl().querySelector('[data-modal-act="1"]').click();
+  check('beams detail sheet: Close dismisses the sheet', openSheets().length === 0);
   // Removal Worker A (1 Jan 2027, §5.1 SURFACE) — the panel
   // Design conditions entry is gone; the single entry is the
   // top-bar Conditions button, always visible.
@@ -476,12 +486,22 @@ console.log('\n== Columns route (Piece 2: list + member modal) ==');
   const modal = sheetHTML();
   check('columns modal: row tap opens the right member', modal.indexOf('C5 — Column') !== -1);
   check('columns modal: member card has a drawn cross-section', modal.indexOf('Reinforced column cross-section') !== -1);
-  check('columns modal: checks table has PASS/FAIL words', modal.indexOf('✓ PASS') !== -1 && modal.indexOf('✗ FAIL') !== -1);
-  check('columns modal: traced steps shown', modal.indexOf('Full steps') !== -1);
+  // DD2 (2 Jan 2027, spec F) — the Checks modal is SHORT now: it
+  // states the verdict and links to the member's Detail sheet,
+  // where the checks table and traced steps live. The content
+  // moved, it was not removed — the sheet is asserted below.
+  check('columns modal: SHORT — no checks table repeated', modal.indexOf('a2s-checks') === -1);
+  check('columns modal: SHORT — no traced steps repeated', modal.indexOf('Full steps') === -1 && modal.indexOf('Traced steps') === -1);
+  check('columns modal: links to the full calculation on Detailing', modal.indexOf('data-wb-goto-detail') !== -1);
+  sheetEl().querySelector('[data-wb-goto-detail]').click();
+  renderRouteCtx('app/project/:id/detailing', 'p-flag');
+  check('columns detail sheet: one sheet open (modal closed, sheet opened)', openSheets().length === 1);
+  check('columns detail sheet: checks table has PASS/FAIL words', sheetHTML().indexOf('✓ PASS') !== -1 && sheetHTML().indexOf('✗ FAIL') !== -1);
+  check('columns detail sheet: traced steps shown', sheetHTML().indexOf('Traced steps') !== -1);
   check('columns modal: Fix-it button offered', modal.indexOf('Enlarge the column by 75 mm') !== -1 || modal.indexOf('Tighten the links') !== -1);
   check('columns modal: no edit form in the modal (§3.26)', modal.indexOf('Edit this column') === -1);
-  closeTopSheet();
-  check('columns modal: Close dismisses the sheet', openSheets().length === 0);
+  sheetEl().querySelector('[data-modal-act="1"]').click();
+  check('columns detail sheet: Close dismisses the sheet', openSheets().length === 0);
 
   // Design settings modal on the columns page carries the wind note.
   r.root.querySelector('[data-design-settings]').click();
@@ -537,8 +557,14 @@ console.log('\n== Slabs route (Phase C) ==');
   check('slabs modal: worst row opens the right slab', sheetHTML().indexOf('S2 — Slab') !== -1);
   check('slabs modal: plan svg drawn', sheetHTML().indexOf('Slab plan') !== -1);
   check('slabs modal: strip section svgs drawn', sheetHTML().indexOf('Slab strip section') !== -1);
-  check('slabs modal: checks table has PASS/FAIL words', sheetHTML().indexOf('✓ PASS') !== -1 && sheetHTML().indexOf('✗ FAIL') !== -1);
-  check('slabs modal: traced steps shown', sheetHTML().indexOf('Full steps') !== -1);
+  // DD2 (2 Jan 2027, spec F) — the Checks modal is SHORT now: it
+  // states the verdict and links to the member's Detail sheet,
+  // where the checks table and traced steps live. The content
+  // moved, it was not removed — the sheet is asserted after the
+  // Fix-it flow below, on the restored member.
+  check('slabs modal: SHORT — no checks table repeated', sheetHTML().indexOf('a2s-checks') === -1);
+  check('slabs modal: SHORT — no traced steps repeated', sheetHTML().indexOf('Full steps') === -1 && sheetHTML().indexOf('Traced steps') === -1);
+  check('slabs modal: links to the full calculation on Detailing', sheetHTML().indexOf('data-wb-goto-detail') !== -1);
   check('slabs modal: Fix-it button offered', sheetHTML().indexOf('Thicken the slab by 25 mm') !== -1);
   check('slabs modal: no edit form in the modal (§3.26)', sheetHTML().indexOf('Edit this slab') === -1);
   // The bar schedule still states H + diameter + @ + spacing in the
@@ -563,6 +589,19 @@ console.log('\n== Slabs route (Phase C) ==');
   freshSlabs.analysis.settings.slabThicknessMm = 150;
   freshSlabs.analysis.designOverrides = {};
   A2S.store.saveProject(freshSlabs);
+  // DD2 (2 Jan 2027, spec F) — the full calculation moved from
+  // the Checks modal to the member's Detail sheet. Reopen the
+  // slab modal on the restored member and follow its link.
+  const rD = renderRouteCtx('app/project/:id/slabs', 'p-flag');
+  rD.root.querySelector('.a2s-worst-row').click();
+  check('slabs detail sheet: modal links to Detailing', sheetHTML().indexOf('data-wb-goto-detail') !== -1);
+  sheetEl().querySelector('[data-wb-goto-detail]').click();
+  renderRouteCtx('app/project/:id/detailing', 'p-flag');
+  check('slabs detail sheet: one sheet open (modal closed, sheet opened)', openSheets().length === 1);
+  check('slabs detail sheet: checks table has PASS/FAIL words', sheetHTML().indexOf('✓ PASS') !== -1 && sheetHTML().indexOf('✗ FAIL') !== -1);
+  check('slabs detail sheet: traced steps shown', sheetHTML().indexOf('Traced steps') !== -1);
+  sheetEl().querySelector('[data-modal-act="1"]').click();
+  check('slabs detail sheet: Close dismisses the sheet', openSheets().length === 0);
   // Design settings live in the shared modal, not inline.
   const r2 = renderRouteCtx('app/project/:id/slabs', 'p-flag');
   r2.root.querySelector('[data-design-settings]').click();
@@ -714,7 +753,11 @@ console.log('\n== Lateral route (Phase H3) ==');
   r2.root.querySelector('[data-wall-card]').click();
   check('lateral wall: wall row opens the shear-wall modal directly', openSheets().length === 1);
   check('lateral wall: modal shows the wall checks', sheetHTML().indexOf('✓ PASS') !== -1 || sheetHTML().indexOf('✗ FAIL') !== -1);
-  check('lateral wall: modal shows the traced steps', sheetHTML().indexOf('Full steps') !== -1);
+  // DD2 (2 Jan 2027) — shear walls have no Detail sheet, so the
+  // full calculation stays in the modal behind the same tap; the
+  // traced steps moved from the old "Full steps" block to the flat
+  // "Traced steps" list inside it.
+  check('lateral wall: modal shows the traced steps', sheetHTML().indexOf('Traced steps') !== -1);
   check('lateral wall: modal names the end-zone steel', sheetHTML().indexOf('end-zone steel') !== -1);
   closeTopSheet();
   // A wall row opens a modal now, so there is no selection to
@@ -767,12 +810,28 @@ console.log('\n== Footings route (Phase D) — live at the 150 kN/m² test beari
   check('footings live modal: worst footing is C9', sheetHTML().indexOf('Footing C9') !== -1);
   check('footings live modal: card draws the plan with bars', sheetHTML().indexOf('Pad footing plan') !== -1);
   check('footings live modal: card draws the section', sheetHTML().indexOf('Pad footing section') !== -1);
-  check('footings live modal: card shows the bearing check', sheetHTML().indexOf('Bearing pressure') !== -1);
+  // DD2 (2 Jan 2027, spec F) — the Checks modal is SHORT now: it
+  // states the verdict and links to the member's Detail sheet,
+  // where the bearing check, the checks table and the traced steps
+  // live. The content moved, it was not removed — the sheet is
+  // asserted below, after this modal closes.
+  check('footings live modal: SHORT — no checks table repeated', sheetHTML().indexOf('a2s-checks') === -1);
+  check('footings live modal: SHORT — no traced steps repeated', sheetHTML().indexOf('Full steps') === -1 && sheetHTML().indexOf('Traced steps') === -1);
+  check('footings live modal: links to the full calculation on Detailing', sheetHTML().indexOf('data-wb-goto-detail') !== -1);
   check('footings live modal: card shows the two-thirds band note', sheetHTML().indexOf('central band') !== -1);
-  check('footings live modal: checks table has PASS/FAIL words', sheetHTML().indexOf('✓ PASS') !== -1);
-  check('footings live modal: traced steps shown', sheetHTML().indexOf('Full steps') !== -1);
   check('footings live modal: no edit form in the modal (§3.26)', sheetHTML().indexOf('Edit this footing') === -1);
   closeTopSheet();
+  // DD2 — reopen the footing modal and follow its link to the
+  // Detail sheet, where the bearing check now lives.
+  r.root.querySelector('.a2s-worst-row').click();
+  sheetEl().querySelector('[data-wb-goto-detail]').click();
+  renderRouteCtx('app/project/:id/detailing', 'p-flag');
+  check('footings detail sheet: one sheet open (modal closed, sheet opened)', openSheets().length === 1);
+  check('footings detail sheet: card shows the bearing check', sheetHTML().indexOf('Bearing pressure') !== -1);
+  check('footings detail sheet: checks table has PASS/FAIL words', sheetHTML().indexOf('✓ PASS') !== -1);
+  check('footings detail sheet: traced steps shown', sheetHTML().indexOf('Traced steps') !== -1);
+  sheetEl().querySelector('[data-modal-act="1"]').click();
+  check('footings detail sheet: Close dismisses the sheet', openSheets().length === 0);
   // Proposal totals live in the proposal modal now.
   r.root.querySelector('[data-proposal-open]').click();
   check('footings live modal: proposal totals show the before/after', sheetHTML().indexOf('3771.8') !== -1 && sheetHTML().indexOf('4471.6') !== -1);
@@ -865,12 +924,29 @@ console.log('\n== Stairs route (Phase E) — live at the 3000 mm test storey hei
   check('stairs live modal: card draws the waist cross-section', sheetHTML().indexOf('1 m strip cross-section') !== -1);
   check('stairs live modal: card shows the effective span and trial waist', sheetHTML().indexOf('effective span 4.01 m') !== -1 && sheetHTML().indexOf('trial waist 225 mm') !== -1);
   check('stairs live modal: Fix-it buttons present with text labels', sheetHTML().indexOf('Thicken the waist to 225 mm') !== -1);
-  check('stairs live modal: checks table has PASS/FAIL words', sheetHTML().indexOf('✓ PASS') !== -1 && sheetHTML().indexOf('✗ FAIL') !== -1);
-  check('stairs live modal: traced steps shown', sheetHTML().indexOf('Full steps') !== -1);
+  // DD2 (2 Jan 2027, spec F) — the Checks modal is SHORT now: it
+  // states the verdict and links to the member's Detail sheet,
+  // where the checks table and traced steps live. The content
+  // moved, it was not removed — the sheet is asserted below, after
+  // this modal closes.
+  check('stairs live modal: SHORT — no checks table repeated', sheetHTML().indexOf('a2s-checks') === -1);
+  check('stairs live modal: SHORT — no traced steps repeated', sheetHTML().indexOf('Full steps') === -1 && sheetHTML().indexOf('Traced steps') === -1);
+  check('stairs live modal: links to the full calculation on Detailing', sheetHTML().indexOf('data-wb-goto-detail') !== -1);
   check('stairs live modal: no edit form in the modal (§3.26)', sheetHTML().indexOf('Edit this flight') === -1);
   check('stairs live modal: transverse landing is listed as not designed', sheetHTML().indexOf('NOT designed in this phase') !== -1);
   check('stairs live modal: the ×1.15 enhancement is stated as not applied', sheetHTML().indexOf('NOT applied') !== -1);
   closeTopSheet();
+  // DD2 (2 Jan 2027, spec F) — reopen the stair modal and follow
+  // its link to the Detail sheet, where the checks table and the
+  // traced steps now live.
+  r.root.querySelector('.a2s-worst-row').click();
+  sheetEl().querySelector('[data-wb-goto-detail]').click();
+  renderRouteCtx('app/project/:id/detailing', 'p-flag');
+  check('stairs detail sheet: one sheet open (modal closed, sheet opened)', openSheets().length === 1);
+  check('stairs detail sheet: checks table has PASS/FAIL words', sheetHTML().indexOf('✓ PASS') !== -1 && sheetHTML().indexOf('✗ FAIL') !== -1);
+  check('stairs detail sheet: traced steps shown', sheetHTML().indexOf('Traced steps') !== -1);
+  sheetEl().querySelector('[data-modal-act="1"]').click();
+  check('stairs detail sheet: Close dismisses the sheet', openSheets().length === 0);
   r.root.querySelector('[data-design-settings]').click();
   check('stairs live settings: engineer name field present', sheetHTML().indexOf('Engineer name') !== -1);
   check('stairs live settings: must-verify flagged', sheetHTML().indexOf('Must verify') !== -1);
@@ -986,7 +1062,12 @@ console.log('\n== Roof route (Phase F) — live at pitch 22.5 deg ==');
   check('roof live modal: member row opens the right member', sheetHTML().indexOf('AP1 — Truss member') !== -1);
   check('roof live modal: worst ratio shown', sheetHTML().indexOf('0.989') !== -1);
   check('roof live modal: checks table has PASS/FAIL words', sheetHTML().indexOf('✓ PASS') !== -1);
-  check('roof live modal: traced steps shown', sheetHTML().indexOf('Full steps') !== -1);
+  // DD2 (2 Jan 2027) — roof members have no Detail sheet, so the
+  // full calculation stays in the modal behind the same tap; the
+  // traced steps moved from the old "Full steps" block to the flat
+  // "Traced steps" list inside it.
+  check('roof live modal: full calculation behind a tap', sheetHTML().indexOf('Show the full calculation') !== -1);
+  check('roof live modal: traced steps shown', sheetHTML().indexOf('Traced steps') !== -1);
   check('roof live modal: no edit form in the modal (§3.26)', sheetHTML().indexOf('Edit this member') === -1);
   closeTopSheet();
   check('roof live modal: a purlin row is listed', !!purlin);
@@ -1617,7 +1698,12 @@ console.log('\n== Workbench shell (Stage A: ribbon, tree, panel, status, command
   check('shell tree: beams page opens B17 in the panel, not a modal', openSheets().length === 0 && b2Panel.indexOf('Beam B17') !== -1);
   check('shell tree: panel offers Open full calculation', b2Panel.indexOf('Open full calculation') !== -1);
   b2.root.querySelector('[data-wb-open-member]').click();
-  renderNav('app/project/:id/beams', 'p-shell');
+  renderNav('app/project/:id/detailing', 'p-shell');
+  check('shell tree: Open full calculation opens the B17 Detail sheet', openSheets().length === 1 && sheetHTML().indexOf('B17') !== -1, 'sheets ' + openSheets().length);
+  sheetEl().querySelector('[data-modal-act="1"]').click();
+  // DD2 (2 Jan 2027) — the panel button goes to the Detail sheet
+  // now, so the member modal is reached by tapping the row.
+  b2.root.querySelector('[data-member="beam:0:B17"]').click();
   check('shell tree: beams page opens the B17 modal', openSheets().length === 1 && sheetHTML().indexOf('B17 — Beam') !== -1, 'sheets ' + openSheets().length);
   closeTopSheet();
   // Removal Worker B (1 Jan 2027, §5.1 SURFACE) — a row tap opens
@@ -2547,8 +2633,14 @@ console.log('\n== Stage E coverage (audit trail, Engineer/Checker role toggle) =
   check('stageE: disabled Apply still refuses in Checker mode', bmC3.toasts.some(function (t) { return t.indexOf('review-only') !== -1; }), bmC3.toasts.join(' | '));
   if (openSheets().length) closeTopSheet();
   // Modal Fix-it is refused in Checker mode too.
-  bmC3.root.querySelector('[data-wb-open-member]').click();
+  // DD2 (2 Jan 2027) — the panel's "Open full calculation" now
+  // goes to the member's Detail sheet (spec F), not the Checks
+  // modal, so the modal is reached here by tapping the member's
+  // row on the Checks page.
   const bmM = renderNavE('app/project/:id/beams', 'p-stageE-flag');
+  const allF = bmM.root.querySelectorAll('[data-filter="all"]');
+  if (allF.length) allF[0].click();
+  bmM.root.querySelector('[data-member="beam:0:B3"]').click();
   check('stageE: member modal opens in Checker mode', openSheets().length === 1);
   const fixBtn = sheetEl().querySelector('[data-fix]');
   check('stageE: modal has a Fix-it button to refuse', !!fixBtn);
@@ -5847,9 +5939,13 @@ console.log('\n== Stage 3 Item 2 (member click pop-up + finding 5 ribbon/tabs + 
   check('item2: tree row B17 navigates to Beams (Fix-it path)', edApT.navs.indexOf('#/app/project/p-item2-apply/beams') !== -1, edApT.navs.join(' | '));
   var bmAp = renderNavP('app/project/:id/beams', 'p-item2-apply');
   check('item2: the panel offers Open full calculation (Fix-it path)', !!bmAp.root.querySelector('[data-wb-open-member]'));
-  bmAp.root.querySelector('[data-wb-open-member]').click();
-  renderNavP('app/project/:id/beams', 'p-item2-apply');
-  check('item2: Open full calculation opens the B17 member modal', openSheets().length === 1 && sheetHTML().indexOf('B17 — Beam') !== -1, 'sheets ' + openSheets().length);
+  // DD2 (2 Jan 2027) — the panel's "Open full calculation" now
+  // goes to the member's Detail sheet (spec F), not the Checks
+  // modal, so the modal is reached here by tapping the member's
+  // row on the Checks page. The modal Fix-it path itself is
+  // unchanged.
+  bmAp.root.querySelector('[data-member="beam:0:B17"]').click();
+  check('item2: the B17 member modal opens from its Checks row', openSheets().length === 1 && sheetHTML().indexOf('B17 — Beam') !== -1, 'sheets ' + openSheets().length);
   var fixBtnA = sheetEl() ? sheetEl().querySelector('[data-fix-id="deepen-50"]') : null;
   check('item2: the modal Fix-it "Deepen the beam by 50 mm" is offered for B17', !!fixBtnA && sheetHTML().indexOf('Deepen the beam by 50 mm') !== -1, fixBtnA ? 'button present' : '(none)');
   if (fixBtnA) fixBtnA.click();
